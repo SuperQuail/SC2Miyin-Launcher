@@ -657,7 +657,8 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
   `campaign/contents.rs` 只负责把 7-Zip 的清单翻成条目、以及把目录当包读。
 - **没有回退**：只认 `MIYIN_7Z`。拿不到就报 `Error::SevenZip`（程序自身故障），
   不回退 PATH —— 那会把「程序坏了」伪装成「用户没装 7-Zip」。
-  调试构建额外认仓库里的资产，方便 `cargo test`。
+  调试构建先认仓库里的资产、再退回 PATH 里的 `7z`（Linux CI 用发行版的 p7zip 跑测试），
+  release 构建没有这条。
 - **打包方式是「先铺暂存目录、再一次压好」**：导出期间会多占一份磁盘，换来只维护一套写逻辑。
 - **内嵌 7-Zip**：7-Zip 26.05 的 `7z.exe` / `7z.dll` / `7zFM.exe` / `7zG.exe` 放在
   `src-tauri/assets/7zip/`，构建时 `include_bytes!` 进 exe，运行时解到

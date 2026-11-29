@@ -53,11 +53,19 @@ pub fn program() -> Result<PathBuf> {
     Ok(path)
 }
 
-/// 调试构建里仓库自带的那份 7z.exe。
+/// 调试构建里的 7z：先看仓库自带的那份，再退回 PATH 里的 `7z`。
+///
+/// PATH 只在这一条里出现，而且只在调试构建：仓库里的资产是 Windows 可执行文件，
+/// Linux 上跑不了，那里用发行版的 p7zip 跑测试。release 构建没有这条（见下）。
 #[cfg(debug_assertions)]
 fn debug_asset() -> Option<PathBuf> {
-    Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/assets/7zip/7z.exe"))
-        .filter(|path| path.is_file())
+    let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/assets/7zip/7z.exe");
+    if bundled.is_file() {
+        return Some(bundled);
+    }
+    // PATH 里有没有 7z：跑一次 i 子命令，跑得起来才算有
+    let output = Command::new("7z").arg("i").output().ok()?;
+    output.status.success().then(|| PathBuf::from("7z"))
 }
 
 /// release 构建里没有仓库资产这回事。
