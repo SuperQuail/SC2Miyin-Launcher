@@ -567,11 +567,21 @@ fn notice_for(installation: &Installation, kind: &CampaignType) -> Option<String
 }
 
 /// 生成一个进程内唯一的后缀。
+///
+/// 时间戳单独用不可靠：Windows 的时钟粒度比这粗，同一刻的两个线程会拿到同一个值，
+/// 于是两个临时目录撞成同一个 —— 一个先结束就把另一个正在用的目录删了
+/// （实测过：并发导入的测试报「找不到路径」）。所以再拼一个自增序号。
 pub(crate) fn unique_suffix() -> u128 {
-    std::time::SystemTime::now()
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // 低位留给序号：时间戳的高位仍然保证跨进程不会撞
+    (stamp << 20) | u128::from(COUNTER.fetch_add(1, Ordering::Relaxed) & 0xF_FFFF)
 }
 
 /// 当前 Unix 秒。
