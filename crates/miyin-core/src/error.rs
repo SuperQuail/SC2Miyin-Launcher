@@ -92,9 +92,13 @@ pub enum Error {
     #[error("数据文件解析失败：{0}")]
     Json(#[from] serde_json::Error),
 
-    /// 压缩包读写失败。
-    #[error("压缩包处理失败：{0}")]
-    Zip(#[from] zip::result::ZipError),
+    /// 内置 7-Zip 不可用或起不来。
+    ///
+    /// 这不是用户能修的问题：启动器必须自己准备好 7-Zip（见 AGENTS 14.8）。
+    /// 单独一类而不是并进 PackageRejected：界面要能把它当成程序故障来说，
+    /// 而不是建议用户去换个压缩包。
+    #[error("内置 7-Zip 不可用：{0}。请重新安装或重新解压启动器")]
+    SevenZip(String),
 }
 
 impl Error {

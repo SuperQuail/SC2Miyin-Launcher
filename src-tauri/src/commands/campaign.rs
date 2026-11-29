@@ -583,7 +583,7 @@ pub(crate) fn launch_game(state: State<'_, AppState>) -> Result<(), String> {
 pub(crate) fn pick_package() -> Option<String> {
     rfd::FileDialog::new()
         .set_title("选择战役包 / 补丁包")
-        // 后端借助系统自带的 tar（bsdtar/libarchive）能读一大片格式，
+        // 后端统一用内置 7-Zip 读包，它认一大片格式，
         // 所以对话框里就该把它们都列出来，而不是只给个 zip 让人以为不支持。
         .add_filter(
             "压缩包",

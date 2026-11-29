@@ -279,22 +279,17 @@ fn scan_entries(archive: &contents::Contents) -> (Vec<Entry>, u64, Vec<HealthIss
     let mut issues: Vec<HealthIssue> = Vec::new();
     let mut unpacked_bytes: u64 = 0;
     let mut unsafe_name: Option<String> = None;
-    let mut lossy_names = 0usize;
 
     // 先把清单拷出来，后面读内容还要可变借用 archive
-    let listing: Vec<(String, u64, bool, bool)> = archive
+    let listing: Vec<(String, u64, bool)> = archive
         .entries()
         .iter()
-        .map(|item| (item.name.clone(), item.size, item.is_dir, item.lossy))
+        .map(|item| (item.name.clone(), item.size, item.is_dir))
         .collect();
 
     let mut entries: Vec<Entry> = Vec::with_capacity(listing.len());
 
-    for (index, (raw, size, is_dir, lossy_name)) in listing.into_iter().enumerate() {
-        if lossy_name {
-            lossy_names += 1;
-        }
-
+    for (index, (raw, size, is_dir)) in listing.into_iter().enumerate() {
         let Some(relative) = safe_entry_path(&raw) else {
             unsafe_name.get_or_insert(raw);
             continue;
@@ -335,13 +330,6 @@ fn scan_entries(archive: &contents::Contents) -> (Vec<Entry>, u64, Vec<HealthIss
                 unpacked_bytes as f64 / 1024.0 / 1024.0 / 1024.0,
                 MAX_UNPACKED_BYTES as f64 / 1024.0 / 1024.0 / 1024.0
             ),
-        ));
-    }
-
-    if lossy_names > 0 {
-        issues.push(HealthIssue::warning(
-            "NON_UTF8_NAMES",
-            format!("压缩包内有 {lossy_names} 个文件名不是 UTF-8 编码，解压后可能显示为乱码"),
         ));
     }
 

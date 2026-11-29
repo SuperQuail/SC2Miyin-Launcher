@@ -20,8 +20,9 @@
 //! 根 `metadata.json` 用我们的标准 schema，启动器读回时按它还原
 //! 注册 ID、标签、封面、说明、主地图与覆盖规则。
 
-use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
+
+use crate::archive::Staging;
 
 use crate::campaign::metadata::{CampaignType, PackageKind};
 use crate::campaign::package::{MIYIN_FORMAT_VERSION, PayloadTarget};
@@ -140,8 +141,8 @@ fn extra_file(
 }
 
 /// 真正写弥音包。
-pub(super) fn write<W: Write + Seek>(
-    zip: &mut zip::ZipWriter<W>,
+pub(super) fn write(
+    staging: &Staging,
     library: &Library,
     slot_slug: &str,
     variant: &Variant,
@@ -152,10 +153,10 @@ pub(super) fn write<W: Write + Seek>(
     let mut expanded = Vec::new();
 
     // CCM 读的那份（键=值，保持原有形态）
-    write_text(zip, "metadata.txt", &ccm_metadata(variant))?;
+    write_text(staging, "metadata.txt", &ccm_metadata(variant))?;
     // 我们自己的标准元数据：启动器读回时靠它还原
     write_text(
-        zip,
+        staging,
         "metadata.json",
         &root_metadata(slot_slug, variant, miyin),
     )?;
@@ -166,12 +167,12 @@ pub(super) fn write<W: Write + Seek>(
         if item.expanded {
             expanded.push(item.flat_name.clone());
         }
-        add_path(zip, &item.source, &item.flat_name, &mut files)?;
+        add_path(staging, &item.source, &item.flat_name, &mut files)?;
     }
 
     // ---- Miyin/：我们自己的数据 ----
     write_text(
-        zip,
+        staging,
         &format!("{MIYIN_DIR}/metadata.json"),
         &legacy_metadata(slot_slug, variant),
     )?;
@@ -179,7 +180,7 @@ pub(super) fn write<W: Write + Seek>(
 
     if let Some(cover) = &miyin.cover {
         add_path(
-            zip,
+            staging,
             &cover.source,
             &format!("{MIYIN_DIR}/{}", cover.name),
             &mut files,
@@ -187,7 +188,7 @@ pub(super) fn write<W: Write + Seek>(
     }
     if let Some(doc) = &miyin.doc {
         add_path(
-            zip,
+            staging,
             &doc.source,
             &format!("{MIYIN_DIR}/{}", doc.name),
             &mut files,
@@ -195,7 +196,7 @@ pub(super) fn write<W: Write + Seek>(
     }
 
     write_text(
-        zip,
+        staging,
         &format!("{MIYIN_DIR}/bindings.json"),
         &bindings_json(library, slot_slug, &variant.id),
     )?;
@@ -208,7 +209,7 @@ pub(super) fn write<W: Write + Seek>(
             continue;
         }
         let prefix = format!("{MIYIN_DIR}/patches/{}", patch.id);
-        add_tree(zip, &root, &prefix, &mut files)?;
+        add_tree(staging, &root, &prefix, &mut files)?;
     }
 
     Ok(Written { files, expanded })

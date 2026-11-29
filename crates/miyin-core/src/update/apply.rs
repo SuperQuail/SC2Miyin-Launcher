@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::error::{Error, Result};
-use crate::safety;
 use crate::update::Reporter;
 use crate::update::check::{self, ReleaseAsset};
 use crate::update::net::NetworkSettings;
@@ -69,7 +68,7 @@ pub fn stage(
     reporter.say(format!("解开更新包到 {}", root.display()));
     let unpacked = root.join("unpacked");
     std::fs::create_dir_all(&unpacked)?;
-    extract_zip(&archive, &unpacked)?;
+    crate::archive::extract(&archive, &unpacked, None)?;
 
     let (executable, extras) = find_payload(&unpacked)?;
     reporter.say(format!("准备就绪：{}", executable.display()));
@@ -99,39 +98,6 @@ impl Drop for StagingGuard {
             let _ = std::fs::remove_dir_all(&self.root);
         }
     }
-}
-
-/// 解开 zip（带 zip-slip 防护）。
-fn extract_zip(archive: &Path, destination: &Path) -> Result<()> {
-    let file = std::fs::File::open(archive)?;
-    let mut zip = zip::ZipArchive::new(file)
-        .map_err(|error| Error::PackageRejected(format!("更新包不是有效的 zip：{error}")))?;
-
-    for index in 0..zip.len() {
-        let mut entry = zip
-            .by_index(index)
-            .map_err(|error| Error::PackageRejected(format!("读取更新包失败：{error}")))?;
-
-        let Some(relative) = entry.enclosed_name() else {
-            // 条目名越界（含 .. 或绝对路径）—— 整个包不可信
-            return Err(Error::PackageRejected(
-                "更新包里有一条越界的路径，已拒绝安装".to_string(),
-            ));
-        };
-
-        let target = safety::ensure_within(destination, &destination.join(relative))?;
-        if entry.is_dir() {
-            std::fs::create_dir_all(&target)?;
-            continue;
-        }
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let mut out = std::fs::File::create(&target)?;
-        std::io::copy(&mut entry, &mut out)?;
-    }
-
-    Ok(())
 }
 
 /// 在解开的目录里找 exe 与其它要一起换掉的文件。
@@ -344,7 +310,11 @@ mod tests {
 
         let out = dir.path().join("out");
         std::fs::create_dir_all(&out).expect("mkdir");
-        assert!(extract_zip(&archive, &out).is_err(), "越界条目必须整体拒绝");
+        // 越界条目在列清单那一步就整体拒绝（见 crate::archive）
+        assert!(
+            crate::archive::extract(&archive, &out, None).is_err(),
+            "越界条目必须整体拒绝"
+        );
         assert!(!dir.path().join("escaped.txt").exists());
     }
 

@@ -12,7 +12,7 @@ use std::path::Path;
 use crate::error::{Error, Result};
 use crate::library::{Library, Patch, now_seconds};
 
-use super::{ExportFormat, ExportReport, MIYIN_DIR, add_path, unique_name, write_text, zip_error};
+use super::{ExportFormat, ExportReport, MIYIN_DIR, add_path, unique_name, write_text};
 
 /// 导出结果里的 `files` 计数从 0 开始（`patch.txt` 不算内容文件）。
 pub fn export_patch(library: &Library, patch: &Patch, destination: &Path) -> Result<ExportReport> {
@@ -24,8 +24,7 @@ pub fn export_patch(library: &Library, patch: &Patch, destination: &Path) -> Res
     if let Some(parent) = destination.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let file = std::fs::File::create(destination)?;
-    let mut zip = zip::ZipWriter::new(file);
+    let staging = crate::archive::Staging::new()?;
 
     let mut report = ExportReport {
         path: destination.to_path_buf(),
@@ -38,7 +37,7 @@ pub fn export_patch(library: &Library, patch: &Patch, destination: &Path) -> Res
         losses: Vec::new(),
     };
 
-    write_text(&mut zip, "patch.txt", &patch_metadata(patch))?;
+    write_text(&staging, "patch.txt", &patch_metadata(patch))?;
 
     let mut used: Vec<String> = vec!["patch.txt".to_string()];
     for payload in &patch.payloads {
@@ -60,7 +59,7 @@ pub fn export_patch(library: &Library, patch: &Patch, destination: &Path) -> Res
             report.expanded.push(name.clone());
         }
 
-        add_path(&mut zip, &source, &name, &mut report.files)?;
+        add_path(&staging, &source, &name, &mut report.files)?;
     }
 
     let document = serde_json::json!({
@@ -81,13 +80,13 @@ pub fn export_patch(library: &Library, patch: &Patch, destination: &Path) -> Res
         "note": "本目录是弥音启动器的附加数据。CCM 及其他工具可以完全忽略它。",
     });
     write_text(
-        &mut zip,
+        &staging,
         &format!("{MIYIN_DIR}/metadata.json"),
         &serde_json::to_string_pretty(&document).unwrap_or_else(|_| "{}".to_string()),
     )?;
     report.files += 1;
 
-    zip.finish().map_err(zip_error)?;
+    staging.pack(destination)?;
 
     Ok(report)
 }

@@ -32,6 +32,12 @@ jobs:
         with:
           workspaces: .
 
+      # 压缩包读写统一走 7-Zip（见 crates/miyin-core/src/archive.rs）。
+      # 仓库里的 7z.exe 是 Windows 可执行文件，Linux 上靠发行版的 p7zip。
+      - name: 安装 7-Zip（Linux）
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y p7zip-full
+
       - name: 格式检查
         run: cargo fmt --all -- --check
 

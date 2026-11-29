@@ -11,15 +11,14 @@
 //! SCNexus 的 schema 表达不了的东西（封面、说明、覆盖规则、非数字注册 ID、未合并补丁…）
 //! 一律进 `losses`，不静默丢。
 
-use std::io::{Seek, Write};
-
+use crate::archive::Staging;
 use crate::campaign::metadata::CampaignType;
 use crate::error::Result;
 use crate::library::{Library, Variant};
 
 use super::{
     ExportLoss, Plan, PlanFile, Written, add_path, find_by_source, loss, main_map_source,
-    write_text, zip_error, zip_options,
+    write_text,
 };
 
 /// SCNexus `metadata.json` 里的一条地图/模组。
@@ -259,24 +258,20 @@ pub(super) fn plan(
 }
 
 /// 真正写星际枢纽包。
-pub(super) fn write<W: Write + Seek>(
-    zip: &mut zip::ZipWriter<W>,
-    variant: &Variant,
-    plan: &Plan,
-) -> Result<Written> {
+pub(super) fn write(staging: &Staging, variant: &Variant, plan: &Plan) -> Result<Written> {
     let scnexus = plan.scnexus.as_ref().expect("星际枢纽导出计划");
     let mut files = 0;
     let mut expanded = Vec::new();
 
-    write_text(zip, "metadata.json", &metadata_json(variant, scnexus))?;
+    write_text(staging, "metadata.json", &metadata_json(variant, scnexus))?;
     files += 1;
 
     // 目录条目即使为空也要有：SCNexus 启用时会整目录复制，源目录不存在会失败。
-    add_directory(zip, "Maps/Campaign")?;
+    staging.add_dir("Maps/Campaign")?;
     if scnexus.maps_directory != "Campaign" {
-        add_directory(zip, &format!("Maps/{}", scnexus.maps_directory))?;
+        staging.add_dir(&format!("Maps/{}", scnexus.maps_directory))?;
     }
-    add_directory(zip, "Mods")?;
+    staging.add_dir("Mods")?;
 
     // 内容按游戏目录内的落点原样保留（SCNexus 解压后按目录整块复制）
     for file in &plan.files {
@@ -286,7 +281,7 @@ pub(super) fn write<W: Write + Seek>(
         if file.expanded {
             expanded.push(name.clone());
         }
-        add_path(zip, &file.source, &name, &mut files)?;
+        add_path(staging, &file.source, &name, &mut files)?;
     }
 
     Ok(Written { files, expanded })
@@ -421,10 +416,4 @@ fn scnexus_campaign(slot_slug: &str, target_sub: Option<&str>) -> Option<&'stati
             _ => None,
         },
     }
-}
-
-/// 写一个目录条目（zip 内以 `/` 结尾）。
-fn add_directory<W: Write + Seek>(zip: &mut zip::ZipWriter<W>, name: &str) -> Result<()> {
-    zip.add_directory(format!("{}/", name.trim_end_matches('/')), zip_options())
-        .map_err(zip_error)
 }
