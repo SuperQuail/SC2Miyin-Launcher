@@ -1,11 +1,12 @@
 //! **任意打包形式**的统一读取层。
 //!
 //! - **zip**：原生读取（快路径，也是绝大多数包的形态）
-//! - **其它（7z / rar / tar / cpio / …）**：交给系统自带的解压器解到临时目录，再按目录遍历
+//! - **tar**：交给系统 `tar.exe`（bsdtar）列清单、单条读；它不认密码
+//! - **RAR / 7z / 其它**：交给内置 7-Zip 整体解到临时目录，再按目录遍历
 //!
-//! Windows 10 1803+ 自带 `tar.exe`，那其实是 **bsdtar（libarchive）**，
-//! 能读 zip / tar / 7z / **rar5** / cpio 等等 —— 所以"兼容任意打包形式"不需要引入任何新依赖。
-//! 找不到 `tar` 时再退回 7-Zip / UnRAR（装了就用）。
+//! **RAR / 7z 不走 tar 的清单路径**：bsdtar 的输出走系统本地编码（中文 Windows 是 GBK），
+//! 中文条目名会变成乱码，预检再按名字回读条目就会失败。7-Zip 解到盘上之后按文件系统读，
+//! 名字不会再经过一次编码转换。
 //!
 //! # 密码
 //!
@@ -13,7 +14,7 @@
 //! 密码错返回 [`Error::WrongPassword`]，调用方据此去问用户。
 //!
 //! - zip：原生解密（`zip` crate 带 aes-crypto），条目清单照旧走 `by_index_raw`
-//! - 7z / rar：把密码交给 `7z` / `unrar` 的 `-p`
+//! - 7z / rar：把密码交给 `7z` 的 `-p`
 //! - tar（bsdtar）**不认密码**，有密码时直接跳过它
 //!
 //! # 安全
@@ -162,8 +163,11 @@ impl Contents {
         }
 
         // tar（bsdtar / libarchive，Win10 1803+ 自带）能列清单也能单条读 ——
-        // 那就别把整个包解出来。它**不认密码**，所以只在没密码时走。
+        // 那就别把整个包解出来。它**不认密码**，所以只在没密码时走；
+        // RAR / 7z 例外：tar 的清单是本地编码，中文名会乱码（见模块注释）。
         if password.is_none()
+            && !is_rar(path)
+            && !is_7z(path)
             && let Some((program, entries, names)) = tar_backend(path)
         {
             return Ok(Self {
@@ -178,7 +182,10 @@ impl Contents {
             });
         }
 
-        // 其它格式：老老实实借系统解压器整体解到临时目录
+        // 其它格式：老老实实借内置 7-Zip 整体解到临时目录。
+        //
+        // shortcut: RAR / 7z 每次打开都整包解一遍，预检可能解多次；
+        // 要省时间得补 7z 的 -slt 清单 + 单条 -so 读取，目前优先保证中文名与路径正确。
         let temp = TempDir::new()?;
         unpack_with_system_tool(path, temp.path(), password)?;
 
@@ -525,19 +532,34 @@ fn read_one_with_tar(program: &Path, archive: &Path, name: &str) -> Option<Vec<u
     output.status.success().then_some(output.stdout)
 }
 
-/// zip 的魔数。
-fn is_zip(path: &Path) -> bool {
+/// 读文件开头的魔数；读不到就返回空。
+fn magic(path: &Path, length: usize) -> Vec<u8> {
     use std::io::Read;
 
-    let mut magic = [0u8; 4];
     let Ok(mut file) = std::fs::File::open(path) else {
-        return false;
+        return Vec::new();
     };
-    if file.read_exact(&mut magic).is_err() {
-        return false;
-    }
+    let mut bytes = vec![0u8; length];
+    let Ok(read) = file.read(&mut bytes) else {
+        return Vec::new();
+    };
+    bytes.truncate(read);
+    bytes
+}
 
-    magic.starts_with(b"PK")
+/// zip 的魔数。
+fn is_zip(path: &Path) -> bool {
+    magic(path, 4).starts_with(b"PK")
+}
+
+/// RAR4 / RAR5 的魔数。
+fn is_rar(path: &Path) -> bool {
+    magic(path, 8).starts_with(b"Rar!\x1a\x07")
+}
+
+/// 7z 的魔数。
+fn is_7z(path: &Path) -> bool {
+    magic(path, 6) == b"7z\xbc\xaf'\x1c"
 }
 
 /// 解压器的一条候选命令。
@@ -581,24 +603,17 @@ fn unpacker_path(program: &str, overridden: Option<&std::path::Path>) -> std::pa
         .unwrap_or_else(|| std::path::PathBuf::from(program))
 }
 
-/// 用系统解压器把包解开到目标目录。
+/// 用内置 7-Zip 把包解开到目标目录。
 ///
-/// 有密码时只交给 7-Zip / UnRAR（`-p`）—— tar **不认密码**，试了只会把
-/// "需要密码"说成"解不开"。
+/// 有密码时把密码交给 7-Zip（`-p`）。
 ///
 /// shortcut: 密码是走命令行的，本机其他进程能在进程列表里看到；要更严得改用
 /// 解压器的 stdin / 临时加密清单，等真有这类抱怨再说。
 fn unpack_with_system_tool(package: &Path, target: &Path, password: Option<&str>) -> Result<()> {
     let mut tried = Vec::new();
     let mut ran = false;
-    // 跑过的是**认得密码**的解压器（7z / unrar）—— 决定"要不要问用户密码"
-    let mut ran_with_password_support = false;
 
     for unpacker in &UNPACKERS {
-        if password.is_some() && unpacker.program == "tar" {
-            continue;
-        }
-
         let mut arguments = (unpacker.arguments)(package, target);
         if let Some(password) = password {
             arguments.push(format!("-p{password}").into());
@@ -613,9 +628,6 @@ fn unpack_with_system_tool(package: &Path, target: &Path, password: Option<&str>
             Ok(output) if output.status.success() => return Ok(()),
             Ok(output) => {
                 ran = true;
-                if unpacker.program != "tar" {
-                    ran_with_password_support = true;
-                }
                 let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
                 tried.push(format!("{}（{message}）", unpacker.program));
             }
@@ -629,12 +641,7 @@ fn unpack_with_system_tool(package: &Path, target: &Path, password: Option<&str>
             return Err(Error::WrongPassword);
         }
         if tried.iter().any(|line| asks_for_password(line)) {
-            return Err(Error::PasswordRequired(if ran_with_password_support {
-                NEED_PASSWORD.to_string()
-            } else {
-                // 只有 tar 能跑，可它不认密码 —— 直说，别让人对着密码框干瞪眼
-                "该格式需要密码，请用 7-Zip 解压后重新导入".to_string()
-            }));
+            return Err(Error::PasswordRequired(NEED_PASSWORD.to_string()));
         }
     }
 

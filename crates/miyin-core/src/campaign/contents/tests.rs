@@ -177,3 +177,78 @@ fn bundled_7z_unpacks_a_real_archive() {
         b"hello 7z"
     );
 }
+
+#[test]
+#[cfg(windows)]
+fn seven_zip_archive_with_chinese_name_round_trips() {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().expect("lock");
+
+    let sevenz = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../src-tauri/assets/7zip/7z.exe")
+        .canonicalize()
+        .ok()
+        .filter(|path| path.is_file());
+    let Some(sevenz) = sevenz else { return };
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let source = dir.path().join("肉鸽.txt");
+    std::fs::write(&source, "hello 7z 中文").expect("write");
+    let archive = dir.path().join("a.7z");
+    let packed = std::process::Command::new(&sevenz)
+        .current_dir(dir.path())
+        .arg("a")
+        .arg(&archive)
+        .arg(&source)
+        .status()
+        .expect("run 7z");
+    assert!(packed.success(), "7z 打包失败");
+
+    let previous = std::env::var_os("MIYIN_7Z");
+    // SAFETY: 测试里串行（上面的 LOCK），且只在本测试内改这个变量。
+    unsafe { std::env::set_var("MIYIN_7Z", &sevenz) };
+    let result = Contents::open(&archive);
+    unsafe {
+        match previous {
+            Some(value) => std::env::set_var("MIYIN_7Z", value),
+            None => std::env::remove_var("MIYIN_7Z"),
+        }
+    }
+    let mut contents = result.expect("打开 7z");
+    let names: Vec<_> = contents
+        .entries()
+        .iter()
+        .map(|entry| entry.name.clone())
+        .collect();
+    assert!(
+        names.iter().any(|name| name.contains("肉鸽")),
+        "7z 里的中文名不能变成乱码：{names:?}"
+    );
+    let index = contents
+        .entries()
+        .iter()
+        .position(|entry| entry.name.contains("肉鸽"))
+        .expect("条目下标");
+    let text = contents.read(index).expect("读条目");
+    assert_eq!(String::from_utf8_lossy(&text), "hello 7z 中文");
+}
+
+#[test]
+fn rar_and_7z_magic_are_recognised() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let rar4 = dir.path().join("r4.rar");
+    let rar5 = dir.path().join("r5.rar");
+    let seven = dir.path().join("a.7z");
+    let zip = dir.path().join("a.zip");
+    std::fs::write(&rar4, b"Rar!\x1a\x07\x00\x00").expect("write");
+    std::fs::write(&rar5, b"Rar!\x1a\x07\x01\x00").expect("write");
+    std::fs::write(&seven, b"7z\xbc\xaf'\x1c").expect("write");
+    std::fs::write(&zip, b"PK\x03\x04").expect("write");
+
+    assert!(is_rar(&rar4));
+    assert!(is_rar(&rar5));
+    assert!(is_7z(&seven));
+    assert!(!is_rar(&seven));
+    assert!(!is_7z(&rar5));
+    assert!(!is_rar(&zip));
+}

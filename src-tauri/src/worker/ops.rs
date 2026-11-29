@@ -346,6 +346,12 @@ impl Context {
             std::env::set_var("MIYIN_TEMP", data_root.join("temp"));
         }
 
+        // 提权进程不一定继承 UI 的 MIYIN_7Z；按数据根重新准备内置 7-Zip，
+        // 否则 RAR / 7z 包会退回 PATH 里的 7z（用户没装就解不开）。
+        crate::sevenzip::prepare_for_startup(&miyin_core::library::DataPaths::new(
+            data_root.clone(),
+        ));
+
         Ok(Self {
             library: Library::new(&data_root),
             installation,

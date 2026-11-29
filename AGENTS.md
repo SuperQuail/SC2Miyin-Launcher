@@ -651,8 +651,10 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 
 ### 14.8 任意打包形式与导入三层
 
-- **容器不挑**：zip 原生读；7z / rar / tar / … 统一交给内嵌 7-Zip（见下），
-  不再调用系统自带的 `tar` / `unrar`。见 `campaign/contents.rs`。
+- **容器不挑**：zip 原生读；tar 走系统 `tar` 的清单快路径；RAR / 7z / 其它交给内嵌
+  7-Zip 整包解压。**RAR / 7z 不走 tar**：tar 的清单输出是本地编码（中文 Windows 为 GBK），
+  中文条目名会乱码，预检按名字回读会失败。提权助手在写操作前也会准备 `MIYIN_7Z`。
+  见 `campaign/contents.rs`。
 - **内嵌 7-Zip**：7-Zip 26.05 的 `7z.exe` / `7z.dll` / `7zFM.exe` / `7zG.exe` 放在
   `src-tauri/assets/7zip/`，构建时 `include_bytes!` 进 exe，运行时解到
   `<数据根>/tools/7zip-2605/`（数据根不可写时退回 `%LOCALAPPDATA%\net.miyin.launcher\tools\7zip-2605\`），
