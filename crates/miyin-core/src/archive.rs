@@ -44,7 +44,10 @@ pub fn program() -> Result<PathBuf> {
         .map(PathBuf::from)
         .or_else(debug_asset)
         .ok_or_else(|| Error::SevenZip("没有拿到内置 7-Zip 的路径".to_string()))?;
-    if !path.is_file() {
+    // 裸程序名（调试构建从 PATH 找到的）交给系统解析，不能用 is_file 验；
+    // MIYIN_7Z 永远是绝对路径，所以这条只在测试与 cargo run 时用得上。
+    let bare = path.components().count() == 1 && !path.is_absolute();
+    if !bare && !path.is_file() {
         return Err(Error::SevenZip(format!(
             "内置 7-Zip 不在 {}",
             path.display()
