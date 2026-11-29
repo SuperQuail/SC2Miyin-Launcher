@@ -36,6 +36,20 @@ jobs:
           pnpm -C ui install --frozen-lockfile
           pnpm -C ui build
 
+      - name: 版本号与 tag 一致
+        # 踩过：三个版本文件里有的改了、有的因「同尺寸 + mtime 未变」被 git 漏掉，
+        # 结果 tag 是 a22、exe 报 a21。出包前先对一遍，对不上就不发。
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $ui = (Get-Content ui/package.json -Raw | ConvertFrom-Json).version
+          $tauri = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          Write-Host "tag=$tag cargo=$cargo ui=$ui tauri=$tauri"
+          if ($cargo -ne $tag -or $ui -ne $tag -or $tauri -ne $tag) {
+            throw "版本号与 tag 不一致（tag=$tag cargo=$cargo ui=$ui tauri=$tauri），拒绝出包"
+          }
+
       - name: 构建 release
         # release 必须带 custom-protocol，否则不会把 ui/dist 内嵌进二进制
         run: |
