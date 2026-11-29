@@ -1,0 +1,498 @@
+//! 压缩包读写的唯一入口：内置的 7-Zip。
+//!
+//! 读（列清单 / 读单个条目 / 整包解压）与写（打 zip）都交给它：
+//! 一个实现、一套编码处理、一套加密处理，读完与写出不会各自为政。
+//!
+//! # 没有回退
+//!
+//! 只认环境变量 MIYIN_7Z（启动器启动时把内嵌的 7-Zip 解到数据根，并把路径写进它）。
+//! 找不到就说明程序自己的准备流程失败了 —— 回退到 PATH 里的 7z 只会把
+//! 「程序坏了」伪装成「用户没装 7-Zip」，所以这里直接报错（见 AGENTS 14.8）。
+//!
+//! # 编码
+//!
+//! 所有调用都带 -sccUTF-8：7-Zip 默认按系统本地编码输出（中文 Windows 是 GBK），
+//! 中文条目名会变成乱码，按名字回读条目就再也对不上。
+//!
+//! # 密码
+//!
+//! 一律显式传 -p（没有密码就传空的）：缺了它，加密包会让 7-Zip 等键盘输入，
+//! 界面上看起来就是卡死。
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use crate::error::{Error, Result};
+
+mod staging;
+
+pub use staging::Staging;
+
+/// 缺密码时给用户看的那句话（各处提示保持一致）。
+const NEED_PASSWORD: &str = "这个压缩包有密码，请输入密码后再导入";
+
+/// 内置 7z.exe 的路径。
+///
+/// 启动器启动时把内嵌的 7-Zip 解到数据根，并把路径写进 MIYIN_7Z —— 那是**唯一**的来源。
+/// 找不到就是程序自己的准备流程失败了，直接报错（见 module 注释）。
+///
+/// 调试构建里额外认仓库里的那份资产：cargo test / cargo run 不会走启动器的准备流程，
+/// 没这一条，所有压缩包测试都得各自去设环境变量。release 构建没有这条，线上仍然只认 MIYIN_7Z。
+pub fn program() -> Result<PathBuf> {
+    let path = std::env::var_os("MIYIN_7Z")
+        .map(PathBuf::from)
+        .or_else(debug_asset)
+        .ok_or_else(|| Error::SevenZip("没有拿到内置 7-Zip 的路径".to_string()))?;
+    if !path.is_file() {
+        return Err(Error::SevenZip(format!(
+            "内置 7-Zip 不在 {}",
+            path.display()
+        )));
+    }
+    Ok(path)
+}
+
+/// 调试构建里仓库自带的那份 7z.exe。
+#[cfg(debug_assertions)]
+fn debug_asset() -> Option<PathBuf> {
+    Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/assets/7zip/7z.exe"))
+        .filter(|path| path.is_file())
+}
+
+/// release 构建里没有仓库资产这回事。
+#[cfg(not(debug_assertions))]
+fn debug_asset() -> Option<PathBuf> {
+    None
+}
+
+/// 7-Zip 清单里的一个条目。
+#[derive(Debug, Clone)]
+pub struct RawEntry {
+    /// 包内路径（正斜杠）。
+    pub name: String,
+    /// 解压后的字节数。
+    pub size: u64,
+    /// 是不是目录。
+    pub is_dir: bool,
+    /// 这一条是不是加密的。
+    pub encrypted: bool,
+}
+
+/// 列出包里的条目（不解压）。
+pub fn list(archive: &Path, password: Option<&str>) -> Result<Vec<RawEntry>> {
+    let output = run(&[
+        "l".into(),
+        "-slt".into(),
+        "-sccUTF-8".into(),
+        password_arg(password),
+        archive.into(),
+    ])?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    if !output.status.success() {
+        return Err(classify(&failure_text(&stdout, &output), password));
+    }
+
+    let entries = parse_listing(&stdout);
+    if entries.iter().any(|entry| entry.encrypted) {
+        // 清单能读不代表内容能读：加密条目的名字在中央目录里，密码只拦解压那一步。
+        // 所以这里必须自己判一次，否则「有密码」会被当成「读得出来」，
+        // 一路错到解压才炸，界面也不会去问密码。
+        match password {
+            None => return Err(Error::PasswordRequired(NEED_PASSWORD.to_string())),
+            Some(password) => verify_password(archive, password)?,
+        }
+    }
+    Ok(entries)
+}
+
+/// 用 7-Zip 的测试模式验密码（只解压校验，不落盘）。
+fn verify_password(archive: &Path, password: &str) -> Result<()> {
+    let output = run(&[
+        "t".into(),
+        "-sccUTF-8".into(),
+        password_arg(Some(password)),
+        archive.into(),
+    ])?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let text = failure_text(&String::from_utf8_lossy(&output.stdout), &output);
+    Err(classify(&text, Some(password)))
+}
+
+/// 读出一个条目的全部字节。
+pub fn read_entry(archive: &Path, name: &str, password: Option<&str>) -> Result<Vec<u8>> {
+    let output = run(&[
+        "e".into(),
+        "-so".into(),
+        "-y".into(),
+        "-sccUTF-8".into(),
+        password_arg(password),
+        archive.into(),
+        name.into(),
+    ])?;
+
+    if output.status.success() {
+        return Ok(output.stdout);
+    }
+    let text = failure_text(&String::from_utf8_lossy(&output.stdout), &output);
+    Err(classify(&text, password))
+}
+
+/// 把一个条目解到 target（大文件不必先读进内存）。
+pub fn extract_entry(
+    archive: &Path,
+    name: &str,
+    target: &Path,
+    password: Option<&str>,
+) -> Result<()> {
+    let temp = TempDir::new("entry")?;
+    let output = run(&[
+        "e".into(),
+        "-y".into(),
+        "-sccUTF-8".into(),
+        output_arg(temp.path()),
+        password_arg(password),
+        archive.into(),
+        name.into(),
+    ])?;
+    if !output.status.success() {
+        let text = failure_text(&String::from_utf8_lossy(&output.stdout), &output);
+        return Err(classify(&text, password));
+    }
+
+    // 7-Zip 的 e 只写基名，不还原目录结构
+    let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    let unpacked = temp.path().join(base);
+    if !unpacked.is_file() {
+        return Err(Error::PackageRejected(format!("读不出包里的 {name}")));
+    }
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    crate::platform::move_path(&unpacked, target)
+}
+
+/// 把整个包解到 destination。
+///
+/// 先列一遍清单：越界条目（..、绝对路径、盘符）在这里就整体拒绝，
+/// 而不是指望解压器替我们挡住。
+pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Result<()> {
+    for entry in list(archive, password)? {
+        if !is_safe_name(&entry.name) {
+            return Err(Error::PackageRejected(format!(
+                "压缩包内存在越界路径条目，已拒绝安装：{}",
+                entry.name
+            )));
+        }
+    }
+
+    std::fs::create_dir_all(destination)?;
+    let output = run(&[
+        "x".into(),
+        "-y".into(),
+        "-sccUTF-8".into(),
+        output_arg(destination),
+        password_arg(password),
+        archive.into(),
+    ])?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let text = failure_text(&String::from_utf8_lossy(&output.stdout), &output);
+    Err(classify(&text, password))
+}
+
+/// 把 staging 目录整个打成 zip（target 已存在时先删掉）。
+///
+/// -mcu=on 让 7-Zip 用 UTF-8 记条目名 —— 包里全是从库目录抄来的中文名，
+/// 少了它，别家工具读出来就是乱码。
+pub fn create_zip(staging: &Path, target: &Path) -> Result<()> {
+    if target.exists() {
+        std::fs::remove_file(target)?;
+    }
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let mut command = Command::new(program()?);
+    command.current_dir(staging);
+    command
+        .arg("a")
+        .arg("-tzip")
+        .arg("-mcu=on")
+        .arg("-mx=5")
+        .arg(target)
+        .arg(".");
+    crate::platform::hide_console(&mut command);
+
+    let output = command
+        .output()
+        .map_err(|error| Error::SevenZip(format!("无法启动内置 7-Zip：{error}")))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(Error::PackageRejected(format!(
+        "打包失败：{}",
+        failure_text(&String::from_utf8_lossy(&output.stdout), &output)
+    )))
+}
+
+/// 解压 / 打包用的临时目录，离开作用域自动删掉。
+pub struct TempDir(PathBuf);
+
+impl TempDir {
+    /// 在 MIYIN_TEMP（启动器设为数据根下的 temp）里开一个唯一目录；
+    /// 没有这个变量（CLI / 测试）才退回系统临时目录。
+    pub fn new(tag: &str) -> Result<Self> {
+        let base_dir = std::env::var_os("MIYIN_TEMP")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let base = base_dir.join(format!(
+            "miyin-{tag}-{}-{}",
+            std::process::id(),
+            crate::library::unique_suffix()
+        ));
+        std::fs::create_dir_all(&base)?;
+        Ok(Self(base))
+    }
+
+    /// 目录路径。
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// 跑一条 7-Zip 命令（控制台不弹窗）。
+fn run(args: &[OsString]) -> Result<Output> {
+    let mut command = Command::new(program()?);
+    command.args(args);
+    // 从界面点导入时闪一个黑框很难看
+    crate::platform::hide_console(&mut command);
+    command
+        .output()
+        .map_err(|error| Error::SevenZip(format!("无法启动内置 7-Zip：{error}")))
+}
+
+/// 测试用：内置 7z.exe 的路径（资产不在就返回 None，别把测试变成环境检查）。
+#[cfg(test)]
+pub(crate) fn bundled_for_tests() -> Option<PathBuf> {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../src-tauri/assets/7zip/7z.exe")
+        .canonicalize()
+        .ok()
+        .filter(|path| path.is_file())
+}
+
+/// 测试用：把 MIYIN_7Z 指向给定路径（调用方自己保证串行）。
+#[cfg(test)]
+pub(crate) fn use_for_tests(path: &Path) {
+    // SAFETY: 调用方都持有 LOCK，测试里没有并发读这个变量。
+    unsafe { std::env::set_var("MIYIN_7Z", path) };
+}
+
+/// -p 加上密码；没有密码时传空的，别让 7-Zip 等键盘输入。
+fn password_arg(password: Option<&str>) -> OsString {
+    OsString::from(format!("-p{}", password.unwrap_or("")))
+}
+
+/// -o 加上目录（7-Zip 的开关与值之间不带空格）。
+fn output_arg(directory: &Path) -> OsString {
+    let mut value = OsString::from("-o");
+    value.push(directory);
+    value
+}
+
+/// 7-Zip 把诊断信息写在 stdout，出错细节有时在 stderr，两处都收。
+fn failure_text(stdout: &str, output: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    format!("{stdout}\n{stderr}").trim().to_string()
+}
+
+/// 把 7-Zip 的输出归成两类：密码问题，或者包本身读不了。
+fn classify(text: &str, password: Option<&str>) -> Error {
+    let lower = text.to_lowercase();
+    let about_password =
+        lower.contains("password") || lower.contains("encrypted") || text.contains("密码");
+    if about_password {
+        return if password.is_some() {
+            Error::WrongPassword
+        } else {
+            Error::PasswordRequired(NEED_PASSWORD.to_string())
+        };
+    }
+
+    let detail = text
+        .lines()
+        .map(str::trim)
+        .find(|line| {
+            !line.is_empty() && !line.starts_with("7-Zip") && !line.starts_with("Scanning")
+        })
+        .unwrap_or("原因不明")
+        .to_string();
+    Error::PackageRejected(format!("压缩包读不出来：{detail}"))
+}
+
+/// 条目名能不能安全落到盘上：不许绝对路径、盘符，也不许 ..
+pub(crate) fn is_safe_name(name: &str) -> bool {
+    let normalized = name.replace('\\', "/");
+    if normalized.starts_with('/') {
+        return false;
+    }
+    if normalized.len() > 1 && normalized.as_bytes()[1] == b':' {
+        return false;
+    }
+    !normalized.split('/').any(|part| part == "..")
+}
+
+/// 解析 7z l -slt 的输出。
+///
+/// 分隔线之前是压缩包自身的信息，之后每条是一段 键 = 值。
+fn parse_listing(text: &str) -> Vec<RawEntry> {
+    let mut entries = Vec::new();
+    let mut started = false;
+
+    // 7-Zip 在 Windows 上按 CRLF 输出：先归一，否则「空行」根本对不上
+    let normalized = text.replace("\r\n", "\n");
+    for block in normalized.split("\n\n") {
+        let mut path: Option<String> = None;
+        let mut size = 0u64;
+        let mut folder = false;
+        let mut dir_attr = false;
+        let mut encrypted = false;
+
+        for line in block.lines() {
+            let line = line.trim_end_matches('\r');
+            if line.trim() == "----------" {
+                started = true;
+                continue;
+            }
+            let Some((key, value)) = line.split_once(" = ") else {
+                continue;
+            };
+            match key.trim() {
+                "Path" => path = Some(value.to_string()),
+                "Size" => size = value.trim().parse().unwrap_or(0),
+                "Folder" => folder = value.trim() == "+",
+                // zip 里是 `D_ drwxr-xr-x`，7z 里是 `D` —— 只认开头的 D
+                "Attributes" => {
+                    dir_attr = value.split_whitespace().any(|item| item.starts_with('D'))
+                }
+                "Encrypted" => encrypted = value.trim() == "+",
+                _ => {}
+            }
+        }
+
+        let Some(path) = path else { continue };
+        if !started {
+            continue;
+        }
+        let name = path.replace('\\', "/").trim_end_matches('/').to_string();
+        if name.is_empty() {
+            continue;
+        }
+        entries.push(RawEntry {
+            is_dir: folder || dir_attr,
+            name,
+            size,
+            encrypted,
+        });
+    }
+
+    entries
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_listing() -> String {
+        [
+            "7-Zip 24.09 (x64) : Copyright (c) 1999-2024 Igor Pavlov : 2024-11-29",
+            "Scanning the drive for archives:",
+            "1 file, 397 bytes (1 KiB)",
+            "",
+            "Listing archive: a.rar",
+            "",
+            "--",
+            "Path = a.rar",
+            "Type = Rar5",
+            "Physical Size = 397",
+            "",
+            "----------",
+            "Path = 肉鸽之翼Hags50版-新阵营.txt",
+            "Folder = -",
+            "Size = 300",
+            "Encrypted = +",
+            "",
+            "Path = maps\\01.SC2Map",
+            "Folder = -",
+            "Size = 4",
+            "Encrypted = -",
+            "",
+        ]
+        .join("\n")
+    }
+
+    #[test]
+    fn listing_skips_the_archive_header_and_keeps_utf8_names() {
+        let entries = parse_listing(&sample_listing());
+        assert_eq!(entries.len(), 2, "压缩包自身那份不算条目");
+        assert_eq!(entries[0].name, "肉鸽之翼Hags50版-新阵营.txt");
+        assert_eq!(entries[0].size, 300);
+        assert!(entries[0].encrypted);
+        assert!(!entries[0].is_dir);
+        assert_eq!(entries[1].name, "maps/01.SC2Map", "反斜杠要归一成正斜杠");
+    }
+
+    #[test]
+    fn directories_are_recognised_by_attribute() {
+        // 7z 格式没有 Folder 行，只能看 Attributes 里的 D
+        let text = [
+            "x",
+            "",
+            "----------",
+            "",
+            "Path = pack",
+            "Size = 0",
+            "Attributes = D_ drwxr-xr-x",
+        ]
+        .join("\n");
+        let entries = parse_listing(&text);
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].is_dir);
+    }
+
+    #[test]
+    fn unsafe_entry_names_are_refused() {
+        assert!(is_safe_name("maps/01.SC2Map"));
+        assert!(!is_safe_name("../evil.txt"));
+        assert!(!is_safe_name("/abs.txt"));
+        assert!(!is_safe_name("C:/windows/system32/x.dll"));
+        assert!(!is_safe_name("a/../../b"));
+    }
+
+    #[test]
+    fn password_failures_are_typed() {
+        assert!(matches!(
+            classify("ERROR: Wrong password : a.txt", Some("x")),
+            Error::WrongPassword
+        ));
+        assert!(matches!(
+            classify("Cannot open encrypted archive. Wrong password?", None),
+            Error::PasswordRequired(_)
+        ));
+        assert!(matches!(
+            classify("ERROR: a.zip is not archive", None),
+            Error::PackageRejected(_)
+        ));
+    }
+}

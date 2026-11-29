@@ -22,11 +22,11 @@ mod tests;
 pub use miyin::MIYIN_DIR;
 pub use patch::export_patch;
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::archive::Staging;
 use crate::error::{Error, Result};
 use crate::library::compose::{self, ComposedFile, Layer};
 use crate::library::{Library, Variant};
@@ -154,15 +154,13 @@ pub fn export(
     if let Some(parent) = options.destination.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let file = std::fs::File::create(&options.destination)?;
-    let mut zip = zip::ZipWriter::new(file);
-
+    // 先铺进暂存目录，最后交给内置 7-Zip 压一次（见 crate::archive）。
+    let staging = Staging::new()?;
     let written = match plan.format {
-        ExportFormat::Miyin => miyin::write(&mut zip, library, slot_slug, variant, &plan)?,
-        ExportFormat::Scnexus => scnexus::write(&mut zip, variant, &plan)?,
+        ExportFormat::Miyin => miyin::write(&staging, library, slot_slug, variant, &plan)?,
+        ExportFormat::Scnexus => scnexus::write(&staging, variant, &plan)?,
     };
-
-    zip.finish().map_err(zip_error)?;
+    staging.pack(&options.destination)?;
 
     Ok(ExportReport {
         path: options.destination.clone(),
@@ -344,76 +342,30 @@ pub(super) fn loss(kind: &str, label: &str, detail: impl Into<String>) -> Export
     }
 }
 
-/// 统一的 zip 写入选项：Deflated，够用。
-pub(super) fn zip_options() -> zip::write::SimpleFileOptions {
-    zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated)
-}
-
-/// zip 错误统一包成 IO 错误（领域层不关心 zip 的细分错误类型）。
-pub(super) fn zip_error(error: zip::result::ZipError) -> Error {
-    Error::Io(std::io::Error::other(error.to_string()))
-}
-
 /// 写一个文本条目。
-pub(super) fn write_text<W: Write + std::io::Seek>(
-    zip: &mut zip::ZipWriter<W>,
-    name: &str,
-    content: &str,
-) -> Result<()> {
-    zip.start_file(name, zip_options()).map_err(zip_error)?;
-    zip.write_all(content.as_bytes())?;
-    Ok(())
+pub(super) fn write_text(staging: &Staging, name: &str, content: &str) -> Result<()> {
+    staging.write_text(name, content)
 }
 
-/// 把一个文件或目录树写进 zip（`name` 是 zip 内的相对路径）。
-pub(super) fn add_path<W: Write + std::io::Seek>(
-    zip: &mut zip::ZipWriter<W>,
+/// 把一个文件或目录树放进包里的 `name` 下（写进去的文件数记进 `files`）。
+pub(super) fn add_path(
+    staging: &Staging,
     source: &Path,
     name: &str,
     files: &mut usize,
 ) -> Result<()> {
-    if source.is_dir() {
-        return add_tree(zip, source, name, files);
-    }
-
-    zip.start_file(name, zip_options()).map_err(zip_error)?;
-    let mut input = std::fs::File::open(source)?;
-    std::io::copy(&mut input, zip)?;
-    *files += 1;
+    *files += staging.add_path(source, name)?;
     Ok(())
 }
 
-/// 把一棵目录树写进 zip（保持内部结构）。
-pub(super) fn add_tree<W: Write + std::io::Seek>(
-    zip: &mut zip::ZipWriter<W>,
+/// 把一棵目录树放进包里的 `prefix` 下（保持内部结构）。
+pub(super) fn add_tree(
+    staging: &Staging,
     root: &Path,
     prefix: &str,
     files: &mut usize,
 ) -> Result<()> {
-    for entry in walkdir::WalkDir::new(root)
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-    {
-        let Ok(relative) = entry.path().strip_prefix(root) else {
-            continue;
-        };
-        if relative.as_os_str().is_empty() {
-            continue;
-        }
-        let name = format!("{prefix}/{}", relative.to_string_lossy().replace('\\', "/"));
-
-        if entry.file_type().is_dir() {
-            zip.add_directory(format!("{name}/"), zip_options())
-                .map_err(zip_error)?;
-            continue;
-        }
-
-        zip.start_file(&name, zip_options()).map_err(zip_error)?;
-        let mut input = std::fs::File::open(entry.path())?;
-        std::io::copy(&mut input, zip)?;
-        *files += 1;
-    }
-
+    *files += staging.add_path(root, prefix)?;
     Ok(())
 }
 

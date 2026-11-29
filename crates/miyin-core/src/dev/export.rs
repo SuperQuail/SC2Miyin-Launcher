@@ -8,7 +8,6 @@
 //! 也就是"镜像包"形态 —— 导入时的布局分析（`package::layout`）认得出来，
 //! 落点不用重新猜。
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -93,28 +92,21 @@ pub fn export(
     files: &[ExportFile],
     mut on_progress: impl FnMut(usize, usize),
 ) -> Result<ExportReport> {
-    let file = std::fs::File::create(dest)?;
     if files.is_empty() {
         return Err(Error::PackageRejected("一个都没勾".to_string()));
     }
 
-    let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
+    // 先铺进暂存目录，最后交给 7-Zip 压一次（见 crate::archive）。
+    let staging = crate::archive::Staging::new()?;
 
     let mut bytes = 0u64;
     let mut written = 0usize;
-    let mut dirs: Vec<String> = Vec::new();
 
-    // 元数据先写：它是"这是什么包"的唯一凭据，绝不能因为后面出错就没了
-    zip.start_file("metadata.json", options)?;
-    zip.write_all(metadata_json(meta)?.as_bytes())?;
-
-    // 再补一份 CCM 认的 `metadata.txt`（键=值）。
+    staging.write_text("metadata.json", &metadata_json(meta)?)?;
+    // 再补一份 CCM 认的 metadata.txt（键=值）。
     // 解析器**优先读 JSON**（字段更全），所以这份是给别家工具看的 ——
     // 我们一直说"尽量对 CCM 兼容"，包里连一份 CCM 元数据都没有是说不过去的。
-    zip.start_file("metadata.txt", options)?;
-    zip.write_all(ccm_metadata(meta).as_bytes())?;
+    staging.write_text("metadata.txt", &ccm_metadata(meta))?;
 
     let total = files.len();
     for item in files {
@@ -130,12 +122,9 @@ pub fn export(
         // 目录：只写一个目录项 —— **空目录就是这么进包的**
         if item.is_dir {
             if !source.is_dir() {
-                return Err(Error::PackageRejected(format!("找不到目录：{}", item.abs)));
+                return Err(Error::PackageRejected(format!("未找到目录：{}", item.abs)));
             }
-            if !dirs.contains(&entry) {
-                zip.add_directory(format!("{entry}/"), options)?;
-                dirs.push(entry);
-            }
+            staging.add_dir(&entry)?;
             written += 1;
             on_progress(written, total);
             continue;
@@ -143,29 +132,18 @@ pub fn export(
 
         if !source.is_file() {
             // 勾的东西中途没了 —— 明确报错，别悄悄少一个文件
-            return Err(Error::PackageRejected(format!("找不到文件：{}", item.abs)));
+            return Err(Error::PackageRejected(format!("未找到文件：{}", item.abs)));
         }
 
-        // 补父目录项
-        let mut prefix = String::new();
-        for part in entry.split('/').take(entry.split('/').count() - 1) {
-            prefix.push_str(part);
-            prefix.push('/');
-            let dir = prefix.trim_end_matches('/').to_string();
-            if !dirs.contains(&dir) {
-                zip.add_directory(format!("{dir}/"), options)?;
-                dirs.push(dir);
-            }
-        }
-
-        zip.start_file(&entry, options)?;
-        let mut input = std::fs::File::open(&source)?;
-        bytes += std::io::copy(&mut input, &mut zip)?;
+        staging.add_path(&source, &entry)?;
+        bytes += std::fs::metadata(&source)
+            .map(|meta| meta.len())
+            .unwrap_or(0);
         written += 1;
         on_progress(written, total);
     }
 
-    zip.finish()?;
+    staging.pack(dest)?;
 
     // 自检：把自己刚写出来的包交给真正的解析器读一遍
     Ok(ExportReport {
@@ -629,9 +607,15 @@ mod tests {
         )
         .expect("导出");
 
+        // 7-Zip 打包时按目录树顺序写（目录项在前），所以「第一条」不再是我们能定的；
+        // 这条断言改为守住真正的要求：元数据确实在包里，且两条都在。
         let archive = std::fs::File::open(&dest).expect("开包");
         let mut zip = zip::ZipArchive::new(archive).expect("读包");
-        assert_eq!(zip.by_index(0).expect("第一条").name(), "metadata.json");
+        let names: Vec<String> = (0..zip.len())
+            .map(|index| zip.by_index(index).expect("条目").name().to_string())
+            .collect();
+        assert!(names.contains(&"metadata.json".to_string()), "{names:?}");
+        assert!(names.contains(&"metadata.txt".to_string()), "{names:?}");
     }
 
     #[test]

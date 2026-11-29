@@ -1,7 +1,10 @@
 //! 把模组打包导出成 zip（单条 / 多版本）。
+//!
+//! 打包统一交给内置 7-Zip（见 crate::archive）：先把内容铺进暂存目录再一次压好。
 
 use std::path::Path;
 
+use crate::archive::Staging;
 use crate::error::{Error, Result};
 use crate::safety;
 
@@ -17,36 +20,10 @@ pub fn export(data: &Path, id: &str, target: &Path) -> Result<()> {
         return Err(Error::PackageRejected("模组文件已不存在".to_string()));
     }
 
-    let file = std::fs::File::create(target)?;
-    let mut zip = zip::ZipWriter::new(file);
-    let options: zip::write::FileOptions<'_, ()> =
-        zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let staging = Staging::new()?;
+    let wrote = staging.add_path(&dir, &record.id)?;
+    staging.pack(target)?;
 
-    let mut wrote = 0usize;
-    for entry in walkdir::WalkDir::new(&dir)
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-    {
-        let relative = entry
-            .path()
-            .strip_prefix(&dir)
-            .map_err(|_| Error::PackageRejected("路径越界".to_string()))?;
-        let name = relative.to_string_lossy().replace('\\', "/");
-        if name.is_empty() {
-            continue;
-        }
-
-        if entry.file_type().is_dir() {
-            zip.add_directory(format!("{name}/"), options)?;
-        } else {
-            zip.start_file(name, options)?;
-            let mut input = std::fs::File::open(entry.path())?;
-            std::io::copy(&mut input, &mut zip)?;
-            wrote += 1;
-        }
-    }
-
-    zip.finish()?;
     if wrote == 0 {
         let _ = std::fs::remove_file(target);
         return Err(Error::PackageRejected("模组目录为空".to_string()));
@@ -59,14 +36,7 @@ pub fn export(data: &Path, id: &str, target: &Path) -> Result<()> {
 /// 为什么要能挑：一个模组攒了十几个版本之后，全打包出去又大又没人要；
 /// 而「把 1.0 和 1.3 一起发过去让人对比」是很实际的需求。
 ///
-/// 包里的摆法：
-///
-/// `@text
-/// <名字>/
-/// ├── mods.txt          索引：这个包里带了哪些版本
-/// ├── 1.0/             各版本的完整内容
-/// └── 1.3/
-/// `@
+/// 包里的摆法：顶层是模组名，下面 mods.txt 索引 + 每个版本一个目录。
 pub fn export_many(data: &Path, ids: &[String], target: &Path) -> Result<usize> {
     if ids.is_empty() {
         return Err(Error::PackageRejected("未选择任何版本".to_string()));
@@ -83,31 +53,17 @@ pub fn export_many(data: &Path, ids: &[String], target: &Path) -> Result<usize> 
     let title = crate::campaign::sanitize::sanitize_dir_name(&records[0].name)
         .unwrap_or_else(|| "mod".to_string());
 
-    let file = std::fs::File::create(target)?;
-    let mut zip = zip::ZipWriter::new(file);
-    let options: zip::write::FileOptions<'_, ()> =
-        zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let staging = Staging::new()?;
 
     // 索引
-    let mut index = String::new();
-    index.push_str(
-        "# 这个模组包里带了以下版本
-",
-    );
+    let mut index = String::from("# 这个模组包里带了以下版本\n");
     if let Some(modid) = records[0].modid.as_deref() {
-        index.push_str(&format!(
-            "modid={modid}
-"
-        ));
+        index.push_str(&format!("modid={modid}\n"));
     }
-    index.push_str(&format!(
-        "title={title}
-"
-    ));
+    index.push_str(&format!("title={title}\n"));
     for record in &records {
         index.push_str(&format!(
-            "version={}    # 原始目录 {}，{} MB
-",
+            "version={}    # 原始目录 {}，{} MB\n",
             record
                 .version
                 .clone()
@@ -116,8 +72,7 @@ pub fn export_many(data: &Path, ids: &[String], target: &Path) -> Result<usize> 
             record.size_bytes / 1024 / 1024
         ));
     }
-    zip.start_file(format!("{title}/mods.txt"), options)?;
-    std::io::Write::write_all(&mut zip, index.as_bytes())?;
+    staging.write_text(&format!("{title}/mods.txt"), &index)?;
 
     let mut written = 0usize;
     for record in &records {
@@ -130,32 +85,11 @@ pub fn export_many(data: &Path, ids: &[String], target: &Path) -> Result<usize> 
         let label = crate::campaign::sanitize::sanitize_dir_name(&label)
             .unwrap_or_else(|| record.id.clone());
 
-        for entry in walkdir::WalkDir::new(&dir)
-            .into_iter()
-            .filter_map(std::result::Result::ok)
-        {
-            let relative = entry
-                .path()
-                .strip_prefix(&dir)
-                .map_err(|_| Error::PackageRejected("路径越界".to_string()))?;
-            let name = relative.to_string_lossy().replace('\\', "/");
-            if name.is_empty() {
-                continue;
-            }
-            let name = format!("{title}/{label}/{name}");
-
-            if entry.file_type().is_dir() {
-                zip.add_directory(format!("{name}/"), options)?;
-            } else {
-                zip.start_file(name, options)?;
-                let mut input = std::fs::File::open(entry.path())?;
-                std::io::copy(&mut input, &mut zip)?;
-                written += 1;
-            }
-        }
+        written += staging.add_path(&dir, &format!("{title}/{label}"))?;
     }
 
-    zip.finish()?;
+    staging.pack(target)?;
+
     if written == 0 {
         let _ = std::fs::remove_file(target);
         return Err(Error::PackageRejected("选中的版本目录都是空的".to_string()));

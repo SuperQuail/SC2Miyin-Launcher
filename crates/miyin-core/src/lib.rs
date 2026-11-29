@@ -9,6 +9,7 @@
 //! **约束**：本 crate 不得依赖任何 GUI 框架，也不得直接与用户交互
 //! （见 `AGENTS.md` §4 依赖方向）。
 
+pub mod archive;
 pub mod campaign;
 pub mod dev;
 pub mod error;

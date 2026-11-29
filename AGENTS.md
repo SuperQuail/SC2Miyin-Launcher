@@ -651,8 +651,14 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 
 ### 14.8 任意打包形式与导入三层
 
-- **容器不挑**：zip 原生读；7z / rar / tar / … 统一交给内嵌 7-Zip（见下），
-  不再调用系统自带的 `tar` / `unrar`。见 `campaign/contents.rs`。
+- **压缩包只走内置 7-Zip**：读（列清单 / 单条读 / 整包解压）与写（打 zip）都集中在
+  `crates/miyin-core/src/archive.rs`，不再原生解 zip、也不再调系统 `tar` / `unrar` ——
+  一套编码与加密处理，中文名不会在两种实现之间解出不同结果。
+  `campaign/contents.rs` 只负责把 7-Zip 的清单翻成条目、以及把目录当包读。
+- **没有回退**：只认 `MIYIN_7Z`。拿不到就报 `Error::SevenZip`（程序自身故障），
+  不回退 PATH —— 那会把「程序坏了」伪装成「用户没装 7-Zip」。
+  调试构建额外认仓库里的资产，方便 `cargo test`。
+- **打包方式是「先铺暂存目录、再一次压好」**：导出期间会多占一份磁盘，换来只维护一套写逻辑。
 - **内嵌 7-Zip**：7-Zip 26.05 的 `7z.exe` / `7z.dll` / `7zFM.exe` / `7zG.exe` 放在
   `src-tauri/assets/7zip/`，构建时 `include_bytes!` 进 exe，运行时解到
   `<数据根>/tools/7zip-2605/`（数据根不可写时退回 `%LOCALAPPDATA%\net.miyin.launcher\tools\7zip-2605\`），
@@ -664,8 +670,8 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
   `SetWindowRgn` 把 `WRY_WEBVIEW` 裁到只剩顶栏 —— 我们的顶栏仍由页面渲染，顶栏里会出现
   「退出 7-Zip」按钮（`close_sevenzip` 给 7zFM 发 WM_CLOSE）。压缩/解压/测试都用 7-Zip
   自己的界面，不另写一套。
-- **解压只走内置 7-Zip**：`UNPACKERS` 只剩内嵌的 `7z.exe`，不再调用系统 `tar` / `unrar`；
-  加密包也用 7z 的 `-p`。
+- **加密包**：一律显式传 `-p`（没密码就传空的），否则加密包会让 7-Zip 等键盘输入、
+  界面看起来就是卡死。密码由 7-Zip 的测试模式（`t`）验，验不过就是 `WrongPassword`。
 - **星际枢纽托管检测**：读 `%APPDATA%\@scnexus\app-main\SCNexusStorage` 的
   `store-profile.json` / `store-campaign.json` / `store-campaign-active.json`，
   扫 `<LIBRARY_ROOT>/*/metadata.json` 与 store 点名的 CCM 目录；卡片标「来自于：星际枢纽」，
