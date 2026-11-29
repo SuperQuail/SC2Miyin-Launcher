@@ -283,7 +283,9 @@ fn run(args: &[OsString]) -> Result<Output> {
 }
 
 /// 测试用：内置 7z.exe 的路径（资产不在就返回 None，别把测试变成环境检查）。
-#[cfg(test)]
+///
+/// 只有 Windows 上的测试会用 —— 7-Zip 资产是 Windows 的可执行文件。
+#[cfg(all(test, windows))]
 pub(crate) fn bundled_for_tests() -> Option<PathBuf> {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../src-tauri/assets/7zip/7z.exe")
@@ -293,7 +295,7 @@ pub(crate) fn bundled_for_tests() -> Option<PathBuf> {
 }
 
 /// 测试用：把 MIYIN_7Z 指向给定路径（调用方自己保证串行）。
-#[cfg(test)]
+#[cfg(all(test, windows))]
 pub(crate) fn use_for_tests(path: &Path) {
     // SAFETY: 调用方都持有 LOCK，测试里没有并发读这个变量。
     unsafe { std::env::set_var("MIYIN_7Z", path) };
