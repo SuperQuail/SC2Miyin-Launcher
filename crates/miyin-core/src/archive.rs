@@ -59,9 +59,14 @@ pub fn program() -> Result<PathBuf> {
 /// Linux 上跑不了，那里用发行版的 p7zip 跑测试。release 构建没有这条（见下）。
 #[cfg(debug_assertions)]
 fn debug_asset() -> Option<PathBuf> {
-    let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/assets/7zip/7z.exe");
-    if bundled.is_file() {
-        return Some(bundled);
+    // 仓库资产是 Windows 可执行文件：Linux 上文件虽然也在，但跑不了
+    // （直接执行会得到 Permission denied，而不是「找不到」）。
+    if cfg!(windows) {
+        let bundled =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/assets/7zip/7z.exe");
+        if bundled.is_file() {
+            return Some(bundled);
+        }
     }
     // PATH 里有没有 7z：跑一次 i 子命令，跑得起来才算有
     let output = Command::new("7z").arg("i").output().ok()?;
