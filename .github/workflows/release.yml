@@ -39,15 +39,27 @@ jobs:
       - name: 版本号与 tag 一致
         # 踩过：三个版本文件里有的改了、有的因「同尺寸 + mtime 未变」被 git 漏掉，
         # 结果 tag 是 a22、exe 报 a21。出包前先对一遍，对不上就不发。
+        #
+        # 注意两种写法：tag 用紧凑写法（0.1.0a22），文件里是 semver（0.1.0-alpha.22），
+        # 它们**等价**（见 update::version）。这里先把 tag 归一成 semver 再比，
+        # 否则每次预发行都会误报。
         shell: pwsh
         run: |
+          if ($env:GITHUB_REF -notlike 'refs/tags/*') {
+            Write-Host '不是 tag 触发，跳过版本校验'
+            exit 0
+          }
           $tag = "${{ github.ref_name }}".TrimStart('v')
+          $expected = if ($tag -match '^(\d+\.\d+\.\d+)(a|b|rc)(\d+)$') {
+            $label = switch ($Matches[2]) { 'a' { 'alpha' } 'b' { 'beta' } default { 'rc' } }
+            "$($Matches[1])-$label.$($Matches[3])"
+          } else { $tag }
           $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
           $ui = (Get-Content ui/package.json -Raw | ConvertFrom-Json).version
           $tauri = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-          Write-Host "tag=$tag cargo=$cargo ui=$ui tauri=$tauri"
-          if ($cargo -ne $tag -or $ui -ne $tag -or $tauri -ne $tag) {
-            throw "版本号与 tag 不一致（tag=$tag cargo=$cargo ui=$ui tauri=$tauri），拒绝出包"
+          Write-Host "tag=$tag expected=$expected cargo=$cargo ui=$ui tauri=$tauri"
+          if ($cargo -ne $expected -or $ui -ne $expected -or $tauri -ne $expected) {
+            throw "版本号与 tag 不一致（tag=$tag expected=$expected cargo=$cargo ui=$ui tauri=$tauri），拒绝出包"
           }
 
       - name: 构建 release
