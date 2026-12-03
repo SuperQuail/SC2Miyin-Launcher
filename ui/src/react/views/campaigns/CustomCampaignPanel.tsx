@@ -117,7 +117,6 @@ export function CustomCampaignPanel({
 
   /** 面板只展示**会被同步**的模组；勾选状态在「模组」页。 */
   const mountedMods = mods.filter((entry) => entry.mounted);
-  const unmountedCount = mods.length - mountedMods.length;
   const mainMap = choice?.path ?? null;
 
   function toggleGroup(title: string): void {
@@ -226,10 +225,8 @@ export function CustomCampaignPanel({
           <div className="banner__body">
             <h3 className="banner__title">{variant.name}</h3>
             <p className="banner__sub">
-              {active
-                ? "已启用。再次点击按钮可停用，并从游戏目录移除本战役写入的文件。"
-                : "尚未启用。点「已停用」按钮启用后，即可直接启动游戏。"}
-              {maps.length > 0 && <>共 {maps.length} 张地图</>}
+              {active ? "已启用" : "未启用"}
+              {maps.length > 0 && <> · {maps.length} 张地图</>}
             </p>
           </div>
           <div className="banner__actions">
@@ -249,7 +246,7 @@ export function CustomCampaignPanel({
               title={active ? "点击停用：从游戏目录移除本战役写入的文件" : "点击启用：将本战役写入游戏目录"}
               onClick={() => void toggleActive()}
             >
-              {active ? "已启用" : "已停用"}
+              {active ? "已启用" : "启用"}
             </button>
             <button
               className="btn btn-primary banner__btn"
@@ -281,15 +278,12 @@ export function CustomCampaignPanel({
           </p>
         )}
 
-        {/* 模组只读：勾选在「模组」页，启动器在启动时自己同步 */}
         <div className="mount">
           <div className="mount__head">
-            <span className="mount__title">已勾选的模组</span>
+            <span className="mount__title">关联的模组</span>
             {mountedMods.length > 0 && <span className="mount__count">{mountedMods.length} 个</span>}
           </div>
-          <p className="mount__hint">
-            模组由启动器自动管理，这里只展示已勾选的模组；需要调整请到「模组」页。
-          </p>
+          <p className="mount__hint">以下为本战役使用的mod</p>
           {mountedMods.length > 0 ? (
             <ul className="mount__list">
               {mountedMods.map((entry) => (
@@ -303,12 +297,7 @@ export function CustomCampaignPanel({
               ))}
             </ul>
           ) : (
-            <p className="mount__empty">这个战役没有已勾选的模组。</p>
-          )}
-          {unmountedCount > 0 && (
-            <p className="mount__hint">
-              另有 {unmountedCount} 个模组未勾选，不会随这个战役同步；需要的话请到「模组」页勾选。
-            </p>
+            <p className="mount__empty">这个战役没有关联的模组。</p>
           )}
         </div>
 
