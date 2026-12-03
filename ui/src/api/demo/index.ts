@@ -9,6 +9,7 @@ import type { LauncherApi } from "../types";
 
 import { campaignDemo } from "./campaign";
 import { devDemo } from "./dev";
+import { hotkeysDemo } from "./hotkeys";
 import { installDemo } from "./install";
 import { modDemo } from "./mods";
 import { patchesDemo } from "./patches";
@@ -22,6 +23,7 @@ export const demo: LauncherApi = {
   ...patchesDemo,
   ...savesDemo,
   ...modDemo,
+  ...hotkeysDemo,
   ...installDemo,
   ...updateDemo,
   ...devDemo,

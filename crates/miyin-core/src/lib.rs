@@ -11,8 +11,10 @@
 
 pub mod archive;
 pub mod campaign;
+pub mod campaign_hotkeys;
 pub mod dev;
 pub mod error;
+pub mod hotkeys;
 pub mod hub;
 pub mod library;
 pub mod net;

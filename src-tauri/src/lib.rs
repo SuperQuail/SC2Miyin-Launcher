@@ -14,7 +14,7 @@ use miyin_core::update::net::NetworkSettings;
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 
-use commands::{campaign, dev, mods, patch, saves, scnexus, settings, ui, window};
+use commands::{campaign, dev, hotkeys, mods, patch, saves, scnexus, settings, ui, window};
 use platform::{install_crash_hook, panic_text};
 
 // 命令层按领域拆到 commands/，平台相关实现拆到 platform.rs —— 这里只留状态与启动。
@@ -540,6 +540,12 @@ pub fn run() {
             saves::backup_saves,
             saves::restore_saves,
             saves::list_save_backups,
+            hotkeys::list_hotkey_profiles,
+            hotkeys::read_hotkey_profile,
+            hotkeys::update_hotkey_profile,
+            hotkeys::list_campaign_hotkeys,
+            hotkeys::list_campaign_units,
+            hotkeys::update_campaign_hotkeys,
             campaign::preview_activation,
             campaign::activation_conflicts,
             campaign::deactivate_all_campaigns,

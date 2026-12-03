@@ -1,0 +1,534 @@
+/* 快捷键设置：命令卡 / 键帽 / 录制条 / 冲突（页面壳见 hotkeys.css）。 */
+
+/* ---------- 命令卡 ---------- */
+
+.hotkeys__board {
+  padding: 16px 18px 14px;
+}
+
+.hotkeys__board--empty {
+  padding: 34px 18px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--on-surface-variant);
+}
+
+.hotkeys__board-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.hotkeys__board-title {
+  margin: 0;
+  font-size: 15px;
+}
+
+.hotkeys__board-sub {
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+.hotkeys__board-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+.hk-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hk-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 82px;
+  padding: 9px;
+  border: 1px solid color-mix(in srgb, var(--outline) 62%, transparent);
+  border-radius: var(--radius-md);
+  background: linear-gradient(165deg, var(--surface-2), var(--surface-1));
+  text-align: left;
+  transition: border-color var(--duration) var(--ease), box-shadow var(--duration) var(--ease),
+    transform var(--duration) var(--ease);
+}
+
+.hk-cell:not(.hk-cell--empty):hover {
+  border-color: var(--outline-strong);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-1);
+}
+
+.hk-cell--empty {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--outline) 45%, transparent);
+  background: transparent;
+  opacity: 0.55;
+}
+
+.hk-cell--on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.hk-cell--editing {
+  border-color: var(--accent);
+  animation: hk-pulse 1.5s ease-in-out infinite;
+}
+
+.hk-cell--conflict {
+  border-color: color-mix(in srgb, var(--danger) 58%, var(--outline));
+}
+
+.hk-cell__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.hk-cell__badge {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hk-cell__badge[data-kind="build"] {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.hk-cell__badge[data-kind="upgrade"] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.hk-cell__badge[data-kind="ability"] {
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--danger-soft));
+  color: color-mix(in srgb, var(--accent) 70%, var(--danger));
+}
+
+.hk-cell__keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.hk-cell__count {
+  font-size: 9px;
+  color: var(--on-surface-variant);
+}
+
+.hk-cell__name {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--on-surface);
+  word-break: break-word;
+}
+
+.hk-cell__flag {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+/* ---------- 键帽 ---------- */
+
+.hk-keys {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1px;
+}
+
+.hk-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.hk-keys__sep {
+  margin: 0 3px;
+  font-size: 10px;
+  color: var(--outline-strong);
+}
+
+.hk-keys__part {
+  display: inline-flex;
+  align-items: center;
+}
+
+.hk-keys__plus {
+  margin: 0 2px;
+  font-size: 10px;
+  color: var(--on-surface-variant);
+}
+
+.hk-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 21px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--outline) 90%, transparent);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--surface-1);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--on-surface);
+  line-height: 1;
+}
+
+.hk-keys--compact .hk-key {
+  min-width: 18px;
+  height: 19px;
+  padding: 0 5px;
+  font-size: 10px;
+}
+
+.hk-unbound {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--on-surface-variant);
+}
+
+/* ---------- 录制 ---------- */
+
+.hk-recorder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--accent-softer);
+  font-size: 12.5px;
+  color: var(--accent-pressed);
+}
+
+.hk-recorder__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: hk-blink 1s ease-in-out infinite;
+}
+
+.hk-recorder__label {
+  font-weight: 600;
+}
+
+.hk-recorder__idle {
+  color: var(--on-surface-variant);
+}
+
+.hk-recorder__hint {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--on-surface-variant);
+}
+
+.hk-recorder__cancel {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.hk-recorder__cancel:hover {
+  background: var(--accent-soft);
+}
+
+/* ---------- 详情行 ---------- */
+
+.hk-detail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  row-gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
+  min-height: 38px;
+}
+
+.hk-qc {
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.hk-detail__name {
+  min-width: 110px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.hk-detail__keys {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hk-detail__combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 3px;
+  border-radius: 6px;
+}
+
+.hk-detail__combo + .hk-detail__combo::before {
+  content: "/";
+  margin-right: 4px;
+  font-size: 10px;
+  color: var(--outline-strong);
+}
+
+.hk-detail__combo:hover {
+  background: var(--surface-2);
+}
+
+.hk-key-hit {
+  display: inline-flex;
+  padding: 1px 2px;
+  border-radius: 5px;
+}
+
+.hk-key-hit:hover {
+  background: var(--accent-softer);
+}
+
+.hk-key-remove {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 2px;
+  border-radius: 50%;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--danger);
+  opacity: 0;
+  transition: opacity var(--duration) var(--ease);
+}
+
+.hk-detail__combo:hover .hk-key-remove,
+.hk-key-remove:focus-visible {
+  opacity: 1;
+}
+
+.hk-key-remove:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.hk-detail__spacer {
+  flex: 1;
+}
+
+.hk-detail__empty {
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+/* ---------- 全局热键 ---------- */
+
+.hk-globals {
+  display: flex;
+  flex-direction: column;
+}
+
+.hk-global {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 22px;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
+  text-align: left;
+}
+
+.hk-global__keys {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.hk-global__combo {
+  display: inline-flex;
+  align-items: center;
+}
+
+.hk-global__combo .hk-key-remove {
+  opacity: 0;
+}
+
+.hk-global__combo:hover .hk-key-remove {
+  opacity: 1;
+}
+
+.hk-global__add {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.hk-global__add:hover {
+  background: var(--accent-softer);
+}
+
+.hk-global:last-child {
+  border-bottom: none;
+}
+
+.hk-global:hover {
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
+
+.hk-global__name {
+  font-size: 12.5px;
+}
+
+.hk-global__flag {
+  right: 2px;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+
+/* ---------- 冲突 ---------- */
+
+.hk-conflicts {
+  padding: 14px 18px 12px;
+}
+
+.hk-conflicts__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.hk-conflicts__title {
+  margin: 0;
+  font-size: 13px;
+}
+
+.hk-conflicts__count {
+  font-size: 11.5px;
+  color: var(--on-surface-variant);
+}
+
+.hk-conflict {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+.hk-conflict__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+  flex: none;
+}
+
+.hk-conflict__scope {
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.hk-conflict__arrow {
+  color: var(--outline-strong);
+}
+
+.hk-conflict__spacer {
+  flex: 1;
+}
+
+.hk-conflict__cmd {
+  padding: 0 2px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--on-surface);
+  text-align: left;
+}
+
+.hk-conflict__cmd:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.hk-conflict__key {
+  display: inline-flex;
+  padding: 1px;
+  border-radius: var(--radius-sm);
+}
+
+.hk-conflict__key:hover {
+  outline: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+@keyframes hk-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes hk-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 26%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+}

@@ -6,6 +6,7 @@
 
 pub(crate) mod campaign;
 pub(crate) mod dev;
+pub(crate) mod hotkeys;
 pub(crate) mod mods;
 pub(crate) mod patch;
 pub(crate) mod saves;

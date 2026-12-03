@@ -67,6 +67,46 @@ export interface ActivationConflict {
   variant_name: string;
 }
 
+/** 一个 `.SC2Hotkeys` 文件。 */
+export interface HotkeyProfileInfo {
+  account: string | null;
+  name: string;
+  path: string;
+  modified: number;
+  size: number;
+}
+
+/** 热键档里的一行（`section` 为小写段名）。 */
+export interface HotkeyEntry {
+  section: string;
+  id: string;
+  value: string;
+}
+
+/** 战役命令卡上的一格。 */
+export interface CampaignUnitCommand {
+  button: string;
+  name: string;
+  key: string;
+  slot: number;
+}
+
+/** 战役里的一个单位及其命令卡按键。 */
+export interface CampaignUnit {
+  id: string;
+  name: string;
+  /** 来源模组/地图，用于分组筛选。 */
+  group: string;
+  commands: CampaignUnitCommand[];
+}
+
+/** 战役 `GameHotkeys.txt` 里的一条默认热键。 */
+export interface CampaignHotkeyEntry {
+  file: string;
+  button: string;
+  key: string;
+}
+
 export interface LauncherApi {
   detectInstallation(): Promise<Installation | null>;
   /** 拉起（或复用）管理员助手；返回是否已就绪（用户取消 UAC 时是 false）。 */
@@ -245,6 +285,23 @@ export interface LauncherApi {
   pickExportPath(defaultName: string): Promise<string | null>;
 
   /** 当前程序版本。 */
+  /** 扫描账号与离线目录下的全部 `.SC2Hotkeys`。 */
+  listHotkeyProfiles(): Promise<HotkeyProfileInfo[]>;
+  /** 读取并解析一个热键档。 */
+  readHotkeyProfile(path: string): Promise<HotkeyEntry[]>;
+  /** 只改点名的条目；写前备份。 */
+  updateHotkeyProfile(path: string, changes: HotkeyEntry[]): Promise<HotkeyEntry[]>;
+  /** 解析某个已安装战役自带的默认热键。 */
+  listCampaignHotkeys(slot: string, variantId: string): Promise<CampaignHotkeyEntry[]>;
+  /** 按单位归组解析战役命令卡与默认键。 */
+  listCampaignUnits(slot: string, variantId: string): Promise<CampaignUnit[]>;
+  /** 修改战役默认热键；写前备份。 */
+  updateCampaignHotkeys(
+    slot: string,
+    variantId: string,
+    changes: CampaignHotkeyEntry[],
+  ): Promise<CampaignHotkeyEntry[]>;
+
   appVersion(): Promise<string>;
   networkSettings(): Promise<NetworkSettings>;
   setNetworkSettings(settings: NetworkSettings): Promise<void>;
