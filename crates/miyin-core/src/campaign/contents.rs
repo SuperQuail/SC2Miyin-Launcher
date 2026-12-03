@@ -174,7 +174,20 @@ impl Contents {
 }
 
 /// 把 source 下的内容按 strip 段前缀搬到 destination。
+///
+/// 常见形态（包只多套一层目录）走**整目录搬**：一万多个文件逐个 rename 在 Windows 上
+/// 要几分钟（每个文件都要过一次安全校验），而目录搬只要几次 rename。
 fn copy_stripped(source: &Path, destination: &Path, strip: usize) -> Result<()> {
+    if let Some(root) = stripped_root(source, strip) {
+        for item in std::fs::read_dir(&root)?.flatten() {
+            let name = item.file_name();
+            let target = crate::safety::ensure_within(destination, &destination.join(&name))?;
+            crate::platform::move_path(&item.path(), &target)?;
+        }
+        return Ok(());
+    }
+
+    // 兜底：内容根不是唯一一条目录链（同一层有多个条目）时只能按条目逐个搬。
     let mut collected = Vec::new();
     collect_dir(source, source, &mut collected)?;
 
@@ -195,6 +208,20 @@ fn copy_stripped(source: &Path, destination: &Path, strip: usize) -> Result<()> 
     }
 
     Ok(())
+}
+
+/// 顺着 strip 层唯一目录往下走；某一层不是一个目录、或有多个条目时返回 None。
+fn stripped_root(source: &Path, strip: usize) -> Option<PathBuf> {
+    let mut current = source.to_path_buf();
+    for _ in 0..strip {
+        let mut entries = std::fs::read_dir(&current).ok()?.flatten();
+        let first = entries.next()?;
+        if entries.next().is_some() || !first.path().is_dir() {
+            return None;
+        }
+        current = first.path();
+    }
+    Some(current)
 }
 
 /// 递归收集目录：返回 (包内相对路径, 磁盘路径)。
