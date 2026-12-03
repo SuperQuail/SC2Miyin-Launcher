@@ -4,18 +4,22 @@ import { installWebviewGuards } from "./api/webview";
 
 import { App } from "./react/app/App";
 import { installStartupGuards } from "./react/app/startup";
+import { applyInitialStyle } from "./react/state/useStyle";
 import { applyInitialTheme } from "./react/state/useTheme";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/tailwind.css";
 import "./styles/ripple.css";
 import "./react/app/shell.css";
+import "./styles/ring-style.css";
 
 // 先装兜底：下面任何一步炸掉（包括 render 里抛），用户看到的都不该是一片白
 installStartupGuards();
 
 // 首屏主题要在 render 之前贴上去，否则会先按浅色画一帧
 applyInitialTheme(location.search);
+// 同上：样式也要在首帧之前贴到 <html> 上
+applyInitialStyle(location.search);
 
 const container = document.getElementById("app");
 if (!container) throw new Error("找不到挂载点 #app");
