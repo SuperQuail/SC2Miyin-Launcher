@@ -15,6 +15,7 @@ import type {
 } from "../../../api/types";
 import { useDevMode } from "../../lib/devMode";
 import { usePermissionGate } from "../../state/usePermission";
+import { useStyleMode } from "../../state/useStyle";
 import { Button, Sheet } from "../../ui";
 import { ToolsPanel } from "./ToolsPanel";
 import { UpdatePanel } from "./UpdatePanel";
@@ -74,6 +75,7 @@ export interface SettingsViewProps {
  */
 export function SettingsView(props: SettingsViewProps) {
   const { installation, saves, saveIsolation, saveBackups, busy, actions } = props;
+  const [styleMode, setStyleMode] = useStyleMode();
   const [devMode, setDevMode] = useDevMode();
   /** 提权闸门：「全部停用」也是写盘动作。 */
   const permission = usePermissionGate();
@@ -120,6 +122,29 @@ export function SettingsView(props: SettingsViewProps) {
 
   return (
     <div className="page">
+      <section className="card panel stylepick">
+        <header className="panel__head">
+          <h3 className="panel__title">界面样式</h3>
+        </header>
+        <div className="stylepick__options">
+          {[
+            { id: "classic" as const, name: "经典", hint: "现有配色、圆角与留白" },
+            { id: "ring" as const, name: "Ring UI", hint: "JetBrains 紧凑控件风格" },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={"stylepick__item" + (styleMode === item.id ? " stylepick__item--on" : "")}
+              aria-pressed={styleMode === item.id}
+              onClick={() => setStyleMode(item.id)}
+            >
+              <span className="stylepick__name">{item.name}</span>
+              <span className="stylepick__hint">{item.hint}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
       <section className="card panel">
         <header className="panel__head">
           <h3 className="panel__title">游戏目录</h3>
