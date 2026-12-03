@@ -22,6 +22,10 @@ import type {
   GameLaunch,
   GameModEntry,
   ImportPreview,
+  CampaignHotkeyEntry,
+  CampaignUnit,
+  HotkeyEntry,
+  HotkeyProfileInfo,
   Installation,
   InstalledCampaign,
   LauncherApi,
@@ -203,6 +207,17 @@ const desktop: LauncherApi = {
   setModEnabled: (id, enabled) => invoke<string[]>("set_mod_enabled", { id, enabled }),
   readDoc: (slot, variantId) =>
     invoke<ArrayBuffer>("read_doc", { slot, variantId }),
+
+  listHotkeyProfiles: () => invoke<HotkeyProfileInfo[]>("list_hotkey_profiles"),
+  readHotkeyProfile: (path) => invoke<HotkeyEntry[]>("read_hotkey_profile", { path }),
+  updateHotkeyProfile: (path, changes) =>
+    invoke<HotkeyEntry[]>("update_hotkey_profile", { path, changes }),
+  listCampaignHotkeys: (slot, variantId) =>
+    invoke<CampaignHotkeyEntry[]>("list_campaign_hotkeys", { slot, variantId }),
+  listCampaignUnits: (slot, variantId) =>
+    invoke<CampaignUnit[]>("list_campaign_units", { slot, variantId }),
+  updateCampaignHotkeys: (slot, variantId, changes) =>
+    invoke<CampaignHotkeyEntry[]>("update_campaign_hotkeys", { slot, variantId, changes }),
 
   appVersion: () => invoke<string>("app_version"),
   takeMountWarnings: () => invoke<string[]>("take_mount_warnings"),

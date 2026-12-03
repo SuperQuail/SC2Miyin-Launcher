@@ -80,7 +80,12 @@
   background: color-mix(in srgb, var(--success) 75%, transparent);
 }
 .campaigns-custom .banner__state.is-off {
-  color: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+.campaigns-custom .banner__state.is-off:hover {
+  background: rgba(255, 255, 255, 0.24);
 }
 .campaigns-custom .custom__main, .campaigns-custom .custom__warn {
   margin: 0;

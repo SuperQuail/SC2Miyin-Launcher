@@ -10,6 +10,8 @@ const TABS: { id: ViewId; label: string }[] = [
   // 自制战役是**另一个顶层选项**，不是「战役」里的一个分组 ——
   // 两类的玩法根本不同（一个由游戏驱动，一个得用编辑器打开）
   { id: "custom", label: "自制战役" },
+  // 快捷键设置：演示页，档位只存前端（见 views/hotkeys）。
+  { id: "hotkeys", label: "快捷键设置" },
   // 转盘：抽一部来玩。现在是技术验证页，只有示例数据（见 views/wheel）。
   { id: "wheel", label: "转盘" },
   { id: "mods", label: "模组" },

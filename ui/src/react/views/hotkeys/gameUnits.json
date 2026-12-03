@@ -1,0 +1,9239 @@
+[
+ {
+  "id": "Protoss_Adept",
+  "name": "Adept",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Adept",
+    "commands": [
+     {
+      "id": "AdeptPhaseShift/Adept",
+      "name": "Psionic Transfer",
+      "hotkey": "F",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Shade",
+    "commands": [
+     {
+      "id": "Move",
+      "name": "Move",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MoveHoldPosition",
+      "name": "Hold Position",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "MovePatrol",
+      "name": "Patrol",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "AdeptPhaseShift/Adept",
+    "name": "Psionic Transfer",
+    "hotkey": "F",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "Move",
+    "name": "Move",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "MoveHoldPosition",
+    "name": "Hold Position",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "MovePatrol",
+    "name": "Patrol",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Assimilator",
+  "name": "Assimilator",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Assimilator",
+    "commands": [
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Carrier",
+  "name": "Carrier",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Carrier",
+    "commands": [
+     {
+      "id": "Interceptor/Carrier",
+      "name": "Build Interceptor",
+      "hotkey": "I",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Interceptor/Carrier",
+    "name": "Build Interceptor",
+    "hotkey": "I",
+    "slot": 10,
+    "kind": "build"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_CyberneticsCore",
+  "name": "Cybernetics Core",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Cybernetics Core",
+    "commands": [
+     {
+      "id": "ProtossAirWeaponsLevel1/CyberneticsCore",
+      "name": "Upgrade Air Weapons",
+      "hotkey": "E",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ProtossAirArmorLevel1/CyberneticsCore",
+      "name": "Upgrade Air Armor",
+      "hotkey": "A",
+      "slot": 1,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ResearchWarpGate/CyberneticsCore",
+      "name": "Research Warp Gate",
+      "hotkey": "G",
+      "slot": 10,
+      "kind": "upgrade"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "ProtossAirWeaponsLevel1/CyberneticsCore",
+    "name": "Upgrade Air Weapons",
+    "hotkey": "E",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ProtossAirArmorLevel1/CyberneticsCore",
+    "name": "Upgrade Air Armor",
+    "hotkey": "A",
+    "slot": 1,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ResearchWarpGate/CyberneticsCore",
+    "name": "Research Warp Gate",
+    "hotkey": "G",
+    "slot": 10,
+    "kind": "upgrade"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_DarkShrine",
+  "name": "Dark Shrine",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Dark Shrine",
+    "commands": [
+     {
+      "id": "ResearchDarkTemplarBlink/DarkShrine",
+      "name": "Research Shadow Stride",
+      "hotkey": "B",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "ResearchDarkTemplarBlink/DarkShrine",
+    "name": "Research Shadow Stride",
+    "hotkey": "B",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_DarkTemplar",
+  "name": "Dark Templar",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Dark Templar",
+    "commands": [
+     {
+      "id": "DarkTemplarBlink/DarkTemplar",
+      "name": "Shadow Stride",
+      "hotkey": "B",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "AWrp",
+      "name": "Archon Warp",
+      "hotkey": "C",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "DarkTemplarBlink/DarkTemplar",
+    "name": "Shadow Stride",
+    "hotkey": "B",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "AWrp",
+    "name": "Archon Warp",
+    "hotkey": "C",
+    "slot": 13,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Disruptor",
+  "name": "Disruptor",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Disruptor",
+    "commands": [
+     {
+      "id": "PurificationNovaTargeted/Disruptor",
+      "name": "Purification Nova",
+      "hotkey": "V",
+      "slot": 10,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "PurificationNovaTargeted/Disruptor",
+    "name": "Purification Nova",
+    "hotkey": "V",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_FleetBeacon",
+  "name": "Fleet Beacon",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Fleet Beacon",
+    "commands": [
+     {
+      "id": "AnionPulseCrystals/FleetBeacon",
+      "name": "Research Anion Pulse-Crystals",
+      "hotkey": "R",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ResearchVoidRaySpeedUpgrade/FleetBeacon",
+      "name": "Research Flux Vanes",
+      "hotkey": "F",
+      "slot": 1,
+      "kind": "upgrade"
+     },
+     {
+      "id": "TempestResearchGroundAttackUpgrade/FleetBeacon",
+      "name": "Research Tectonic Destabilizers",
+      "hotkey": "T",
+      "slot": 2,
+      "kind": "upgrade"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "AnionPulseCrystals/FleetBeacon",
+    "name": "Research Anion Pulse-Crystals",
+    "hotkey": "R",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ResearchVoidRaySpeedUpgrade/FleetBeacon",
+    "name": "Research Flux Vanes",
+    "hotkey": "F",
+    "slot": 1,
+    "kind": "upgrade"
+   },
+   {
+    "id": "TempestResearchGroundAttackUpgrade/FleetBeacon",
+    "name": "Research Tectonic Destabilizers",
+    "hotkey": "T",
+    "slot": 2,
+    "kind": "upgrade"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Forge",
+  "name": "Forge",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Forge",
+    "commands": [
+     {
+      "id": "ProtossGroundWeaponsLevel1/Forge",
+      "name": "Upgrade Ground Weapons",
+      "hotkey": "G",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ProtossGroundArmorLevel1/Forge",
+      "name": "Upgrade Ground Armor",
+      "hotkey": "A",
+      "slot": 1,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ProtossShieldsLevel1/Forge",
+      "name": "Upgrade Shields",
+      "hotkey": "S",
+      "slot": 2,
+      "kind": "upgrade"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "ProtossGroundWeaponsLevel1/Forge",
+    "name": "Upgrade Ground Weapons",
+    "hotkey": "G",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ProtossGroundArmorLevel1/Forge",
+    "name": "Upgrade Ground Armor",
+    "hotkey": "A",
+    "slot": 1,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ProtossShieldsLevel1/Forge",
+    "name": "Upgrade Shields",
+    "hotkey": "S",
+    "slot": 2,
+    "kind": "upgrade"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Gateway",
+  "name": "Gateway",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Gateway",
+    "commands": [
+     {
+      "id": "Zealot",
+      "name": "Warp In Zealot",
+      "hotkey": "Z",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Sentry",
+      "name": "Warp In Sentry",
+      "hotkey": "E",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Stalker",
+      "name": "Warp In Stalker",
+      "hotkey": "S",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "WarpInAdept/Gateway",
+      "name": "Warp In Adept",
+      "hotkey": "H",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "HighTemplar",
+      "name": "Warp In High Templar",
+      "hotkey": "T",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "DarkTemplar",
+      "name": "Warp In Dark Templar",
+      "hotkey": "D",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "UpgradeToWarpGate/Gateway",
+      "name": "Transform to Warp Gate",
+      "hotkey": "G",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Warp Gate",
+    "commands": [
+     {
+      "id": "Zealot",
+      "name": "Warp In Zealot",
+      "hotkey": "Z",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Sentry",
+      "name": "Warp In Sentry",
+      "hotkey": "E",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Stalker",
+      "name": "Warp In Stalker",
+      "hotkey": "S",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "WarpInAdept/WarpGate",
+      "name": "Warp In Adept",
+      "hotkey": "H",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "HighTemplar",
+      "name": "Warp In High Templar",
+      "hotkey": "T",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "DarkTemplar",
+      "name": "Warp In Dark Templar",
+      "hotkey": "D",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "MorphBackToGateway/WarpGate",
+      "name": "Transform to Gateway",
+      "hotkey": "M",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Zealot",
+    "name": "Warp In Zealot",
+    "hotkey": "Z",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Sentry",
+    "name": "Warp In Sentry",
+    "hotkey": "E",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Stalker",
+    "name": "Warp In Stalker",
+    "hotkey": "S",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "WarpInAdept/Gateway",
+    "name": "Warp In Adept",
+    "hotkey": "H",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "HighTemplar",
+    "name": "Warp In High Templar",
+    "hotkey": "T",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "DarkTemplar",
+    "name": "Warp In Dark Templar",
+    "hotkey": "D",
+    "slot": 6,
+    "kind": "ability"
+   },
+   {
+    "id": "Rally",
+    "name": "Set Rally Point",
+    "hotkey": "Y",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "UpgradeToWarpGate/Gateway",
+    "name": "Transform to Warp Gate",
+    "hotkey": "G",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "WarpInAdept/WarpGate",
+    "name": "Warp In Adept",
+    "hotkey": "H",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "MorphBackToGateway/WarpGate",
+    "name": "Transform to Gateway",
+    "hotkey": "M",
+    "slot": 11,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_HighTemplar",
+  "name": "High Templar",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "High Templar",
+    "commands": [
+     {
+      "id": "Feedback/HighTemplar",
+      "name": "Feedback",
+      "hotkey": "F",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "PsiStorm/HighTemplar",
+      "name": "Psionic Storm",
+      "hotkey": "T",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "AWrp",
+      "name": "Archon Warp",
+      "hotkey": "C",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Feedback/HighTemplar",
+    "name": "Feedback",
+    "hotkey": "F",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "PsiStorm/HighTemplar",
+    "name": "Psionic Storm",
+    "hotkey": "T",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "AWrp",
+    "name": "Archon Warp",
+    "hotkey": "C",
+    "slot": 13,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Mothership",
+  "name": "Mothership",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Mothership",
+    "commands": [
+     {
+      "id": "MassRecall/Mothership",
+      "name": "Mass Recall",
+      "hotkey": "R",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "TemporalField/Mothership",
+      "name": "Time Warp",
+      "hotkey": "T",
+      "slot": 11,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "MassRecall/Mothership",
+    "name": "Mass Recall",
+    "hotkey": "R",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "TemporalField/Mothership",
+    "name": "Time Warp",
+    "hotkey": "T",
+    "slot": 11,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_MothershipCore",
+  "name": "Mothership Core",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Mothership Core",
+    "commands": [
+     {
+      "id": "MorphToMothership/MothershipCore",
+      "name": "Upgrade to Mothership",
+      "hotkey": "U",
+      "slot": 5,
+      "kind": "upgrade"
+     },
+     {
+      "id": "MothershipCoreWeapon/MothershipCore",
+      "name": "Photon Overcharge",
+      "hotkey": "F",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "MothershipCoreMassRecall/MothershipCore",
+      "name": "Mass Recall",
+      "hotkey": "R",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "TemporalField/MothershipCore",
+      "name": "Time Warp",
+      "hotkey": "T",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "MorphToMothership/MothershipCore",
+    "name": "Upgrade to Mothership",
+    "hotkey": "U",
+    "slot": 5,
+    "kind": "upgrade"
+   },
+   {
+    "id": "MothershipCoreWeapon/MothershipCore",
+    "name": "Photon Overcharge",
+    "hotkey": "F",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "MothershipCoreMassRecall/MothershipCore",
+    "name": "Mass Recall",
+    "hotkey": "R",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "TemporalField/MothershipCore",
+    "name": "Time Warp",
+    "hotkey": "T",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Nexus",
+  "name": "Nexus",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Nexus",
+    "commands": [
+     {
+      "id": "Probe/Nexus",
+      "name": "Warp In Probe",
+      "hotkey": "E",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Mothership/Nexus",
+      "name": "Warp In Mothership",
+      "hotkey": "M",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "ChronoBoostEnergyCost/Nexus",
+      "name": "Chrono Boost",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "NexusMassRecall/Nexus",
+      "name": "Strategic Recall",
+      "hotkey": "R",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "EnergyRecharge/Nexus",
+      "name": "Energy Recharge",
+      "hotkey": "B",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Probe/Nexus",
+    "name": "Warp In Probe",
+    "hotkey": "E",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Mothership/Nexus",
+    "name": "Warp In Mothership",
+    "hotkey": "M",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Rally",
+    "name": "Set Rally Point",
+    "hotkey": "Y",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "ChronoBoostEnergyCost/Nexus",
+    "name": "Chrono Boost",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "NexusMassRecall/Nexus",
+    "name": "Strategic Recall",
+    "hotkey": "R",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "EnergyRecharge/Nexus",
+    "name": "Energy Recharge",
+    "hotkey": "B",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Observer",
+  "name": "Observer",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Observer",
+    "commands": [
+     {
+      "id": "MorphtoObserverSiege/Observer",
+      "name": "Surveillance Mode",
+      "hotkey": "E",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "MorphtoObserver/Observer",
+      "name": "Observer Mode",
+      "hotkey": "T",
+      "slot": 11,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "MorphtoObserverSiege/Observer",
+    "name": "Surveillance Mode",
+    "hotkey": "E",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "MorphtoObserver/Observer",
+    "name": "Observer Mode",
+    "hotkey": "T",
+    "slot": 11,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Oracle",
+  "name": "Oracle",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Oracle",
+    "commands": [
+     {
+      "id": "OracleRevelation/Oracle",
+      "name": "Revelation",
+      "hotkey": "R",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "OracleBuildStasisTrap/Oracle",
+      "name": "Stasis Ward",
+      "hotkey": "T",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "OracleWeaponOn/Oracle",
+      "name": "Activate Pulsar Beam",
+      "hotkey": "C",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "OracleWeaponOff/Oracle",
+      "name": "Deactivate Pulsar Beam",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "OracleRevelation/Oracle",
+    "name": "Revelation",
+    "hotkey": "R",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "OracleBuildStasisTrap/Oracle",
+    "name": "Stasis Ward",
+    "hotkey": "T",
+    "slot": 11,
+    "kind": "build"
+   },
+   {
+    "id": "OracleWeaponOn/Oracle",
+    "name": "Activate Pulsar Beam",
+    "hotkey": "C",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "OracleWeaponOff/Oracle",
+    "name": "Deactivate Pulsar Beam",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Phoenix",
+  "name": "Phoenix",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Phoenix",
+    "commands": [
+     {
+      "id": "GravitonBeam/Phoenix",
+      "name": "Graviton Beam",
+      "hotkey": "G",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "GravitonBeam/Phoenix",
+    "name": "Graviton Beam",
+    "hotkey": "G",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_PhotonCannon",
+  "name": "Photon Cannon",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Photon Cannon",
+    "commands": [
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Probe",
+  "name": "Probe",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Probe",
+    "commands": [
+     {
+      "id": "GatherProt",
+      "name": "Gather",
+      "hotkey": "G",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "ReturnCargo",
+      "name": "Return Cargo",
+      "hotkey": "C",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "ProtossBuild/Probe",
+      "name": "Warp In Structure",
+      "hotkey": "B",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "ProtossBuildAdvanced/Probe",
+      "name": "Warp In Advanced Structure",
+      "hotkey": "V",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "Spray",
+      "name": "Spray",
+      "hotkey": "Y",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Warp In Structure",
+    "commands": [
+     {
+      "id": "Nexus/Probe",
+      "name": "Warp In Nexus",
+      "hotkey": "N",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Assimilator/Probe",
+      "name": "Warp In Assimilator",
+      "hotkey": "A",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Pylon/Probe",
+      "name": "Warp In Pylon",
+      "hotkey": "E",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "Gateway/Probe",
+      "name": "Warp In Gateway",
+      "hotkey": "G",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "Forge/Probe",
+      "name": "Warp In Forge",
+      "hotkey": "F",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "CyberneticsCore/Probe",
+      "name": "Warp In Cybernetics Core",
+      "hotkey": "Y",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "PhotonCannon/Probe",
+      "name": "Warp In Photon Cannon",
+      "hotkey": "C",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "ShieldBattery/Probe",
+      "name": "Warp In Shield Battery",
+      "hotkey": "B",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Warp In Advanced Structure",
+    "commands": [
+     {
+      "id": "TwilightCouncil/Probe",
+      "name": "Warp In Twilight Council",
+      "hotkey": "C",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stargate/Probe",
+      "name": "Warp In Stargate",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "RoboticsFacility/Probe",
+      "name": "Warp In Robotics Facility",
+      "hotkey": "R",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "TemplarArchive/Probe",
+      "name": "Warp In Templar Archives",
+      "hotkey": "T",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "FleetBeacon/Probe",
+      "name": "Warp In Fleet Beacon",
+      "hotkey": "F",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "RoboticsBay/Probe",
+      "name": "Warp In Robotics Bay",
+      "hotkey": "B",
+      "slot": 7,
+      "kind": "ability"
+     },
+     {
+      "id": "DarkShrine/Probe",
+      "name": "Warp In Dark Shrine",
+      "hotkey": "D",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "GatherProt",
+    "name": "Gather",
+    "hotkey": "G",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "ReturnCargo",
+    "name": "Return Cargo",
+    "hotkey": "C",
+    "slot": 6,
+    "kind": "ability"
+   },
+   {
+    "id": "ProtossBuild/Probe",
+    "name": "Warp In Structure",
+    "hotkey": "B",
+    "slot": 10,
+    "kind": "build"
+   },
+   {
+    "id": "ProtossBuildAdvanced/Probe",
+    "name": "Warp In Advanced Structure",
+    "hotkey": "V",
+    "slot": 11,
+    "kind": "build"
+   },
+   {
+    "id": "Spray",
+    "name": "Spray",
+    "hotkey": "Y",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Nexus/Probe",
+    "name": "Warp In Nexus",
+    "hotkey": "N",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Assimilator/Probe",
+    "name": "Warp In Assimilator",
+    "hotkey": "A",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Pylon/Probe",
+    "name": "Warp In Pylon",
+    "hotkey": "E",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "Gateway/Probe",
+    "name": "Warp In Gateway",
+    "hotkey": "G",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "Forge/Probe",
+    "name": "Warp In Forge",
+    "hotkey": "F",
+    "slot": 6,
+    "kind": "ability"
+   },
+   {
+    "id": "CyberneticsCore/Probe",
+    "name": "Warp In Cybernetics Core",
+    "hotkey": "Y",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "PhotonCannon/Probe",
+    "name": "Warp In Photon Cannon",
+    "hotkey": "C",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "ShieldBattery/Probe",
+    "name": "Warp In Shield Battery",
+    "hotkey": "B",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "TwilightCouncil/Probe",
+    "name": "Warp In Twilight Council",
+    "hotkey": "C",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Stargate/Probe",
+    "name": "Warp In Stargate",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "RoboticsFacility/Probe",
+    "name": "Warp In Robotics Facility",
+    "hotkey": "R",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "TemplarArchive/Probe",
+    "name": "Warp In Templar Archives",
+    "hotkey": "T",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "FleetBeacon/Probe",
+    "name": "Warp In Fleet Beacon",
+    "hotkey": "F",
+    "slot": 6,
+    "kind": "ability"
+   },
+   {
+    "id": "RoboticsBay/Probe",
+    "name": "Warp In Robotics Bay",
+    "hotkey": "B",
+    "slot": 7,
+    "kind": "ability"
+   },
+   {
+    "id": "DarkShrine/Probe",
+    "name": "Warp In Dark Shrine",
+    "hotkey": "D",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Pylon",
+  "name": "Pylon",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Pylon",
+    "commands": [
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_RoboticsBay",
+  "name": "Robotics Bay",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Robotics Bay",
+    "commands": [
+     {
+      "id": "ResearchGraviticBooster/RoboticsBay",
+      "name": "Research Gravitic Boosters",
+      "hotkey": "B",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ResearchGraviticDrive/RoboticsBay",
+      "name": "Research Gravitic Drive",
+      "hotkey": "G",
+      "slot": 1,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ResearchExtendedThermalLance/RoboticsBay",
+      "name": "Research Extended Thermal Lance",
+      "hotkey": "E",
+      "slot": 2,
+      "kind": "upgrade"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "ResearchGraviticBooster/RoboticsBay",
+    "name": "Research Gravitic Boosters",
+    "hotkey": "B",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ResearchGraviticDrive/RoboticsBay",
+    "name": "Research Gravitic Drive",
+    "hotkey": "G",
+    "slot": 1,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ResearchExtendedThermalLance/RoboticsBay",
+    "name": "Research Extended Thermal Lance",
+    "hotkey": "E",
+    "slot": 2,
+    "kind": "upgrade"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_RoboticsFacility",
+  "name": "Robotics Facility",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Robotics Facility",
+    "commands": [
+     {
+      "id": "Observer/RoboticsFacility",
+      "name": "Warp In Observer",
+      "hotkey": "B",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "WarpPrism/RoboticsFacility",
+      "name": "Warp In Warp Prism",
+      "hotkey": "A",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Immortal/RoboticsFacility",
+      "name": "Warp In Immortal",
+      "hotkey": "I",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "Colossus/RoboticsFacility",
+      "name": "Warp In Colossus",
+      "hotkey": "C",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "WarpinDisruptor/RoboticsFacility",
+      "name": "Warp In Disruptor",
+      "hotkey": "D",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Observer/RoboticsFacility",
+    "name": "Warp In Observer",
+    "hotkey": "B",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "WarpPrism/RoboticsFacility",
+    "name": "Warp In Warp Prism",
+    "hotkey": "A",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Immortal/RoboticsFacility",
+    "name": "Warp In Immortal",
+    "hotkey": "I",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "Colossus/RoboticsFacility",
+    "name": "Warp In Colossus",
+    "hotkey": "C",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "WarpinDisruptor/RoboticsFacility",
+    "name": "Warp In Disruptor",
+    "hotkey": "D",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "Rally",
+    "name": "Set Rally Point",
+    "hotkey": "Y",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Sentry",
+  "name": "Sentry",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Sentry",
+    "commands": [
+     {
+      "id": "ForceField/Sentry",
+      "name": "Force Field",
+      "hotkey": "F",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "GuardianShield/Sentry",
+      "name": "Guardian Shield",
+      "hotkey": "G",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "Hallucination/Sentry",
+      "name": "Hallucination",
+      "hotkey": "C",
+      "slot": 12,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Hallucinations",
+    "commands": [
+     {
+      "id": "ProbeHallucination/Sentry",
+      "name": "Summon 4 Probe Hallucinations",
+      "hotkey": "E",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "ZealotHallucination/Sentry",
+      "name": "Summon 2 Zealot Hallucinations",
+      "hotkey": "Z",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "AdeptHallucination/Sentry",
+      "name": "Summon 2 Adept Hallucinations",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "StalkerHallucination/Sentry",
+      "name": "Summon 2 Stalker Hallucinations",
+      "hotkey": "S",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "ImmortalHallucination/Sentry",
+      "name": "Summon Immortal Hallucination",
+      "hotkey": "I",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "HighTemplarHallucination/Sentry",
+      "name": "Summon 2 High Templar Hallucinations",
+      "hotkey": "T",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "ArchonHallucination/Sentry",
+      "name": "Summon Archon Hallucination",
+      "hotkey": "N",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "VoidRayHallucination/Sentry",
+      "name": "Summon Void Ray Hallucination",
+      "hotkey": "V",
+      "slot": 7,
+      "kind": "ability"
+     },
+     {
+      "id": "PhoenixHallucination/Sentry",
+      "name": "Summon Phoenix Hallucination",
+      "hotkey": "X",
+      "slot": 8,
+      "kind": "ability"
+     },
+     {
+      "id": "WarpPrismHallucination/Sentry",
+      "name": "Summon Warp Prism Hallucination",
+      "hotkey": "R",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "OracleHallucination/Sentry",
+      "name": "Summon Oracle Hallucination",
+      "hotkey": "L",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "ColossusHallucination/Sentry",
+      "name": "Summon Colossus Hallucination",
+      "hotkey": "C",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "DisruptorHallucination/Sentry",
+      "name": "Summon Disruptor Hallucination",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "ForceField/Sentry",
+    "name": "Force Field",
+    "hotkey": "F",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "GuardianShield/Sentry",
+    "name": "Guardian Shield",
+    "hotkey": "G",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "Hallucination/Sentry",
+    "name": "Hallucination",
+    "hotkey": "C",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "ProbeHallucination/Sentry",
+    "name": "Summon 4 Probe Hallucinations",
+    "hotkey": "E",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "ZealotHallucination/Sentry",
+    "name": "Summon 2 Zealot Hallucinations",
+    "hotkey": "Z",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "AdeptHallucination/Sentry",
+    "name": "Summon 2 Adept Hallucinations",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "StalkerHallucination/Sentry",
+    "name": "Summon 2 Stalker Hallucinations",
+    "hotkey": "S",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "ImmortalHallucination/Sentry",
+    "name": "Summon Immortal Hallucination",
+    "hotkey": "I",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "HighTemplarHallucination/Sentry",
+    "name": "Summon 2 High Templar Hallucinations",
+    "hotkey": "T",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "ArchonHallucination/Sentry",
+    "name": "Summon Archon Hallucination",
+    "hotkey": "N",
+    "slot": 6,
+    "kind": "ability"
+   },
+   {
+    "id": "VoidRayHallucination/Sentry",
+    "name": "Summon Void Ray Hallucination",
+    "hotkey": "V",
+    "slot": 7,
+    "kind": "ability"
+   },
+   {
+    "id": "PhoenixHallucination/Sentry",
+    "name": "Summon Phoenix Hallucination",
+    "hotkey": "X",
+    "slot": 8,
+    "kind": "ability"
+   },
+   {
+    "id": "WarpPrismHallucination/Sentry",
+    "name": "Summon Warp Prism Hallucination",
+    "hotkey": "R",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "OracleHallucination/Sentry",
+    "name": "Summon Oracle Hallucination",
+    "hotkey": "L",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "ColossusHallucination/Sentry",
+    "name": "Summon Colossus Hallucination",
+    "hotkey": "C",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "DisruptorHallucination/Sentry",
+    "name": "Summon Disruptor Hallucination",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_ShieldBattery",
+  "name": "Shield Battery",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Shield Battery",
+    "commands": [
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "ShieldBatteryRecharge/ShieldBattery",
+      "name": "Restore",
+      "hotkey": "R",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "ShieldBatteryRecharge/ShieldBattery",
+    "name": "Restore",
+    "hotkey": "R",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Stalker",
+  "name": "Stalker",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Stalker",
+    "commands": [
+     {
+      "id": "Blink/Stalker",
+      "name": "Blink",
+      "hotkey": "B",
+      "slot": 10,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Blink/Stalker",
+    "name": "Blink",
+    "hotkey": "B",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Stargate",
+  "name": "Stargate",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Stargate",
+    "commands": [
+     {
+      "id": "Phoenix/Stargate",
+      "name": "Warp In Phoenix",
+      "hotkey": "X",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Oracle/Stargate",
+      "name": "Warp In Oracle",
+      "hotkey": "E",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "VoidRay/Stargate",
+      "name": "Warp In Void Ray",
+      "hotkey": "V",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "Tempest/Stargate",
+      "name": "Warp In Tempest",
+      "hotkey": "T",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "Carrier/Stargate",
+      "name": "Warp In Carrier",
+      "hotkey": "C",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Phoenix/Stargate",
+    "name": "Warp In Phoenix",
+    "hotkey": "X",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Oracle/Stargate",
+    "name": "Warp In Oracle",
+    "hotkey": "E",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "VoidRay/Stargate",
+    "name": "Warp In Void Ray",
+    "hotkey": "V",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "Tempest/Stargate",
+    "name": "Warp In Tempest",
+    "hotkey": "T",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Carrier/Stargate",
+    "name": "Warp In Carrier",
+    "hotkey": "C",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "Rally",
+    "name": "Set Rally Point",
+    "hotkey": "Y",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_TemplarArchives",
+  "name": "Templar Archives",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Templar Archives",
+    "commands": [
+     {
+      "id": "ResearchPsiStorm/TemplarArchive",
+      "name": "Research Psionic Storm",
+      "hotkey": "T",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "ResearchPsiStorm/TemplarArchive",
+    "name": "Research Psionic Storm",
+    "hotkey": "T",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_TwilightCouncil",
+  "name": "Twilight Council",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Twilight Council",
+    "commands": [
+     {
+      "id": "ResearchCharge/TwilightCouncil",
+      "name": "Research Charge",
+      "hotkey": "C",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ResearchStalkerTeleport/TwilightCouncil",
+      "name": "Research Blink",
+      "hotkey": "B",
+      "slot": 1,
+      "kind": "upgrade"
+     },
+     {
+      "id": "AdeptResearchPiercingUpgrade/TwilightCouncil",
+      "name": "Research Resonating Glaives",
+      "hotkey": "A",
+      "slot": 2,
+      "kind": "upgrade"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "ResearchCharge/TwilightCouncil",
+    "name": "Research Charge",
+    "hotkey": "C",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ResearchStalkerTeleport/TwilightCouncil",
+    "name": "Research Blink",
+    "hotkey": "B",
+    "slot": 1,
+    "kind": "upgrade"
+   },
+   {
+    "id": "AdeptResearchPiercingUpgrade/TwilightCouncil",
+    "name": "Research Resonating Glaives",
+    "hotkey": "A",
+    "slot": 2,
+    "kind": "upgrade"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_VoidRay",
+  "name": "Void Ray",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Void Ray",
+    "commands": [
+     {
+      "id": "VoidRaySwarmDamageBoost/VoidRay",
+      "name": "Prismatic Alignment",
+      "hotkey": "E",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "VoidRaySwarmDamageBoost/VoidRay",
+    "name": "Prismatic Alignment",
+    "hotkey": "E",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_WarpPrism",
+  "name": "Warp Prism",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Warp Prism",
+    "commands": [
+     {
+      "id": "PhasingMode/WarpPrism",
+      "name": "Phasing Mode",
+      "hotkey": "E",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "TransportMode/WarpPrism",
+      "name": "Transport Mode",
+      "hotkey": "T",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "BunkerLoad",
+      "name": "Load",
+      "hotkey": "L",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "BunkerUnloadAll",
+      "name": "Unload All",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "PhasingMode/WarpPrism",
+    "name": "Phasing Mode",
+    "hotkey": "E",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "TransportMode/WarpPrism",
+    "name": "Transport Mode",
+    "hotkey": "T",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "BunkerLoad",
+    "name": "Load",
+    "hotkey": "L",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "BunkerUnloadAll",
+    "name": "Unload All",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Protoss_Zealot",
+  "name": "Zealot",
+  "role": "星灵单位",
+  "race": "protoss",
+  "cards": [
+   {
+    "name": "Zealot",
+    "commands": [
+     {
+      "id": "Charge/Zealot",
+      "name": "Charge",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Charge/Zealot",
+    "name": "Charge",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Armory",
+  "name": "Armory",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Armory",
+    "commands": [
+     {
+      "id": "TerranVehicleWeaponsLevel1/Armory",
+      "name": "Upgrade Vehicle Weapons",
+      "hotkey": "E",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "TerranVehicleAndShipPlatingLevel1/Armory",
+      "name": "Upgrade Vehicle and Ship Armor",
+      "hotkey": "V",
+      "slot": 1,
+      "kind": "upgrade"
+     },
+     {
+      "id": "TerranShipWeaponsLevel1/Armory",
+      "name": "Upgrade Ship Weapons",
+      "hotkey": "S",
+      "slot": 5,
+      "kind": "upgrade"
+     },
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Halt",
+      "name": "Halt",
+      "hotkey": "T",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "TerranVehicleWeaponsLevel1/Armory",
+    "name": "Upgrade Vehicle Weapons",
+    "hotkey": "E",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "TerranVehicleAndShipPlatingLevel1/Armory",
+    "name": "Upgrade Vehicle and Ship Armor",
+    "hotkey": "V",
+    "slot": 1,
+    "kind": "upgrade"
+   },
+   {
+    "id": "TerranShipWeaponsLevel1/Armory",
+    "name": "Upgrade Ship Weapons",
+    "hotkey": "S",
+    "slot": 5,
+    "kind": "upgrade"
+   },
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Halt",
+    "name": "Halt",
+    "hotkey": "T",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Banshee",
+  "name": "Banshee",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Banshee",
+    "commands": [
+     {
+      "id": "CloakOnBanshee",
+      "name": "Cloak",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "CloakOff",
+      "name": "Decloak",
+      "hotkey": "D",
+      "slot": 11,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "CloakOnBanshee",
+    "name": "Cloak",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "CloakOff",
+    "name": "Decloak",
+    "hotkey": "D",
+    "slot": 11,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Barracks",
+  "name": "Barracks",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Barracks",
+    "commands": [
+     {
+      "id": "Marine/Barracks",
+      "name": "Train Marine",
+      "hotkey": "A",
+      "slot": 0,
+      "kind": "train"
+     },
+     {
+      "id": "Reaper/Barracks",
+      "name": "Train Reaper",
+      "hotkey": "R",
+      "slot": 1,
+      "kind": "train"
+     },
+     {
+      "id": "Marauder/Barracks",
+      "name": "Train Marauder",
+      "hotkey": "D",
+      "slot": 2,
+      "kind": "train"
+     },
+     {
+      "id": "Ghost/Barracks",
+      "name": "Train Ghost",
+      "hotkey": "G",
+      "slot": 3,
+      "kind": "train"
+     },
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "TechLabBarracks/Barracks",
+      "name": "Build Tech Lab",
+      "hotkey": "X",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "Reactor/Barracks",
+      "name": "Build Reactor",
+      "hotkey": "C",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "Lift",
+      "name": "Lift Off",
+      "hotkey": "L",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Tech Lab",
+    "commands": [
+     {
+      "id": "ResearchShieldWall/BarracksTechLab",
+      "name": "Research Combat Shield",
+      "hotkey": "C",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "Stimpack/BarracksTechLab",
+      "name": "Research Stimpack",
+      "hotkey": "T",
+      "slot": 1,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ResearchPunisherGrenades/BarracksTechLab",
+      "name": "Research Concussive Shells",
+      "hotkey": "G",
+      "slot": 2,
+      "kind": "upgrade"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Flying",
+    "commands": [
+     {
+      "id": "Move",
+      "name": "Move",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MoveHoldPosition",
+      "name": "Hold Position",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "MovePatrol",
+      "name": "Patrol",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "TechLabBarracks/Barracks",
+      "name": "Build Tech Lab",
+      "hotkey": "X",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "Reactor/Barracks",
+      "name": "Build Reactor",
+      "hotkey": "C",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "Land",
+      "name": "Land",
+      "hotkey": "L",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Marine/Barracks",
+    "name": "Train Marine",
+    "hotkey": "A",
+    "slot": 0,
+    "kind": "train"
+   },
+   {
+    "id": "Reaper/Barracks",
+    "name": "Train Reaper",
+    "hotkey": "R",
+    "slot": 1,
+    "kind": "train"
+   },
+   {
+    "id": "Marauder/Barracks",
+    "name": "Train Marauder",
+    "hotkey": "D",
+    "slot": 2,
+    "kind": "train"
+   },
+   {
+    "id": "Ghost/Barracks",
+    "name": "Train Ghost",
+    "hotkey": "G",
+    "slot": 3,
+    "kind": "train"
+   },
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Rally",
+    "name": "Set Rally Point",
+    "hotkey": "Y",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "TechLabBarracks/Barracks",
+    "name": "Build Tech Lab",
+    "hotkey": "X",
+    "slot": 10,
+    "kind": "build"
+   },
+   {
+    "id": "Reactor/Barracks",
+    "name": "Build Reactor",
+    "hotkey": "C",
+    "slot": 11,
+    "kind": "build"
+   },
+   {
+    "id": "Lift",
+    "name": "Lift Off",
+    "hotkey": "L",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "ResearchShieldWall/BarracksTechLab",
+    "name": "Research Combat Shield",
+    "hotkey": "C",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "Stimpack/BarracksTechLab",
+    "name": "Research Stimpack",
+    "hotkey": "T",
+    "slot": 1,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ResearchPunisherGrenades/BarracksTechLab",
+    "name": "Research Concussive Shells",
+    "hotkey": "G",
+    "slot": 2,
+    "kind": "upgrade"
+   },
+   {
+    "id": "Move",
+    "name": "Move",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "MoveHoldPosition",
+    "name": "Hold Position",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "MovePatrol",
+    "name": "Patrol",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Land",
+    "name": "Land",
+    "hotkey": "L",
+    "slot": 13,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Battlecruiser",
+  "name": "Battlecruiser",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Battlecruiser",
+    "commands": [
+     {
+      "id": "YamatoGun",
+      "name": "Yamato Cannon",
+      "hotkey": "Y",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Hyperjump/Battlecruiser",
+      "name": "Tactical Jump",
+      "hotkey": "T",
+      "slot": 11,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "YamatoGun",
+    "name": "Yamato Cannon",
+    "hotkey": "Y",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "Hyperjump/Battlecruiser",
+    "name": "Tactical Jump",
+    "hotkey": "T",
+    "slot": 11,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Bunker",
+  "name": "Bunker",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Bunker",
+    "commands": [
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "Stim",
+      "name": "Use Stimpack",
+      "hotkey": "T",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "BunkerLoad",
+      "name": "Load",
+      "hotkey": "L",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "BunkerUnloadAll",
+      "name": "Unload All",
+      "hotkey": "D",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "Salvage/Bunker",
+      "name": "Salvage",
+      "hotkey": "V",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Rally",
+    "name": "Set Rally Point",
+    "hotkey": "Y",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "Stim",
+    "name": "Use Stimpack",
+    "hotkey": "T",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "BunkerLoad",
+    "name": "Load",
+    "hotkey": "L",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "BunkerUnloadAll",
+    "name": "Unload All",
+    "hotkey": "D",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "Salvage/Bunker",
+    "name": "Salvage",
+    "hotkey": "V",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_CommandCenter",
+  "name": "Command Center",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Command Center",
+    "commands": [
+     {
+      "id": "SCV",
+      "name": "Train SCV",
+      "hotkey": "S",
+      "slot": 0,
+      "kind": "train"
+     },
+     {
+      "id": "OrbitalCommand/CommandCenter",
+      "name": "Upgrade to Orbital Command",
+      "hotkey": "B",
+      "slot": 3,
+      "kind": "upgrade"
+     },
+     {
+      "id": "UpgradeToPlanetaryFortress/CommandCenter",
+      "name": "Upgrade to Planetary Fortress",
+      "hotkey": "P",
+      "slot": 4,
+      "kind": "upgrade"
+     },
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "CommandCenterLoad",
+      "name": "Load",
+      "hotkey": "O",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "CommandCenterUnloadAll",
+      "name": "Unload All",
+      "hotkey": "D",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "Lift",
+      "name": "Lift Off",
+      "hotkey": "L",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Orbital Command",
+    "commands": [
+     {
+      "id": "SCV",
+      "name": "Train SCV",
+      "hotkey": "S",
+      "slot": 0,
+      "kind": "train"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "CalldownMULE/OrbitalCommand",
+      "name": "Calldown: MULE",
+      "hotkey": "E",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "SupplyDrop/OrbitalCommand",
+      "name": "Calldown: Extra Supplies",
+      "hotkey": "X",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "Scan/OrbitalCommand",
+      "name": "Scanner Sweep",
+      "hotkey": "C",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "Lift",
+      "name": "Lift Off",
+      "hotkey": "L",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Planetary Fortress",
+    "commands": [
+     {
+      "id": "SCV",
+      "name": "Train SCV",
+      "hotkey": "S",
+      "slot": 0,
+      "kind": "train"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "StopPlanetaryFortress/PlanetaryFortress",
+      "name": "Stop",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "CommandCenterLoad",
+      "name": "Load",
+      "hotkey": "O",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "CommandCenterUnloadAll",
+      "name": "Unload All",
+      "hotkey": "D",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Flying",
+    "commands": [
+     {
+      "id": "Move",
+      "name": "Move",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MoveHoldPosition",
+      "name": "Hold Position",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "MovePatrol",
+      "name": "Patrol",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "CommandCenterLoad",
+      "name": "Load",
+      "hotkey": "O",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "CommandCenterUnloadAll",
+      "name": "Unload All",
+      "hotkey": "D",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "Land",
+      "name": "Land",
+      "hotkey": "L",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "SCV",
+    "name": "Train SCV",
+    "hotkey": "S",
+    "slot": 0,
+    "kind": "train"
+   },
+   {
+    "id": "OrbitalCommand/CommandCenter",
+    "name": "Upgrade to Orbital Command",
+    "hotkey": "B",
+    "slot": 3,
+    "kind": "upgrade"
+   },
+   {
+    "id": "UpgradeToPlanetaryFortress/CommandCenter",
+    "name": "Upgrade to Planetary Fortress",
+    "hotkey": "P",
+    "slot": 4,
+    "kind": "upgrade"
+   },
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Rally",
+    "name": "Set Rally Point",
+    "hotkey": "Y",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "CommandCenterLoad",
+    "name": "Load",
+    "hotkey": "O",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "CommandCenterUnloadAll",
+    "name": "Unload All",
+    "hotkey": "D",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "Lift",
+    "name": "Lift Off",
+    "hotkey": "L",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "CalldownMULE/OrbitalCommand",
+    "name": "Calldown: MULE",
+    "hotkey": "E",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "SupplyDrop/OrbitalCommand",
+    "name": "Calldown: Extra Supplies",
+    "hotkey": "X",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "Scan/OrbitalCommand",
+    "name": "Scanner Sweep",
+    "hotkey": "C",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "StopPlanetaryFortress/PlanetaryFortress",
+    "name": "Stop",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "Move",
+    "name": "Move",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "MoveHoldPosition",
+    "name": "Hold Position",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "MovePatrol",
+    "name": "Patrol",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Land",
+    "name": "Land",
+    "hotkey": "L",
+    "slot": 13,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Cyclone",
+  "name": "Cyclone",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Cyclone",
+    "commands": [
+     {
+      "id": "LockOn/Cyclone",
+      "name": "Lock On",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "LockOn/Cyclone",
+    "name": "Lock On",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_EngineeringBay",
+  "name": "Engineering Bay",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Engineering Bay",
+    "commands": [
+     {
+      "id": "TerranInfantryWeaponsLevel1/EngineeringBay",
+      "name": "Upgrade Infantry Weapons",
+      "hotkey": "E",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "TerranInfantryArmorLevel1/EngineeringBay",
+      "name": "Upgrade Infantry Armor",
+      "hotkey": "A",
+      "slot": 1,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ResearchHiSecAutoTracking/EngineeringBay",
+      "name": "Research Hi-Sec Auto Tracking",
+      "hotkey": "H",
+      "slot": 5,
+      "kind": "upgrade"
+     },
+     {
+      "id": "UpgradeBuildingArmorLevel1/EngineeringBay",
+      "name": "Upgrade Neosteel Armor",
+      "hotkey": "B",
+      "slot": 6,
+      "kind": "build"
+     },
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Halt",
+      "name": "Halt",
+      "hotkey": "T",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "TerranInfantryWeaponsLevel1/EngineeringBay",
+    "name": "Upgrade Infantry Weapons",
+    "hotkey": "E",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "TerranInfantryArmorLevel1/EngineeringBay",
+    "name": "Upgrade Infantry Armor",
+    "hotkey": "A",
+    "slot": 1,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ResearchHiSecAutoTracking/EngineeringBay",
+    "name": "Research Hi-Sec Auto Tracking",
+    "hotkey": "H",
+    "slot": 5,
+    "kind": "upgrade"
+   },
+   {
+    "id": "UpgradeBuildingArmorLevel1/EngineeringBay",
+    "name": "Upgrade Neosteel Armor",
+    "hotkey": "B",
+    "slot": 6,
+    "kind": "build"
+   },
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Halt",
+    "name": "Halt",
+    "hotkey": "T",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Factory",
+  "name": "Factory",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Factory",
+    "commands": [
+     {
+      "id": "Hellion/Factory",
+      "name": "Build Hellion",
+      "hotkey": "E",
+      "slot": 0,
+      "kind": "build"
+     },
+     {
+      "id": "WidowMine/Factory",
+      "name": "Build Widow Mine",
+      "hotkey": "D",
+      "slot": 1,
+      "kind": "build"
+     },
+     {
+      "id": "BuildCyclone/Factory",
+      "name": "Build Cyclone",
+      "hotkey": "N",
+      "slot": 2,
+      "kind": "build"
+     },
+     {
+      "id": "SiegeTank/Factory",
+      "name": "Build Siege Tank",
+      "hotkey": "S",
+      "slot": 3,
+      "kind": "build"
+     },
+     {
+      "id": "HellionTank/Factory",
+      "name": "Build Hellbat",
+      "hotkey": "R",
+      "slot": 5,
+      "kind": "build"
+     },
+     {
+      "id": "Thor/Factory",
+      "name": "Build Thor",
+      "hotkey": "T",
+      "slot": 6,
+      "kind": "build"
+     },
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "TechLabFactory/Factory",
+      "name": "Build Tech Lab",
+      "hotkey": "X",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "Reactor/Factory",
+      "name": "Build Reactor",
+      "hotkey": "C",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "Lift",
+      "name": "Lift Off",
+      "hotkey": "L",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Tech Lab",
+    "commands": [
+     {
+      "id": "ResearchHighCapacityBarrels/FactoryTechLab",
+      "name": "Research Infernal Pre-Igniter",
+      "hotkey": "I",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "CycloneResearchLockOnDamageUpgrade/FactoryTechLab",
+      "name": "Research Mag-Field Accelerator",
+      "hotkey": "R",
+      "slot": 1,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ResearchDrillClaws/FactoryTechLab",
+      "name": "Research Drilling Claws",
+      "hotkey": "C",
+      "slot": 2,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ResearchSmartServos/FactoryTechLab",
+      "name": "Research Smart Servos",
+      "hotkey": "S",
+      "slot": 3,
+      "kind": "upgrade"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Flying",
+    "commands": [
+     {
+      "id": "Move",
+      "name": "Move",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MoveHoldPosition",
+      "name": "Hold Position",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "MovePatrol",
+      "name": "Patrol",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "TechLabFactory/Factory",
+      "name": "Build Tech Lab",
+      "hotkey": "X",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "Reactor/Factory",
+      "name": "Build Reactor",
+      "hotkey": "C",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "Land",
+      "name": "Land",
+      "hotkey": "L",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Hellion/Factory",
+    "name": "Build Hellion",
+    "hotkey": "E",
+    "slot": 0,
+    "kind": "build"
+   },
+   {
+    "id": "WidowMine/Factory",
+    "name": "Build Widow Mine",
+    "hotkey": "D",
+    "slot": 1,
+    "kind": "build"
+   },
+   {
+    "id": "BuildCyclone/Factory",
+    "name": "Build Cyclone",
+    "hotkey": "N",
+    "slot": 2,
+    "kind": "build"
+   },
+   {
+    "id": "SiegeTank/Factory",
+    "name": "Build Siege Tank",
+    "hotkey": "S",
+    "slot": 3,
+    "kind": "build"
+   },
+   {
+    "id": "HellionTank/Factory",
+    "name": "Build Hellbat",
+    "hotkey": "R",
+    "slot": 5,
+    "kind": "build"
+   },
+   {
+    "id": "Thor/Factory",
+    "name": "Build Thor",
+    "hotkey": "T",
+    "slot": 6,
+    "kind": "build"
+   },
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Rally",
+    "name": "Set Rally Point",
+    "hotkey": "Y",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "TechLabFactory/Factory",
+    "name": "Build Tech Lab",
+    "hotkey": "X",
+    "slot": 10,
+    "kind": "build"
+   },
+   {
+    "id": "Reactor/Factory",
+    "name": "Build Reactor",
+    "hotkey": "C",
+    "slot": 11,
+    "kind": "build"
+   },
+   {
+    "id": "Lift",
+    "name": "Lift Off",
+    "hotkey": "L",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "ResearchHighCapacityBarrels/FactoryTechLab",
+    "name": "Research Infernal Pre-Igniter",
+    "hotkey": "I",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "CycloneResearchLockOnDamageUpgrade/FactoryTechLab",
+    "name": "Research Mag-Field Accelerator",
+    "hotkey": "R",
+    "slot": 1,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ResearchDrillClaws/FactoryTechLab",
+    "name": "Research Drilling Claws",
+    "hotkey": "C",
+    "slot": 2,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ResearchSmartServos/FactoryTechLab",
+    "name": "Research Smart Servos",
+    "hotkey": "S",
+    "slot": 3,
+    "kind": "upgrade"
+   },
+   {
+    "id": "Move",
+    "name": "Move",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "MoveHoldPosition",
+    "name": "Hold Position",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "MovePatrol",
+    "name": "Patrol",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Land",
+    "name": "Land",
+    "hotkey": "L",
+    "slot": 13,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_FusionCore",
+  "name": "Fusion Core",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Fusion Core",
+    "commands": [
+     {
+      "id": "ResearchBattlecruiserSpecializations/FusionCore",
+      "name": "Research Weapon Refit",
+      "hotkey": "R",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ResearchMedivacEnergyUpgrade/FusionCore",
+      "name": "Research Caduceus Reactor",
+      "hotkey": "A",
+      "slot": 1,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ResearchBallisticRange/FusionCore",
+      "name": "Research Advanced Ballistics",
+      "hotkey": "N",
+      "slot": 2,
+      "kind": "upgrade"
+     },
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Halt",
+      "name": "Halt",
+      "hotkey": "T",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "ResearchBattlecruiserSpecializations/FusionCore",
+    "name": "Research Weapon Refit",
+    "hotkey": "R",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ResearchMedivacEnergyUpgrade/FusionCore",
+    "name": "Research Caduceus Reactor",
+    "hotkey": "A",
+    "slot": 1,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ResearchBallisticRange/FusionCore",
+    "name": "Research Advanced Ballistics",
+    "hotkey": "N",
+    "slot": 2,
+    "kind": "upgrade"
+   },
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Halt",
+    "name": "Halt",
+    "hotkey": "T",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Ghost",
+  "name": "Ghost",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Ghost",
+    "commands": [
+     {
+      "id": "NukeCalldown/Ghost",
+      "name": "Tac Nuke Strike",
+      "hotkey": "N",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "GhostHoldFire/Ghost",
+      "name": "Hold Fire",
+      "hotkey": "F",
+      "slot": 7,
+      "kind": "ability"
+     },
+     {
+      "id": "WeaponsFree/Ghost",
+      "name": "Weapons Free",
+      "hotkey": "G",
+      "slot": 8,
+      "kind": "ability"
+     },
+     {
+      "id": "ChannelSnipe/Ghost",
+      "name": "Steady Targeting",
+      "hotkey": "R",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "EMP/Ghost",
+      "name": "EMP Round",
+      "hotkey": "E",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "CloakOnBanshee",
+      "name": "Cloak",
+      "hotkey": "C",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "CloakOff",
+      "name": "Decloak",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "NukeCalldown/Ghost",
+    "name": "Tac Nuke Strike",
+    "hotkey": "N",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "GhostHoldFire/Ghost",
+    "name": "Hold Fire",
+    "hotkey": "F",
+    "slot": 7,
+    "kind": "ability"
+   },
+   {
+    "id": "WeaponsFree/Ghost",
+    "name": "Weapons Free",
+    "hotkey": "G",
+    "slot": 8,
+    "kind": "ability"
+   },
+   {
+    "id": "ChannelSnipe/Ghost",
+    "name": "Steady Targeting",
+    "hotkey": "R",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "EMP/Ghost",
+    "name": "EMP Round",
+    "hotkey": "E",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "CloakOnBanshee",
+    "name": "Cloak",
+    "hotkey": "C",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "CloakOff",
+    "name": "Decloak",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_GhostAcademy",
+  "name": "Ghost Academy",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Ghost Academy",
+    "commands": [
+     {
+      "id": "ResearchPersonalCloaking/GhostAcademy",
+      "name": "Research Personal Cloaking",
+      "hotkey": "C",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "NukeArm/GhostAcademy",
+      "name": "Arm Silo with Nuke",
+      "hotkey": "N",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Halt",
+      "name": "Halt",
+      "hotkey": "T",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "ResearchPersonalCloaking/GhostAcademy",
+    "name": "Research Personal Cloaking",
+    "hotkey": "C",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "NukeArm/GhostAcademy",
+    "name": "Arm Silo with Nuke",
+    "hotkey": "N",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Halt",
+    "name": "Halt",
+    "hotkey": "T",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Hellbat",
+  "name": "Hellbat",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Hellbat",
+    "commands": [
+     {
+      "id": "MorphToHellion/Hellion",
+      "name": "Hellion Mode",
+      "hotkey": "E",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "MorphToHellionTank/Hellion",
+      "name": "Hellbat Mode",
+      "hotkey": "D",
+      "slot": 11,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "MorphToHellion/Hellion",
+    "name": "Hellion Mode",
+    "hotkey": "E",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "MorphToHellionTank/Hellion",
+    "name": "Hellbat Mode",
+    "hotkey": "D",
+    "slot": 11,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Liberator",
+  "name": "Liberator",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Liberator",
+    "commands": [
+     {
+      "id": "LiberatorAGMode/Liberator",
+      "name": "Defender Mode",
+      "hotkey": "E",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "LiberatorAAMode/Liberator",
+      "name": "Fighter Mode",
+      "hotkey": "D",
+      "slot": 11,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "LiberatorAGMode/Liberator",
+    "name": "Defender Mode",
+    "hotkey": "E",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "LiberatorAAMode/Liberator",
+    "name": "Fighter Mode",
+    "hotkey": "D",
+    "slot": 11,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Marauder",
+  "name": "Marauder",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Marauder",
+    "commands": [
+     {
+      "id": "Stim",
+      "name": "Use Stimpack",
+      "hotkey": "T",
+      "slot": 10,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Stim",
+    "name": "Use Stimpack",
+    "hotkey": "T",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Marine",
+  "name": "Marine",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Marine",
+    "commands": [
+     {
+      "id": "Stim",
+      "name": "Use Stimpack",
+      "hotkey": "T",
+      "slot": 10,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Stim",
+    "name": "Use Stimpack",
+    "hotkey": "T",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Medivac",
+  "name": "Medivac",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Medivac",
+    "commands": [
+     {
+      "id": "Heal/Medivac",
+      "name": "Heal",
+      "hotkey": "E",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "MedivacSpeedBoost/Medivac",
+      "name": "Ignite Afterburners",
+      "hotkey": "B",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "BunkerLoad",
+      "name": "Load",
+      "hotkey": "L",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "BunkerUnloadAll",
+      "name": "Unload All",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Heal/Medivac",
+    "name": "Heal",
+    "hotkey": "E",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "MedivacSpeedBoost/Medivac",
+    "name": "Ignite Afterburners",
+    "hotkey": "B",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "BunkerLoad",
+    "name": "Load",
+    "hotkey": "L",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "BunkerUnloadAll",
+    "name": "Unload All",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_MissileTurret",
+  "name": "Missile Turret",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Missile Turret",
+    "commands": [
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Halt",
+      "name": "Halt",
+      "hotkey": "T",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Halt",
+    "name": "Halt",
+    "hotkey": "T",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_MULE",
+  "name": "MULE",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "MULE",
+    "commands": [
+     {
+      "id": "GatherProt",
+      "name": "Gather",
+      "hotkey": "G",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "ReturnCargo",
+      "name": "Return Cargo",
+      "hotkey": "C",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "Repair",
+      "name": "Repair",
+      "hotkey": "R",
+      "slot": 12,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "GatherProt",
+    "name": "Gather",
+    "hotkey": "G",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "ReturnCargo",
+    "name": "Return Cargo",
+    "hotkey": "C",
+    "slot": 6,
+    "kind": "ability"
+   },
+   {
+    "id": "Repair",
+    "name": "Repair",
+    "hotkey": "R",
+    "slot": 12,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Raven",
+  "name": "Raven",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Raven",
+    "commands": [
+     {
+      "id": "AutoTurret/Raven",
+      "name": "Build Auto-Turret",
+      "hotkey": "T",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "RavenScramblerMissile/Raven",
+      "name": "Interference Matrix",
+      "hotkey": "C",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "RavenShredderMissile/Raven",
+      "name": "Anti-Armor Missile",
+      "hotkey": "R",
+      "slot": 12,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Auto-Turret",
+    "commands": [
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "AutoTurret/Raven",
+    "name": "Build Auto-Turret",
+    "hotkey": "T",
+    "slot": 10,
+    "kind": "build"
+   },
+   {
+    "id": "RavenScramblerMissile/Raven",
+    "name": "Interference Matrix",
+    "hotkey": "C",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "RavenShredderMissile/Raven",
+    "name": "Anti-Armor Missile",
+    "hotkey": "R",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Reaper",
+  "name": "Reaper",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Reaper",
+    "commands": [
+     {
+      "id": "KD8Charge/Reaper",
+      "name": "KD8 Charge",
+      "hotkey": "D",
+      "slot": 10,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "KD8Charge/Reaper",
+    "name": "KD8 Charge",
+    "hotkey": "D",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Refinery",
+  "name": "Refinery",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Refinery",
+    "commands": [
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Halt",
+      "name": "Halt",
+      "hotkey": "T",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Halt",
+    "name": "Halt",
+    "hotkey": "T",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_SCV",
+  "name": "SCV",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "SCV",
+    "commands": [
+     {
+      "id": "GatherProt",
+      "name": "Gather",
+      "hotkey": "G",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "ReturnCargo",
+      "name": "Return Cargo",
+      "hotkey": "C",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "TerranBuild/SCV",
+      "name": "Build Structure",
+      "hotkey": "B",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "TerranBuildAdvanced/SCV",
+      "name": "Build Advanced Structure",
+      "hotkey": "V",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "Repair",
+      "name": "Repair",
+      "hotkey": "R",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "Spray",
+      "name": "Spray",
+      "hotkey": "Y",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Halt",
+      "name": "Halt",
+      "hotkey": "T",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Build Structure",
+    "commands": [
+     {
+      "id": "CommandCenter/SCV",
+      "name": "Build Command Center",
+      "hotkey": "C",
+      "slot": 0,
+      "kind": "build"
+     },
+     {
+      "id": "Refinery/SCV",
+      "name": "Build Refinery",
+      "hotkey": "R",
+      "slot": 1,
+      "kind": "build"
+     },
+     {
+      "id": "SupplyDepot/SCV",
+      "name": "Build Supply Depot",
+      "hotkey": "S",
+      "slot": 2,
+      "kind": "build"
+     },
+     {
+      "id": "Barracks/SCV",
+      "name": "Build Barracks",
+      "hotkey": "B",
+      "slot": 5,
+      "kind": "build"
+     },
+     {
+      "id": "EngineeringBay/SCV",
+      "name": "Build Engineering Bay",
+      "hotkey": "E",
+      "slot": 6,
+      "kind": "build"
+     },
+     {
+      "id": "Bunker/SCV",
+      "name": "Build Bunker",
+      "hotkey": "U",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "MissileTurret/SCV",
+      "name": "Build Missile Turret",
+      "hotkey": "T",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "SensorTower/SCV",
+      "name": "Build Sensor Tower",
+      "hotkey": "N",
+      "slot": 12,
+      "kind": "build"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Build Advanced Structure",
+    "commands": [
+     {
+      "id": "GhostAcademy/SCV",
+      "name": "Build Ghost Academy",
+      "hotkey": "G",
+      "slot": 0,
+      "kind": "build"
+     },
+     {
+      "id": "Factory/SCV",
+      "name": "Build Factory",
+      "hotkey": "F",
+      "slot": 5,
+      "kind": "build"
+     },
+     {
+      "id": "Armory/SCV",
+      "name": "Build Armory",
+      "hotkey": "A",
+      "slot": 6,
+      "kind": "build"
+     },
+     {
+      "id": "Starport/SCV",
+      "name": "Build Starport",
+      "hotkey": "S",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "FusionCore/SCV",
+      "name": "Build Fusion Core",
+      "hotkey": "C",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "GatherProt",
+    "name": "Gather",
+    "hotkey": "G",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "ReturnCargo",
+    "name": "Return Cargo",
+    "hotkey": "C",
+    "slot": 6,
+    "kind": "ability"
+   },
+   {
+    "id": "TerranBuild/SCV",
+    "name": "Build Structure",
+    "hotkey": "B",
+    "slot": 10,
+    "kind": "build"
+   },
+   {
+    "id": "TerranBuildAdvanced/SCV",
+    "name": "Build Advanced Structure",
+    "hotkey": "V",
+    "slot": 11,
+    "kind": "build"
+   },
+   {
+    "id": "Repair",
+    "name": "Repair",
+    "hotkey": "R",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "Spray",
+    "name": "Spray",
+    "hotkey": "Y",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Halt",
+    "name": "Halt",
+    "hotkey": "T",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "CommandCenter/SCV",
+    "name": "Build Command Center",
+    "hotkey": "C",
+    "slot": 0,
+    "kind": "build"
+   },
+   {
+    "id": "Refinery/SCV",
+    "name": "Build Refinery",
+    "hotkey": "R",
+    "slot": 1,
+    "kind": "build"
+   },
+   {
+    "id": "SupplyDepot/SCV",
+    "name": "Build Supply Depot",
+    "hotkey": "S",
+    "slot": 2,
+    "kind": "build"
+   },
+   {
+    "id": "Barracks/SCV",
+    "name": "Build Barracks",
+    "hotkey": "B",
+    "slot": 5,
+    "kind": "build"
+   },
+   {
+    "id": "EngineeringBay/SCV",
+    "name": "Build Engineering Bay",
+    "hotkey": "E",
+    "slot": 6,
+    "kind": "build"
+   },
+   {
+    "id": "Bunker/SCV",
+    "name": "Build Bunker",
+    "hotkey": "U",
+    "slot": 10,
+    "kind": "build"
+   },
+   {
+    "id": "MissileTurret/SCV",
+    "name": "Build Missile Turret",
+    "hotkey": "T",
+    "slot": 11,
+    "kind": "build"
+   },
+   {
+    "id": "SensorTower/SCV",
+    "name": "Build Sensor Tower",
+    "hotkey": "N",
+    "slot": 12,
+    "kind": "build"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "GhostAcademy/SCV",
+    "name": "Build Ghost Academy",
+    "hotkey": "G",
+    "slot": 0,
+    "kind": "build"
+   },
+   {
+    "id": "Factory/SCV",
+    "name": "Build Factory",
+    "hotkey": "F",
+    "slot": 5,
+    "kind": "build"
+   },
+   {
+    "id": "Armory/SCV",
+    "name": "Build Armory",
+    "hotkey": "A",
+    "slot": 6,
+    "kind": "build"
+   },
+   {
+    "id": "Starport/SCV",
+    "name": "Build Starport",
+    "hotkey": "S",
+    "slot": 10,
+    "kind": "build"
+   },
+   {
+    "id": "FusionCore/SCV",
+    "name": "Build Fusion Core",
+    "hotkey": "C",
+    "slot": 11,
+    "kind": "build"
+   }
+  ]
+ },
+ {
+  "id": "Terran_SensorTower",
+  "name": "Sensor Tower",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Sensor Tower",
+    "commands": [
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Halt",
+      "name": "Halt",
+      "hotkey": "T",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Halt",
+    "name": "Halt",
+    "hotkey": "T",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_SiegeTank",
+  "name": "Siege Tank",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Siege Tank",
+    "commands": [
+     {
+      "id": "SiegeMode",
+      "name": "Siege Mode",
+      "hotkey": "E",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Unsiege",
+      "name": "Tank Mode",
+      "hotkey": "D",
+      "slot": 11,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "SiegeMode",
+    "name": "Siege Mode",
+    "hotkey": "E",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "Unsiege",
+    "name": "Tank Mode",
+    "hotkey": "D",
+    "slot": 11,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Starport",
+  "name": "Starport",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Starport",
+    "commands": [
+     {
+      "id": "VikingFighter/Starport",
+      "name": "Build Viking",
+      "hotkey": "V",
+      "slot": 0,
+      "kind": "build"
+     },
+     {
+      "id": "Medivac/Starport",
+      "name": "Build Medivac",
+      "hotkey": "D",
+      "slot": 1,
+      "kind": "build"
+     },
+     {
+      "id": "Liberator/Starport",
+      "name": "Build Liberator",
+      "hotkey": "N",
+      "slot": 2,
+      "kind": "build"
+     },
+     {
+      "id": "Raven/Starport",
+      "name": "Build Raven",
+      "hotkey": "R",
+      "slot": 3,
+      "kind": "build"
+     },
+     {
+      "id": "Banshee/Starport",
+      "name": "Build Banshee",
+      "hotkey": "E",
+      "slot": 4,
+      "kind": "build"
+     },
+     {
+      "id": "Battlecruiser/Starport",
+      "name": "Build Battlecruiser",
+      "hotkey": "B",
+      "slot": 5,
+      "kind": "build"
+     },
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "TechLabStarport/Starport",
+      "name": "Build Tech Lab",
+      "hotkey": "X",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "Reactor/Starport",
+      "name": "Build Reactor",
+      "hotkey": "C",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "Lift",
+      "name": "Lift Off",
+      "hotkey": "L",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Tech Lab",
+    "commands": [
+     {
+      "id": "ResearchBansheeCloak/StarportTechLab",
+      "name": "Research Cloaking Field",
+      "hotkey": "C",
+      "slot": 0,
+      "kind": "upgrade"
+     },
+     {
+      "id": "BansheeSpeed/StarportTechLab",
+      "name": "Research Hyperflight Rotors",
+      "hotkey": "B",
+      "slot": 1,
+      "kind": "upgrade"
+     },
+     {
+      "id": "ResearchRavenInterferenceMatrix/StarportTechLab",
+      "name": "Research Interference Matrix",
+      "hotkey": "T",
+      "slot": 2,
+      "kind": "upgrade"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Flying",
+    "commands": [
+     {
+      "id": "Move",
+      "name": "Move",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MoveHoldPosition",
+      "name": "Hold Position",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "MovePatrol",
+      "name": "Patrol",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "TechLabStarport/Starport",
+      "name": "Build Tech Lab",
+      "hotkey": "X",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "Reactor/Starport",
+      "name": "Build Reactor",
+      "hotkey": "C",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "Land",
+      "name": "Land",
+      "hotkey": "L",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "VikingFighter/Starport",
+    "name": "Build Viking",
+    "hotkey": "V",
+    "slot": 0,
+    "kind": "build"
+   },
+   {
+    "id": "Medivac/Starport",
+    "name": "Build Medivac",
+    "hotkey": "D",
+    "slot": 1,
+    "kind": "build"
+   },
+   {
+    "id": "Liberator/Starport",
+    "name": "Build Liberator",
+    "hotkey": "N",
+    "slot": 2,
+    "kind": "build"
+   },
+   {
+    "id": "Raven/Starport",
+    "name": "Build Raven",
+    "hotkey": "R",
+    "slot": 3,
+    "kind": "build"
+   },
+   {
+    "id": "Banshee/Starport",
+    "name": "Build Banshee",
+    "hotkey": "E",
+    "slot": 4,
+    "kind": "build"
+   },
+   {
+    "id": "Battlecruiser/Starport",
+    "name": "Build Battlecruiser",
+    "hotkey": "B",
+    "slot": 5,
+    "kind": "build"
+   },
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Rally",
+    "name": "Set Rally Point",
+    "hotkey": "Y",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "TechLabStarport/Starport",
+    "name": "Build Tech Lab",
+    "hotkey": "X",
+    "slot": 10,
+    "kind": "build"
+   },
+   {
+    "id": "Reactor/Starport",
+    "name": "Build Reactor",
+    "hotkey": "C",
+    "slot": 11,
+    "kind": "build"
+   },
+   {
+    "id": "Lift",
+    "name": "Lift Off",
+    "hotkey": "L",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "ResearchBansheeCloak/StarportTechLab",
+    "name": "Research Cloaking Field",
+    "hotkey": "C",
+    "slot": 0,
+    "kind": "upgrade"
+   },
+   {
+    "id": "BansheeSpeed/StarportTechLab",
+    "name": "Research Hyperflight Rotors",
+    "hotkey": "B",
+    "slot": 1,
+    "kind": "upgrade"
+   },
+   {
+    "id": "ResearchRavenInterferenceMatrix/StarportTechLab",
+    "name": "Research Interference Matrix",
+    "hotkey": "T",
+    "slot": 2,
+    "kind": "upgrade"
+   },
+   {
+    "id": "Move",
+    "name": "Move",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "MoveHoldPosition",
+    "name": "Hold Position",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "MovePatrol",
+    "name": "Patrol",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Land",
+    "name": "Land",
+    "hotkey": "L",
+    "slot": 13,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "NovaCovertOps_Stone",
+  "name": "Stone",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Stone",
+    "commands": [
+     {
+      "id": "NovaStoneTargetEnemy/NovaStoneHeroic",
+      "name": "Target Enemy",
+      "hotkey": "T",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "NovaStoneTargetEMP/NovaStoneHeroic",
+      "name": "Target EMP",
+      "hotkey": "Y",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "GhostHoldFire/NovaStoneHeroic",
+      "name": "Hold Fire",
+      "hotkey": "F",
+      "slot": 7,
+      "kind": "ability"
+     },
+     {
+      "id": "WeaponsFree/NovaStoneHeroic",
+      "name": "Weapons Free",
+      "hotkey": "G",
+      "slot": 8,
+      "kind": "ability"
+     },
+     {
+      "id": "Snipe/NovaStoneHeroic",
+      "name": "Sniper Round",
+      "hotkey": "R",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "EMP/NovaStoneHeroic",
+      "name": "EMP Round",
+      "hotkey": "E",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "NovaStoneDefensiveMatrix/NovaStoneHeroic",
+      "name": "Defensive Matrix",
+      "hotkey": "D",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "NovaArmorBlinkSuitBlinkStone/NovaStoneHeroic",
+      "name": "Blink",
+      "hotkey": "B",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "SuperStimpackStone",
+      "name": "Stim Infusion",
+      "hotkey": "W",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "NovaStoneTargetEnemy/NovaStoneHeroic",
+    "name": "Target Enemy",
+    "hotkey": "T",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "NovaStoneTargetEMP/NovaStoneHeroic",
+    "name": "Target EMP",
+    "hotkey": "Y",
+    "slot": 6,
+    "kind": "ability"
+   },
+   {
+    "id": "GhostHoldFire/NovaStoneHeroic",
+    "name": "Hold Fire",
+    "hotkey": "F",
+    "slot": 7,
+    "kind": "ability"
+   },
+   {
+    "id": "WeaponsFree/NovaStoneHeroic",
+    "name": "Weapons Free",
+    "hotkey": "G",
+    "slot": 8,
+    "kind": "ability"
+   },
+   {
+    "id": "Snipe/NovaStoneHeroic",
+    "name": "Sniper Round",
+    "hotkey": "R",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "EMP/NovaStoneHeroic",
+    "name": "EMP Round",
+    "hotkey": "E",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "NovaStoneDefensiveMatrix/NovaStoneHeroic",
+    "name": "Defensive Matrix",
+    "hotkey": "D",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "NovaArmorBlinkSuitBlinkStone/NovaStoneHeroic",
+    "name": "Blink",
+    "hotkey": "B",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "SuperStimpackStone",
+    "name": "Stim Infusion",
+    "hotkey": "W",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_SupplyDepot",
+  "name": "Supply Depot",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Raised",
+    "commands": [
+     {
+      "id": "SelectBuilder",
+      "name": "Select Builder",
+      "hotkey": "Q",
+      "slot": 8,
+      "kind": "build"
+     },
+     {
+      "id": "Lower/SupplyDepot",
+      "name": "Lower",
+      "hotkey": "R",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Halt",
+      "name": "Halt",
+      "hotkey": "T",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Lowered",
+    "commands": [
+     {
+      "id": "Raise/SupplyDepotLowered",
+      "name": "Raise",
+      "hotkey": "R",
+      "slot": 10,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "SelectBuilder",
+    "name": "Select Builder",
+    "hotkey": "Q",
+    "slot": 8,
+    "kind": "build"
+   },
+   {
+    "id": "Lower/SupplyDepot",
+    "name": "Lower",
+    "hotkey": "R",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "Halt",
+    "name": "Halt",
+    "hotkey": "T",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "Raise/SupplyDepotLowered",
+    "name": "Raise",
+    "hotkey": "R",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Thor",
+  "name": "Thor",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Thor",
+    "commands": [
+     {
+      "id": "ArmorpiercingMode",
+      "name": "High Impact Payload",
+      "hotkey": "E",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "ExplosiveMode",
+      "name": "Explosive Payload",
+      "hotkey": "D",
+      "slot": 11,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "ArmorpiercingMode",
+    "name": "High Impact Payload",
+    "hotkey": "E",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "ExplosiveMode",
+    "name": "Explosive Payload",
+    "hotkey": "D",
+    "slot": 11,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_Viking",
+  "name": "Viking",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Viking",
+    "commands": [
+     {
+      "id": "AssaultMode",
+      "name": "Assault Mode",
+      "hotkey": "D",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "FighterMode",
+      "name": "Fighter Mode",
+      "hotkey": "E",
+      "slot": 10,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "AssaultMode",
+    "name": "Assault Mode",
+    "hotkey": "D",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "FighterMode",
+    "name": "Fighter Mode",
+    "hotkey": "E",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Terran_WidowMine",
+  "name": "Widow Mine",
+  "role": "人族单位",
+  "race": "terran",
+  "cards": [
+   {
+    "name": "Widow Mine",
+    "commands": [
+     {
+      "id": "WidowMineBurrow/WidowMine",
+      "name": "Activate Mine",
+      "hotkey": "E",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "WidowMineUnburrow/WidowMine",
+      "name": "Deactivate Mine",
+      "hotkey": "D",
+      "slot": 12,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "WidowMineBurrow/WidowMine",
+    "name": "Activate Mine",
+    "hotkey": "E",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "WidowMineUnburrow/WidowMine",
+    "name": "Deactivate Mine",
+    "hotkey": "D",
+    "slot": 12,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Baneling",
+  "name": "Baneling",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Unburrowed",
+    "commands": [
+     {
+      "id": "Explode/Baneling",
+      "name": "Explode",
+      "hotkey": "X",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "EnableBuildingAttack/Baneling",
+      "name": "Enable Structure Attack",
+      "hotkey": "F",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "DisableBuildingAttack/Baneling",
+      "name": "Disable Structure Attack",
+      "hotkey": "G",
+      "slot": 12,
+      "kind": "build"
+     },
+     {
+      "id": "BurrowDown",
+      "name": "Burrow",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Burrowed",
+    "commands": [
+     {
+      "id": "Explode/BanelingBurrowed",
+      "name": "Explode",
+      "hotkey": "X",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowUp",
+      "name": "Unburrow",
+      "hotkey": "R",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Explode/Baneling",
+    "name": "Explode",
+    "hotkey": "X",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "EnableBuildingAttack/Baneling",
+    "name": "Enable Structure Attack",
+    "hotkey": "F",
+    "slot": 11,
+    "kind": "build"
+   },
+   {
+    "id": "DisableBuildingAttack/Baneling",
+    "name": "Disable Structure Attack",
+    "hotkey": "G",
+    "slot": 12,
+    "kind": "build"
+   },
+   {
+    "id": "BurrowDown",
+    "name": "Burrow",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Explode/BanelingBurrowed",
+    "name": "Explode",
+    "hotkey": "X",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowUp",
+    "name": "Unburrow",
+    "hotkey": "R",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_BanelingNest",
+  "name": "Baneling Nest",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Baneling Nest",
+    "commands": [
+     {
+      "id": "EvolveCentrificalHooks/BanelingNest",
+      "name": "Evolve Centrifugal Hooks",
+      "hotkey": "C",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "EvolveCentrificalHooks/BanelingNest",
+    "name": "Evolve Centrifugal Hooks",
+    "hotkey": "C",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_BroodLord",
+  "name": "Brood Lord",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Broodling",
+    "commands": [
+     {
+      "id": "Move",
+      "name": "Move",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MoveHoldPosition",
+      "name": "Hold Position",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "MovePatrol",
+      "name": "Patrol",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Move",
+    "name": "Move",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "MoveHoldPosition",
+    "name": "Hold Position",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "MovePatrol",
+    "name": "Patrol",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Corruptor",
+  "name": "Corruptor",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Corruptor",
+    "commands": [
+     {
+      "id": "CausticSpray/Corruptor",
+      "name": "Caustic Spray",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "BroodLord/Corruptor",
+      "name": "Morph to Brood Lord",
+      "hotkey": "B",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "CausticSpray/Corruptor",
+    "name": "Caustic Spray",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "BroodLord/Corruptor",
+    "name": "Morph to Brood Lord",
+    "hotkey": "B",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Drone",
+  "name": "Drone",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Drone",
+    "commands": [
+     {
+      "id": "GatherProt",
+      "name": "Gather",
+      "hotkey": "G",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "ReturnCargo",
+      "name": "Return Cargo",
+      "hotkey": "C",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "ZergBuild/Drone",
+      "name": "Basic Mutation",
+      "hotkey": "B",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "ZergBuildAdvanced/Drone",
+      "name": "Advanced Mutation",
+      "hotkey": "V",
+      "slot": 11,
+      "kind": "build"
+     },
+     {
+      "id": "Spray",
+      "name": "Spray",
+      "hotkey": "Y",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowDown",
+      "name": "Burrow",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowUp",
+      "name": "Unburrow",
+      "hotkey": "R",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Basic Mutation",
+    "commands": [
+     {
+      "id": "Hatchery/Drone",
+      "name": "Mutate into Hatchery",
+      "hotkey": "H",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Extractor/Drone",
+      "name": "Mutate into Extractor",
+      "hotkey": "E",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "SpawningPool/Drone",
+      "name": "Mutate into Spawning Pool",
+      "hotkey": "S",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "EvolutionChamber/Drone",
+      "name": "Mutate into Evolution Chamber",
+      "hotkey": "V",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "RoachWarren/Drone",
+      "name": "Mutate into Roach Warren",
+      "hotkey": "R",
+      "slot": 7,
+      "kind": "ability"
+     },
+     {
+      "id": "BanelingNest/Drone",
+      "name": "Mutate into Baneling Nest",
+      "hotkey": "B",
+      "slot": 8,
+      "kind": "ability"
+     },
+     {
+      "id": "SpineCrawler/Drone",
+      "name": "Mutate into Spine Crawler",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "SporeCrawler/Drone",
+      "name": "Mutate into Spore Crawler",
+      "hotkey": "A",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Advanced Mutation",
+    "commands": [
+     {
+      "id": "HydraliskDen/Drone",
+      "name": "Mutate into Hydralisk Den",
+      "hotkey": "H",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "InfestationPit/Drone",
+      "name": "Mutate into Infestation Pit",
+      "hotkey": "I",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MutateintoLurkerDen/Drone",
+      "name": "Mutate into Lurker Den",
+      "hotkey": "D",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "Spire/Drone",
+      "name": "Mutate into Spire",
+      "hotkey": "S",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "NydusNetwork/Drone",
+      "name": "Mutate into Nydus Network",
+      "hotkey": "N",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "UltraliskCavern/Drone",
+      "name": "Mutate into Ultralisk Cavern",
+      "hotkey": "U",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "GatherProt",
+    "name": "Gather",
+    "hotkey": "G",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "ReturnCargo",
+    "name": "Return Cargo",
+    "hotkey": "C",
+    "slot": 6,
+    "kind": "ability"
+   },
+   {
+    "id": "ZergBuild/Drone",
+    "name": "Basic Mutation",
+    "hotkey": "B",
+    "slot": 10,
+    "kind": "build"
+   },
+   {
+    "id": "ZergBuildAdvanced/Drone",
+    "name": "Advanced Mutation",
+    "hotkey": "V",
+    "slot": 11,
+    "kind": "build"
+   },
+   {
+    "id": "Spray",
+    "name": "Spray",
+    "hotkey": "Y",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowDown",
+    "name": "Burrow",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowUp",
+    "name": "Unburrow",
+    "hotkey": "R",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "Hatchery/Drone",
+    "name": "Mutate into Hatchery",
+    "hotkey": "H",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Extractor/Drone",
+    "name": "Mutate into Extractor",
+    "hotkey": "E",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "SpawningPool/Drone",
+    "name": "Mutate into Spawning Pool",
+    "hotkey": "S",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "EvolutionChamber/Drone",
+    "name": "Mutate into Evolution Chamber",
+    "hotkey": "V",
+    "slot": 6,
+    "kind": "ability"
+   },
+   {
+    "id": "RoachWarren/Drone",
+    "name": "Mutate into Roach Warren",
+    "hotkey": "R",
+    "slot": 7,
+    "kind": "ability"
+   },
+   {
+    "id": "BanelingNest/Drone",
+    "name": "Mutate into Baneling Nest",
+    "hotkey": "B",
+    "slot": 8,
+    "kind": "ability"
+   },
+   {
+    "id": "SpineCrawler/Drone",
+    "name": "Mutate into Spine Crawler",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "SporeCrawler/Drone",
+    "name": "Mutate into Spore Crawler",
+    "hotkey": "A",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "HydraliskDen/Drone",
+    "name": "Mutate into Hydralisk Den",
+    "hotkey": "H",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "InfestationPit/Drone",
+    "name": "Mutate into Infestation Pit",
+    "hotkey": "I",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "MutateintoLurkerDen/Drone",
+    "name": "Mutate into Lurker Den",
+    "hotkey": "D",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "Spire/Drone",
+    "name": "Mutate into Spire",
+    "hotkey": "S",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "NydusNetwork/Drone",
+    "name": "Mutate into Nydus Network",
+    "hotkey": "N",
+    "slot": 6,
+    "kind": "ability"
+   },
+   {
+    "id": "UltraliskCavern/Drone",
+    "name": "Mutate into Ultralisk Cavern",
+    "hotkey": "U",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_EvolutionChamber",
+  "name": "Evolution Chamber",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Evolution Chamber",
+    "commands": [
+     {
+      "id": "zergmeleeweapons1/EvolutionChamber",
+      "name": "Evolve Melee Attacks",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "zergmissileweapons1/EvolutionChamber",
+      "name": "Evolve Missile Attacks",
+      "hotkey": "A",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "zerggroundarmor1/EvolutionChamber",
+      "name": "Evolve Ground Carapace",
+      "hotkey": "C",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "zergmeleeweapons1/EvolutionChamber",
+    "name": "Evolve Melee Attacks",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "zergmissileweapons1/EvolutionChamber",
+    "name": "Evolve Missile Attacks",
+    "hotkey": "A",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "zerggroundarmor1/EvolutionChamber",
+    "name": "Evolve Ground Carapace",
+    "hotkey": "C",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Extractor",
+  "name": "Extractor",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Extractor",
+    "commands": [
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Hatchery",
+  "name": "Hatchery",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Hatchery",
+    "commands": [
+     {
+      "id": "Larva",
+      "name": "Select Larva",
+      "hotkey": "S",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Queen",
+      "name": "Birth Queen",
+      "hotkey": "Q",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "ResearchBurrow",
+      "name": "Evolve Burrow",
+      "hotkey": "B",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "overlordspeed",
+      "name": "Evolve Pneumatized Carapace",
+      "hotkey": "P",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "RallyEgg",
+      "name": "Set Worker Rally Point",
+      "hotkey": "G",
+      "slot": 8,
+      "kind": "ability"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "Lair/Hatchery",
+      "name": "Mutate into Lair",
+      "hotkey": "L",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Lair",
+    "commands": [
+     {
+      "id": "Larva",
+      "name": "Select Larva",
+      "hotkey": "S",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Queen",
+      "name": "Birth Queen",
+      "hotkey": "Q",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "ResearchBurrow",
+      "name": "Evolve Burrow",
+      "hotkey": "B",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "overlordspeed",
+      "name": "Evolve Pneumatized Carapace",
+      "hotkey": "P",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "RallyEgg",
+      "name": "Set Worker Rally Point",
+      "hotkey": "G",
+      "slot": 8,
+      "kind": "ability"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "Hive/Lair",
+      "name": "Mutate into Hive",
+      "hotkey": "H",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Hive",
+    "commands": [
+     {
+      "id": "Larva",
+      "name": "Select Larva",
+      "hotkey": "S",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Queen",
+      "name": "Birth Queen",
+      "hotkey": "Q",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "ResearchBurrow",
+      "name": "Evolve Burrow",
+      "hotkey": "B",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "overlordspeed",
+      "name": "Evolve Pneumatized Carapace",
+      "hotkey": "P",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "RallyEgg",
+      "name": "Set Worker Rally Point",
+      "hotkey": "G",
+      "slot": 8,
+      "kind": "ability"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Larva",
+    "name": "Select Larva",
+    "hotkey": "S",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Queen",
+    "name": "Birth Queen",
+    "hotkey": "Q",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "ResearchBurrow",
+    "name": "Evolve Burrow",
+    "hotkey": "B",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "overlordspeed",
+    "name": "Evolve Pneumatized Carapace",
+    "hotkey": "P",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "RallyEgg",
+    "name": "Set Worker Rally Point",
+    "hotkey": "G",
+    "slot": 8,
+    "kind": "ability"
+   },
+   {
+    "id": "Rally",
+    "name": "Set Rally Point",
+    "hotkey": "Y",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "Lair/Hatchery",
+    "name": "Mutate into Lair",
+    "hotkey": "L",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "Hive/Lair",
+    "name": "Mutate into Hive",
+    "hotkey": "H",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Hydralisk",
+  "name": "Hydralisk",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Hydralisk",
+    "commands": [
+     {
+      "id": "HydraliskFrenzy/Hydralisk",
+      "name": "Lunge",
+      "hotkey": "T",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "LurkerMP/Hydralisk",
+      "name": "Morph to Lurker",
+      "hotkey": "E",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowDown",
+      "name": "Burrow",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowUp",
+      "name": "Unburrow",
+      "hotkey": "R",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "HydraliskFrenzy/Hydralisk",
+    "name": "Lunge",
+    "hotkey": "T",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "LurkerMP/Hydralisk",
+    "name": "Morph to Lurker",
+    "hotkey": "E",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowDown",
+    "name": "Burrow",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowUp",
+    "name": "Unburrow",
+    "hotkey": "R",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_HydraliskDen",
+  "name": "Hydralisk Den",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Hydralisk Den",
+    "commands": [
+     {
+      "id": "EvolveGroovedSpines/HydraliskDen",
+      "name": "Evolve Grooved Spines",
+      "hotkey": "G",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "EvolveMuscularAugments/HydraliskDen",
+      "name": "Evolve Muscular Augments",
+      "hotkey": "H",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "ResearchFrenzy/HydraliskDen",
+      "name": "Evolve Nanomuscular Swell",
+      "hotkey": "F",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "EvolveGroovedSpines/HydraliskDen",
+    "name": "Evolve Grooved Spines",
+    "hotkey": "G",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "EvolveMuscularAugments/HydraliskDen",
+    "name": "Evolve Muscular Augments",
+    "hotkey": "H",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "ResearchFrenzy/HydraliskDen",
+    "name": "Evolve Nanomuscular Swell",
+    "hotkey": "F",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_InfestationPit",
+  "name": "Infestation Pit",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Infestation Pit",
+    "commands": [
+     {
+      "id": "ResearchNeuralParasite/InfestationPit",
+      "name": "Evolve Neural Parasite",
+      "hotkey": "E",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "ResearchNeuralParasite/InfestationPit",
+    "name": "Evolve Neural Parasite",
+    "hotkey": "E",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Infestor",
+  "name": "Infestor",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Unburrowed",
+    "commands": [
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 7,
+      "kind": "ability"
+     },
+     {
+      "id": "AmorphousArmorcloud/Infestor",
+      "name": "Microbial Shroud",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "FungalGrowth/Infestor",
+      "name": "Fungal Growth",
+      "hotkey": "F",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "NeuralParasite/Infestor",
+      "name": "Neural Parasite",
+      "hotkey": "E",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowDown",
+      "name": "Burrow",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Burrowed",
+    "commands": [
+     {
+      "id": "Move",
+      "name": "Move",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MoveHoldPosition",
+      "name": "Hold Position",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "MovePatrol",
+      "name": "Patrol",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 7,
+      "kind": "ability"
+     },
+     {
+      "id": "AmorphousArmorcloud/InfestorBurrowed",
+      "name": "Microbial Shroud",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "NeuralParasite/InfestorBurrowed",
+      "name": "Neural Parasite",
+      "hotkey": "E",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowUp",
+      "name": "Unburrow",
+      "hotkey": "R",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 7,
+    "kind": "ability"
+   },
+   {
+    "id": "AmorphousArmorcloud/Infestor",
+    "name": "Microbial Shroud",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "FungalGrowth/Infestor",
+    "name": "Fungal Growth",
+    "hotkey": "F",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "NeuralParasite/Infestor",
+    "name": "Neural Parasite",
+    "hotkey": "E",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowDown",
+    "name": "Burrow",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Move",
+    "name": "Move",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "MoveHoldPosition",
+    "name": "Hold Position",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "MovePatrol",
+    "name": "Patrol",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "AmorphousArmorcloud/InfestorBurrowed",
+    "name": "Microbial Shroud",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "NeuralParasite/InfestorBurrowed",
+    "name": "Neural Parasite",
+    "hotkey": "E",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowUp",
+    "name": "Unburrow",
+    "hotkey": "R",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Larva",
+  "name": "Larva",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Larva",
+    "commands": [
+     {
+      "id": "Drone/Larva",
+      "name": "Morph to Drone",
+      "hotkey": "D",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Overlord/Larva",
+      "name": "Morph to Overlord",
+      "hotkey": "V",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Zergling/Larva",
+      "name": "Morph to Zergling",
+      "hotkey": "Z",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "Roach/Larva",
+      "name": "Morph to Roach",
+      "hotkey": "R",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "Hydralisk/Larva",
+      "name": "Morph to Hydralisk",
+      "hotkey": "H",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "Mutalisk/Larva",
+      "name": "Morph to Mutalisk",
+      "hotkey": "T",
+      "slot": 6,
+      "kind": "ability"
+     },
+     {
+      "id": "Corruptor/Larva",
+      "name": "Morph to Corruptor",
+      "hotkey": "C",
+      "slot": 7,
+      "kind": "ability"
+     },
+     {
+      "id": "Infestor/Larva",
+      "name": "Morph to Infestor",
+      "hotkey": "F",
+      "slot": 8,
+      "kind": "ability"
+     },
+     {
+      "id": "SwarmHostMP/Larva",
+      "name": "Morph to Swarm Host",
+      "hotkey": "A",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "Viper/Larva",
+      "name": "Morph to Viper",
+      "hotkey": "E",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Ultralisk/Larva",
+      "name": "Morph to Ultralisk",
+      "hotkey": "U",
+      "slot": 11,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Cocoon",
+    "commands": [
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Drone/Larva",
+    "name": "Morph to Drone",
+    "hotkey": "D",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Overlord/Larva",
+    "name": "Morph to Overlord",
+    "hotkey": "V",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Zergling/Larva",
+    "name": "Morph to Zergling",
+    "hotkey": "Z",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "Roach/Larva",
+    "name": "Morph to Roach",
+    "hotkey": "R",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Hydralisk/Larva",
+    "name": "Morph to Hydralisk",
+    "hotkey": "H",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "Mutalisk/Larva",
+    "name": "Morph to Mutalisk",
+    "hotkey": "T",
+    "slot": 6,
+    "kind": "ability"
+   },
+   {
+    "id": "Corruptor/Larva",
+    "name": "Morph to Corruptor",
+    "hotkey": "C",
+    "slot": 7,
+    "kind": "ability"
+   },
+   {
+    "id": "Infestor/Larva",
+    "name": "Morph to Infestor",
+    "hotkey": "F",
+    "slot": 8,
+    "kind": "ability"
+   },
+   {
+    "id": "SwarmHostMP/Larva",
+    "name": "Morph to Swarm Host",
+    "hotkey": "A",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "Viper/Larva",
+    "name": "Morph to Viper",
+    "hotkey": "E",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "Ultralisk/Larva",
+    "name": "Morph to Ultralisk",
+    "hotkey": "U",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "Rally",
+    "name": "Set Rally Point",
+    "hotkey": "Y",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Lurker",
+  "name": "Lurker",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Unburrowed",
+    "commands": [
+     {
+      "id": "BurrowLurkerMP",
+      "name": "Burrow",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Burrowed",
+    "commands": [
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "LurkerCancelHoldFire/LurkerMP",
+      "name": "Cancel Hold Fire",
+      "hotkey": "G",
+      "slot": 8,
+      "kind": "ability"
+     },
+     {
+      "id": "LurkerHoldFire/LurkerMP",
+      "name": "Hold Fire",
+      "hotkey": "F",
+      "slot": 7,
+      "kind": "ability"
+     },
+     {
+      "id": "LurkerBurrowUp",
+      "name": "Unburrow",
+      "hotkey": "R",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "BurrowLurkerMP",
+    "name": "Burrow",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "LurkerCancelHoldFire/LurkerMP",
+    "name": "Cancel Hold Fire",
+    "hotkey": "G",
+    "slot": 8,
+    "kind": "ability"
+   },
+   {
+    "id": "LurkerHoldFire/LurkerMP",
+    "name": "Hold Fire",
+    "hotkey": "F",
+    "slot": 7,
+    "kind": "ability"
+   },
+   {
+    "id": "LurkerBurrowUp",
+    "name": "Unburrow",
+    "hotkey": "R",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_LurkerDen",
+  "name": "Lurker Den",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Lurker Den",
+    "commands": [
+     {
+      "id": "EvolveDiggingClaws/LurkerDenMP",
+      "name": "Evolve Adaptive Talons",
+      "hotkey": "D",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "ResearchLurkerRange/LurkerDenMP",
+      "name": "Evolve Seismic Spines",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "EvolveDiggingClaws/LurkerDenMP",
+    "name": "Evolve Adaptive Talons",
+    "hotkey": "D",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "ResearchLurkerRange/LurkerDenMP",
+    "name": "Evolve Seismic Spines",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_NydusNetwork",
+  "name": "Nydus Network",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Nydus Network",
+    "commands": [
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "SummonNydusWorm/NydusNetwork",
+      "name": "Summon Nydus Worm",
+      "hotkey": "N",
+      "slot": 5,
+      "kind": "ability"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "BunkerLoad",
+      "name": "Load",
+      "hotkey": "L",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "BunkerUnloadAll",
+      "name": "Unload All",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Nydus Worm",
+    "commands": [
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Rally",
+      "name": "Set Rally Point",
+      "hotkey": "Y",
+      "slot": 9,
+      "kind": "ability"
+     },
+     {
+      "id": "BunkerLoad",
+      "name": "Load",
+      "hotkey": "L",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "BunkerUnloadAll",
+      "name": "Unload All",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "SummonNydusWorm/NydusNetwork",
+    "name": "Summon Nydus Worm",
+    "hotkey": "N",
+    "slot": 5,
+    "kind": "ability"
+   },
+   {
+    "id": "Rally",
+    "name": "Set Rally Point",
+    "hotkey": "Y",
+    "slot": 9,
+    "kind": "ability"
+   },
+   {
+    "id": "BunkerLoad",
+    "name": "Load",
+    "hotkey": "L",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "BunkerUnloadAll",
+    "name": "Unload All",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Overlord",
+  "name": "Overlord",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Overlord",
+    "commands": [
+     {
+      "id": "MorphToOverseer/Overlord",
+      "name": "Morph to Overseer",
+      "hotkey": "V",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "GenerateCreep/Overlord",
+      "name": "Generate Creep",
+      "hotkey": "G",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "MorphtoOverlordTransport/Overlord",
+      "name": "Mutate Ventral Sacs",
+      "hotkey": "T",
+      "slot": 12,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Ventral Sacs",
+    "commands": [
+     {
+      "id": "Move",
+      "name": "Move",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MoveHoldPosition",
+      "name": "Hold Position",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "MovePatrol",
+      "name": "Patrol",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "MorphToOverseer/Overlord",
+      "name": "Morph to Overseer",
+      "hotkey": "V",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "GenerateCreep/Overlord",
+      "name": "Generate Creep",
+      "hotkey": "G",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "BunkerLoad",
+      "name": "Load",
+      "hotkey": "L",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "BunkerUnloadAll",
+      "name": "Unload All",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Generating Creep",
+    "commands": [
+     {
+      "id": "StopGenerateCreep",
+      "name": "Stop Generate Creep",
+      "hotkey": "C",
+      "slot": 11,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "MorphToOverseer/Overlord",
+    "name": "Morph to Overseer",
+    "hotkey": "V",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "GenerateCreep/Overlord",
+    "name": "Generate Creep",
+    "hotkey": "G",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "MorphtoOverlordTransport/Overlord",
+    "name": "Mutate Ventral Sacs",
+    "hotkey": "T",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "Move",
+    "name": "Move",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "MoveHoldPosition",
+    "name": "Hold Position",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "MovePatrol",
+    "name": "Patrol",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "BunkerLoad",
+    "name": "Load",
+    "hotkey": "L",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "BunkerUnloadAll",
+    "name": "Unload All",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "StopGenerateCreep",
+    "name": "Stop Generate Creep",
+    "hotkey": "C",
+    "slot": 11,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Overseer",
+  "name": "Overseer",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Overseer",
+    "commands": [
+     {
+      "id": "MorphtoOverseerSiege/Overseer",
+      "name": "Oversight",
+      "hotkey": "W",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "MorphtoOverseerNormal/Overseer",
+      "name": "Cancel Oversight",
+      "hotkey": "R",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "SpawnChangeling/Overseer",
+      "name": "Spawn Changeling",
+      "hotkey": "C",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "Contaminate/Overseer",
+      "name": "Contaminate",
+      "hotkey": "E",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Changeling",
+    "commands": [
+     {
+      "id": "Move",
+      "name": "Move",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MoveHoldPosition",
+      "name": "Hold Position",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "MovePatrol",
+      "name": "Patrol",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "MorphtoOverseerSiege/Overseer",
+    "name": "Oversight",
+    "hotkey": "W",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "MorphtoOverseerNormal/Overseer",
+    "name": "Cancel Oversight",
+    "hotkey": "R",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "SpawnChangeling/Overseer",
+    "name": "Spawn Changeling",
+    "hotkey": "C",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "Contaminate/Overseer",
+    "name": "Contaminate",
+    "hotkey": "E",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Move",
+    "name": "Move",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "MoveHoldPosition",
+    "name": "Hold Position",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "MovePatrol",
+    "name": "Patrol",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Queen",
+  "name": "Queen",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Queen",
+    "commands": [
+     {
+      "id": "BuildCreepTumor/Queen",
+      "name": "Spawn Creep Tumor",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "MorphMorphalisk/Queen",
+      "name": "Spawn Larvae",
+      "hotkey": "V",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "Transfusion/Queen",
+      "name": "Transfusion",
+      "hotkey": "T",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowDown",
+      "name": "Burrow",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowUp",
+      "name": "Unburrow",
+      "hotkey": "R",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Creep Tumor",
+    "commands": [
+     {
+      "id": "BuildCreepTumorPropagate/CreepTumorBurrowed",
+      "name": "Spawn Creep Tumor",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "build"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "BuildCreepTumor/Queen",
+    "name": "Spawn Creep Tumor",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "build"
+   },
+   {
+    "id": "MorphMorphalisk/Queen",
+    "name": "Spawn Larvae",
+    "hotkey": "V",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "Transfusion/Queen",
+    "name": "Transfusion",
+    "hotkey": "T",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowDown",
+    "name": "Burrow",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowUp",
+    "name": "Unburrow",
+    "hotkey": "R",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "BuildCreepTumorPropagate/CreepTumorBurrowed",
+    "name": "Spawn Creep Tumor",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "build"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Ravager",
+  "name": "Ravager",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Ravager",
+    "commands": [
+     {
+      "id": "RavagerCorrosiveBile/Ravager",
+      "name": "Corrosive Bile",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowDown",
+      "name": "Burrow",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowUp",
+      "name": "Unburrow",
+      "hotkey": "R",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "RavagerCorrosiveBile/Ravager",
+    "name": "Corrosive Bile",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowDown",
+    "name": "Burrow",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowUp",
+    "name": "Unburrow",
+    "hotkey": "R",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Roach",
+  "name": "Roach",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Roach",
+    "commands": [
+     {
+      "id": "Ravager/Roach",
+      "name": "Morph to Ravager",
+      "hotkey": "V",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowDown",
+      "name": "Burrow",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowUp",
+      "name": "Unburrow",
+      "hotkey": "R",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Ravager/Roach",
+    "name": "Morph to Ravager",
+    "hotkey": "V",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowDown",
+    "name": "Burrow",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowUp",
+    "name": "Unburrow",
+    "hotkey": "R",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_RoachWarren",
+  "name": "Roach Warren",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Roach Warren",
+    "commands": [
+     {
+      "id": "EvolveGlialRegeneration/RoachWarren",
+      "name": "Evolve Glial Reconstitution",
+      "hotkey": "G",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "EvolveTunnelingClaws/RoachWarren",
+      "name": "Evolve Tunneling Claws",
+      "hotkey": "T",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "EvolveGlialRegeneration/RoachWarren",
+    "name": "Evolve Glial Reconstitution",
+    "hotkey": "G",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "EvolveTunnelingClaws/RoachWarren",
+    "name": "Evolve Tunneling Claws",
+    "hotkey": "T",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_SpawningPool",
+  "name": "Spawning Pool",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Spawning Pool",
+    "commands": [
+     {
+      "id": "zerglingmovementspeed/SpawningPool",
+      "name": "Evolve Metabolic Boost",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "zerglingattackspeed/SpawningPool",
+      "name": "Evolve Adrenal Overload",
+      "hotkey": "A",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "zerglingmovementspeed/SpawningPool",
+    "name": "Evolve Metabolic Boost",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "zerglingattackspeed/SpawningPool",
+    "name": "Evolve Adrenal Overload",
+    "hotkey": "A",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_SpineCrawler",
+  "name": "Spine Crawler",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Spine Crawler",
+    "commands": [
+     {
+      "id": "Move",
+      "name": "Move",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MoveHoldPosition",
+      "name": "Hold Position",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "MovePatrol",
+      "name": "Patrol",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "SpineCrawlerRoot/SpineCrawlerUprooted",
+      "name": "Root",
+      "hotkey": "D",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "SpineCrawlerUproot/SpineCrawler",
+      "name": "Uproot",
+      "hotkey": "R",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Move",
+    "name": "Move",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "MoveHoldPosition",
+    "name": "Hold Position",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "MovePatrol",
+    "name": "Patrol",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "SpineCrawlerRoot/SpineCrawlerUprooted",
+    "name": "Root",
+    "hotkey": "D",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "SpineCrawlerUproot/SpineCrawler",
+    "name": "Uproot",
+    "hotkey": "R",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Spire",
+  "name": "Spire",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Spire",
+    "commands": [
+     {
+      "id": "zergflyerattack1",
+      "name": "Evolve Flyer Attacks",
+      "hotkey": "A",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "zergflyerarmor1",
+      "name": "Evolve Flyer Carapace",
+      "hotkey": "C",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "GreaterSpire/Spire",
+      "name": "Mutate into Greater Spire",
+      "hotkey": "G",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Greater Spire",
+    "commands": [
+     {
+      "id": "zergflyerattack1",
+      "name": "Evolve Flyer Attacks",
+      "hotkey": "A",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "zergflyerarmor1",
+      "name": "Evolve Flyer Carapace",
+      "hotkey": "C",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "zergflyerattack1",
+    "name": "Evolve Flyer Attacks",
+    "hotkey": "A",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "zergflyerarmor1",
+    "name": "Evolve Flyer Carapace",
+    "hotkey": "C",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "GreaterSpire/Spire",
+    "name": "Mutate into Greater Spire",
+    "hotkey": "G",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_SporeCrawler",
+  "name": "Spore Crawler",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Spore Crawler",
+    "commands": [
+     {
+      "id": "Move",
+      "name": "Move",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MoveHoldPosition",
+      "name": "Hold Position",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "MovePatrol",
+      "name": "Patrol",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "SporeCrawlerUproot/SporeCrawler",
+      "name": "Uproot",
+      "hotkey": "R",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "SporeCrawlerRoot/SporeCrawlerUprooted",
+      "name": "Root",
+      "hotkey": "D",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "Cancel",
+      "name": "Cancel",
+      "hotkey": "Escape",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Move",
+    "name": "Move",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "MoveHoldPosition",
+    "name": "Hold Position",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "MovePatrol",
+    "name": "Patrol",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "SporeCrawlerUproot/SporeCrawler",
+    "name": "Uproot",
+    "hotkey": "R",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "SporeCrawlerRoot/SporeCrawlerUprooted",
+    "name": "Root",
+    "hotkey": "D",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "Cancel",
+    "name": "Cancel",
+    "hotkey": "Escape",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_SwarmHost",
+  "name": "Swarm Host",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Unburrowed",
+    "commands": [
+     {
+      "id": "VoidSwarmHostSpawnLocust/SwarmHostMP",
+      "name": "Spawn Locusts",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "SwarmHostBurrowDown",
+      "name": "Burrow",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Burrowed",
+    "commands": [
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "VoidSwarmHostSpawnLocust/SwarmHostBurrowedMP",
+      "name": "Spawn Locusts",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "SwarmHostBurrowUp",
+      "name": "Unburrow",
+      "hotkey": "R",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   },
+   {
+    "name": "Locust",
+    "commands": [
+     {
+      "id": "Move",
+      "name": "Move",
+      "hotkey": "M",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "Stop",
+      "name": "Stop",
+      "hotkey": "S",
+      "slot": 1,
+      "kind": "ability"
+     },
+     {
+      "id": "MoveHoldPosition",
+      "name": "Hold Position",
+      "hotkey": "H",
+      "slot": 2,
+      "kind": "ability"
+     },
+     {
+      "id": "MovePatrol",
+      "name": "Patrol",
+      "hotkey": "P",
+      "slot": 3,
+      "kind": "ability"
+     },
+     {
+      "id": "Attack",
+      "name": "Attack",
+      "hotkey": "A",
+      "slot": 4,
+      "kind": "ability"
+     },
+     {
+      "id": "LocustMPFlyingSwoop/LocustMPFlying",
+      "name": "Swoop",
+      "hotkey": "Z",
+      "slot": 10,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "VoidSwarmHostSpawnLocust/SwarmHostMP",
+    "name": "Spawn Locusts",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "SwarmHostBurrowDown",
+    "name": "Burrow",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "Stop",
+    "name": "Stop",
+    "hotkey": "S",
+    "slot": 1,
+    "kind": "ability"
+   },
+   {
+    "id": "Attack",
+    "name": "Attack",
+    "hotkey": "A",
+    "slot": 4,
+    "kind": "ability"
+   },
+   {
+    "id": "VoidSwarmHostSpawnLocust/SwarmHostBurrowedMP",
+    "name": "Spawn Locusts",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "SwarmHostBurrowUp",
+    "name": "Unburrow",
+    "hotkey": "R",
+    "slot": 14,
+    "kind": "ability"
+   },
+   {
+    "id": "Move",
+    "name": "Move",
+    "hotkey": "M",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "MoveHoldPosition",
+    "name": "Hold Position",
+    "hotkey": "H",
+    "slot": 2,
+    "kind": "ability"
+   },
+   {
+    "id": "MovePatrol",
+    "name": "Patrol",
+    "hotkey": "P",
+    "slot": 3,
+    "kind": "ability"
+   },
+   {
+    "id": "LocustMPFlyingSwoop/LocustMPFlying",
+    "name": "Swoop",
+    "hotkey": "Z",
+    "slot": 10,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Ultralisk",
+  "name": "Ultralisk",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Ultralisk",
+    "commands": [
+     {
+      "id": "BurrowDown",
+      "name": "Burrow",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowUp",
+      "name": "Unburrow",
+      "hotkey": "R",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "BurrowDown",
+    "name": "Burrow",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowUp",
+    "name": "Unburrow",
+    "hotkey": "R",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_UltraliskCavern",
+  "name": "Ultralisk Cavern",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Ultralisk Cavern",
+    "commands": [
+     {
+      "id": "EvolveChitinousPlating/UltraliskCavern",
+      "name": "Evolve Chitinous Plating",
+      "hotkey": "C",
+      "slot": 0,
+      "kind": "ability"
+     },
+     {
+      "id": "EvolveAnabolicSynthesis2/UltraliskCavern",
+      "name": "Evolve Anabolic Synthesis",
+      "hotkey": "A",
+      "slot": 1,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "EvolveChitinousPlating/UltraliskCavern",
+    "name": "Evolve Chitinous Plating",
+    "hotkey": "C",
+    "slot": 0,
+    "kind": "ability"
+   },
+   {
+    "id": "EvolveAnabolicSynthesis2/UltraliskCavern",
+    "name": "Evolve Anabolic Synthesis",
+    "hotkey": "A",
+    "slot": 1,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Viper",
+  "name": "Viper",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Viper",
+    "commands": [
+     {
+      "id": "ViperConsume/Viper",
+      "name": "Consume",
+      "hotkey": "C",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "FaceEmbrace/Viper",
+      "name": "Abduct",
+      "hotkey": "D",
+      "slot": 11,
+      "kind": "ability"
+     },
+     {
+      "id": "BlindingCloud/Viper",
+      "name": "Blinding Cloud",
+      "hotkey": "B",
+      "slot": 12,
+      "kind": "ability"
+     },
+     {
+      "id": "ParasiticBomb/Viper",
+      "name": "Parasitic Bomb",
+      "hotkey": "R",
+      "slot": 13,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "ViperConsume/Viper",
+    "name": "Consume",
+    "hotkey": "C",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "FaceEmbrace/Viper",
+    "name": "Abduct",
+    "hotkey": "D",
+    "slot": 11,
+    "kind": "ability"
+   },
+   {
+    "id": "BlindingCloud/Viper",
+    "name": "Blinding Cloud",
+    "hotkey": "B",
+    "slot": 12,
+    "kind": "ability"
+   },
+   {
+    "id": "ParasiticBomb/Viper",
+    "name": "Parasitic Bomb",
+    "hotkey": "R",
+    "slot": 13,
+    "kind": "ability"
+   }
+  ]
+ },
+ {
+  "id": "Zerg_Zergling",
+  "name": "Zergling",
+  "role": "异虫单位",
+  "race": "zerg",
+  "cards": [
+   {
+    "name": "Zergling",
+    "commands": [
+     {
+      "id": "Baneling/Zergling",
+      "name": "Morph to Baneling",
+      "hotkey": "E",
+      "slot": 10,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowDown",
+      "name": "Burrow",
+      "hotkey": "D",
+      "slot": 13,
+      "kind": "ability"
+     },
+     {
+      "id": "BurrowUp",
+      "name": "Unburrow",
+      "hotkey": "R",
+      "slot": 14,
+      "kind": "ability"
+     }
+    ]
+   }
+  ],
+  "commands": [
+   {
+    "id": "Baneling/Zergling",
+    "name": "Morph to Baneling",
+    "hotkey": "E",
+    "slot": 10,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowDown",
+    "name": "Burrow",
+    "hotkey": "D",
+    "slot": 13,
+    "kind": "ability"
+   },
+   {
+    "id": "BurrowUp",
+    "name": "Unburrow",
+    "hotkey": "R",
+    "slot": 14,
+    "kind": "ability"
+   }
+  ]
+ }
+]

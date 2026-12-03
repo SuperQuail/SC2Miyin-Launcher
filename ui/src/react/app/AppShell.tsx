@@ -10,6 +10,7 @@ import { CampaignsView } from "../views/campaigns/CampaignsView";
 import type { CampaignsHost } from "../views/campaigns/host";
 import { CheatsView } from "../views/cheats/CheatsView";
 import { CustomView } from "../views/custom/CustomView";
+import { HotkeysView } from "../views/hotkeys/HotkeysView";
 import { InstallView } from "../views/install/InstallView";
 import { MergeDialog } from "../views/merge/MergeDialog";
 import type { CustomHost } from "../views/custom/host";
@@ -194,7 +195,7 @@ export function AppShell() {
             <div className="dropzone__title">松开即可导入</div>
             <div className="dropzone__text">
               支持 zip / 7z / rar / tar。启动器会尝试自动判断所属战役；
-              无法识别时会请你选择。
+              无法识别时将提示选择。
             </div>
           </div>
         </div>
@@ -226,6 +227,7 @@ export function AppShell() {
               />
             )}
             {view === "custom" && <CustomView {...customHost} />}
+            {view === "hotkeys" && <HotkeysView />}
             {view === "mods" && <ModsView {...modsHost} />}
             {view === "saves" && (
               <SavesView
