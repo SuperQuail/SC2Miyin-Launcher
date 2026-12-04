@@ -4,6 +4,7 @@ import { slotArt } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
 import type { ImportMode, ImportPreview, SlotView } from "../../../api/types";
+import { useImportProgress } from "../../state/useImportProgress";
 import { usePermissionGate } from "../../state/usePermission";
 import { PasswordSheet } from "../campaigns/PasswordSheet";
 import { Button, Choice, Field, Progress } from "../../ui";
@@ -107,6 +108,8 @@ export function InstallView({
   const [checking, setChecking] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 当前这个包自己的安装进度（0–100）；null = 还没收到第一条。 */
+  const { percent: installPercent, reset: resetInstallProgress } = useImportProgress();
   /** 正在问密码的那一行（`wrong` = 上一次填的密码不对）。 */
   const [asking, setAsking] = useState<{ id: number; wrong: boolean } | null>(null);
 
@@ -179,6 +182,7 @@ export function InstallView({
     }
   }
 
+
   // 拖进来的包：全部预检，然后把它们从外壳的暂存里取走（免得切页又预检一遍）
   useEffect(() => {
     if (droppedPackages.length === 0) return;
@@ -234,6 +238,7 @@ export function InstallView({
     }
 
     setBusy(true);
+    resetInstallProgress();
     setProgress({ done: 0, total: queue.length });
     const failures: string[] = [];
     let installed = 0;
@@ -245,6 +250,7 @@ export function InstallView({
         const row = queue[index];
         const name = customName(row) ?? autoName(row);
         setProgress({ done: index, total: queue.length });
+        resetInstallProgress();
 
         if (!row.preview) {
           const why = row.error ?? "校验未通过";
@@ -288,6 +294,7 @@ export function InstallView({
     } finally {
       setBusy(false);
       setProgress(null);
+      resetInstallProgress();
     }
 
     if (failures.length === 0) {
@@ -303,6 +310,13 @@ export function InstallView({
   }
 
   const single = rows.length === 1 ? rows[0] : null;
+  /** 进度条的补充说明：批量时带上「第几个」，单包只报百分比。 */
+  const importDetail = (() => {
+    const percent = installPercent === null ? "准备中" : installPercent + "%";
+    if (!progress || progress.total <= 1) return percent;
+    const at = Math.min(progress.done + 1, progress.total);
+    return `第 ${at} / ${progress.total} 个 · ${percent}`;
+  })();
   /** 正在问密码的那一行（找不到就说明它被移除了）。 */
   const locked = asking ? (rows.find((row) => row.id === asking.id) ?? null) : null;
 
@@ -317,6 +331,18 @@ export function InstallView({
           关闭
         </Button>
       </header>
+
+      {/* 安装进度：单个包与批量都用同一条，批量的位置写进说明里 */}
+      {busy && (
+        <section className="install__progress">
+          <Progress
+            value={installPercent}
+            max={100}
+            label="正在导入"
+            detail={importDetail}
+          />
+        </section>
+      )}
 
       {rows.length === 0 && (
         <>
@@ -391,14 +417,7 @@ export function InstallView({
               <Button variant="text" disabled={busy} onClick={() => void addFolder()}>
                 ＋ 从文件夹
               </Button>
-              {progress && (
-                <Progress
-                  value={progress.done}
-                  max={progress.total}
-                  label="正在导入"
-                  detail={progress.done + " / " + progress.total}
-                />
-              )}
+
             </div>
             <Button
               variant="primary"

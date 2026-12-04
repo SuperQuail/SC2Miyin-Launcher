@@ -4,6 +4,7 @@ import { formatBytes } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
 import type { ImportMode, ImportPreview, PackageInspection } from "../../../api/types";
+import { useImportProgress } from "../../state/useImportProgress";
 import { usePermissionGate } from "../../state/usePermission";
 import { Button } from "../../ui";
 import { ImportProgress } from "./ImportProgress";
@@ -66,34 +67,14 @@ export function ImportDialog({
   /** 真正在写盘的那一段（预检不算）—— 只有它显示进度条。 */
   const [installing, setInstalling] = useState(false);
   /** 后端推来的安装进度；null = 还没收到第一条，进度条走不确定态。 */
-  const [installPercent, setInstallPercent] = useState<number | null>(null);
+  const { percent: installPercent, reset: resetInstallProgress } = useImportProgress();
   // "有没有在跑"要告诉外壳（它要禁用「导入战役包」按钮）—— 放在副作用里报，
   // 免得在渲染过程中通知父组件。
   useEffect(() => {
     onBusy?.(importing);
   }, [importing, onBusy]);
 
-  // 安装进度：订阅失败（老后端 / 极简演示）只影响进度条，不影响导入本身。
-  useEffect(() => {
-    let active = true;
-    let stop: (() => void) | undefined;
-    void api
-      .onImportProgress((progress) => {
-        if (!active) return;
-        const percent = Number(progress?.percent);
-        if (Number.isFinite(percent)) {
-          setInstallPercent(Math.min(100, Math.max(0, Math.round(percent))));
-        }
-      })
-      .then((unlisten) => {
-        stop = unlisten;
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-      stop?.();
-    };
-  }, []);
+
 
   /** 二次确认弹窗开着没有（高置信度被强改时）。 */
   const [overrideOpen, setOverrideOpen] = useState(false);
@@ -248,7 +229,7 @@ export function ImportDialog({
     if (!current) return;
     setImporting(true);
     setInstalling(true);
-    setInstallPercent(null);
+    resetInstallProgress();
     try {
       const patch = await permission.run(
         () => api.importPatch(current.preview.path, password),
@@ -266,7 +247,7 @@ export function ImportDialog({
     } finally {
       setImporting(false);
       setInstalling(false);
-      setInstallPercent(null);
+      resetInstallProgress();
     }
   }
 
@@ -278,7 +259,7 @@ export function ImportDialog({
 
     setImporting(true);
     setInstalling(true);
-    setInstallPercent(null);
+    resetInstallProgress();
     try {
       // 更新：删旧的装新的，该跟着走的记录由后端带过去
       if (isUpdate) {
@@ -338,7 +319,7 @@ export function ImportDialog({
     } finally {
       setImporting(false);
       setInstalling(false);
-      setInstallPercent(null);
+      resetInstallProgress();
     }
   }
 

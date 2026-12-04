@@ -14,6 +14,8 @@ import { InstallView } from "./InstallView";
  * 编译和类型都过得去（循环里少个 try/catch 而已），只能真的挂起来点一下。
  */
 
+const progressHandlers = vi.hoisted(() => new Set<(progress: { percent: number }) => void>());
+
 const prepareImport =
   vi.fn<(path: string, entry?: string, password?: string | null) => Promise<ImportPreview>>();
 const importPackageWith = vi.fn<
@@ -40,6 +42,12 @@ vi.mock("../../../api/bridge", () => ({
     ) => importPackageWith(path, slot, mode, password, name),
     pickPackage: () => pickPackage(),
     pickPackageFolder: () => Promise.resolve(null),
+    onImportProgress: (handler: (progress: { percent: number }) => void) => {
+      progressHandlers.add(handler);
+      return Promise.resolve(() => {
+        progressHandlers.delete(handler);
+      });
+    },
   },
 }));
 
@@ -139,6 +147,7 @@ beforeEach(() => {
   prepareImport.mockReset();
   importPackageWith.mockReset();
   pickPackage.mockReset();
+  progressHandlers.clear();
   notify.mockClear();
   onInstalled.mockClear();
 });
@@ -508,5 +517,41 @@ describe("加密包", () => {
     expect(document.querySelector<HTMLButtonElement>(".install__foot .btn-primary")?.disabled).toBe(
       true,
     );
+  });
+});
+describe("安装进度", () => {
+  it("安装期间显示进度条：先不确定态，收到事件后按百分比走，装完收起", async () => {
+    prepareImport.mockImplementation(async (path) => preview(path, "custom", "大包"));
+    let finish: (value: Variant) => void = () => undefined;
+    importPackageWith.mockImplementation(
+      () =>
+        new Promise<Variant>((resolve) => {
+          finish = resolve;
+        }),
+    );
+
+    await mount(["big.zip"]);
+    const button = document.querySelector<HTMLButtonElement>(".install__foot .btn-primary");
+    if (!button) throw new Error("没有导入按钮");
+    await act(async () => {
+      button.click();
+    });
+    await flush(2);
+
+    // 还没收到第一条进度：条在，但不确定态
+    const waiting = document.querySelector("[role=progressbar]");
+    expect(waiting).toBeTruthy();
+    expect(waiting?.getAttribute("aria-valuenow")).toBeNull();
+
+    await act(async () => {
+      for (const handler of progressHandlers) handler({ percent: 42 });
+    });
+    expect(document.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("42");
+
+    await act(async () => {
+      finish(variant);
+    });
+    await flush();
+    expect(document.querySelector("[role=progressbar]")).toBeNull();
   });
 });
