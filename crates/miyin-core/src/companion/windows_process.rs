@@ -241,9 +241,7 @@ pub(super) fn spawn(
     };
     // SAFETY: 属性表只初始化一次，两次 CreateProcessW 都已返回，不再使用。
     unsafe { windows::Win32::System::Threading::DeleteProcThreadAttributeList(attribute_list) };
-    if let Err(error) = created {
-        return Err(error);
-    }
+    created?;
     let result = (|| {
         // SAFETY: CreateProcessW 成功，hProcess 有效；Job 在恢复主线程前接管进程。
         unsafe { AssignProcessToJobObject(job.handle(), info.hProcess) }
