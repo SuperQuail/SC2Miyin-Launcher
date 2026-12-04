@@ -608,11 +608,19 @@ fn companion_export_round_trips_assets_payload_and_manifest() {
     ] {
         assert!(back_dir.join(wanted).is_file(), "重新导入后缺少 {wanted}");
     }
-    let manifest = crate::companion::load_manifest(
-        &back_dir,
-        back.companion.as_ref().expect("companion pointer"),
-    )
-    .expect("load exported manifest");
+    let extension = back.companion.as_ref().expect("companion pointer");
+    #[cfg(windows)]
+    let manifest =
+        crate::companion::load_manifest(&back_dir, extension).expect("load exported manifest");
+    #[cfg(not(windows))]
+    let manifest = {
+        // 非 Windows 上静态预检会以「面板只支持 Windows」拒绝；清单本身仍应能解析。
+        let error = crate::companion::load_manifest(&back_dir, extension)
+            .expect_err("非 Windows 上面板不可用");
+        assert!(format!("{error}").contains("只支持 Windows"), "{error}");
+        let text = std::fs::read_to_string(back_dir.join("package.json")).expect("package.json");
+        crate::companion::parse_manifest(&text).expect("清单仍可解析")
+    };
     assert!(manifest.content.root.is_empty(), "'.' 应规范化为版本根");
     assert_eq!(manifest.launcher.dir, "launcher");
     assert_eq!(

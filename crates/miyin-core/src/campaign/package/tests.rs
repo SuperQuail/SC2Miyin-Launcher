@@ -592,11 +592,19 @@ fn companion_content_root_drives_layout_and_payload_paths() {
     assert_eq!(inspection.version_root, "");
     assert_eq!(inspection.map_count, 1);
     assert_eq!(inspection.mod_count, 1);
-    assert!(
-        inspection.companion_issue.is_none(),
-        "{:?}",
-        inspection.companion_issue
-    );
+    if cfg!(windows) {
+        assert!(
+            inspection.companion_issue.is_none(),
+            "{:?}",
+            inspection.companion_issue
+        );
+    } else {
+        // 面板只支持 Windows：其它平台上「面板不可用」才是正确结果，内容仍可安装。
+        let issue = inspection
+            .companion_issue
+            .expect("非 Windows 上应有面板不可用说明");
+        assert!(issue.message.contains("只支持 Windows"), "{issue:?}");
+    }
     assert!(
         inspection
             .payloads
