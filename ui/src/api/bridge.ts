@@ -54,6 +54,7 @@ import type {
   ToolRelease,
   ToolStatus,
   UpdateCheck,
+  ImportProgress,
   UpdateProgress,
   UpdateResult,
   Variant,
@@ -230,6 +231,8 @@ const desktop: LauncherApi = {
   openUrl: (url) => invoke<void>("open_url", { url }),
   onUpdateProgress: async (handler) =>
     listen<UpdateProgress>("update://progress", (event) => handler(event.payload)),
+  onImportProgress: async (handler) =>
+    listen<ImportProgress>("import://progress", (event) => handler(event.payload)),
   onUpdateLog: async (handler) =>
     listen<string>("update://log", (event) => handler(event.payload)),
 };

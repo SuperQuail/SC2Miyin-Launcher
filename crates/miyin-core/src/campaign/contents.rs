@@ -161,13 +161,23 @@ impl Contents {
     /// 逐条 copy_to 对压缩包就是「一个条目起一个 7-Zip 进程」—— 几百个条目的包会慢到
     /// 不可接受，所以整包落盘走这一条。返回 false 表示来源是目录，没有整体解压这回事。
     pub fn unpack_all(&mut self, destination: &Path, strip: usize) -> Result<bool> {
+        self.unpack_all_with_progress(destination, strip, &mut |_| {})
+    }
+
+    /// 同 [`Self::unpack_all`]，但把 7-Zip 的进度（0–100）透传给调用方。
+    pub fn unpack_all_with_progress(
+        &mut self,
+        destination: &Path,
+        strip: usize,
+        progress: &mut dyn FnMut(u8),
+    ) -> Result<bool> {
         let Some(archive) = &self.archive else {
             return Ok(false);
         };
 
         // 7-Zip 不认「剥掉前缀」，所以先整包解到暂存目录，再按内容根搬过去。
         let temp = archive::TempDir::new("unpack")?;
-        archive::extract(archive, temp.path(), self.password.as_deref())?;
+        archive::extract_with_progress(archive, temp.path(), self.password.as_deref(), progress)?;
         copy_stripped(temp.path(), destination, strip)?;
         Ok(true)
     }

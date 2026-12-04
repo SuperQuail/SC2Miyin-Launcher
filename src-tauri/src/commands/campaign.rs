@@ -10,7 +10,7 @@ use miyin_core::library::{
     self, Conflict, DocInfo, ImportMode, MainMapChoice, MapEntry, ModEntry, SlotView, Variant,
     VariantChanges,
 };
-use tauri::State;
+use tauri::{Emitter, State};
 
 use crate::{
     AppState, decision_error, installed_target, lock_error, platform::AskOnBusy,
@@ -173,6 +173,7 @@ pub(crate) fn import_package(
     mode: Option<ImportMode>,
     password: Option<String>,
     name: Option<String>,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Variant, String> {
     let inspection = package::inspect_with_password(Path::new(&path), password.as_deref())
@@ -183,13 +184,29 @@ pub(crate) fn import_package(
         .or_else(|| library::slot_for(&inspection.campaign_type).map(str::to_string))
         .ok_or_else(|| "无法从包内识别所属战役，请手动指定".to_string())?;
 
-    library::import_named_with_password(
+    // 进度事件只服务于界面上的进度条：发不出去不算失败。
+    let mut last_percent = 0u8;
+    let mut last_sent = std::time::Instant::now();
+    let mut report = move |percent: u8| {
+        if percent == last_percent && last_sent.elapsed() < std::time::Duration::from_millis(80) {
+            return;
+        }
+        last_percent = percent;
+        last_sent = std::time::Instant::now();
+        let _ = app.emit(
+            "import://progress",
+            serde_json::json!({ "percent": percent }),
+        );
+    };
+
+    library::import_named_with_password_progress(
         &state.library,
         Path::new(&path),
         &chosen,
         mode.unwrap_or_default(),
         password.as_deref(),
         name.as_deref(),
+        &mut report,
     )
     .map_err(|error| error.to_string())
 }

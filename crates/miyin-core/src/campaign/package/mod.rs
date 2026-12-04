@@ -36,7 +36,9 @@ mod types;
 #[cfg(test)]
 mod tests;
 
-pub use extract::{ExtractStats, extract_to, extract_to_with_password};
+pub use extract::{
+    ExtractStats, extract_to, extract_to_with_password, extract_to_with_password_progress,
+};
 #[cfg(test)]
 pub(crate) use paths::payload_target;
 pub use paths::{known_campaign_prefix, safe_entry_path};

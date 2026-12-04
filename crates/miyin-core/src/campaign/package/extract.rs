@@ -36,6 +36,17 @@ pub fn extract_to_with_password(
     destination: &Path,
     password: Option<&str>,
 ) -> Result<ExtractStats> {
+    extract_to_with_password_progress(package, content_root, destination, password, &mut |_| {})
+}
+
+/// 同 [`extract_to_with_password`]，但把解压进度（0–100）透传给调用方。
+pub fn extract_to_with_password_progress(
+    package: &Path,
+    content_root: &str,
+    destination: &Path,
+    password: Option<&str>,
+    progress: &mut dyn FnMut(u8),
+) -> Result<ExtractStats> {
     let mut archive = contents::Contents::open_source(package, password)?;
     let mut stats = ExtractStats::default();
 
@@ -52,7 +63,7 @@ pub fn extract_to_with_password(
         .filter(|part| !part.is_empty())
         .count();
 
-    if archive.unpack_all(destination, strip)? {
+    if archive.unpack_all_with_progress(destination, strip, progress)? {
         // 文件已经在盘上了，统计按条目清单算
         for entry in archive.entries() {
             if entry.is_dir {

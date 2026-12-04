@@ -214,6 +214,11 @@ export interface ImportPreview {
 /** 导入方式。 */
 export type ImportMode = "rename" | "overwrite";
 
+/** 安装进度：后端在解压 / 落盘时推送，percent 为 0–100。 */
+export interface ImportProgress {
+  percent: number;
+}
+
 /** 库里的一个补丁。 */
 /** 战役资料 JSON（docs/campaign-profile.md）。除 title 外均可省略。 */
 export type CampaignProfileType = "wol" | "hots" | "lotv" | "nova" | "custom";

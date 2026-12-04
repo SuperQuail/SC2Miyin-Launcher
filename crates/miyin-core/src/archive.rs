@@ -21,7 +21,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use crate::error::{Error, Result};
 
@@ -191,11 +191,16 @@ pub fn extract_entry(
     crate::platform::move_path(&unpacked, target)
 }
 
-/// 把整个包解到 destination。
+/// 同 extract，但把 7-Zip 的进度（0–100，递增）报给调用方。
 ///
-/// 先列一遍清单：越界条目（..、绝对路径、盘符）在这里就整体拒绝，
-/// 而不是指望解压器替我们挡住。
-pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Result<()> {
+/// -bsp1 让 7-Zip 把百分比写到 stdout；不解析它的话，界面上只能看着一个不会动的转圈。
+/// 进度只是装饰：解析失败不影响解压本身，出错时仍然用整段输出归因。
+pub fn extract_with_progress(
+    archive: &Path,
+    destination: &Path,
+    password: Option<&str>,
+    progress: &mut dyn FnMut(u8),
+) -> Result<()> {
     for entry in list(archive, password)? {
         if !is_safe_name(&entry.name) {
             return Err(Error::PackageRejected(format!(
@@ -206,19 +211,99 @@ pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Re
     }
 
     std::fs::create_dir_all(destination)?;
-    let output = run(&[
-        "x".into(),
-        "-y".into(),
-        "-sccUTF-8".into(),
-        output_arg(destination),
-        password_arg(password),
-        archive.into(),
-    ])?;
-    if output.status.success() {
+    let mut command = Command::new(program()?);
+    command
+        .arg("x")
+        .arg("-y")
+        .arg("-sccUTF-8")
+        .arg("-bsp1")
+        .arg(output_arg(destination))
+        .arg(password_arg(password))
+        .arg(archive)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    crate::platform::hide_console(&mut command);
+
+    let mut child = command
+        .spawn()
+        .map_err(|error| Error::SevenZip(format!("无法启动内置 7-Zip：{error}")))?;
+
+    // stderr 另开一条线程收：只读 stdout 的话，写满的 stderr 会把 7-Zip 卡住。
+    let stderr = child.stderr.take();
+    let stderr_reader = std::thread::spawn(move || {
+        let mut text = String::new();
+        if let Some(stderr) = stderr {
+            let _ = std::io::Read::read_to_string(&mut std::io::BufReader::new(stderr), &mut text);
+        }
+        text
+    });
+
+    let mut stdout_text = String::new();
+    let mut last = 0u8;
+    if let Some(stdout) = child.stdout.take() {
+        let mut reader = std::io::BufReader::new(stdout);
+        let mut buffer = [0u8; 4096];
+        loop {
+            let read = std::io::Read::read(&mut reader, &mut buffer)
+                .map_err(|error| Error::SevenZip(format!("读取 7-Zip 输出失败：{error}")))?;
+            if read == 0 {
+                break;
+            }
+            let chunk = String::from_utf8_lossy(&buffer[..read]).into_owned();
+            stdout_text.push_str(&chunk);
+            if let Some(percent) = percent_in(&chunk) {
+                if percent > last && percent < 100 {
+                    last = percent;
+                    progress(percent);
+                }
+            }
+        }
+    }
+
+    let status = child
+        .wait()
+        .map_err(|error| Error::SevenZip(format!("等待 7-Zip 结束失败：{error}")))?;
+    let stderr_text = stderr_reader.join().unwrap_or_default();
+    if status.success() {
+        progress(100);
         return Ok(());
     }
-    let text = failure_text(&String::from_utf8_lossy(&output.stdout), &output);
+    let text = format!("{stdout_text}\n{stderr_text}").trim().to_string();
     Err(classify(&text, password))
+}
+
+/// 从 7-Zip 的一段输出里取最大的百分比（它用回车连续刷新同一行）。
+fn percent_in(text: &str) -> Option<u8> {
+    let bytes = text.as_bytes();
+    let mut best: Option<u8> = None;
+    let mut index = 0;
+    while index < bytes.len() {
+        if !bytes[index].is_ascii_digit() {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        while index < bytes.len() && bytes[index].is_ascii_digit() {
+            index += 1;
+        }
+        if index < bytes.len() && bytes[index] == b'%' && index - start <= 3 {
+            if let Ok(value) = text[start..index].parse::<u8>() {
+                if value <= 100 {
+                    best = Some(best.map_or(value, |previous: u8| previous.max(value)));
+                }
+            }
+        }
+    }
+    best
+}
+
+/// 把整个包解到 destination。
+///
+/// 先列一遍清单：越界条目（..、绝对路径、盘符）在这里就整体拒绝，
+/// 而不是指望解压器替我们挡住。
+pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Result<()> {
+    extract_with_progress(archive, destination, password, &mut |_| {})
 }
 
 /// 把 staging 目录整个打成 zip（target 已存在时先删掉）。
@@ -496,6 +581,15 @@ mod tests {
         assert!(!is_safe_name("/abs.txt"));
         assert!(!is_safe_name("C:/windows/system32/x.dll"));
         assert!(!is_safe_name("a/../../b"));
+    }
+
+    #[test]
+    fn percent_parsing_follows_the_progress_stream() {
+        assert_eq!(percent_in(" 12%"), Some(12));
+        assert_eq!(percent_in("100%"), Some(100));
+        assert_eq!(percent_in("没有进度"), None);
+        assert_eq!(percent_in(" 5% 9% 3%"), Some(9));
+        assert_eq!(percent_in("999% 12"), None);
     }
 
     #[test]
