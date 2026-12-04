@@ -180,7 +180,7 @@ export function ExportSheet({
           )}
           {preview !== null && !preview.supported && (
             <p className="export-losses__warn">
-              这个版本不能导出为星际枢纽兼容包，请换「弥音包格式」。
+              这个包不能导出为星际枢纽兼容包，请改用「弥音包格式」。
             </p>
           )}
         </div>
