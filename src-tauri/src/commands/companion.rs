@@ -480,8 +480,9 @@ pub(crate) fn companion_open(
 
 /// 在启动器里打开（或唤回）某个版本的面板窗口。
 ///
-/// 窗口归启动器管：带一条「返回启动器 / 结束控制面板」菜单，点 X 只是收起
-/// （页面留在后台，再打开还是原来那一页）。前端不再自己建窗。
+/// 窗口必须在**主线程**上创建：命令带 (async) 会跑到工作线程，那里建出来的窗口
+/// WebView2 起不来，Tauri 读窗口状态直接报 "failed to receive message from webview"。
+/// 所以这里把建窗动作丢回主线程，再用通道把结果带回来。
 #[tauri::command(async)]
 pub(crate) fn companion_show(
     campaign_id: String,
@@ -493,7 +494,17 @@ pub(crate) fn companion_show(
         .companion
         .get(&campaign_id, &variant_id)
         .ok_or_else(|| "控制面板还没有启动".to_string())?;
-    ensure_window(&app, generation, &name, &backend)
+
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let main_app = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = sender.send(ensure_window(&main_app, generation, &name, &backend));
+    })
+    .map_err(|error| format!("无法调度面板窗口创建：{error}"))?;
+    match receiver.recv_timeout(Duration::from_secs(30)) {
+        Ok(result) => result,
+        Err(_) => Err("面板窗口创建超时".to_string()),
+    }
 }
 
 /// 面板窗口的自绘顶栏要的数据：面板地址与版本名。
@@ -650,7 +661,26 @@ fn emit_changed(app: &AppHandle) {
     let _ = app.emit(COMPANION_CHANGED_EVENT, state.companion.snapshot());
 }
 
+/// 把面板窗口要用的地址与版本名塞进查询串（纯 ASCII 百分号编码）。
+fn encode_query(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
 /// 打开（或唤回）面板窗口：窗口里是启动器自己的顶栏，下面才是面板页面。
+///
+/// 重写原因：旧版「点一下、窗口闪一下就没了」。旧实现压着关闭事件（prevent_close + hide），
+/// 又依赖窗口启动时的 IPC 才能拿到地址；任一步出问题，窗口就会被自己藏起来或留白。
+/// 现在：地址直接写进查询串（不依赖 IPC），关闭事件不再拦截（点 X 就是关掉，后端继续跑，
+/// 再点卡片会重建窗口），并且建完就 show、再用 is_visible 复核，不可见就把原因报给界面。
 fn ensure_window(
     app: &AppHandle,
     generation: u64,
@@ -659,7 +689,9 @@ fn ensure_window(
 ) -> Result<(), String> {
     let label = label_of(generation);
     if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.show();
+        window
+            .show()
+            .map_err(|error| format!("面板窗口唤回失败：{error}"))?;
         let _ = window.unminimize();
         let _ = window.set_focus();
         return Ok(());
@@ -670,35 +702,35 @@ fn ensure_window(
         .ok_or_else(|| "无法确定面板外壳地址".to_string())?
         .url()
         .map_err(|error| format!("无法确定面板外壳地址：{error}"))?;
-    let backend = backend.clone();
-    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("panel.html".into()))
+    let backend_url = backend.clone();
+    let target = WebviewUrl::App(
+        format!(
+            "panel.html?url={}&name={}",
+            encode_query(backend.as_str()),
+            encode_query(name)
+        )
+        .into(),
+    );
+    let window = WebviewWindowBuilder::new(app, &label, target)
         .title(format!("{name} · 控制面板"))
         .inner_size(1200.0, 800.0)
         .min_inner_size(720.0, 480.0)
         .center()
         .decorations(false)
-        .on_navigation(move |url| allowed_navigation(url, &shell, &backend))
+        .on_navigation(move |url| allowed_navigation(url, &shell, &backend_url))
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
         .build()
         .map_err(|error| format!("无法创建面板窗口：{error}"))?;
 
-    // 建出来就立刻显示：无边框窗口在某些 WebView2 环境下不会自己冒出来。
-    window.show().map_err(|error| format!("面板窗口显示失败：{error}"))?;
+    window
+        .show()
+        .map_err(|error| format!("面板窗口显示失败：{error}"))?;
     let _ = window.set_focus();
-
-    // 点 X = 收起：页面（滚动位置、表单内容）留在后台，下次打开接着用。
-    let hide_window = window.clone();
-    window.on_window_event(move |event| {
-        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-            api.prevent_close();
-            if let Some(main) = hide_window.app_handle().get_webview_window("main") {
-                let _ = main.show();
-                let _ = main.set_focus();
-            }
-            let _ = hide_window.hide();
-        }
-    });
-    Ok(())
+    match window.is_visible() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err("面板窗口创建后不可见".to_string()),
+        Err(error) => Err(format!("面板窗口状态读取失败：{error}")),
+    }
 }
 
 /// 关掉某个面板启动代次的窗口；窗口已经不在了就什么也不做。
