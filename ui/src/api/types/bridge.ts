@@ -12,6 +12,7 @@ import type {
   GameLaunch,
   ImportMode,
   ImportPreview,
+  ImportProgress,
   InstalledCampaign,
   MainMapChoice,
   MapEntry,
@@ -314,6 +315,8 @@ export interface LauncherApi {
   openUrl(url: string): Promise<void>;
   /** 订阅下载进度，返回取消订阅的函数。 */
   onUpdateProgress(handler: (progress: UpdateProgress) => void): Promise<() => void>;
+  /** 订阅安装进度（导入 / 更新解压时推送），返回取消订阅的函数。 */
+  onImportProgress(handler: (progress: ImportProgress) => void): Promise<() => void>;
   /** 列出版本里的地图。 */
   variantMaps(slot: string, variantId: string): Promise<MapEntry[]>;
   /** 列出版本里的模组与挂载状态。 */

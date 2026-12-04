@@ -71,9 +71,34 @@ pub fn import_named_with_password(
     password: Option<&str>,
     name: Option<&str>,
 ) -> Result<Variant> {
+    import_named_with_password_progress(
+        library,
+        package,
+        slot_slug,
+        mode,
+        password,
+        name,
+        &mut |_| {},
+    )
+}
+
+/// 同 [`import_named_with_password`]，但把整体进度（0–100）报给调用方。
+///
+/// 只有整包解压是长时间操作：它映射到 5–90，剩下的留给改名与写索引。
+pub fn import_named_with_password_progress(
+    library: &Library,
+    package: &Path,
+    slot_slug: &str,
+    mode: ImportMode,
+    password: Option<&str>,
+    name: Option<&str>,
+    progress: &mut dyn FnMut(u8),
+) -> Result<Variant> {
     let slot_kind = require_slot(slot_slug)?;
 
+    progress(2);
     let inspection = package::inspect_with_password(package, password)?;
+    progress(5);
     if inspection.has_blocking_issue() {
         let reason = inspection
             .issues
@@ -125,11 +150,12 @@ pub fn import_named_with_password(
     )?;
     std::fs::create_dir_all(&staging)?;
 
-    let stats = match package::extract_to_with_password(
+    let stats = match package::extract_to_with_password_progress(
         package,
         &inspection.content_root,
         &staging,
         password,
+        &mut |percent| progress(5 + (u16::from(percent) * 85 / 100) as u8),
     ) {
         Ok(stats) => stats,
         Err(error) => {
@@ -228,6 +254,7 @@ pub fn import_named_with_password(
     // 补丁是全局库：新改版默认拿到全部现有补丁，逐个启用 / 调优先级。
     super::patch::attach_all_patches_to_variant(&mut index, slot_slug, &variant.id);
     library.save_index(&index)?;
+    progress(100);
 
     Ok(variant)
 }

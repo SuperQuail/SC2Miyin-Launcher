@@ -6,6 +6,7 @@ import type {
   ExportLoss,
   ExportPreview,
   GameModEntry,
+  ImportProgress,
   Installation,
   LauncherApi,
   LibraryMod,
@@ -365,6 +366,17 @@ function demoExportPreview(
   };
 }
 
+// 演示模式下的安装进度：真后端会推 import://progress，这里照着演一遍，
+// 让进度条在 `pnpm dev` 里也看得见。
+const importProgressListeners = new Set<(progress: ImportProgress) => void>();
+
+async function playImportProgress(): Promise<void> {
+  for (const percent of [6, 18, 35, 52, 70, 88, 100]) {
+    for (const listener of importProgressListeners) listener({ percent });
+    await new Promise((resolve) => setTimeout(resolve, 55));
+  }
+}
+
 export const campaignDemo = {
   detectInstallation: () => delay(demoInstallation as Installation | null),
   setInstallation: () => delay(demoInstallation),
@@ -545,6 +557,7 @@ export const campaignDemo = {
   importPackageWith: (path, slot, mode, _password, name) =>
     delay(
       (() => {
+        void playImportProgress();
         const id = nextDemoCounter();
         const title = name?.trim() || "导入的战役包";
         const created = variant(
@@ -565,6 +578,13 @@ export const campaignDemo = {
         return created;
       })(),
     ),
+
+  onImportProgress: async (handler) => {
+    importProgressListeners.add(handler);
+    return () => {
+      importProgressListeners.delete(handler);
+    };
+  },
 
   updateVariant: (_slot, variantId, changes) =>
     delay(
