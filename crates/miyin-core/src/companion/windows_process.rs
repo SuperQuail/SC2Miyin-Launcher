@@ -321,9 +321,11 @@ mod env_tests {
         let mut entries: Vec<&str> = text.split('\0').filter(|item| !item.is_empty()).collect();
         entries.sort_unstable();
         assert!(entries.contains(&"SC2PATH=D:/sc2-test"), "{entries:?}");
-        // 父进程的变量仍在（至少 PATH 这一条几乎必然存在）
+        // 父进程的变量仍在（Windows 上这条叫 Path，比较时忽略大小写）
         assert!(
-            entries.iter().any(|item| item.starts_with("PATH=")),
+            entries
+                .iter()
+                .any(|item| item.to_lowercase().starts_with("path=")),
             "缺少继承的 PATH"
         );
     }

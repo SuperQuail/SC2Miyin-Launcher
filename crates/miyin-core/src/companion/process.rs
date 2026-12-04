@@ -97,15 +97,32 @@ impl CompanionProcess {
 
     /// 进程是否已经自己退出（不阻塞、顺带收尸）。
     pub fn exited(&mut self) -> Result<Option<ExitStatus>> {
-        self.process.try_wait()
+        #[cfg(windows)]
+        {
+            self.process.try_wait()
+        }
+        #[cfg(not(windows))]
+        {
+            self.process
+                .try_wait()
+                .map_err(|error| Error::Companion(format!("读取面板进程状态失败：{error}")))
+        }
     }
 
     /// 终止整棵进程树；可以重复调用。
     pub fn terminate(&mut self) {
         #[cfg(windows)]
-        self.job.terminate();
-        self.process.kill();
-        self.process.wait();
+        {
+            self.job.terminate();
+            self.process.kill();
+            self.process.wait();
+        }
+        // Linux 分支是 std::process::Child，kill/wait 返回 Result，进程可能已经退出，忽略。
+        #[cfg(not(windows))]
+        {
+            let _ = self.process.kill();
+            let _ = self.process.wait();
+        }
     }
 }
 

@@ -297,10 +297,12 @@ mod tests {
         std::fs::write(root.path().join("launcher/server.js"), "").unwrap();
         let manifest = parse_manifest(EXAMPLE).unwrap();
         let launch_plan = plan(&manifest, root.path(), 39123).unwrap();
+        // CI 的临时目录在短路径（RUNNER~1）下；plan() 用 safety::resolve 归一化，比较前对齐。
+        let expected_root = crate::safety::resolve(root.path()).unwrap();
         assert_eq!(launch_plan.program, "node");
         assert_eq!(
             launch_plan.args[0].replace('\\', "/"),
-            root.path()
+            expected_root
                 .join("launcher/server.js")
                 .to_string_lossy()
                 .replace('\\', "/")
@@ -327,9 +329,10 @@ mod tests {
 
         let text = EXAMPLE.replace("\"--port\"", "\"--data-dir\", \".miyin-data\", \"--port\"");
         let launch_plan = plan(&parse_manifest(&text).unwrap(), root.path(), 39124).unwrap();
+        let expected_root = crate::safety::resolve(root.path()).unwrap();
         assert_eq!(
             launch_plan.args[2].replace('\\', "/"),
-            root.path()
+            expected_root
                 .join(crate::library::PANEL_DATA_DIR)
                 .to_string_lossy()
                 .replace('\\', "/")
