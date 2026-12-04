@@ -46,6 +46,8 @@ pub(super) struct MiyinPlan {
     doc: Option<ZipExtra>,
     /// 主地图在包内的平铺文件名。
     main_map: Option<String>,
+    /// 控制面板资产；普通版本没有。
+    companion: Option<super::companion::CompanionPlan>,
 }
 
 /// 一个要写进 `Miyin/` 的文件。
@@ -62,7 +64,7 @@ pub(super) fn plan(
     slot_slug: &str,
     variant: &Variant,
     files: &[PlanFile],
-) -> (MiyinPlan, Vec<ExportLoss>) {
+) -> Result<(MiyinPlan, Vec<ExportLoss>)> {
     let mut losses = Vec::new();
     let variant_dir = library.slot_dir(slot_slug).join(&variant.id);
 
@@ -72,6 +74,12 @@ pub(super) fn plan(
         "bindings.json".to_string(),
         "patches".to_string(),
     ];
+    if variant.companion.is_some() {
+        used.push("metadata.txt".to_string());
+        used.push(MIYIN_DIR.to_string());
+        used.extend(files.iter().map(|file| file.flat_name.clone()));
+    }
+    let companion = super::companion::plan(&variant_dir, variant, &mut used)?;
 
     let cover = extra_file(
         &variant_dir,
@@ -107,14 +115,15 @@ pub(super) fn plan(
         },
     };
 
-    (
+    Ok((
         MiyinPlan {
             cover,
             doc,
             main_map,
+            companion,
         },
         losses,
-    )
+    ))
 }
 
 /// 把一个声明的附加文件收进计划；文件不在库里就记一条丢失。
@@ -169,6 +178,9 @@ pub(super) fn write(
         }
         add_path(staging, &item.source, &item.flat_name, &mut files)?;
     }
+    if let Some(companion) = &miyin.companion {
+        super::companion::write(staging, companion, &mut files)?;
+    }
 
     // ---- Miyin/：我们自己的数据 ----
     write_text(
@@ -222,7 +234,7 @@ fn root_metadata(slot_slug: &str, variant: &Variant, miyin: &MiyinPlan) -> Strin
         PackageKind::Patch => "patch",
     };
 
-    let extensions = serde_json::json!({
+    let mut extensions = serde_json::json!({
         "format": MIYIN_FORMAT_VERSION,
         "kind": kind,
         "id": variant.registration_id,
@@ -235,6 +247,9 @@ fn root_metadata(slot_slug: &str, variant: &Variant, miyin: &MiyinPlan) -> Strin
         // 作者声明的依赖模组（不是当前勾选状态）
         "mods": variant.declared_mods,
     });
+    if let Some(companion) = &variant.companion {
+        extensions["companion"] = serde_json::json!(companion);
+    }
 
     let document = serde_json::json!({
         "name": variant.name,

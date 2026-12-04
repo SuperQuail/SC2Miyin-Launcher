@@ -26,6 +26,8 @@
 //! inspect 本身只做编排：安全闸门 -> 元数据 -> 布局 -> 载荷 -> 归属 -> 命名。
 //! 各步之间**顺序不能换**（后一步依赖前一步的结论，问题清单也按这个顺序出）。
 
+mod companion;
+mod companion_extract;
 mod declared;
 mod extract;
 mod layout;
@@ -36,9 +38,10 @@ mod types;
 #[cfg(test)]
 mod tests;
 
-pub use extract::{
-    ExtractStats, extract_to, extract_to_with_password, extract_to_with_password_progress,
+pub use companion_extract::{
+    extract_to as extract_companion_to, normalize_manifest as normalize_companion_manifest,
 };
+pub use extract::{ExtractStats, extract_to, extract_to_with_password};
 #[cfg(test)]
 pub(crate) use paths::payload_target;
 pub use paths::{known_campaign_prefix, safe_entry_path};
@@ -75,11 +78,21 @@ pub fn inspect(path: &Path) -> Result<PackageInspection> {
 /// 用户填完带着密码再预检一次。
 pub fn inspect_with_password(path: &Path, password: Option<&str>) -> Result<PackageInspection> {
     let inspection = inspect_source(path, password)?;
-    fallback_single_subdir(path, inspection)
+    let inspection = fallback_single_subdir(path, inspection)?;
+    fallback_single_top_dir(path, password, inspection)
 }
 
-/// 真正的预检（不带「唯一子文件夹」兜底，兜底那边要复用这一份）。
+/// 真正的预检（不带「唯一子文件夹 / 唯一顶层目录」兜底，兜底那边要复用这一份）。
 fn inspect_source(path: &Path, password: Option<&str>) -> Result<PackageInspection> {
+    inspect_source_with(path, password, "")
+}
+
+/// 同 [`inspect_source`]，但先剥掉压缩包里的一层前缀（`strip` 是顶层目录名）。
+fn inspect_source_with(
+    path: &Path,
+    password: Option<&str>,
+    strip: &str,
+) -> Result<PackageInspection> {
     // 任意打包形式：zip / 目录原生读，其它交给系统解压器（见 contents 模块）
     let mut archive = match contents::Contents::open_source(path, password) {
         Ok(archive) => archive,
@@ -98,16 +111,47 @@ fn inspect_source(path: &Path, password: Option<&str>) -> Result<PackageInspecti
 
     // ---- 安全闸门 ----
     let (entries, unpacked_bytes, mut issues) = scan_entries(&archive);
+    // 兜底路径：所有路径都相对剥掉的那一层
+    let entries = rebase_entries(entries, strip);
 
     // ---- 元数据 ----
-    let (declared, mut campaign_type) = read_declarations(&mut archive, &entries, &mut issues);
+    let (mut declared, mut campaign_type) = read_declarations(&mut archive, &entries, &mut issues);
+
+    // companion 的内容根是安装契约，优先于历史布局推断；面板清单本身有问题时
+    // 仍按旧布局安装战役，只把面板标为不可用。
+    let companion_layout = companion::inspect(
+        &mut archive,
+        &entries,
+        &declared.content_root,
+        declared.companion.clone(),
+        &mut issues,
+    );
+    declared.companion = companion_layout.extension;
+    let companion_issue = companion_layout.issue;
+    let has_companion_content = companion_layout.content_root.is_some();
+    let companion_root = companion_layout.content_root;
 
     // ---- 布局（内容根 + 包根是不是游戏目录镜像）----
-    // 元数据有没有、在哪一层是两个事实：Plain = 没有元数据（布局说了算），
-    // 其余格式的元数据目录可以是空串（就在包根），那也说明包有元数据。
     let metadata_dir =
         (declared.format != CampaignFormat::Plain).then_some(declared.content_root.as_str());
-    let layout = layout::analyze(&entries, metadata_dir);
+    let mut layout = layout::analyze(&entries, metadata_dir);
+    if let Some(root) = companion_root {
+        let version_root = declared.content_root.clone();
+        companion::normalize_metadata_paths(&mut declared, &version_root, &root);
+        layout.content_root = root;
+        let companion_root = layout.content_root.clone();
+        layout.game_root_mirror = entries.iter().any(|entry| {
+            paths::strip_prefix(&entry.relative, &companion_root)
+                .and_then(|relative| {
+                    relative
+                        .components()
+                        .next()
+                        .map(|first| first.as_os_str().to_owned())
+                })
+                .and_then(|first| first.to_str().map(str::to_owned))
+                .is_some_and(|first| first.eq_ignore_ascii_case("Mods"))
+        });
+    }
     issues.extend(layout.issues.clone());
     let content_root = layout.content_root.clone();
 
@@ -183,13 +227,20 @@ fn inspect_source(path: &Path, password: Option<&str>) -> Result<PackageInspecti
         priority: declared.priority,
         payloads,
         overrides: declared.overrides,
+        companion: declared.companion,
         main_map: declared.main_map,
         doc: declared.doc,
         declared_mods,
         modid: declared.modid,
         identification,
         suggested_slot,
-        content_root,
+        content_root: content_root.clone(),
+        version_root: if has_companion_content {
+            declared.content_root.clone()
+        } else {
+            content_root
+        },
+        companion_issue,
         suggested_dir_name,
         map_count,
         mod_count,
@@ -249,12 +300,92 @@ fn fallback_single_subdir(path: &Path, inspection: PackageInspection) -> Result<
     Ok(PackageInspection {
         path: path.to_path_buf(),
         content_root: if nested.content_root.is_empty() {
-            prefix
+            prefix.clone()
         } else {
             format!("{prefix}/{}", nested.content_root)
         },
+        version_root: if nested.version_root.is_empty() {
+            prefix
+        } else {
+            format!("{prefix}/{}", nested.version_root)
+        },
         ..nested
     })
+}
+
+/// 压缩包里**多套了一层目录**时的兜底：顶层恰好只有一个目录、而第一遍读不出可安装的包时，
+/// 把这一层剥掉当包根再读一次（最多一层）。
+///
+/// 只在**已经读不通**（有阻断级问题，比如找不到地图）时才兜底 —— 正常包（包括顶层只有
+/// `Maps/` 或一个战役目录的那种）一个字节都不动。
+fn fallback_single_top_dir(
+    path: &Path,
+    password: Option<&str>,
+    inspection: PackageInspection,
+) -> Result<PackageInspection> {
+    if path.is_dir() || !inspection.has_blocking_issue() {
+        return Ok(inspection);
+    }
+    let Ok(archive) = contents::Contents::open_source(path, password) else {
+        return Ok(inspection);
+    };
+    let Some(prefix) = single_top_dir(&archive) else {
+        return Ok(inspection);
+    };
+    drop(archive);
+
+    let nested = inspect_source_with(path, password, &prefix)?;
+    if nested.has_blocking_issue() {
+        return Ok(inspection);
+    }
+    Ok(PackageInspection {
+        path: path.to_path_buf(),
+        content_root: companion::join_prefix(&prefix, &nested.content_root),
+        version_root: companion::join_prefix(&prefix, &nested.version_root),
+        ..nested
+    })
+}
+
+/// 压缩包顶层唯一的目录名；根上有散文件、或有多棵顶层目录时返回 `None`。
+fn single_top_dir(archive: &contents::Contents) -> Option<String> {
+    let mut found: Option<String> = None;
+    for item in archive.entries() {
+        let normalized = item.name.replace('\\', "/");
+        let parts: Vec<&str> = normalized
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .collect();
+        let first = *parts.first()?;
+        // 根上的散文件说明这一层不是唯一的包装目录
+        if parts.len() == 1 && !item.is_dir {
+            return None;
+        }
+        match &found {
+            Some(existing) if existing != first => return None,
+            Some(_) => {}
+            None => found = Some(first.to_string()),
+        }
+    }
+    found
+}
+
+/// 把条目路径里的 `strip` 这一层剥掉（空串表示不动）。
+fn rebase_entries(entries: Vec<Entry>, strip: &str) -> Vec<Entry> {
+    if strip.is_empty() {
+        return entries;
+    }
+    let mut out = Vec::with_capacity(entries.len());
+    for mut entry in entries {
+        let Ok(rest) = entry.relative.strip_prefix(strip) else {
+            continue;
+        };
+        if rest.as_os_str().is_empty() {
+            continue;
+        }
+        entry.relative = rest.to_path_buf();
+        out.push(entry);
+    }
+    out
 }
 
 /// 顶层唯一的子目录（散文件不算 —— 用户选的那层常带一个说明.txt）。

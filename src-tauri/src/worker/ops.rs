@@ -87,13 +87,15 @@ pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
                 .filter(|slot| !slot.trim().is_empty())
                 .or_else(|| library::slot_for(&inspection.campaign_type).map(str::to_string))
                 .ok_or_else(|| "无法从包内识别所属战役，请手动指定".to_string())?;
-            value(library::import_named_with_password(
+            value(library::import_for_installation_with(
                 &context.library,
+                &context.installation,
                 &path,
                 &slot,
                 import_mode(args, "mode")?,
                 password.as_deref(),
                 name.as_deref(),
+                &mut crate::platform::AskOnBusy,
             ))
         }
         "update_variant" => {
@@ -324,21 +326,12 @@ impl Context {
         let installation = Installation::from_root(&game_root, DiscoverySource::Manual)
             .map_err(|error| error.to_string())?;
 
-        // 数据根固定是「游戏目录同级 / miyin_launcher_data」，不接受调用方随便指一个目录
-        // （否则等于把管理员写权限交给任意路径）
-        let expected = installation
-            .root
-            .parent()
-            .map(|parent| parent.join(DATA_DIR_NAME));
-        if !expected
-            .as_deref()
-            .is_some_and(|path| same_path(path, &data_root))
-        {
-            return Err(format!(
-                "数据根必须是游戏目录同级的 {DATA_DIR_NAME}：{}",
-                data_root.display()
-            ));
-        }
+        // 只接受默认根或用户已经在 config.json 里选择的数据根；不能让调用方
+        // 把管理员写权限交给任意路径。配置与 UI 进程读的是同一份用户配置。
+        let configured = crate::config_dir()
+            .and_then(|dir| crate::load_config(&dir.join("config.json")).data_root)
+            .filter(|path| !path.as_os_str().is_empty());
+        validate_data_root(&data_root, &installation, configured.as_deref())?;
 
         // 提权进程不一定继承 UI 的 MIYIN_TEMP；按已验过的数据根重设，临时解压落在 temp/。
         // SAFETY: 助手在 serve 前单线程，这里只写一次，之后 core 只读。
@@ -350,6 +343,30 @@ impl Context {
             library: Library::new(&data_root),
             installation,
         })
+    }
+}
+
+/// 数据根白名单：默认根，或用户配置中明确选择的自定义根。
+fn validate_data_root(
+    data_root: &Path,
+    installation: &Installation,
+    configured: Option<&Path>,
+) -> Result<(), String> {
+    let expected = installation
+        .root
+        .parent()
+        .map(|parent| parent.join(DATA_DIR_NAME));
+    let accepted = expected
+        .as_deref()
+        .is_some_and(|path| same_path(path, data_root))
+        || configured.is_some_and(|path| same_path(path, data_root));
+    if accepted {
+        Ok(())
+    } else {
+        Err(format!(
+            "数据根必须是游戏目录同级的 {DATA_DIR_NAME} 或设置中选择的自定义目录：{}",
+            data_root.display()
+        ))
     }
 }
 
@@ -594,6 +611,19 @@ mod tests {
             "gameRoot": game.to_string_lossy(),
         }))
         .expect_err("数据根对不上必须被拒");
+        assert!(error.contains(DATA_DIR_NAME), "{error}");
+    }
+
+    #[test]
+    fn configured_custom_data_root_is_accepted_but_arbitrary_paths_are_not() {
+        let scratch = Scratch::new("configured-root");
+        let (game, _) = layout(&scratch);
+        let installation = Installation::from_root(&game, DiscoverySource::Manual).expect("安装");
+        let custom = scratch.0.join("自定义数据目录");
+        std::fs::create_dir_all(&custom).expect("建自定义根");
+        validate_data_root(&custom, &installation, Some(&custom)).expect("配置中的根应接受");
+        let error =
+            validate_data_root(&custom, &installation, None).expect_err("未配置的根必须拒绝");
         assert!(error.contains(DATA_DIR_NAME), "{error}");
     }
 

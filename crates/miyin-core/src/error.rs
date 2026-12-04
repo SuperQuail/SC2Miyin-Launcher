@@ -99,6 +99,10 @@ pub enum Error {
     /// 而不是建议用户去换个压缩包。
     #[error("内置 7-Zip 不可用：{0}。请重新安装或重新解压启动器")]
     SevenZip(String),
+
+    /// 战役自带控制面板的清单或启动参数不安全 / 不可用。
+    #[error("控制面板启动失败：{0}")]
+    Companion(String),
 }
 
 impl Error {

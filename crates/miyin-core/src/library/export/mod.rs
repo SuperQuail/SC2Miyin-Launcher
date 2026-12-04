@@ -12,6 +12,7 @@
 //!
 //! 导出前先用 [`preview`] 算一遍（不写盘），界面拿 `losses` 警告用户。
 
+mod companion;
 mod miyin;
 mod patch;
 mod scnexus;
@@ -302,7 +303,7 @@ fn plan(
     let mut supported = true;
     let (miyin_plan, scnexus_plan) = match format {
         ExportFormat::Miyin => {
-            let (extra, extra_losses) = miyin::plan(library, slot_slug, variant, &files);
+            let (extra, extra_losses) = miyin::plan(library, slot_slug, variant, &files)?;
             losses.extend(extra_losses);
             (Some(extra), None)
         }

@@ -12,9 +12,11 @@ use miyin_core::sc2::{DiscoverySource, Installation};
 use miyin_core::update::apply::Staged;
 use miyin_core::update::net::NetworkSettings;
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
-use commands::{campaign, dev, hotkeys, mods, patch, saves, scnexus, settings, ui, window};
+use commands::{
+    campaign, companion, dev, hotkeys, mods, patch, saves, scnexus, settings, ui, window,
+};
 use platform::{install_crash_hook, panic_text};
 
 // 命令层按领域拆到 commands/，平台相关实现拆到 platform.rs —— 这里只留状态与启动。
@@ -33,6 +35,9 @@ mod webview2_install;
 struct Config {
     /// 用户手动指定的游戏根目录。
     game_root: Option<PathBuf>,
+    /// 用户指定的数据目录（战役库 / 工具 / 日志 / 临时文件都在这下面）。
+    /// 不填 = 老规矩：游戏安装目录同级的 `miyin_launcher_data`。
+    data_root: Option<PathBuf>,
 }
 
 /// 应用运行期状态。
@@ -64,6 +69,8 @@ pub(crate) struct AppState {
     mount_warnings: Mutex<Vec<String>>,
     /// 导出想中途停手时置 true（见 dev_cancel_export）。
     dev_cancel: std::sync::atomic::AtomicBool,
+    /// 战役自带控制面板的进程（同一时间只保留一个）。
+    companion: commands::companion::CompanionPanel,
 }
 
 /// 后台启动的结果。
@@ -141,6 +148,7 @@ impl AppState {
             staged: Mutex::new(None),
             mount_warnings: Mutex::new(mount_warnings),
             dev_cancel: std::sync::atomic::AtomicBool::new(false),
+            companion: commands::companion::CompanionPanel::default(),
         }
     }
 
@@ -152,9 +160,9 @@ impl AppState {
         let Some(path) = path.as_ref() else {
             return;
         };
-        let config = Config {
-            game_root: Some(installation.root.clone()),
-        };
+        // 保留用户选过的数据目录：这里只登记游戏根目录，别把另一个字段抹掉
+        let mut config = load_config(path);
+        config.game_root = Some(installation.root.clone());
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
@@ -328,8 +336,15 @@ fn resolve_installation() -> Option<Installation> {
 
 /// 安装 + 数据根。exe 旁边若还留着旧 `data/`，core 会在这里整个搬过去。
 fn resolve_installation_and_root(executable: &Path) -> Option<(Installation, PathBuf)> {
+    let configured = config_dir()
+        .map(|dir| load_config(&dir.join("config.json")).data_root)
+        .unwrap_or_default();
     let installation = resolve_installation()?;
-    let plan = miyin_core::library::resolve_data_root(&installation.root, executable);
+    let plan = miyin_core::library::resolve_data_root(
+        &installation.root,
+        executable,
+        configured.as_deref(),
+    );
     if plan.migrated || plan.legacy.is_some() {
         eprintln!("[miyin] {}", plan.note);
     }
@@ -553,6 +568,9 @@ pub fn run() {
             dev::dev_read_file,
             settings::detect_installation,
             settings::set_installation,
+            settings::data_root_path,
+            settings::pick_data_root,
+            settings::set_data_root,
             campaign::library_root,
             campaign::list_slots,
             campaign::export_variant,
@@ -616,6 +634,14 @@ pub fn run() {
             campaign::update_variant,
             campaign::delete_variant,
             campaign::launch_game,
+            companion::companion_open,
+            companion::companion_show,
+            companion::companion_panel_info,
+            companion::companion_panel_action,
+            companion::companion_stop,
+            companion::companion_running,
+            companion::quit_launcher,
+            companion::hide_launcher,
             dev::dev_cancel_export,
             campaign::launch_game_with_map,
             settings::resolve_site_url,
@@ -633,21 +659,66 @@ pub fn run() {
             scnexus::list_scnexus_campaigns,
             scnexus::convert_scnexus_campaign,
         ])
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
 
-    // 起不来时不能「窗口没了、进程还在」：弹原生框说清原因，然后退出。
-    if let Err(error) = started {
-        let text = format!(
-            "弥音启动器启动失败：{error}\n\n常见原因：\n\
-             1. 启动器放在受限制的目录（例如被安全软件保护的项目目录），WebView2 建不了缓存；\n\
-                请解压到普通文件夹（桌面、Games 目录等）再试。\n\
-             2. 缺少 WebView2 运行时 —— 正常情况下启动器会自动安装，装完重开即可。\n\n\
-             日志：程序旁边的 {CRASH_LOG}（如果存在）"
-        );
-        eprintln!("[miyin] {text}");
-        platform::fatal_dialog(&text);
-        std::process::exit(1);
+    let app = match started {
+        Ok(app) => app,
+        // 起不来时不能「窗口没了、进程还在」：弹原生框说清原因，然后退出。
+        Err(error) => {
+            let text = format!(
+                "弥音启动器启动失败：{error}\n\n常见原因：\n\
+                 1. 启动器放在受限制的目录（例如被安全软件保护的项目目录），WebView2 建不了缓存；\n\
+                    请解压到普通文件夹（桌面、Games 目录等）再试。\n\
+                 2. 缺少 WebView2 运行时 —— 正常情况下启动器会自动安装，装完重开即可。\n\n\
+                 日志：程序旁边的 {CRASH_LOG}（如果存在）"
+            );
+            eprintln!("[miyin] {text}");
+            platform::fatal_dialog(&text);
+            std::process::exit(1);
+        }
+    };
+
+    // 面板后端活在自己的进程里，窗口只是视图：关窗只把主界面提回前面。
+    // 退出启动器前先看一眼还有没有面板在跑 —— 有就交给界面裁决，没有就直接退。
+    app.run(|handle, event| match event {
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } => {
+            if let Some(state) = handle.try_state::<AppState>() {
+                state.companion.window_closed(handle, &label);
+            }
+        }
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == "main" => {
+            let has_panels = handle
+                .try_state::<AppState>()
+                .is_some_and(|state| !state.companion.snapshot().is_empty());
+            if has_panels {
+                api.prevent_close();
+                request_quit(handle);
+            }
+        }
+        _ => {}
+    });
+}
+
+/// 退出启动器：还有面板后端在跑就先交给界面问一句，没有就直接退出。
+fn request_quit(app: &tauri::AppHandle) {
+    if let Some(state) = app.try_state::<AppState>() {
+        let running = state.companion.snapshot();
+        if !running.is_empty() {
+            show_main_window(app);
+            let _ = app.emit(commands::companion::QUIT_BLOCKED_EVENT, running);
+            return;
+        }
+        state.companion.stop_all(app);
     }
+    app.exit(0);
 }
 
 /// 托盘图标与右键菜单（显示主界面 / 退出启动器）。
@@ -668,7 +739,7 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => show_main_window(app),
-            "quit" => app.exit(0),
+            "quit" => request_quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {

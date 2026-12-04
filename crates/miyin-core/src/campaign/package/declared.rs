@@ -16,7 +16,7 @@ use super::types::{Entry, MIYIN_FORMAT_VERSION};
 /// 包里声明了什么（元数据阶段的结果）。
 ///
 /// 只装「作者写了什么」；推导出来的东西（内容根、载荷、归属、目录名）都不在这里。
-pub(super) struct Declared {
+pub(crate) struct Declared {
     pub(super) format: CampaignFormat,
     /// **元数据所在目录**（相对包根；空串 = 包根）。
     ///
@@ -40,6 +40,7 @@ pub(super) struct Declared {
     pub(super) requires: Vec<String>,
     pub(super) priority: Option<i64>,
     pub(super) overrides: Vec<OverrideRule>,
+    pub(super) companion: Option<crate::companion::CompanionExtension>,
 }
 
 /// 把空字符串与纯空白视为「没有值」。
@@ -144,6 +145,7 @@ pub(super) fn read_declarations(
     let mut declared_kind = PackageKind::Campaign;
     let mut declared_requires: Vec<String> = Vec::new();
     let mut declared_priority: Option<i64> = None;
+    let mut declared_companion = None;
     let mut content_root = String::new();
     let mut format = CampaignFormat::Plain;
 
@@ -169,6 +171,7 @@ pub(super) fn read_declarations(
                     declared_kind = meta.package_kind();
                     declared_requires = meta.patch_requires();
                     declared_priority = meta.patch_priority();
+                    declared_companion = meta.companion();
                     let extension_format =
                         meta.miyin.as_ref().and_then(|extensions| extensions.format);
 
@@ -283,6 +286,7 @@ pub(super) fn read_declarations(
             requires: declared_requires,
             priority: declared_priority,
             overrides: declared_overrides,
+            companion: declared_companion,
         },
         campaign_type,
     )

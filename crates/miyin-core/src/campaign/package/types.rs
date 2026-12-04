@@ -144,6 +144,12 @@ pub struct PackageInspection {
     pub main_map: Option<String>,
     /// 作者声明的覆盖规则（v3）。
     pub overrides: Vec<crate::campaign::metadata::OverrideRule>,
+    /// 战役自带控制面板的指针；没有就是 None。
+    #[serde(default)]
+    pub companion: Option<crate::companion::CompanionExtension>,
+    /// 控制面板静态预检问题；不阻止战役内容安装。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion_issue: Option<HealthIssue>,
     /// 包内声明的 **modid**：这个模组的身份。
     ///
     /// 判定「同一个模组的不同版本，还是另一个模组」全看它。
@@ -166,6 +172,11 @@ pub struct PackageInspection {
     pub suggested_slot: Option<String>,
     /// 包内实际内容根（元数据所在目录），解压时需剥离；空串表示包根。
     pub content_root: String,
+    /// 导入时保留为版本目录的包内前缀；普通包等于 content_root。
+    ///
+    /// companion 包会先完整保留这一层，再把 content.root 提升到版本根。
+    #[serde(skip)]
+    pub version_root: String,
     /// 建议的安装目录名（已安全化）。
     pub suggested_dir_name: Option<String>,
     pub map_count: usize,
@@ -211,6 +222,8 @@ pub(crate) fn unusable(path: &Path, code: &str, message: String, hint: &str) -> 
         overrides: Vec::new(),
         tags: Vec::new(),
         main_map: None,
+        companion: None,
+        companion_issue: None,
         doc: None,
         declared_mods: Vec::new(),
         modid: None,
@@ -222,6 +235,7 @@ pub(crate) fn unusable(path: &Path, code: &str, message: String, hint: &str) -> 
         identification: None,
         suggested_slot: None,
         content_root: String::new(),
+        version_root: String::new(),
         suggested_dir_name: None,
         map_count: 0,
         mod_count: 0,

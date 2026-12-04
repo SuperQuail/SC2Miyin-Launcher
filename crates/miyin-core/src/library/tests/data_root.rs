@@ -38,6 +38,37 @@ fn data_root_is_the_installation_sibling() {
     );
 }
 
+/// 用户指定了数据目录：照用，而且不去碰游戏旁边的旧库（不迁移）。
+#[test]
+fn configured_root_wins_over_the_default_and_skips_migration() {
+    let base = tempfile::tempdir().expect("临时目录");
+    let installation = installation(base.path());
+    let game_side = new_root(base.path());
+    std::fs::create_dir_all(&game_side).expect("游戏旁边的库");
+    std::fs::write(game_side.join("library.json"), "{}").expect("library.json");
+
+    let custom = base.path().join("MyData");
+    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()), Some(&custom));
+
+    assert_eq!(plan.root, custom, "自定义目录优先");
+    assert!(!plan.migrated, "不去碰别的目录");
+    assert!(plan.legacy.is_none(), "没有迁移源");
+    assert!(
+        game_side.join("library.json").is_file(),
+        "游戏旁边的旧库原样留着"
+    );
+}
+
+/// 配置里是空路径时按没配置处理。
+#[test]
+fn empty_configured_root_falls_back_to_the_default() {
+    let base = tempfile::tempdir().expect("临时目录");
+    let installation = installation(base.path());
+    let plan =
+        crate::library::resolve_data_root(&installation, &exe(base.path()), Some(Path::new("")));
+    assert_eq!(plan.root, new_root(base.path()));
+}
+
 /// 数据根下的布局：临时只进 temp，工具与日志在根下。
 #[test]
 fn data_paths_only_computes_paths() {
@@ -112,7 +143,7 @@ fn fresh_install_uses_the_new_root_without_migrating() {
     let base = tempfile::tempdir().expect("临时目录");
     let installation = installation(base.path());
 
-    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()));
+    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()), None);
     assert_eq!(plan.root, new_root(base.path()));
     assert!(!plan.migrated);
     assert!(plan.legacy.is_none(), "没有旧数据时不该报 legacy");
@@ -129,7 +160,7 @@ fn migration_moves_legacy_data_and_keeps_the_content() {
 
     let installation = installation(base.path());
 
-    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()));
+    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()), None);
     assert!(plan.migrated, "应该搬过来：{}", plan.note);
     assert_eq!(plan.root, new_root(base.path()));
     assert!(!legacy.exists(), "旧的应该已经不在原处");
@@ -157,7 +188,7 @@ fn migration_never_touches_an_existing_new_root() {
     std::fs::create_dir_all(&new_root).expect("新数据目录");
     std::fs::write(new_root.join("library.json"), b"NEW").expect("新索引");
 
-    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()));
+    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()), None);
     assert!(!plan.migrated, "新根已经有东西，不许动");
     assert_eq!(
         std::fs::read_to_string(plan.root.join("library.json")).expect("新索引"),
@@ -184,7 +215,7 @@ fn half_copied_root_is_not_trusted() {
     std::fs::create_dir_all(root.join("campaigns")).expect("半份新根");
     std::fs::write(root.join("campaigns").join("half.txt"), b"half").expect("半份内容");
 
-    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()));
+    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()), None);
     assert!(plan.migrated, "半份不该被认成完整库：{}", plan.note);
     assert!(
         plan.root.join("library.json").is_file(),
@@ -211,7 +242,7 @@ fn partial_leftover_is_recovered_on_next_start() {
     std::fs::create_dir_all(&partial).expect("上次的中转目录");
     std::fs::write(partial.join("junk.txt"), b"junk").expect("半份内容");
 
-    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()));
+    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()), None);
     assert!(plan.migrated, "{}", plan.note);
     assert!(plan.root.join("library.json").is_file());
     assert!(
@@ -231,7 +262,7 @@ fn a_file_blocking_the_new_root_is_parked() {
     let installation = installation(base.path());
     std::fs::write(new_root(base.path()), b"not a dir").expect("占位文件");
 
-    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()));
+    let plan = crate::library::resolve_data_root(&installation, &exe(base.path()), None);
     assert!(plan.migrated, "应该绕过挡路的文件并完成迁移：{}", plan.note);
     assert_eq!(plan.root, new_root(base.path()), "数据根不换地方");
     assert!(plan.root.is_dir(), "现在是个目录了");
@@ -252,7 +283,7 @@ fn an_empty_root_is_not_half_baked() {
     std::fs::create_dir_all(&root).expect("空的新根");
 
     for _ in 0..3 {
-        let plan = crate::library::resolve_data_root(&installation, &exe(base.path()));
+        let plan = crate::library::resolve_data_root(&installation, &exe(base.path()), None);
         assert_eq!(plan.root, root, "空目录就该直接用");
     }
     assert!(
@@ -281,11 +312,11 @@ fn migration_removes_the_legacy_dir_so_it_is_not_merged_twice() {
     let installation = installation(base.path());
     let exe = exe(base.path());
 
-    let first = crate::library::resolve_data_root(&installation, &exe);
+    let first = crate::library::resolve_data_root(&installation, &exe, None);
     assert!(first.migrated, "{}", first.note);
     assert!(!legacy.exists(), "迁完旧的必须不在：{}", first.note);
 
-    let second = crate::library::resolve_data_root(&installation, &exe);
+    let second = crate::library::resolve_data_root(&installation, &exe, None);
     assert!(
         second.legacy.is_none(),
         "第二次启动不该还惦记着旧数据，否则会反复合并"

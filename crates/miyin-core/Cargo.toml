@@ -25,3 +25,11 @@ zip = "7.2.0"
 
 [target."cfg(windows)".dependencies]
 winreg = "0.56.0"
+# Job Object（KILL_ON_JOB_CLOSE）用来保证启动器退出时收掉面板的整棵进程树。
+windows = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_JobObjects",
+  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION 与进程句柄类型在这个 feature 后面。
+  "Win32_System_Threading",
+] }

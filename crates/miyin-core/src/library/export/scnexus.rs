@@ -72,6 +72,14 @@ pub(super) fn plan(
 ) -> (ScnexusPlan, Vec<ExportLoss>) {
     let mut losses = Vec::new();
 
+    if variant.companion.is_some() {
+        losses.push(loss(
+            "companion",
+            "控制面板",
+            "星际枢纽标准 Campaign 包不携带控制面板清单、launcher、Payload 或 runtime 资产",
+        ));
+    }
+
     // 自制战役不属于 SCNexus 标准 Campaign 包（见 compress-process.ts 的安装路径判断）。
     let custom = kind.is_custom();
     if custom {
@@ -251,7 +259,7 @@ pub(super) fn plan(
             snid,
             campaign,
             main_map,
-            supported: !custom,
+            supported: !custom && variant.companion.is_none(),
         },
         losses,
     )

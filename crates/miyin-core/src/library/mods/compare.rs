@@ -128,7 +128,7 @@ pub fn compare(data: &Path, before_id: &str, after_id: &str) -> Result<ModCompar
     // 语义 diff：只在装了 SC2Diff、且改动的是**单文件** .SC2Mod 时才做
     let mut note: Option<String> = None;
     if crate::tools::sc2diff::locate(data).is_none() {
-        note = Some("没装 SC2Diff，只列出了文件级差异".to_string());
+        note = Some("未安装 SC2Diff，仅列出文件级差异".to_string());
     } else if identical {
         note = Some("两个版本内容完全一样，没什么好比的".to_string());
     } else {

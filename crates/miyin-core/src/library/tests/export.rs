@@ -424,3 +424,297 @@ fn exporting_an_empty_variant_is_rejected() {
     .expect_err("空版本必须拒绝导出");
     assert!(error.to_string().contains("没有可导出的内容"), "{error}");
 }
+
+/// 控制面板包：整份资产、平铺载荷与改写后的清单必须能往返。
+#[test]
+fn companion_export_round_trips_assets_payload_and_manifest() {
+    let fixture = fixture();
+    let metadata = r#"{
+        "name": "面板战役",
+        "description": "companion round trip",
+        "version": "1.0",
+        "author": "作者丙",
+        "type": "Campaign",
+        "campaign": "WOL",
+        "cover": "cover.png",
+        "doc": "manual.pdf",
+        "main_map": "content/Maps/Campaign/a.SC2Map",
+        "id": "DEMO.panel",
+        "miyin": {
+            "format": 3,
+            "companion": {"version": 1, "manifest": "package.json"}
+        }
+    }"#;
+    let manifest = r#"{
+        "content": {"root": "content"},
+        "launcher": {"dir": "launcher", "ui": "launcher/ui"},
+        "panel": {
+            "command": ["runtime/python/python.exe", "launcher/server.js", "--port", "{port}"],
+            "cwd": "launcher",
+            "url": "http://127.0.0.1:{port}/",
+            "health": {"path": "/api/health", "expect": {"ok": true}},
+            "ready_timeout_ms": 30000
+        },
+        "runtime": {"kind": "portable-python", "root": "runtime", "required": true},
+        "requirements": {"os": ["windows"], "arch": ["x64"], "network": false}
+    }"#;
+    let package = standard_package(
+        &fixture,
+        "companion.zip",
+        metadata,
+        &[
+            ("content/Maps/Campaign/a.SC2Map", "地图A"),
+            ("content/Mods/Kit.SC2Mod", "模组"),
+            ("package.json", manifest),
+            ("launcher/server.js", "server"),
+            ("launcher/ui/index.html", "panel"),
+            ("Payload/icon.png", "icon"),
+            ("runtime/python/python.exe", "runtime"),
+            ("docs/readme.md", "docs"),
+            ("cover.png", "PNG"),
+            ("manual.pdf", "PDF"),
+        ],
+    );
+    let inspection = crate::campaign::package::inspect(&package).expect("inspect source");
+    assert!(
+        !inspection.has_blocking_issue(),
+        "源包应当可安装：{:?}",
+        inspection.issues
+    );
+    assert_eq!(inspection.content_root, "content");
+    assert_eq!(inspection.version_root, "");
+
+    let variant = import(&fixture.library, &package, "wol", ImportMode::Rename).expect("import");
+    assert_eq!(variant.main_map.as_deref(), Some("Maps/Campaign/a.SC2Map"));
+    assert_eq!(variant.companion.as_ref().map(|item| item.version), Some(1));
+    assert_eq!(variant.payloads.len(), 2);
+    let variant_dir = fixture.library.slot_dir("wol").join(&variant.id);
+    std::fs::write(variant_dir.join(".miyin-companion.log"), "运行日志不应导出")
+        .expect("write log");
+    std::fs::create_dir_all(variant_dir.join(".miyin-data/Config")).expect("panel data");
+    std::fs::write(
+        variant_dir.join(".miyin-data/Config/settings.json"),
+        "面板数据不应导出",
+    )
+    .expect("write panel data");
+
+    let destination = fixture.work.path().join("companion-export.zip");
+    let preview = preview(
+        &fixture.library,
+        "wol",
+        &variant,
+        false,
+        ExportFormat::Miyin,
+    )
+    .expect("preview companion");
+    assert!(preview.supported);
+    assert!(preview.losses.is_empty(), "{:?}", preview.losses);
+    let report = export(
+        &fixture.library,
+        "wol",
+        &variant,
+        &ExportOptions {
+            destination: destination.clone(),
+            merge_patches: false,
+            format: ExportFormat::Miyin,
+        },
+    )
+    .expect("export companion");
+    assert!(report.losses.is_empty(), "{:?}", report.losses);
+    assert_eq!(report.maps, 1);
+    assert_eq!(report.mods, 1);
+
+    let exported = crate::campaign::package::inspect(&destination).expect("inspect export");
+    assert!(
+        !exported.has_blocking_issue(),
+        "导出包应当可安装：{:?}",
+        exported.issues
+    );
+    assert_eq!(exported.content_root, "");
+    assert_eq!(exported.version_root, "");
+    let names = read_zip_names(&destination);
+    for wanted in [
+        "a.SC2Map",
+        "Kit.SC2Mod",
+        "package.json",
+        "launcher/server.js",
+        "launcher/ui/index.html",
+        "Payload/icon.png",
+        "runtime/python/python.exe",
+        "docs/readme.md",
+        "Miyin/cover.png",
+        "Miyin/manual.pdf",
+    ] {
+        assert!(
+            names.iter().any(|name| name == wanted),
+            "缺少 {wanted}: {names:?}"
+        );
+    }
+    assert!(
+        !names.iter().any(|name| name == ".miyin-companion.log"),
+        "运行日志不应导出：{names:?}"
+    );
+    assert!(
+        !names.iter().any(|name| name.starts_with(".miyin-data/")),
+        "面板数据不应导出：{names:?}"
+    );
+    assert!(
+        !names.iter().any(|name| name == "content/a.SC2Map"),
+        "载荷仍应平铺：{names:?}"
+    );
+
+    let root = read_zip_json(&destination, "metadata.json");
+    assert_eq!(root["miyin"]["companion"]["version"], 1);
+    assert_eq!(root["miyin"]["companion"]["manifest"], "package.json");
+    assert_eq!(root["miyin"]["main_map"], "a.SC2Map");
+    assert_eq!(root["miyin"]["cover"], "Miyin/cover.png");
+    assert_eq!(root["miyin"]["doc"], "Miyin/manual.pdf");
+    let manifest = read_zip_json(&destination, "package.json");
+    assert_eq!(manifest["content"]["root"], ".");
+    assert_eq!(manifest["launcher"]["dir"], "launcher");
+    assert_eq!(manifest["runtime"]["root"], "runtime");
+    assert_eq!(manifest["requirements"]["network"], false);
+
+    let dir = tempfile::tempdir().expect("fresh library");
+    let fresh = Library::new(dir.path().join("data"));
+    let back = import(&fresh, &destination, "wol", ImportMode::Rename).expect("re-import");
+    assert_eq!(back.companion, variant.companion);
+    assert_eq!(back.main_map.as_deref(), Some("a.SC2Map"));
+    assert_eq!(back.map_count, 1);
+    assert_eq!(back.mod_count, 1);
+    assert_eq!(back.payloads.len(), 2);
+    assert!(
+        back.payloads
+            .iter()
+            .any(|payload| payload.source == "a.SC2Map")
+    );
+    assert!(
+        back.payloads
+            .iter()
+            .any(|payload| payload.source == "Kit.SC2Mod")
+    );
+    let back_dir = fresh.slot_dir("wol").join(&back.id);
+    for wanted in [
+        "a.SC2Map",
+        "Kit.SC2Mod",
+        "package.json",
+        "launcher/server.js",
+        "launcher/ui/index.html",
+        "Payload/icon.png",
+        "runtime/python/python.exe",
+        "docs/readme.md",
+        "Miyin/cover.png",
+        "Miyin/manual.pdf",
+    ] {
+        assert!(back_dir.join(wanted).is_file(), "重新导入后缺少 {wanted}");
+    }
+    let manifest = crate::companion::load_manifest(
+        &back_dir,
+        back.companion.as_ref().expect("companion pointer"),
+    )
+    .expect("load exported manifest");
+    assert!(manifest.content.root.is_empty(), "'.' 应规范化为版本根");
+    assert_eq!(manifest.launcher.dir, "launcher");
+    assert_eq!(
+        manifest
+            .runtime
+            .as_ref()
+            .map(|runtime| runtime.root.as_str()),
+        Some("runtime")
+    );
+}
+
+#[test]
+fn scnexus_preview_reports_companion_as_unsupported() {
+    let fixture = fixture();
+    let package = standard_package(
+        &fixture,
+        "companion-loss.zip",
+        r#"{
+            "name": "面板战役",
+            "type": "Campaign",
+            "campaign": "WOL",
+            "id": "12345",
+            "miyin": {"format": 3, "companion": {"version": 1}}
+        }"#,
+        &[
+            ("content/a.SC2Map", "地图"),
+            (
+                "package.json",
+                r#"{
+                "content": {"root": "content"},
+                "launcher": {"dir": "launcher", "ui": "launcher/ui"},
+                "panel": {
+                    "command": ["runtime/python/python.exe", "launcher/server.js"],
+                    "url": "http://127.0.0.1:{port}/",
+                    "health": {"path": "/api/health", "expect": {}}
+                },
+                "runtime": {"kind": "portable-python", "root": "runtime", "required": true}
+            }"#,
+            ),
+            ("launcher/ui/index.html", "panel"),
+            ("runtime/python/python.exe", "runtime"),
+        ],
+    );
+    let variant = import(&fixture.library, &package, "wol", ImportMode::Rename).expect("import");
+    let preview = preview(
+        &fixture.library,
+        "wol",
+        &variant,
+        false,
+        ExportFormat::Scnexus,
+    )
+    .expect("preview scnexus companion");
+    assert!(!preview.supported);
+    assert!(loss_kinds(&preview.losses).contains(&"companion"));
+}
+
+#[test]
+fn companion_export_rejects_flat_payload_name_conflicts() {
+    let fixture = fixture();
+    let package = standard_package(
+        &fixture,
+        "companion-conflict.zip",
+        r#"{
+            "name": "面板冲突",
+            "type": "Campaign",
+            "campaign": "WOL",
+            "miyin": {"format": 3, "companion": {"version": 1}}
+        }"#,
+        &[
+            ("content/Maps/Campaign/a.SC2Map", "地图"),
+            (
+                "package.json",
+                r#"{
+                    "content": {"root": "content"},
+                    "launcher": {"dir": "launcher", "ui": "launcher/ui"},
+                    "panel": {
+                        "command": ["runtime/python/python.exe", "launcher/server.js"],
+                        "url": "http://127.0.0.1:{port}/",
+                        "health": {"path": "/api/health", "expect": {}}
+                    },
+                    "runtime": {"kind": "portable-python", "root": "runtime", "required": true}
+                }"#,
+            ),
+            ("launcher/ui/index.html", "panel"),
+            ("runtime/python/python.exe", "runtime"),
+        ],
+    );
+    let variant = import(&fixture.library, &package, "wol", ImportMode::Rename).expect("import");
+    let variant_dir = fixture.library.slot_dir("wol").join(&variant.id);
+    std::fs::write(variant_dir.join("a.SC2Map"), "companion asset conflict")
+        .expect("write conflict");
+
+    let error = export(
+        &fixture.library,
+        "wol",
+        &variant,
+        &ExportOptions {
+            destination: fixture.work.path().join("conflict-export.zip"),
+            merge_patches: false,
+            format: ExportFormat::Miyin,
+        },
+    )
+    .expect_err("同名资产必须拒绝导出");
+    assert!(error.to_string().contains("冲突"), "{error}");
+}

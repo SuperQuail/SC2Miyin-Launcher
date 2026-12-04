@@ -89,6 +89,48 @@ fn import_can_take_a_user_edited_name() {
 }
 
 #[test]
+fn companion_import_preserves_panel_assets_and_normalizes_content_root() {
+    let fixture = fixture();
+    let manifest = serde_json::json!({
+        "content": {"root": "content"},
+        "launcher": {"dir": "launcher", "ui": "launcher/ui"},
+        "panel": {
+            "command": ["runtime/python/python.exe", "launcher/server.py", "--port", "{port}"],
+            "url": "http://127.0.0.1:{port}/",
+            "health": {"path": "/health", "expect": {"ok": true}}
+        },
+        "runtime": {"kind": "portable-python", "root": "runtime", "required": true},
+        "requirements": {"os": ["windows"], "arch": ["x64"]}
+    })
+    .to_string();
+    let metadata = r#"{"name":"Panel Campaign","campaign":"custom","miyin":{"format":3,"companion":{"version":1}}}"#;
+    let path = build_zip(
+        fixture.work.path(),
+        "panel.zip",
+        &[
+            ("metadata.json", metadata),
+            ("package.json", manifest.as_str()),
+            ("launcher/ui/index.html", "panel"),
+            ("launcher/server.py", "server"),
+            ("runtime/python/python.exe", "runtime"),
+            ("content/Maps/CustomCampaigns/Panel/a.SC2Map", "map"),
+        ],
+    );
+    let variant = import(&fixture.library, &path, "custom", ImportMode::Rename).expect("import");
+    let root = fixture.library.slot_dir("custom").join(&variant.id);
+    assert!(root.join("launcher/ui/index.html").is_file());
+    assert!(root.join("runtime/python/python.exe").is_file());
+    assert!(root.join("Maps/CustomCampaigns/Panel/a.SC2Map").is_file());
+    assert!(!root.join("content").exists());
+    let installed: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("package.json")).expect("manifest"),
+    )
+    .expect("json");
+    assert_eq!(installed["content"]["root"], ".");
+    assert!(variant.companion.is_some());
+}
+
+#[test]
 fn a_package_without_metadata_gets_all_its_mods_as_dependencies() {
     let fixture = fixture();
     let path = build_zip(
