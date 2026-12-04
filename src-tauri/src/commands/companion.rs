@@ -682,6 +682,10 @@ fn ensure_window(
         .build()
         .map_err(|error| format!("无法创建面板窗口：{error}"))?;
 
+    // 建出来就立刻显示：无边框窗口在某些 WebView2 环境下不会自己冒出来。
+    window.show().map_err(|error| format!("面板窗口显示失败：{error}"))?;
+    let _ = window.set_focus();
+
     // 点 X = 收起：页面（滚动位置、表单内容）留在后台，下次打开接着用。
     let hide_window = window.clone();
     window.on_window_event(move |event| {
