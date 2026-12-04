@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 
 import { isDesktop } from "../../api/bridge";
 import { useBusy } from "./useBusy";
+import { useCompanion, type CompanionApi } from "./useCompanion";
 import { useInstallation, type InstallationApi } from "./useInstallation";
 import { useLibrary, type LibraryApi } from "./useLibrary";
 import { useMerge, type MergeApi } from "./useMerge";
@@ -37,6 +38,8 @@ export interface AppState {
   loading: boolean;
   installation: InstallationApi;
   library: LibraryApi;
+  /** 战役自带的控制面板后端（关窗后仍运行）。 */
+  companion: CompanionApi;
   /** 启动时的数据合并（本地那份 -> 游戏目录那份）。 */
   merge: MergeApi;
   saves: SavesApi;
@@ -61,6 +64,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const nav = useNavigation({ notify });
 
   const library = useLibrary({ notify, busy: runBusy, setLoading });
+  const companion = useCompanion({ notify });
   const installation = useInstallation({
     notify,
     ready,
@@ -87,6 +91,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     loading,
     installation,
     library,
+    companion,
     merge,
     saves,
     update,

@@ -90,6 +90,10 @@ function makeHost(overrides?: Partial<CustomHost>): CustomHost {
     cancelActivation: () => undefined,
     removeVariant,
     showMenu,
+    companions: [],
+    companionOpen: () => undefined,
+    companionOpenInBrowser: () => undefined,
+    companionStop: async () => undefined,
     openCheats: () => undefined,
     ...overrides,
   };

@@ -9,7 +9,7 @@ import "./scnexus.css";
 /**
  * 导出向导（替换原来 SlotMenu 上直接点「导出」的做法）。
  *
- * 第一步选格式：弥音包（完整保真）/ 星际枢纽兼容包（先预检、把会丢的内容逐条列出来），
+ * 第一步选格式：弥音包（完整保真）/ 星际枢纽兼容包。两种格式都先预检并列出损失，
  * 再选「包含补丁」，最后才选保存位置 —— 不在用户没看见代价之前写文件。
  */
 export function ExportSheet({
@@ -29,24 +29,25 @@ export function ExportSheet({
   const [format, setFormat] = useState<ExportFormat>("miyin");
   const [mergePatches, setMergePatches] = useState(true);
   const [preview, setPreview] = useState<ExportPreview | null>(null);
-  const [previewing, setPreviewing] = useState(false);
+  const [previewing, setPreviewing] = useState(true);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const requestKey = JSON.stringify([slot, variant.id, mergePatches, format]);
+  const [previewKey, setPreviewKey] = useState("");
 
-  // 只有星际枢纽格式需要先看「会丢什么」；弥音包是完整格式，不用预检
   useEffect(() => {
     let cancelled = false;
     setPreview(null);
+    setPreviewKey("");
     setPreviewError(null);
-    if (format !== "scnexus") {
-      setPreviewing(false);
-      return;
-    }
     setPreviewing(true);
     void (async () => {
       try {
         const result = await api.previewExportVariant(slot, variant.id, mergePatches, format);
-        if (!cancelled) setPreview(result);
+        if (!cancelled) {
+          setPreview(result);
+          setPreviewKey(requestKey);
+        }
       } catch (error) {
         if (!cancelled) setPreviewError(errorText(error));
       } finally {
@@ -56,20 +57,23 @@ export function ExportSheet({
     return () => {
       cancelled = true;
     };
-  }, [format, mergePatches, slot, variant.id]);
+  }, [format, mergePatches, requestKey, slot, variant.id]);
 
   useEffect(() => {
     onBusy?.(exporting || previewing);
     return () => onBusy?.(false);
   }, [exporting, previewing, onBusy]);
 
-  // 预检失败时也不能放行：用户还没看到会丢什么，不能悄悄写文件
+  // 两种格式都先列出会丢什么；预检失败时不能悄悄写文件。
+  const previewReady = previewKey === requestKey;
+  const checking = previewing || (!previewReady && !previewError);
   const blocked =
-    format === "scnexus" &&
-    (previewing || previewError !== null || (preview !== null && !preview.supported));
-  const losses = preview?.losses ?? [];
+    checking || previewError !== null || (previewReady && preview !== null && !preview.supported);
+  const losses = previewReady ? (preview?.losses ?? []) : [];
+  const formatName = format === "miyin" ? "弥音包" : "星际枢纽包";
 
   async function runExport(): Promise<void> {
+    if (blocked || exporting) return;
     try {
       const destination = await api.pickExportPath(variant.name);
       if (!destination) return;
@@ -78,7 +82,7 @@ export function ExportSheet({
       const lost = report.losses?.length ?? 0;
       let message =
         "已导出「" + variant.name + "」：" + report.maps + " 张地图 · " + report.mods + " 个模组";
-      if (lost > 0) message += "（有 " + lost + " 项内容没有进入星际枢纽包）";
+      if (lost > 0) message += "（有 " + lost + " 项内容没有进入" + formatName + "）";
       notify("success", message);
       onClose();
     } catch (error) {
@@ -90,7 +94,7 @@ export function ExportSheet({
 
   return (
     <Sheet
-      title={"导出「" + variant.name + "」"}
+      title={"导出「" + variant.name + "」· " + formatName}
       onClose={exporting ? undefined : onClose}
       actions={
         <>
@@ -108,7 +112,7 @@ export function ExportSheet({
         </>
       }
     >
-      <p className="sheet__text">选择导出格式。两种格式都能重新导入启动器，区别在于保真程度。</p>
+      <p className="sheet__text">选择导出格式。两种格式均可重新导入启动器，区别在于保真程度。</p>
 
       <div className="export-formats">
         <button
@@ -159,32 +163,30 @@ export function ExportSheet({
         </span>
       </label>
 
-      {format === "scnexus" && (
-        <div className="export-losses">
-          <p className="export-losses__title">以下内容不会进入星际枢纽包：</p>
-          {previewing ? (
-            <p className="export-losses__note">正在检查…</p>
-          ) : previewError ? (
-            <p className="export-losses__warn">{previewError}</p>
-          ) : losses.length === 0 ? (
-            <p className="export-losses__note">没有会丢失的内容。</p>
-          ) : (
-            <ul className="export-losses__list">
-              {losses.map((loss) => (
-                <li key={loss.kind + loss.label} className="export-losses__item">
-                  <strong>{loss.label}</strong>
-                  <span>{loss.detail}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {preview !== null && !preview.supported && (
-            <p className="export-losses__warn">
-              这个版本不能导出为星际枢纽兼容包，请换「弥音包格式」。
-            </p>
-          )}
-        </div>
-      )}
+      <div className="export-losses">
+        <p className="export-losses__title">以下内容不会进入{formatName}：</p>
+        {checking ? (
+          <p className="export-losses__note">正在检查…</p>
+        ) : previewError ? (
+          <p className="export-losses__warn">{previewError}</p>
+        ) : losses.length === 0 ? (
+          <p className="export-losses__note">没有会丢失的内容。</p>
+        ) : (
+          <ul className="export-losses__list">
+            {losses.map((loss) => (
+              <li key={loss.kind + loss.label} className="export-losses__item">
+                <strong>{loss.label}</strong>
+                <span>{loss.detail}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {previewReady && preview !== null && !preview.supported && (
+          <p className="export-losses__warn">
+            这个版本不能导出为{formatName}，请选择另一种格式。
+          </p>
+        )}
+      </div>
     </Sheet>
   );
 }

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>控制面板</title>
+    <style>
+      /*
+       * 面板窗口的外壳。顶栏照抄启动器顶栏的视觉语言（tokens.css 的 --topbar、
+       * 药丸页签、自绘窗口按钮），只是把页签换成「返回启动器 / 在浏览器打开 / 结束」。
+       */
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background: #0b0e18;
+        color: #e8ecf6;
+        font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+        font-size: 13px;
+      }
+
+      /* ---------- 顶栏（同时是标题栏） ---------- */
+      .topbar {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 48px;
+        padding: 0 6px 0 18px;
+        background: linear-gradient(120deg, #5b8bf0 0%, #3b6ce0 55%, #2b57c4 100%);
+        color: #fff;
+        box-shadow: 0 2px 16px rgba(8, 18, 40, 0.42);
+        user-select: none;
+      }
+
+      .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .brand__avatar {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        flex: none;
+        border-radius: 9px;
+        overflow: hidden;
+        background: #fff;
+        box-shadow: 0 2px 8px rgba(8, 5, 22, 0.35);
+      }
+      .brand__avatar img { width: 118%; height: 118%; object-fit: cover; object-position: center 42%; }
+      .brand__text { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+      .brand__name {
+        max-width: 340px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 1px;
+      }
+      .brand__sub { font-size: 9.5px; opacity: 0.72; letter-spacing: 0.6px; }
+
+      .actions { display: flex; align-items: center; gap: 4px; margin-left: auto; min-width: 0; }
+
+      .tab {
+        flex: none;
+        white-space: nowrap;
+        height: 30px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 999px;
+        background: none;
+        color: rgba(255, 255, 255, 0.86);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.18s cubic-bezier(0.2, 0, 0, 1), color 0.18s cubic-bezier(0.2, 0, 0, 1);
+      }
+      .tab:hover { background: rgba(255, 255, 255, 0.14); }
+      .tab:active { background: rgba(255, 255, 255, 0.22); }
+
+      /* 与启动器「当前页签」同款：白底、品牌蓝字 —— 这是这一页最主要的动作 */
+      .tab--back { background: #fff; color: #2b57c4; }
+      .tab--back:hover { background: var(--accent-softer, #eef3ff); color: #2b57c4; }
+
+      .tab--danger {
+        background: rgba(255, 80, 80, 0.22);
+        color: #ffd0d0;
+        border: 1px solid rgba(255, 120, 120, 0.55);
+      }
+      .tab--danger:hover { background: rgba(255, 80, 80, 0.36); }
+
+      /* ---------- 自绘窗口按钮（与启动器一致） ---------- */
+      .winctl {
+        display: flex;
+        flex: none;
+        align-self: stretch;
+        margin-left: 6px;
+        margin-right: -6px;
+      }
+      .winctl__btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 100%;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: #fff;
+        cursor: pointer;
+        transition: background 0.12s ease, color 0.12s ease;
+      }
+      .winctl__btn svg {
+        width: 12px;
+        height: 12px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .winctl__btn:hover { background: rgba(255, 255, 255, 0.16); }
+      .winctl__btn--close:hover { background: #d13438; }
+
+      /* ---------- 内容区 ---------- */
+      .stage { position: relative; flex: 1; min-height: 0; background: #0b0e18; }
+      #frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0b0e18; }
+      .empty[hidden] { display: none; }
+      .empty {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 32px;
+        text-align: center;
+      }
+      .empty__title { margin: 0; font-size: 15px; font-weight: 700; }
+      .empty__text { margin: 0; max-width: 440px; color: #97a0b6; line-height: 1.7; }
+    </style>
+  </head>
+  <body>
+    <header class="topbar" data-tauri-drag-region>
+      <div class="brand" data-tauri-drag-region>
+        <span class="brand__avatar"><img src="/miyin/chibi.png" alt="" /></span>
+        <div class="brand__text">
+          <span class="brand__name" id="name">控制面板</span>
+          <span class="brand__sub">战役自带控制面板</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="back" class="tab tab--back" type="button">← 返回启动器</button>
+        <button id="browser" class="tab" type="button" title="用系统浏览器打开同一个面板">在浏览器打开</button>
+        <button id="stop" class="tab tab--danger" type="button" title="结束面板后端并关闭窗口">结束控制面板</button>
+      </div>
+
+      <div class="winctl">
+        <button id="min" class="winctl__btn" type="button" title="最小化">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6h7" /></svg>
+        </button>
+        <button id="max" class="winctl__btn" type="button" title="最大化">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" /></svg>
+        </button>
+        <button id="close" class="winctl__btn winctl__btn--close" type="button" title="收起（页面保留）">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6" /><path d="M9 3l-6 6" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <iframe
+        id="frame"
+        title="控制面板"
+        referrerpolicy="no-referrer"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-pointer-lock allow-popups allow-clipboard"
+      ></iframe>
+      <div id="empty" class="empty" hidden>
+        <p class="empty__title">面板没有打开</p>
+        <p class="empty__text" id="empty-text">没有拿到控制面板地址，请回到启动器重新进入。</p>
+      </div>
+    </main>
+    <script type="module" src="/src/panel/main.ts"></script>
+  </body>
+</html>

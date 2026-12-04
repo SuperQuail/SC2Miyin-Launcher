@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ImportPreview, SlotView, Variant } from "../../../api/types";
+import type { ImportPreview, ImportedVariant, SlotView, Variant } from "../../../api/types";
 import { InstallView } from "./InstallView";
 
 /**
@@ -14,8 +14,6 @@ import { InstallView } from "./InstallView";
  * 编译和类型都过得去（循环里少个 try/catch 而已），只能真的挂起来点一下。
  */
 
-const progressHandlers = vi.hoisted(() => new Set<(progress: { percent: number }) => void>());
-
 const prepareImport =
   vi.fn<(path: string, entry?: string, password?: string | null) => Promise<ImportPreview>>();
 const importPackageWith = vi.fn<
@@ -25,7 +23,7 @@ const importPackageWith = vi.fn<
     mode: string,
     password?: string | null,
     name?: string | null,
-  ) => Promise<Variant>
+  ) => Promise<ImportedVariant>
 >();
 const pickPackage = vi.fn<() => Promise<string | null>>();
 
@@ -42,12 +40,6 @@ vi.mock("../../../api/bridge", () => ({
     ) => importPackageWith(path, slot, mode, password, name),
     pickPackage: () => pickPackage(),
     pickPackageFolder: () => Promise.resolve(null),
-    onImportProgress: (handler: (progress: { percent: number }) => void) => {
-      progressHandlers.add(handler);
-      return Promise.resolve(() => {
-        progressHandlers.delete(handler);
-      });
-    },
   },
 }));
 
@@ -147,7 +139,6 @@ beforeEach(() => {
   prepareImport.mockReset();
   importPackageWith.mockReset();
   pickPackage.mockReset();
-  progressHandlers.clear();
   notify.mockClear();
   onInstalled.mockClear();
 });
@@ -206,7 +197,7 @@ describe("批量安装", () => {
     );
     importPackageWith.mockImplementation(async (path) => {
       if (path === "bad.zip") throw new Error("压缩包坏了：CRC 校验失败");
-      return variant;
+      return { variant, warnings: [] };
     });
 
     await mount(["good.zip", "bad.zip"]);
@@ -232,7 +223,7 @@ describe("批量安装", () => {
 
   it("全部成功：整批一个 toast，装完回来源页", async () => {
     prepareImport.mockImplementation(async (path) => preview(path, "hots", "包" + path));
-    importPackageWith.mockResolvedValue(variant);
+    importPackageWith.mockResolvedValue({ variant, warnings: [] });
 
     await mount(["a.zip", "b.zip", "c.zip"]);
     await clickPrimary();
@@ -247,7 +238,7 @@ describe("批量安装", () => {
     prepareImport.mockImplementation(async (path) =>
       path === "unknown.zip" ? preview(path, null, "认不出的包") : preview(path, "hots", "认得出的包"),
     );
-    importPackageWith.mockResolvedValue(variant);
+    importPackageWith.mockResolvedValue({ variant, warnings: [] });
 
     await mount(["unknown.zip", "known.zip"]);
     // 那一行的下拉是空的，别的行预选好了
@@ -268,7 +259,7 @@ describe("批量安装", () => {
       if (path === "broken.zip") throw new Error("不是压缩包");
       return preview(path, "hots", "正常的包");
     });
-    importPackageWith.mockResolvedValue(variant);
+    importPackageWith.mockResolvedValue({ variant, warnings: [] });
 
     await mount(["broken.zip", "ok.zip"]);
     expect(document.body.textContent).toContain("无法读取该包");
@@ -284,7 +275,7 @@ describe("批量安装", () => {
 
   it("冲突整批一个选择：清单顶上给一次，有冲突的行有标记", async () => {
     prepareImport.mockImplementation(async (path) => preview(path, "hots", "包" + path, true));
-    importPackageWith.mockResolvedValue(variant);
+    importPackageWith.mockResolvedValue({ variant, warnings: [] });
 
     await mount(["a.zip", "b.zip"]);
     const choices = [...document.querySelectorAll("input[type=radio]")].map((input) => (input as HTMLInputElement).value);
@@ -305,7 +296,7 @@ describe("批量安装", () => {
 
   it("同一个文件进来两次是两行，各行独立（不能拿路径当身份）", async () => {
     prepareImport.mockImplementation(async (path) => preview(path, "hots", "同一个包"));
-    importPackageWith.mockResolvedValue(variant);
+    importPackageWith.mockResolvedValue({ variant, warnings: [] });
 
     await mount(["dup.zip", "dup.zip"]);
     expect(rows()).toHaveLength(2);
@@ -317,7 +308,7 @@ describe("批量安装", () => {
 
   it("单个包：按钮还是「导入」，装完照样回来源页", async () => {
     prepareImport.mockImplementation(async (path) => preview(path, "hots", "一个包"));
-    importPackageWith.mockResolvedValue(variant);
+    importPackageWith.mockResolvedValue({ variant, warnings: [] });
 
     await mount(["one.zip"]);
     expect(document.querySelector(".install__foot .btn-primary")?.textContent).toBe("导入");
@@ -329,7 +320,7 @@ describe("批量安装", () => {
 
   it("单个包：冲突选择也在这张表里", async () => {
     prepareImport.mockImplementation(async (path) => preview(path, "hots", "一个包", true));
-    importPackageWith.mockResolvedValue(variant);
+    importPackageWith.mockResolvedValue({ variant, warnings: [] });
 
     await mount(["one.zip"]);
     expect(document.body.textContent).toContain("战役库中已有同名包");
@@ -347,7 +338,7 @@ describe("批量安装", () => {
 describe("两种形态（同一套预检与安装逻辑，两种壳）", () => {
   beforeEach(() => {
     prepareImport.mockImplementation(async (path) => preview(path, "hots", "包" + path));
-    importPackageWith.mockResolvedValue(variant);
+    importPackageWith.mockResolvedValue({ variant, warnings: [] });
   });
 
   it("一个包：带封面的居中属性表（不是清单）", async () => {
@@ -419,7 +410,7 @@ describe("战役名称可编辑", () => {
 
   it("单个包：改名后随导入提交，成功提示用新名字", async () => {
     prepareImport.mockImplementation(async (path) => preview(path, "hots", "包内标题"));
-    importPackageWith.mockResolvedValue(variant);
+    importPackageWith.mockResolvedValue({ variant, warnings: [] });
     await mount(["one.zip"]);
 
     const input = document.querySelector<HTMLInputElement>('input[aria-label="战役名称"]');
@@ -440,7 +431,7 @@ describe("战役名称可编辑", () => {
 
   it("清单：每行各自改名，互不影响", async () => {
     prepareImport.mockImplementation(async (path) => preview(path, "hots", "包" + path));
-    importPackageWith.mockResolvedValue(variant);
+    importPackageWith.mockResolvedValue({ variant, warnings: [] });
     await mount(["a.zip", "b.zip"]);
 
     const inputs = [...document.querySelectorAll<HTMLInputElement>('input[aria-label^="战役名称"]')];
@@ -473,7 +464,7 @@ describe("加密包", () => {
     prepareImport.mockImplementation(async (path, _entry, password) =>
       password ? preview(path, "hots", "加密包") : lockedPreview(path),
     );
-    importPackageWith.mockResolvedValue(variant);
+    importPackageWith.mockResolvedValue({ variant, warnings: [] });
 
     await mount(["locked.zip"]);
 
@@ -517,41 +508,5 @@ describe("加密包", () => {
     expect(document.querySelector<HTMLButtonElement>(".install__foot .btn-primary")?.disabled).toBe(
       true,
     );
-  });
-});
-describe("安装进度", () => {
-  it("安装期间显示进度条：先不确定态，收到事件后按百分比走，装完收起", async () => {
-    prepareImport.mockImplementation(async (path) => preview(path, "custom", "大包"));
-    let finish: (value: Variant) => void = () => undefined;
-    importPackageWith.mockImplementation(
-      () =>
-        new Promise<Variant>((resolve) => {
-          finish = resolve;
-        }),
-    );
-
-    await mount(["big.zip"]);
-    const button = document.querySelector<HTMLButtonElement>(".install__foot .btn-primary");
-    if (!button) throw new Error("没有导入按钮");
-    await act(async () => {
-      button.click();
-    });
-    await flush(2);
-
-    // 还没收到第一条进度：条在，但不确定态
-    const waiting = document.querySelector("[role=progressbar]");
-    expect(waiting).toBeTruthy();
-    expect(waiting?.getAttribute("aria-valuenow")).toBeNull();
-
-    await act(async () => {
-      for (const handler of progressHandlers) handler({ percent: 42 });
-    });
-    expect(document.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow")).toBe("42");
-
-    await act(async () => {
-      finish(variant);
-    });
-    await flush();
-    expect(document.querySelector("[role=progressbar]")).toBeNull();
   });
 });

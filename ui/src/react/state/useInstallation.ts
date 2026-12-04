@@ -28,6 +28,8 @@ export interface InstallationApi {
   chooseGameDirectory: () => Promise<void>;
   /** 在资源管理器中打开路径。 */
   reveal: (path: string) => Promise<void>;
+  /** 更改数据目录（重启后生效）。 */
+  chooseDataRoot: () => Promise<void>;
 }
 
 export function useInstallation(options: InstallationOptions): InstallationApi {
@@ -71,6 +73,18 @@ export function useInstallation(options: InstallationOptions): InstallationApi {
     }
   }, [notify, refreshLibrary]);
 
+  /** 更改数据目录：选文件夹 → 记进配置 → 提示重启（运行中不搬家）。 */
+  const chooseDataRoot = useCallback(async () => {
+    try {
+      const dir = await api.pickDataRoot();
+      if (!dir) return;
+      await api.setDataRoot(dir);
+      notify("success", "数据目录已记录，重启启动器后生效");
+    } catch (error) {
+      notify("error", errorText(error));
+    }
+  }, [notify]);
+
   const reveal = useCallback(async (path: string) => {
     try {
       await api.revealPath(path);
@@ -79,5 +93,13 @@ export function useInstallation(options: InstallationOptions): InstallationApi {
     }
   }, [notify]);
 
-  return { installation, libraryRoot, launcherVersion, bootstrap, chooseGameDirectory, reveal };
+  return {
+    installation,
+    libraryRoot,
+    launcherVersion,
+    bootstrap,
+    chooseGameDirectory,
+    reveal,
+    chooseDataRoot,
+  };
 }

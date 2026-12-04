@@ -64,6 +64,7 @@ export function variant(
     registration_id: null,
     declared_mods: [],
     doc: null,
+    companion: null,
   };
 }
 
@@ -131,7 +132,7 @@ export const demoslots: SlotView[] = [
           138,
           1_414_700_000,
         ),
-        { mod_count: 4, doc: null },
+        { mod_count: 4, doc: null, companion: { version: 1, manifest: "package.json" } },
       ),
       // 第二部自制战役：用来演"每部自制战役各自一组存档"
       Object.assign(

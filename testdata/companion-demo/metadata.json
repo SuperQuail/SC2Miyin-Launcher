@@ -1,0 +1,11 @@
+{
+  "name": "弥音控制面板演示",
+  "description": "验证「进入自定义启动器」的最小战役包：一张占位地图 + 一个本地面板。",
+  "author": "弥音启动器",
+  "version": "0.1.0",
+  "campaign": "custom",
+  "miyin": {
+    "format": 3,
+    "companion": { "version": 1, "manifest": "package.json" }
+  }
+}

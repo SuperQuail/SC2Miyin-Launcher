@@ -249,6 +249,14 @@ export function SlotMenu({
               onActivate={() => void host.activate(slot.slug, item.id)}
               onDrop={() => setConfirming(item)}
               onMenu={(event) => showVariantMenu(event, item)}
+              onCompanion={() => void host.companionOpen(slot.slug, item.id)}
+              onCompanionBrowser={() => void host.companionOpenInBrowser(slot.slug, item.id)}
+              companionRunning={
+                host.companions.find(
+                  (running) => running.campaign_id === slot.slug && running.variant_id === item.id,
+                ) ?? null
+              }
+              onCompanionStop={() => void host.companionStop(slot.slug, item.id)}
             />
           ))}
         </div>

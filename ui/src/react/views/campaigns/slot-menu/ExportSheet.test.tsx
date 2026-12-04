@@ -93,11 +93,19 @@ const preview = (supported: boolean): ExportPreview => ({
 });
 
 describe("导出向导", () => {
-  it("默认是弥音包格式，不显示丢失清单", async () => {
+  it("默认预检弥音包格式，并显示该格式的丢失清单", async () => {
+    vi.mocked(api.previewExportVariant).mockResolvedValue(preview(true));
     await mount();
-    expect(document.querySelector(".export-losses")).toBeNull();
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(document.querySelector(".export-losses")).not.toBeNull();
     expect(document.querySelector(".export-format--on")?.textContent).toContain("弥音包格式");
-    expect(vi.mocked(api.previewExportVariant)).not.toHaveBeenCalled();
+    expect(vi.mocked(api.previewExportVariant)).toHaveBeenCalledWith("wol", "v1", true, "miyin");
+    expect(document.querySelector(".sheet__title")?.textContent).toContain("弥音包");
+    expect(document.querySelector(".export-losses__title")?.textContent).toContain("弥音包");
+    expect(document.body.textContent).toContain("包内封面图");
   });
 
   it("切到星际枢纽格式后先预检，把会丢的内容逐条列出来", async () => {
@@ -112,12 +120,24 @@ describe("导出向导", () => {
       await Promise.resolve();
     });
 
-    expect(vi.mocked(api.previewExportVariant)).toHaveBeenCalledWith("wol", "v1", true, "scnexus");
+    expect(vi.mocked(api.previewExportVariant)).toHaveBeenLastCalledWith("wol", "v1", true, "scnexus");
     const text = document.body.textContent ?? "";
+    expect(document.querySelector(".sheet__title")?.textContent).toContain("星际枢纽包");
     expect(text).toContain("以下内容不会进入星际枢纽包");
     expect(text).toContain("包内封面图");
     expect(text).toContain("已启用的补丁");
     expect(document.querySelector<HTMLButtonElement>(".sheet__actions .btn-primary")?.disabled).toBe(false);
+  });
+
+  it("弥音包预检失败时，导出按钮同样被拦下", async () => {
+    vi.mocked(api.previewExportVariant).mockRejectedValue(new Error("无法读取包内文件"));
+    await mount();
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(document.querySelector(".export-losses")?.textContent).toContain("无法读取包内文件");
+    expect(document.querySelector<HTMLButtonElement>(".sheet__actions .btn-primary")?.disabled).toBe(true);
   });
 
   it("预检说不支持时，导出按钮被拦下", async () => {
@@ -132,7 +152,7 @@ describe("导出向导", () => {
     });
 
     expect(document.querySelector<HTMLButtonElement>(".sheet__actions .btn-primary")?.disabled).toBe(true);
-    expect(document.body.textContent).toContain("不能导出为星际枢纽兼容包");
+    expect(document.body.textContent).toContain("不能导出为星际枢纽包");
   });
 
   it("选完保存位置才写文件：exportVariant 收到格式参数，成功关窗", async () => {

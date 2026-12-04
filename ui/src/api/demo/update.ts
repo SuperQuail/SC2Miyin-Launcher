@@ -71,6 +71,7 @@ export const updateDemo = {
       bytes: 6_061_384,
     }),
   applyUpdate: () => delay(undefined),
+  // 演示模式不打开系统浏览器，避免离开当前页面。
   openUrl: () => delay(undefined),
   onUpdateProgress: async (handler) => {
     // 演示模式假装在下一次东西，让进度条也动起来

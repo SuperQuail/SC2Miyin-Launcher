@@ -49,7 +49,7 @@ async function mount(isolationWarning: string | null = null) {
         launcherVersion: "0.1.0a14",
         update: { check: null, staged: null, progress: null, logs: [], checking: false, downloading: false },
         actions: {
-          chooseGameDirectory: noop, reveal: noop, collectCampaign: noop,
+          chooseGameDirectory: noop, chooseDataRoot: noop, reveal: noop, collectCampaign: noop,
           toggleSaveIsolation, saveCurrentSaves: noop, switchSaveProfile: noop,
           assignSaveProfile: noop, backupSaves: noop, restoreSaves: noop,
           refresh: noop, checkUpdate: noop, downloadUpdate: noop, applyUpdate: noop,

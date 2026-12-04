@@ -68,8 +68,6 @@ export function ImportDialog({
     onBusy?.(importing);
   }, [importing, onBusy]);
 
-
-
   /** 二次确认弹窗开着没有（高置信度被强改时）。 */
   const [overrideOpen, setOverrideOpen] = useState(false);
 
@@ -82,6 +80,7 @@ export function ImportDialog({
   const inspection: PackageInspection | null = pending?.preview.inspection ?? null;
   const preview: ImportPreview | null = pending?.preview ?? null;
   const isPatch = inspection?.kind === "patch";
+  const companionIssue = inspection?.companion_issue ?? null;
 
   /** 没有自动认出归属时才需要用户选；但**永远允许**改。 */
   const needsTarget = !isCustomEntry && pending !== null && pending.preview.slot === null;
@@ -94,7 +93,9 @@ export function ImportDialog({
    */
   const aboutBelonging = new Set(["NO_METADATA", "CAMPAIGN_IDENTIFIED", "CAMPAIGN_UNKNOWN"]);
   const shownIssues = (inspection?.issues ?? []).filter(
-    (issue) => !isCustomEntry || !aboutBelonging.has(issue.code),
+    (issue) =>
+      (!isCustomEntry || !aboutBelonging.has(issue.code)) &&
+      issue.code !== inspection?.companion_issue?.code,
   );
 
   const pendingName = inspection?.name ?? inspection?.suggested_dir_name ?? "未命名战役";
@@ -300,7 +301,8 @@ export function ImportDialog({
 
       setPending(null);
       refresh();
-      notify("success", created ? "已导入「" + created.name + "」" : "已导入");
+      notify("success", created ? "已导入「" + created.variant.name + "」" : "已导入");
+      if (created?.warnings.length) notify("info", created.warnings[0]);
       onImported(target);
     } catch (error) {
       notify("error", errorText(error));
@@ -423,13 +425,20 @@ export function ImportDialog({
             </>
           )}
 
-          {shownIssues.length > 0 && (
+          {(shownIssues.length > 0 || companionIssue) && (
             <ul className="issues">
               {shownIssues.map((issue) => (
                 <li key={issue.code} className={"issue issue--" + issue.level}>
                   {issue.message}
                 </li>
               ))}
+              {companionIssue && (
+                <li key={"companion:" + companionIssue.code} className={"issue issue--" + companionIssue.level}>
+                  {companionIssue.message}
+                  {companionIssue.hint ? ` ${companionIssue.hint}` : ""}
+                  <p className="import__note">控制面板不可用不会阻止战役内容导入。</p>
+                </li>
+              )}
             </ul>
           )}
 

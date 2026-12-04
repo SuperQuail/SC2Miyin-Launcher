@@ -73,6 +73,43 @@ export function Dialogs({ preview }: { preview: boolean }) {
           </div>
         </div>
       )}
+
+      {/* 还有面板后端在跑时退出启动器：先问清楚，别让人以为面板也会跟着留在后台 */}
+      {app.companion.quitPrompt && (
+        <div className="sheet">
+          <div className="sheet__card">
+            <h3 className="sheet__title">退出启动器？</h3>
+            <p className="sheet__text">
+              还有 {app.companion.quitPrompt.length} 个战役控制面板在后台运行。
+              退出启动器会一并结束这些面板进程，面板里的临时状态不会保留。
+            </p>
+            <ul className="run-list">
+              {app.companion.quitPrompt.map((running) => (
+                <li key={running.pid}>
+                  <span className="run-list__dot" aria-hidden="true" />
+                  <span className="run-list__name">{running.name}</span>
+                  <span className="run-list__addr">
+                    {running.url.replace(/^https?:\/\//, "")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="sheet__note">
+              需要继续使用这些面板时，选择「最小化到托盘」：启动器留在后台，面板保持运行，
+              之后从托盘图标回到启动器。
+            </p>
+            <div className="sheet__actions">
+              <Button onClick={app.companion.cancelQuit}>取消</Button>
+              <Button variant="tonal" onClick={() => void app.companion.minimize()}>
+                最小化到托盘
+              </Button>
+              <Button variant="danger" onClick={() => void app.companion.quit()}>
+                退出并结束面板
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

@@ -2,6 +2,9 @@
 
 > 本文件是本仓库的**项目约定**，面向 AI 编码代理与人类协作者。
 > **动手改代码前请先完整阅读本文档**；文档与代码冲突时，以代码为准并顺手修正文档。
+>
+> 配套分册：docs/companion-launcher.md（§19 战役自带控制面板）、docs/frontend.md（前端结构）、
+> docs/package-format.md（包格式）。
 
 ---
 
@@ -96,7 +99,7 @@ HSCL/                          # 仓库根（目录名待后续统一为 miyin-l
 │   ├── src/platform.rs        # 平台实现：开浏览器、资源管理器选中、WebView2 调教、崩溃钩子
 │   └── tauri.conf.json + icons/   # icons 由 scripts/prepare-icons.py 生成
 ├── ui/                        # React 18 前端，两个入口 —— 结构与边界见 docs/frontend.md
-├── scripts/                   # prepare-assets.py / prepare-icons.py / check-file-size.py
+├── scripts/                   # prepare-assets.py / prepare-icons.py / check-file-size.py / check-ipc.py
 ├── docs/                      # 设计文档、格式说明
 └── reference/                 # ⚠️ 只读参考仓库，已 gitignore，禁止提交
 ```
@@ -123,6 +126,7 @@ pnpm -C ui build                    # tsc 类型检查 + 两个入口都打包�
 # 门禁：任何一份原始代码超过 500 行就告警（不拦路）
 python scripts/check-file-size.py
 python scripts/check-file-size.py 300   # 换个线看看离得远不远
+python scripts/check-ipc.py             # 前端 invoke / listen 与 Rust 命令 / 事件对不上就红
 
 # 桌面版
 #
@@ -401,7 +405,7 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 | 脚手架 | Rust workspace（`crates/miyin-core`）+ Tauri 2 桌面壳 + React 前端（见 §4） |
 | 功能范围 | 首个版本聚焦**战役管理与安装**（扫描 / 预检 / 安装 / 卸载），不含下载站与账号功能 |
 | 美术风格 | 只参考 **HMCL 的视觉语言**（Material 3 + **蓝色主色** + 大圆角卡片），**不参考其布局**；看板娘为弥音立绘（见 §13） |
-| 战役数据 | **存放在星际争霸安装目录同级的 `miyin_launcher_data/`**（多个启动器实例共用一份），支持同一战役多版本共存与自由切换（见 §14.1） |
+| 战役数据 | **默认存放在星际争霸安装目录同级的 `miyin_launcher_data/`**，可在设置里改到任意可写目录（见 §14.1），支持同一战役多版本共存与自由切换 |
 | 主菜单范围 | 只列**四大战役**（自由之翼 / 虫群之心 / 虚空之遗 / 诺娃），进化与序章归并到父战役 |
 
 ### 12.2 待确认（TODO）
@@ -463,7 +467,8 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 ### 14.1 为什么放在游戏安装目录旁边，而不是软件目录
 
 游戏目录里的 `Maps/CustomCampaigns` 只能放「当前这一份」，装第二个版本就得先删第一个。
-所以库放在**星际争霸安装目录的同级** `miyin_launcher_data/`（见 `library::data_root`）：
+所以库**默认**放在**星际争霸安装目录的同级** `miyin_launcher_data/`（见 `library::data_root`）；
+设置页「战役库 → 更改数据目录」可以指到任意可写目录（记在 `config.json` 的 `data_root`，重启生效）。默认布局：
 
 ```text
 <游戏安装目录的同级>/miyin_launcher_data/
@@ -553,7 +558,7 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 
 ### 14.4 包格式规范
 
-**`docs/package-format.md` 是包格式的唯一权威**（v2：兼容 CCM 与枢纽标准，扩展放在 `miyin` 命名空间）。
+**`docs/package-format.md` 是包格式的唯一权威**（当前 `miyin.format=3`：兼容 CCM 与枢纽标准，扩展放在 `miyin` 命名空间）。
 改解析逻辑时必须同步改那份文档；格式语义变化要提升 `miyin.format`，
 并同步 `miyin-core` 里的 `MIYIN_FORMAT_VERSION`。
 
@@ -690,7 +695,8 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 - **release 必须带 `--features custom-protocol`**（已写进 `src-tauri/Cargo.toml` 的
   `[features]`）。不带的话 Tauri 不会内嵌 `ui/dist`，程序会去连 devUrl，
   用户机器上没有 dev server -> 白屏 + ERR_CONNECTION_REFUSED。
-- 绿色版：exe 独立一个文件夹即可；战役库在**游戏安装目录同级**的 `miyin_launcher_data/`。
+- 绿色版：exe 独立一个文件夹即可；战役库默认在**游戏安装目录同级**的 `miyin_launcher_data/`，
+  也可以把数据目录改到任意位置（设置 → 战役库 → 更改数据目录，重启生效）。
 - 出包前先 `pnpm -C ui build`，否则内嵌的是旧前端。
 - **三个 `dist` 不是一回事**（踩过混淆）：
   - `ui/dist`：Vite 前端产物（`tauri.conf.json` 的 `frontendDist`），构建时内嵌进 exe；
@@ -749,7 +755,8 @@ Windows 10/11 一般自带 WebView2 运行时，但**重装过系统、精简版
   补丁、模组铺盘与同步、merge_apply）；存档、导出、config/network 写留在 UI 进程。
   游戏/编辑器始终由 UI（普通权限）启动。
 - **安全**：命名管道随机名 + 仅当前用户/SYSTEM 的 ACL + nonce 握手 + 客户端镜像路径/PID 校验
-  + 服务端路径白名单；`--privileged-worker` 不加载 Tauri/WebView2、不抢单实例锁。
+  + 服务端路径白名单（默认数据根或 `config.json` 已选择的自定义数据根）；
+  `--privileged-worker` 不加载 Tauri/WebView2、不抢单实例锁。
 - **托盘**：进程活着时右下角始终有托盘图标（左键显示主界面，右键「显示主界面 / 退出启动器」）；
   窗口异常消失时用户仍能直接退出，不必去任务管理器。
 - **起不来就退出**：setup 里发现没有有效 HWND 的 webview 窗口（WebView2 无法启动）→ 返回错误，
@@ -1063,3 +1070,8 @@ JS 回调）。拦"打包没完别走"要用页面内的按钮 + `beforeunload`�
 
 - **别拦过头**：`Ctrl+C/V/Z/A/S`、方向键、输入法组合键都不能碰（`webview.ts` 里有测试钉着）。
 - 拦不住的只有 OS 级组合（Alt+Tab、Win 键）—— 那些本来也不该拦。
+---
+
+## 19. 战役自带控制面板（companion launcher）
+
+> 全文见 docs/companion-launcher.md（AGENTS.md 超出工作区指令预算，尾部会被截断）。
