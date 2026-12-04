@@ -55,6 +55,8 @@ export function ImportDialog({
   onBusy?: (busy: boolean) => void;
 }) {
   const isCustomEntry = entry === "custom";
+  /** 界面上怎么称呼这一条：「改版」或「版本」（AGENTS §14.2）。 */
+  const entryNoun = isCustomEntry ? "版本" : "改版";
   const isUpdate = mode === "update";
   /** 提权闸门：导入 / 更新是写盘动作（预检那一步不拦）。 */
   const permission = usePermissionGate();
@@ -415,7 +417,7 @@ export function ImportDialog({
                       type="button"
                       onClick={() => setPending({ ...pending, mode: "rename" })}
                     >
-                      重命名后导入（两个版本并存）
+                      重命名后导入（两个{entryNoun}并存）
                     </button>
                   </div>
                 </div>
@@ -436,8 +438,8 @@ export function ImportDialog({
           <div className="import__actions">
             {isUpdate && (
               <p className="import__note">
-                更新将<strong>先删除此版本、再安装新版本</strong>；若该版本正在启用，会先切回原版，
-                安装完成后再启用新版本。存档与补丁绑定挂在战役上，不受影响。
+                更新将<strong>先删除该{entryNoun}、再安装新的{entryNoun}</strong>；若它正在启用，会先切回原版，
+                安装完成后再重新启用。存档与补丁绑定挂在战役上，不受影响。
               </p>
             )}
             <Button onClick={() => setPending(null)}>取消</Button>

@@ -3,6 +3,7 @@
 //! 按域拆成多个文件，共享夹具在 `fixture`。
 
 mod activate;
+mod cleanup;
 mod data_root;
 mod export;
 mod fixture;
