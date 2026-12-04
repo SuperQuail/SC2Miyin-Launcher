@@ -137,7 +137,7 @@ export function VariantCard({
           <div className="variant__companion">
             <Button
               variant="tonal"
-              disabled={!active || !variant.companion || unavailable !== undefined}
+              disabled={!active}
               title={companionHint(variant, active)}
               onClick={(event) => {
                 event.stopPropagation();
@@ -149,7 +149,7 @@ export function VariantCard({
             {variant.companion && (
               <Button
                 variant="outline"
-                disabled={!active || unavailable !== undefined}
+                disabled={!active}
                 title={companionHint(variant, active)}
                 onClick={(event) => {
                   event.stopPropagation();
