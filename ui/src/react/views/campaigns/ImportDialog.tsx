@@ -4,10 +4,8 @@ import { formatBytes } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
 import type { ImportMode, ImportPreview, PackageInspection } from "../../../api/types";
-import { useImportProgress } from "../../state/useImportProgress";
 import { usePermissionGate } from "../../state/usePermission";
 import { Button } from "../../ui";
-import { ImportProgress } from "./ImportProgress";
 import { PasswordSheet } from "./PasswordSheet";
 import "./import-dialog.css";
 
@@ -64,10 +62,6 @@ export function ImportDialog({
   /** 正在处理的导入：选好文件、预检完、等用户确认。 */
   const [pending, setPending] = useState<{ preview: ImportPreview; slot: string; mode: ImportMode } | null>(null);
   const [importing, setImporting] = useState(false);
-  /** 真正在写盘的那一段（预检不算）—— 只有它显示进度条。 */
-  const [installing, setInstalling] = useState(false);
-  /** 后端推来的安装进度；null = 还没收到第一条，进度条走不确定态。 */
-  const { percent: installPercent, reset: resetInstallProgress } = useImportProgress();
   // "有没有在跑"要告诉外壳（它要禁用「导入战役包」按钮）—— 放在副作用里报，
   // 免得在渲染过程中通知父组件。
   useEffect(() => {
@@ -228,8 +222,6 @@ export function ImportDialog({
     const current = pending;
     if (!current) return;
     setImporting(true);
-    setInstalling(true);
-    resetInstallProgress();
     try {
       const patch = await permission.run(
         () => api.importPatch(current.preview.path, password),
@@ -246,8 +238,6 @@ export function ImportDialog({
       notify("error", errorText(error));
     } finally {
       setImporting(false);
-      setInstalling(false);
-      resetInstallProgress();
     }
   }
 
@@ -258,8 +248,6 @@ export function ImportDialog({
     const target = current.slot;
 
     setImporting(true);
-    setInstalling(true);
-    resetInstallProgress();
     try {
       // 更新：删旧的装新的，该跟着走的记录由后端带过去
       if (isUpdate) {
@@ -318,8 +306,6 @@ export function ImportDialog({
       notify("error", errorText(error));
     } finally {
       setImporting(false);
-      setInstalling(false);
-      resetInstallProgress();
     }
   }
 
@@ -447,8 +433,6 @@ export function ImportDialog({
             </ul>
           )}
 
-          {installing && <ImportProgress percent={installPercent} />}
-
           <div className="import__actions">
             {isUpdate && (
               <p className="import__note">
@@ -456,9 +440,7 @@ export function ImportDialog({
                 安装完成后再启用新版本。存档与补丁绑定挂在战役上，不受影响。
               </p>
             )}
-            <Button disabled={installing} onClick={() => setPending(null)}>
-              取消
-            </Button>
+            <Button onClick={() => setPending(null)}>取消</Button>
             {/* 关了密码框之后还能再打开 —— 不然这一版就只能取消重来 */}
             {inspection?.needs_password && (
               <Button onClick={() => setAsking(true)}>输入密码</Button>

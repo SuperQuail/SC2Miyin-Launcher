@@ -106,10 +106,11 @@ export function InstallView({
   const rowSeq = useRef(0);
   const [mode, setMode] = useState<ImportMode>("overwrite");
   const [checking, setChecking] = useState(false);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [busy, setBusy] = useState(false);
   /** 当前这个包自己的安装进度（0–100）；null = 还没收到第一条。 */
   const { percent: installPercent, reset: resetInstallProgress } = useImportProgress();
+  /** 批量安装时正在装的那一行（单包恒为 null）。 */
+  const [activeRow, setActiveRow] = useState<number | null>(null);
   /** 正在问密码的那一行（`wrong` = 上一次填的密码不对）。 */
   const [asking, setAsking] = useState<{ id: number; wrong: boolean } | null>(null);
 
@@ -239,7 +240,6 @@ export function InstallView({
 
     setBusy(true);
     resetInstallProgress();
-    setProgress({ done: 0, total: queue.length });
     const failures: string[] = [];
     let installed = 0;
     let lastSlot = "";
@@ -249,8 +249,8 @@ export function InstallView({
       for (let index = 0; index < queue.length; index += 1) {
         const row = queue[index];
         const name = customName(row) ?? autoName(row);
-        setProgress({ done: index, total: queue.length });
         resetInstallProgress();
+        setActiveRow(row.id);
 
         if (!row.preview) {
           const why = row.error ?? "校验未通过";
@@ -289,12 +289,12 @@ export function InstallView({
           failures.push(name + "：" + why);
           patch(row.id, { state: "failed", failure: why });
         }
-        setProgress({ done: index + 1, total: queue.length });
+        setActiveRow(null);
       }
     } finally {
       setBusy(false);
-      setProgress(null);
       resetInstallProgress();
+      setActiveRow(null);
     }
 
     if (failures.length === 0) {
@@ -310,13 +310,7 @@ export function InstallView({
   }
 
   const single = rows.length === 1 ? rows[0] : null;
-  /** 进度条的补充说明：批量时带上「第几个」，单包只报百分比。 */
-  const importDetail = (() => {
-    const percent = installPercent === null ? "准备中" : installPercent + "%";
-    if (!progress || progress.total <= 1) return percent;
-    const at = Math.min(progress.done + 1, progress.total);
-    return `第 ${at} / ${progress.total} 个 · ${percent}`;
-  })();
+
   /** 正在问密码的那一行（找不到就说明它被移除了）。 */
   const locked = asking ? (rows.find((row) => row.id === asking.id) ?? null) : null;
 
@@ -332,17 +326,6 @@ export function InstallView({
         </Button>
       </header>
 
-      {/* 安装进度：单个包与批量都用同一条，批量的位置写进说明里 */}
-      {busy && (
-        <section className="install__progress">
-          <Progress
-            value={installPercent}
-            max={100}
-            label="正在导入"
-            detail={importDetail}
-          />
-        </section>
-      )}
 
       {rows.length === 0 && (
         <>
@@ -368,6 +351,8 @@ export function InstallView({
           slots={slots}
           mode={mode}
           busy={busy}
+          installing={busy}
+          percent={installPercent}
           checking={checking}
           installable={installable.length > 0}
           onMode={setMode}
@@ -400,6 +385,8 @@ export function InstallView({
                   row={row}
                   slots={slots}
                   busy={busy}
+                  installing={busy && activeRow === row.id}
+                  percent={activeRow === row.id ? installPercent : null}
                   onTarget={(target) => patch(row.id, { target })}
                   onName={(name) => patch(row.id, { name })}
                   onRemove={() => remove(row.id)}
@@ -508,6 +495,8 @@ function SingleCard({
   slots,
   mode,
   busy,
+  installing,
+  percent,
   checking,
   installable,
   onMode,
@@ -521,6 +510,10 @@ function SingleCard({
   slots: SlotView[];
   mode: ImportMode;
   busy: boolean;
+  /** 正在装这一个包（显示进度条）。 */
+  installing: boolean;
+  /** 后端的安装进度；null = 还没收到第一条。 */
+  percent: number | null;
   checking: boolean;
   installable: boolean;
   onMode: (mode: ImportMode) => void;
@@ -629,6 +622,16 @@ function SingleCard({
           </p>
         )}
 
+        {/* 进度放在这一份的说明下面，而不是页面顶上 —— 用户看的是这个包。 */}
+        {installing && (
+          <Progress
+            value={percent}
+            max={100}
+            label="正在导入"
+            detail={percent === null ? "准备中" : percent + "%"}
+          />
+        )}
+
         {row.state === "ok" && <span className="install__row-good">✓ 已导入</span>}
         {row.state === "failed" && <span className="install__row-bad">✗ 失败：{row.failure}</span>}
       </div>
@@ -655,6 +658,8 @@ function BatchRow({
   row,
   slots,
   busy,
+  installing,
+  percent,
   onTarget,
   onName,
   onRemove,
@@ -663,6 +668,10 @@ function BatchRow({
   row: Row;
   slots: SlotView[];
   busy: boolean;
+  /** 正在装这一行（显示进度条）。 */
+  installing: boolean;
+  /** 后端的安装进度；null = 还没收到第一条。 */
+  percent: number | null;
   onTarget: (target: string) => void;
   onName: (name: string) => void;
   onRemove: () => void;
@@ -727,6 +736,15 @@ function BatchRow({
 
         {row.state === "ok" && <span className="install__row-good">✓ 已导入</span>}
         {row.state === "failed" && <span className="install__row-bad">✗ 失败：{row.failure}</span>}
+
+        {installing && (
+          <Progress
+            value={percent}
+            max={100}
+            label="正在导入"
+            detail={percent === null ? "准备中" : percent + "%"}
+          />
+        )}
       </div>
 
       <div className="install__row-side">

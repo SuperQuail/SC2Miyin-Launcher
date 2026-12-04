@@ -259,7 +259,3 @@
   background: color-mix(in srgb, var(--warning) 20%, transparent);
   color: var(--warning);
 }
-/* 安装进度：单个包与批量共用一条，位置固定在页头下方，不随卡片滚动。 */
-.install__progress {
-  margin: 0 0 14px;
-}
