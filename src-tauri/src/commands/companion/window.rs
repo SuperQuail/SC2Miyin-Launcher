@@ -1,6 +1,7 @@
 //! 面板窗口 label 与导航校验。
 
 use tauri::Url;
+use tauri::utils::config::WindowConfig;
 
 /// 面板窗口 label 的前缀；后面接启动代次，不用进程号标识窗口。
 pub(crate) const WINDOW_LABEL_PREFIX: &str = "companion-";
@@ -29,9 +30,45 @@ pub(crate) fn allowed_navigation(url: &Url, shell: &Url, backend: &Url) -> bool 
     (url.path() == "/panel.html" && same_origin(shell)) || same_origin(backend)
 }
 
+/// 面板窗口必须沿用主窗口的 WebView2 环境参数（`additionalBrowserArgs`）。
+///
+/// WebView2 一个进程只允许一个环境（按 user data 目录 + 参数区分）：参数相同 wry 复用环境，
+/// 参数不同就会再建一个 —— 那在这个进程里是不允许的，webview 建不出来。而建窗是
+/// 「发消息后不等结果」，失败只剩「窗口不在」：之后任何窗口状态查询都报
+/// `FailedToReceiveMessage`（"failed to receive message from webview"），窗口闪一下就没了。
+///
+/// 主窗口在 tauri.conf.json 里带了 `additionalBrowserArgs`；面板窗口不继承它就会走到上面那条路。
+/// 配置里没有就返回 `None` —— 两边都用 wry 的默认值，同样一致。
+pub(super) fn panel_browser_args(windows: &[WindowConfig]) -> Option<String> {
+    windows
+        .iter()
+        .find(|window| window.label == "main")
+        .and_then(|window| window.additional_browser_args.clone())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn panel_window_inherits_main_browser_args() {
+        let main = WindowConfig {
+            label: "main".into(),
+            additional_browser_args: Some("--disable-features=CalculateNativeWinOcclusion".into()),
+            ..Default::default()
+        };
+        let other = WindowConfig {
+            label: "other".into(),
+            additional_browser_args: Some("--unrelated".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            panel_browser_args(&[other.clone(), main]).as_deref(),
+            Some("--disable-features=CalculateNativeWinOcclusion")
+        );
+        assert_eq!(panel_browser_args(&[other]), None);
+        assert_eq!(panel_browser_args(&[]), None);
+    }
 
     #[test]
     fn window_labels_identify_generation_not_process() {

@@ -711,14 +711,18 @@ fn ensure_window(
         )
         .into(),
     );
-    let window = WebviewWindowBuilder::new(app, &label, target)
+    let mut builder = WebviewWindowBuilder::new(app, &label, target)
         .title(format!("{name} · 控制面板"))
         .inner_size(1200.0, 800.0)
         .min_inner_size(720.0, 480.0)
         .center()
         .decorations(false)
         .on_navigation(move |url| allowed_navigation(url, &shell, &backend_url))
-        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+    if let Some(args) = window::panel_browser_args(&app.config().app.windows) {
+        builder = builder.additional_browser_args(&args);
+    }
+    let window = builder
         .build()
         .map_err(|error| format!("无法创建面板窗口：{error}"))?;
 
