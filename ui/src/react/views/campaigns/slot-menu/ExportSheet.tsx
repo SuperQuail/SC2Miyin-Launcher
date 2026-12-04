@@ -163,30 +163,33 @@ export function ExportSheet({
         </span>
       </label>
 
-      <div className="export-losses">
-        <p className="export-losses__title">以下内容不会进入{formatName}：</p>
-        {checking ? (
-          <p className="export-losses__note">正在检查…</p>
-        ) : previewError ? (
-          <p className="export-losses__warn">{previewError}</p>
-        ) : losses.length === 0 ? (
-          <p className="export-losses__note">没有会丢失的内容。</p>
-        ) : (
-          <ul className="export-losses__list">
-            {losses.map((loss) => (
-              <li key={loss.kind + loss.label} className="export-losses__item">
-                <strong>{loss.label}</strong>
-                <span>{loss.detail}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {previewReady && preview !== null && !preview.supported && (
-          <p className="export-losses__warn">
-            这个版本不能导出为{formatName}，请选择另一种格式。
-          </p>
-        )}
-      </div>
+      {/* 丢失清单只在星际枢纽格式下有意义（弥音包保真）；预检出错时两种格式都要看到原因。 */}
+      {(format === "scnexus" || previewError !== null) && (
+        <div className="export-losses">
+          <p className="export-losses__title">以下内容不会进入{formatName}：</p>
+          {checking ? (
+            <p className="export-losses__note">正在检查…</p>
+          ) : previewError ? (
+            <p className="export-losses__warn">{previewError}</p>
+          ) : losses.length === 0 ? (
+            <p className="export-losses__note">没有会丢失的内容。</p>
+          ) : (
+            <ul className="export-losses__list">
+              {losses.map((loss) => (
+                <li key={loss.kind + loss.label} className="export-losses__item">
+                  <strong>{loss.label}</strong>
+                  <span>{loss.detail}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {previewReady && preview !== null && !preview.supported && (
+            <p className="export-losses__warn">
+              这个版本不能导出为{formatName}，请选择另一种格式。
+            </p>
+          )}
+        </div>
+      )}
     </Sheet>
   );
 }

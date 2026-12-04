@@ -93,19 +93,17 @@ const preview = (supported: boolean): ExportPreview => ({
 });
 
 describe("导出向导", () => {
-  it("默认预检弥音包格式，并显示该格式的丢失清单", async () => {
+  it("默认预检弥音包格式；弥音包保真，不显示丢失清单", async () => {
     vi.mocked(api.previewExportVariant).mockResolvedValue(preview(true));
     await mount();
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(document.querySelector(".export-losses")).not.toBeNull();
+    expect(document.querySelector(".export-losses")).toBeNull();
     expect(document.querySelector(".export-format--on")?.textContent).toContain("弥音包格式");
     expect(vi.mocked(api.previewExportVariant)).toHaveBeenCalledWith("wol", "v1", true, "miyin");
     expect(document.querySelector(".sheet__title")?.textContent).toContain("弥音包");
-    expect(document.querySelector(".export-losses__title")?.textContent).toContain("弥音包");
-    expect(document.body.textContent).toContain("包内封面图");
   });
 
   it("切到星际枢纽格式后先预检，把会丢的内容逐条列出来", async () => {

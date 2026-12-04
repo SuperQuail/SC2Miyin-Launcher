@@ -40,6 +40,8 @@ export function SlotMenu({
   onEditVariant: (variantId: string) => void;
 }) {
   const isCustom = slot.slug === "custom";
+  /** 界面上称呼这一条：原版战役之外叫「改版」，自制战役叫「版本」（AGENTS §14.2）。 */
+  const entryNoun = isCustom ? "版本" : "改版";
 
   /** 当前选中的版本；null 表示原版战役。 */
   const [selected, setSelected] = useState<string | null>(slot.active);
@@ -128,13 +130,13 @@ export function SlotMenu({
   function showVariantMenu(event: ReactMouseEvent, variant: Variant | null): void {
     const entries: CampaignMenuItem[] = variant
       ? [
-          { id: "pick", label: "选中这个版本" },
-          { id: "activate", label: "启用这个版本" },
+          { id: "pick", label: "选中该" + entryNoun },
+          { id: "activate", label: "启用该" + entryNoun },
           { id: "play", label: "启用并开始游戏" },
           { id: "edit", label: "编辑信息…", separatorBefore: true },
           { id: "export", label: "导出这个包…" },
-          { id: "copy", label: "复制版本目录路径", separatorBefore: true },
-          { id: "drop", label: "删除这个版本", danger: true },
+          { id: "copy", label: "复制" + entryNoun + "目录路径", separatorBefore: true },
+          { id: "drop", label: "删除该" + entryNoun, danger: true },
         ]
       : [
           { id: "pick", label: "选中「原版战役」" },
@@ -217,7 +219,7 @@ export function SlotMenu({
         {/* 版本卡片：原版永远排第一 */}
         <div className="section-head">
           <h3 className="section-head__title">
-            可选版本
+            可选{entryNoun}
             <span className="section-head__count">
               {slot.variants.length + (isCustom ? 0 : 1)}
             </span>
@@ -308,7 +310,7 @@ export function SlotMenu({
               type="button"
               onClick={() => onEditVariant(selected)}
             >
-              编辑版本
+              编辑{entryNoun}
             </button>
           )}
           {selected !== null && (
@@ -329,7 +331,7 @@ export function SlotMenu({
             disabled={updateBusy || exporting || host.busy}
             onClick={() => setUpdateNonce((value) => value + 1)}
           >
-            更新这一版…
+            更新该{entryNoun}…
           </button>
           <button
             className="btn btn-outline"
@@ -359,7 +361,7 @@ export function SlotMenu({
             disabled={!dirty || host.busy}
             onClick={() => void apply()}
           >
-            {dirty ? "启用这个版本" : "已是当前版本"}
+            {dirty ? "启用该" + entryNoun : "当前已启用"}
           </button>
         </footer>
 
@@ -426,6 +428,7 @@ export function SlotMenu({
         {/* 删版本：先确认 */}
         {confirming && (
           <DeleteVariantSheet
+            noun={entryNoun}
             variant={confirming}
             onClose={() => setConfirming(null)}
             onConfirm={() => void confirmDrop()}
