@@ -247,6 +247,9 @@ const desktop: LauncherApi = {
     listen<UpdateProgress>("update://progress", (event) => handler(event.payload)),
   onUpdateLog: async (handler) =>
     listen<string>("update://log", (event) => handler(event.payload)),
+  // 后端目前不发这个事件；订阅本身不报错，进度条停在不确定态。
+  onImportProgress: async (handler) =>
+    listen<{ percent?: number }>("import://progress", (event) => handler(event.payload)),
 };
 
 /** 当前可用的后端实现。 */

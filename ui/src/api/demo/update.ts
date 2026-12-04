@@ -73,6 +73,8 @@ export const updateDemo = {
   applyUpdate: () => delay(undefined),
   // 演示模式不打开系统浏览器，避免离开当前页面。
   openUrl: () => delay(undefined),
+  // 演示模式没有安装进度：返回一个空订阅，界面停在不确定态。
+  onImportProgress: async () => () => {},
   onUpdateProgress: async (handler) => {
     // 演示模式假装在下一次东西，让进度条也动起来
     let done = 0;

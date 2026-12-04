@@ -328,6 +328,8 @@ export interface LauncherApi {
   openUrl(url: string): Promise<void>;
   /** 订阅下载进度，返回取消订阅的函数。 */
   onUpdateProgress(handler: (progress: UpdateProgress) => void): Promise<() => void>;
+  /** 订阅战役包安装进度（0–100）。后端没有这个事件时可以不实现，进度条停在不确定态。 */
+  onImportProgress?(handler: (event: { percent?: number }) => void): Promise<() => void>;
   /** 列出版本里的地图。 */
   variantMaps(slot: string, variantId: string): Promise<MapEntry[]>;
   /** 列出版本里的模组与挂载状态。 */
