@@ -165,6 +165,12 @@ pub struct Manifest {
     version: u32,
     #[serde(default)]
     pub files: Vec<Installed>,
+    /// 安装时**由我们新建**的目录（相对游戏根，`/` 分隔）。
+    ///
+    /// 撤装时只对记过的目录试 `remove_dir`：空就一起收掉（游戏会把空模组目录当成坏包），
+    /// 里面还有别人的东西就留着。用户自己建的目录不在账上，永远不会被删。
+    #[serde(default)]
+    pub dirs: Vec<String>,
 }
 
 fn default_version() -> u32 {
@@ -176,6 +182,7 @@ impl Default for Manifest {
         Self {
             version: MANIFEST_VERSION,
             files: Vec::new(),
+            dirs: Vec::new(),
         }
     }
 }
@@ -238,6 +245,100 @@ impl Manifest {
     pub fn save(&self, data: &Path) -> Result<()> {
         std::fs::create_dir_all(data)?;
         crate::library::write_atomic(&Self::path(data), &serde_json::to_string_pretty(self)?)
+    }
+
+    /// 记下这次**由我们新建**的目录，撤装时才能把空的收掉。
+    ///
+    /// 用户自己建的目录不记账：撤装时只对账上的目录试 `remove_dir`（非空必失败），
+    /// 所以不会误删用户放进去的东西。
+    fn record_dirs(&mut self, installation: &Installation, item: &Item) -> Result<()> {
+        let target = item.target.replace('\\', "/");
+        let mut needed: Vec<String> = Vec::new();
+
+        // 目标自己的父目录链（从浅到深）
+        if let Some(parent) = Path::new(&target).parent() {
+            let mut chain = String::new();
+            for part in parent.components() {
+                if !chain.is_empty() {
+                    chain.push('/');
+                }
+                chain.push_str(&part.as_os_str().to_string_lossy());
+                needed.push(chain.clone());
+            }
+        }
+
+        // 目录载荷：拷贝时会把整棵子树一起建出来
+        if item.source.is_dir() {
+            needed.push(target.clone());
+            for entry in walkdir::WalkDir::new(&item.source)
+                .into_iter()
+                .filter_map(std::result::Result::ok)
+            {
+                if entry.file_type().is_dir() && entry.path() != item.source {
+                    if let Ok(relative) = entry.path().strip_prefix(&item.source) {
+                        let relative = relative.to_string_lossy().replace('\\', "/");
+                        needed.push(format!("{target}/{relative}"));
+                    }
+                }
+            }
+        }
+
+        for relative in needed {
+            if self.dirs.iter().any(|known| known == &relative) {
+                continue;
+            }
+            let path = resolve(installation, &relative)?;
+            if path.is_dir() {
+                continue;
+            }
+            std::fs::create_dir_all(&path)?;
+            self.dirs.push(relative);
+        }
+        Ok(())
+    }
+
+    /// 收掉我们建过、现在已经空了的目录；返回清单有没有变化。
+    ///
+    /// 只试 `remove_dir`（非空会失败），所以用户往里放过东西的目录一定留下；
+    /// 路径来自清单，仍然过一次 `resolve` 的越界校验。
+    fn prune_dirs(&mut self, installation: &Installation, scope: &str) -> bool {
+        let mut candidates: Vec<String> = self
+            .dirs
+            .iter()
+            .filter(|relative| relative.starts_with(scope))
+            .cloned()
+            .collect();
+        // 深的先收，不然父目录还非空、永远轮不到它
+        candidates.sort_by_key(|relative| std::cmp::Reverse(relative.matches('/').count()));
+
+        let mut keep: Vec<String> = Vec::new();
+        let mut changed = false;
+        for relative in candidates {
+            let Ok(path) = resolve(installation, &relative) else {
+                // 清单是可以被手改的：坏一条不该挡住卸载，丢掉这条记录即可
+                changed = true;
+                continue;
+            };
+            match std::fs::remove_dir(&path) {
+                Ok(()) => changed = true,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => changed = true,
+                Err(_) => keep.push(relative),
+            }
+        }
+        if !changed {
+            return false;
+        }
+
+        // scope 之外 + 还没空掉的，继续留在账上
+        let mut dirs: Vec<String> = self
+            .dirs
+            .iter()
+            .filter(|relative| !relative.starts_with(scope))
+            .cloned()
+            .collect();
+        dirs.extend(keep);
+        self.dirs = dirs;
+        true
     }
 
     /// 某个 owner 现在装了哪些。
@@ -547,7 +648,10 @@ impl Manifest {
                 ));
             }
 
-            // 3) 目标已存在（多半是原版文件，或用户自己放的）：先挪进备份区
+            // 3) 记下这次要新建的目录 —— 撤装时靠它把空文件夹一起收掉
+            self.record_dirs(installation, item)?;
+
+            // 4) 目标已存在（多半是原版文件，或用户自己放的）：先挪进备份区
             let backup = if target.exists() {
                 let relative = format!("{}/{}", plan.owner.key(), item.target);
                 let backup = safety::ensure_within(
@@ -576,7 +680,7 @@ impl Manifest {
                 None
             };
 
-            // 4) **先记账再落地**：官方文件已经从原位挪走，这一步万一失败，
+            // 5) **先记账再落地**：官方文件已经从原位挪走，这一步万一失败，
             //    账上必须留着备份路径 —— 否则它就永远躺在备份区没人认领
             self.files.push(Installed {
                 target: item.target.clone(),
@@ -586,7 +690,7 @@ impl Manifest {
             });
             self.save(data)?;
 
-            // 5) 铺进去；失败就把备份还回去、把这条账撤掉
+            // 6) 铺进去；失败就把备份还回去、把这条账撤掉
             if let Err(error) = copy_entry(&item.source, &target) {
                 self.files
                     .retain(|entry| !(entry.owner == plan.owner && entry.target == item.target));
@@ -639,7 +743,13 @@ impl Manifest {
         let done = remove_installed(&path)
             .and_then(|()| restore_backup(data, &path, entry.backup.as_deref()));
         match done {
-            Ok(()) => Ok(true),
+            Ok(()) => {
+                // 让出后父目录可能空了；只收我们建过且确实空了的
+                if self.prune_dirs(installation, "") {
+                    self.save(data)?;
+                }
+                Ok(true)
+            }
             Err(error @ Error::FileBusy { .. }) => {
                 // 文件仍在盘上：记录放回去。选「继续」时本次不写这个位置；
                 // 选「取消」时把错误原样交回去（命令层据此说明是用户取消的）。
@@ -748,7 +858,9 @@ impl Manifest {
                 }
             }
         }
-        if !warnings.is_empty() {
+        // 我们建的目录现在空了就收掉：游戏会把空模组目录当成坏包
+        let pruned = self.prune_dirs(installation, scope);
+        if pruned || !warnings.is_empty() {
             self.save(data)?;
         }
 
