@@ -132,7 +132,8 @@ export function VariantCard({
           {title}
         </h4>
         <p className="variant__meta">{meta}</p>
-        {variant && (
+        {/* 只有自带控制面板的版本才给入口；没有面板的战役不该出现「进入启动器」按钮。 */}
+        {variant && variant.companion && (
           <div className="variant__companion">
             <Button
               variant="tonal"

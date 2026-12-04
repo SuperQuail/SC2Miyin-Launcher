@@ -112,6 +112,8 @@ fn environment_block(extra: &[(&str, String)]) -> Vec<u16> {
             None => vars.push(((*key).to_string(), value.clone())),
         }
     }
+    // Windows 要求环境块按名字排序（不排序时部分程序读到空值）。
+    vars.sort_by(|left, right| left.0.to_lowercase().cmp(&right.0.to_lowercase()));
     let mut block = Vec::new();
     for (key, value) in vars {
         block.extend(format!("{key}={value}").encode_utf16());
@@ -195,7 +197,7 @@ pub(super) fn spawn(
     let environment = environment_block(env);
     let mut info = PROCESS_INFORMATION::default();
     // SAFETY: 命令行可写且以 NUL 结尾；startup 指向有效属性表；进程尚未运行。
-    let created = unsafe {
+    let injected = unsafe {
         CreateProcessW(
             PCWSTR(program.as_ptr()),
             Some(PWSTR(command_line.as_mut_ptr())),
@@ -212,13 +214,35 @@ pub(super) fn spawn(
             &mut info,
         )
     };
-    // SAFETY: 属性表只初始化一次，CreateProcessW 已返回。
+    // 注入的环境块出问题时退回「原样继承」，不能让启动器连面板都拉不起来。
+    // SAFETY: 属性表仍然有效（下面才释放），参数与上面一致，只是不传环境块。
+    let created: Result<()> = match injected {
+        Ok(()) => Ok(()),
+        Err(first) => unsafe {
+            CreateProcessW(
+                PCWSTR(program.as_ptr()),
+                Some(PWSTR(command_line.as_mut_ptr())),
+                Some(&SECURITY_ATTRIBUTES::default()),
+                None,
+                true,
+                CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
+                None,
+                PCWSTR(cwd.as_ptr()),
+                &startup.StartupInfo,
+                &mut info,
+            )
+        }
+        .map_err(|second| {
+            Error::Companion(format!(
+                "启动面板失败（{}）：{second}（注入环境时：{first}）",
+                plan.program
+            ))
+        }),
+    };
+    // SAFETY: 属性表只初始化一次，两次 CreateProcessW 都已返回，不再使用。
     unsafe { windows::Win32::System::Threading::DeleteProcThreadAttributeList(attribute_list) };
     if let Err(error) = created {
-        return Err(Error::Companion(format!(
-            "启动面板失败（{}）：{error}",
-            plan.program
-        )));
+        return Err(error);
     }
     let result = (|| {
         // SAFETY: CreateProcessW 成功，hProcess 有效；Job 在恢复主线程前接管进程。
