@@ -44,15 +44,9 @@ pub fn extract_to_with_password(
     // 逐条 `copy_to` 对 zip 是对的（流式，不用先整包落一遍盘），
     // 但对 rar/7z 就是 164 个条目 = 164 次 tar —— 比整体解一次还慢。
     //
-    // `strip` 用内容根有几段目录来算：包常常多套一层「包名」目录，
+    // 内容根由 `unpack_all` 负责剥：包常常多套一层「包名」目录，
     // 那一层不该出现在库目录里。
-    let strip = content_root
-        .replace('\\', "/")
-        .split('/')
-        .filter(|part| !part.is_empty())
-        .count();
-
-    if archive.unpack_all(destination, strip)? {
+    if archive.unpack_all(destination, content_root)? {
         // 文件已经在盘上了，统计按条目清单算
         for entry in archive.entries() {
             if entry.is_dir {
@@ -66,6 +60,15 @@ pub fn extract_to_with_password(
                 _ => {}
             }
         }
+        // 文件已经在盘上，没有逐文件的进度可报；但界面要从「解压 60%」走到「安装 99%」，
+        // 少了这一条，进度条会从 60% 直接跳到 finish。
+        crate::progress::report(crate::progress::Snapshot {
+            percent: None,
+            files: stats.files as u64,
+            total_files: stats.files as u64,
+            bytes: stats.bytes,
+            stage: crate::progress::Stage::Install,
+        });
         return Ok(stats);
     }
 

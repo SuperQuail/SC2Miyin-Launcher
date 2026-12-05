@@ -160,7 +160,7 @@ impl Contents {
     ///
     /// 逐条 copy_to 对压缩包就是「一个条目起一个 7-Zip 进程」—— 几百个条目的包会慢到
     /// 不可接受，所以整包落盘走这一条。返回 false 表示来源是目录，没有整体解压这回事。
-    pub fn unpack_all(&mut self, destination: &Path, strip: usize) -> Result<bool> {
+    pub fn unpack_all(&mut self, destination: &Path, content_root: &str) -> Result<bool> {
         let Some(archive) = &self.archive else {
             return Ok(false);
         };
@@ -168,9 +168,79 @@ impl Contents {
         // 7-Zip 不认「剥掉前缀」，所以先整包解到暂存目录，再按内容根搬过去。
         let temp = archive::TempDir::new("unpack")?;
         archive::extract(archive, temp.path(), self.password.as_deref())?;
-        copy_stripped(temp.path(), destination, strip)?;
+
+        let strip = content_root
+            .replace('\\', "/")
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .count();
+        // 逐文件搬是「一万个文件 = 一万次 rename」（实测 6.6 s）。内容根是包外又多套的
+        // 一层时按顶层条目整体 rename（见 promote），搬不动的布局才退回逐文件。
+        if !promote(temp.path(), content_root, destination)? {
+            copy_stripped(temp.path(), destination, strip)?;
+        }
         Ok(true)
     }
+}
+
+/// 把内容根下面的顶层条目整体 rename 到 destination。
+///
+/// 目录 rename 是 O(1)：一万个文件也只要搬内容根下那几十个顶层条目。
+/// 返回 false = 布局不适用（内容根之外还有兄弟条目、或目标位置已撞名），
+/// 交给 [`copy_stripped`] 逐个文件搬 —— 那是原来那套，行为不变。
+fn promote(temp: &Path, content_root: &str, destination: &Path) -> Result<bool> {
+    let normalized = content_root.replace('\\', "/");
+    let parts: Vec<&str> = normalized
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect();
+
+    // 内容根这一路每一层都得是独苗：旁边还有别的条目时，逐文件搬的老规矩会把它们丢掉
+    // （只留内容根里的），整体 rename 做不到这一点，所以那种布局直接退回逐文件。
+    for depth in 1..=parts.len() {
+        let ancestor = parts[..depth]
+            .iter()
+            .fold(temp.to_path_buf(), |path, part| path.join(part));
+        let parent = ancestor.parent().unwrap_or(temp);
+        if read_children(parent)?.len() != 1 {
+            return Ok(false);
+        }
+    }
+
+    let source = parts
+        .iter()
+        .fold(temp.to_path_buf(), |path, part| path.join(part));
+    if !source.is_dir() {
+        return Ok(false);
+    }
+
+    std::fs::create_dir_all(destination)?;
+    let children = read_children(&source)?;
+    let mut targets = Vec::with_capacity(children.len());
+    for child in &children {
+        let Some(name) = child.file_name() else {
+            return Ok(false);
+        };
+        let target = crate::safety::ensure_within(destination, &destination.join(name))?;
+        if target.exists() {
+            return Ok(false);
+        }
+        targets.push(target);
+    }
+    for (child, target) in children.iter().zip(targets) {
+        std::fs::rename(child, &target)?;
+    }
+    Ok(true)
+}
+
+/// 目录下的条目（排序只是为了结果稳定，便于测试与排查）。
+fn read_children(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut items: Vec<PathBuf> = std::fs::read_dir(dir)?
+        .flatten()
+        .map(|item| item.path())
+        .collect();
+    items.sort();
+    Ok(items)
 }
 
 /// 把 source 下的内容按 strip 段前缀搬到 destination。

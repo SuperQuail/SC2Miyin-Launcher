@@ -15,6 +15,8 @@ pub enum Stage {
     Extract,
     /// 把解出来的文件铺到目标目录。
     Install,
+    /// 把版本铺进游戏目录（只在对**已启用**版本导入时才有这一步）。
+    InstallToGame,
     /// 导入成功：整条流程唯一一次 100%。
     Finish,
 }
@@ -25,6 +27,7 @@ impl Stage {
         match self {
             Stage::Extract => "extract",
             Stage::Install => "install",
+            Stage::InstallToGame => "install-to-game",
             Stage::Finish => "finish",
         }
     }
@@ -69,10 +72,9 @@ pub fn with_reporter<T>(reporter: impl FnMut(Snapshot) + 'static, body: impl FnO
     body()
 }
 
-/// 报最后一条：**导入成功那一刻才发**，在那之前谁都不许报 100%。
-///
-/// shortcut: 覆盖更新后紧跟的重新启用（activate）不报进度，那一段会停在 100%；
-/// 等真有人报「更新时 100% 卡住」再给铺盘循环加计数。
+/// 报最后一条：**真正可玩那一刻才发**（库里写完了、游戏目录也铺好了），
+/// 在那之前谁都不许报 100%。所以它由最外层流程调，不在 `store::import` 里发 ——
+/// 导入之后往往还要 activate 铺一次盘，那一段也是「还没好」。
 pub(crate) fn finish() {
     report(Snapshot {
         percent: Some(100),

@@ -99,7 +99,9 @@ fn seven_zip_round_trips_and_strips_content_root() {
 
     let destination = dir.path().join("out");
     assert!(
-        contents.unpack_all(&destination, 1).expect("整包解压"),
+        contents
+            .unpack_all(&destination, "Reborn")
+            .expect("整包解压"),
         "压缩包应当走整体解压"
     );
     assert_eq!(

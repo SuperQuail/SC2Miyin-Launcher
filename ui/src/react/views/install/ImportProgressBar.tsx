@@ -22,6 +22,17 @@ export function progressView({
 }): { value: number | null; detail: string } {
   if (stage === "finish") return { value: 100, detail: "100%" };
 
+  // 覆盖已启用版本时，库写完之后还要往游戏目录铺一遍 —— 这一段没走完不能算 100%。
+  if (stage === "install-to-game") {
+    return {
+      value: INSTALL_SHARE + EXTRACT_SHARE,
+      detail:
+        totalFiles > 0
+          ? "正在铺进游戏目录 " + files + " / " + totalFiles
+          : "正在铺进游戏目录…",
+    };
+  }
+
   if (stage === "install") {
     if (totalFiles > 0) {
       const ratio = Math.min(files, totalFiles) / totalFiles;

@@ -45,7 +45,10 @@ pub fn import(
     slot_slug: &str,
     mode: ImportMode,
 ) -> Result<Variant> {
-    import_named_with_password(library, package, slot_slug, mode, None, None)
+    let variant = import_named_with_password(library, package, slot_slug, mode, None, None)?;
+    // 没有安装环境时「导进库」就是真正可玩的那一刻 —— 100% 在这里报。
+    crate::progress::finish();
+    Ok(variant)
 }
 
 /// 同上，带密码（加密包）。
@@ -59,7 +62,9 @@ pub fn import_with_password(
     mode: ImportMode,
     password: Option<&str>,
 ) -> Result<Variant> {
-    import_named_with_password(library, package, slot_slug, mode, password, None)
+    let variant = import_named_with_password(library, package, slot_slug, mode, password, None)?;
+    crate::progress::finish();
+    Ok(variant)
 }
 
 /// 同上；`name` 是**用户改过的显示名**（导入页可编辑），空 / 只有空白时按包内标题走。
@@ -246,9 +251,6 @@ pub fn import_named_with_password(
     // 补丁是全局库：新改版默认拿到全部现有补丁，逐个启用 / 调优先级。
     super::patch::attach_all_patches_to_variant(&mut index, slot_slug, &variant.id);
     library.save_index(&index)?;
-
-    // 文件已经全在库里、索引也写完了 —— 到这里才允许报 100%。
-    crate::progress::finish();
 
     Ok(variant)
 }
@@ -729,8 +731,14 @@ pub fn replace_variant_with(
     let mut warnings = remove_variant_with(library, installation, slot_slug, old_id, decision)?;
 
     // 新的进来 —— 用 Rename，id 由内容重新生成
-    let mut variant =
-        import_with_password(library, package, slot_slug, ImportMode::Rename, password)?;
+    let mut variant = import_named_with_password(
+        library,
+        package,
+        slot_slug,
+        ImportMode::Rename,
+        password,
+        None,
+    )?;
     warnings.extend(unpark_panel_data(
         library,
         slot_slug,
@@ -792,6 +800,8 @@ pub fn replace_variant_with(
         )?);
     }
 
+    // 到这里新版才真的可用（库里写完 + 原来装着的也重新铺好），100% 放在这里。
+    crate::progress::finish();
     variant.mounted_mods = Some(merged);
     Ok(Replaced {
         variant,

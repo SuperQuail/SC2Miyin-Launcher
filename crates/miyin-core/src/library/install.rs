@@ -627,7 +627,15 @@ impl Manifest {
         let mut warnings =
             self.remove_scoped_with(data, installation, &plan.owner, scope, decision)?;
 
-        for item in &plan.items {
+        for (done, item) in plan.items.iter().enumerate() {
+            // 铺盘进度：一个版本几千个文件，这段就是「界面已经 100% 了却还不」的来源。
+            crate::progress::report(crate::progress::Snapshot {
+                percent: None,
+                files: done as u64,
+                total_files: plan.items.len() as u64,
+                bytes: 0,
+                stage: crate::progress::Stage::InstallToGame,
+            });
             let target = resolve(installation, &item.target)?;
 
             // 2) 目标被**别人**占着：先撤别人的（连同它的账），并如实提示

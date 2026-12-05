@@ -176,13 +176,18 @@ pub(crate) fn import_package(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ImportedVariant, String> {
-    let inspection = package::inspect_with_password(Path::new(&path), password.as_deref())
-        .map_err(|error| error.to_string())?;
-
-    let chosen = slot
-        .filter(|value| !value.trim().is_empty())
-        .or_else(|| library::slot_for(&inspection.campaign_type).map(str::to_string))
-        .ok_or_else(|| "无法从包内识别所属战役，请手动指定".to_string())?;
+    // 指定了槽位就不必先读一遍包：导入里还会再预检一次，这一遍纯属白读
+    // （一万个文件要 400 ms）。
+    let chosen = match slot.filter(|value| !value.trim().is_empty()) {
+        Some(slot) => slot,
+        None => {
+            let inspection = package::inspect_with_password(Path::new(&path), password.as_deref())
+                .map_err(|error| error.to_string())?;
+            library::slot_for(&inspection.campaign_type)
+                .map(str::to_string)
+                .ok_or_else(|| "无法从包内识别所属战役，请手动指定".to_string())?
+        }
+    };
 
     let mode = mode.unwrap_or_default();
     if mode == ImportMode::Overwrite {

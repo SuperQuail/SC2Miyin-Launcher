@@ -56,6 +56,8 @@ pub fn import_for_installation_with(
     } else {
         Vec::new()
     };
+    // 库里写完、原来装着的也重新铺好了，才是真正可用 —— 100% 在这里报。
+    crate::progress::finish();
     Ok(ImportedVariant { variant, warnings })
 }
 

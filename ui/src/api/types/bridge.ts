@@ -116,10 +116,10 @@ export interface ImportedVariant {
 }
 
 /**
- * 导入进度阶段：解压 → 安装（把文件搬进库目录）→ 完成。
- * 只有 finish 是真正的 100%。
+ * 导入进度阶段：解压 → 安装（把文件搬进库目录）→ 铺进游戏目录（只在对已启用版本
+ * 导入时才有）→ 完成。只有 finish 是真正的 100%。
  */
-export type ImportStage = "extract" | "install" | "finish";
+export type ImportStage = "extract" | "install" | "install-to-game" | "finish";
 
 /** 导入进度：解压阶段有百分比，安装阶段只有已处理文件数。 */
 export interface ImportProgressEvent {
