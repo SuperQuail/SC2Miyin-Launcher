@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../../api/bridge";
-import type { ImportProgressEvent } from "../../api/types";
+import type { ImportProgressEvent, ImportStage } from "../../api/types";
 
 /** 结束状态在页面上停多久再收起（毫秒）。 */
 const LINGER_MS = 1500;
@@ -11,6 +11,8 @@ export type ImportOutcome = "done" | "failed";
 
 /** 一个包的安装进度。 */
 export interface ImportProgressState {
+  /** 当前阶段；还没收到事件时是 null。 */
+  stage: ImportStage | null;
   /** 解压百分比（0–100）；还没收到、或这个包没有百分比时是 null。 */
   percent: number | null;
   /** 已落盘文件数 / 清单里的文件总数（目录导入、铺放阶段用）。 */
@@ -25,7 +27,14 @@ export interface ImportProgressState {
   settle: (outcome: ImportOutcome) => void;
 }
 
-const IDLE = { percent: null, files: 0, totalFiles: 0, bytes: 0, outcome: null };
+const IDLE = {
+  stage: null,
+  percent: null,
+  files: 0,
+  totalFiles: 0,
+  bytes: 0,
+  outcome: null,
+};
 
 /**
  * 订阅后端的安装进度。
@@ -36,6 +45,7 @@ const IDLE = { percent: null, files: 0, totalFiles: 0, bytes: 0, outcome: null }
  */
 export function useImportProgress(): ImportProgressState {
   const [state, setState] = useState<{
+    stage: ImportStage | null;
     percent: number | null;
     files: number;
     totalFiles: number;
@@ -52,6 +62,7 @@ export function useImportProgress(): ImportProgressState {
         if (!active) return;
         setState((current) => ({
           ...current,
+          stage: event?.stage ?? current.stage,
           percent:
             typeof event?.percent === "number" && Number.isFinite(event.percent)
               ? Math.min(100, Math.max(0, Math.round(event.percent)))

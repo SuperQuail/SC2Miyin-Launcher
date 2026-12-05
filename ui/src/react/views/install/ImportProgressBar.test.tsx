@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import { afterEach, expect, it } from "vitest";
 
-import { ImportProgressBar } from "./ImportProgressBar";
+import { ImportProgressBar, progressView } from "./ImportProgressBar";
 
 /** 三个状态各画一遍：不确定态、百分比、收尾（完成 / 失败）。 */
 
@@ -61,6 +61,85 @@ it("完成：100% + 收尾文案", async () => {
   expect(host.textContent).toContain("导入完成");
   expect(host.textContent).toContain("100%");
   expect(host.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow")).toBe("100");
+});
+
+it("解压阶段：画「解压中 N%」，整条只走到 60%", async () => {
+  const host = await render(
+    createElement(ImportProgressBar, {
+      ...base,
+      stage: "extract",
+      percent: 42,
+      outcome: null,
+    }),
+  );
+  expect(host.textContent).toContain("解压中 42%");
+  expect(host.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow")).toBe("25");
+});
+
+it("安装阶段：画「安装文件 N / M」，不画解压百分比", async () => {
+  const host = await render(
+    createElement(ImportProgressBar, {
+      ...base,
+      stage: "install",
+      percent: null,
+      files: 3210,
+      totalFiles: 11038,
+      outcome: null,
+    }),
+  );
+  expect(host.textContent).toContain("安装文件 3210 / 11038");
+  expect(host.textContent).not.toContain("100%");
+  expect(host.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow")).toBe("71");
+});
+
+it("安装阶段不知道总量：不确定态 + 已安装数，不编百分比", async () => {
+  const host = await render(
+    createElement(ImportProgressBar, {
+      ...base,
+      stage: "install",
+      percent: null,
+      files: 5,
+      totalFiles: 0,
+      outcome: null,
+    }),
+  );
+  expect(host.querySelector(".progress--indeterminate")).not.toBeNull();
+  expect(host.textContent).toContain("已安装 5 个文件");
+});
+
+it("finish 才是 100%", async () => {
+  const host = await render(
+    createElement(ImportProgressBar, { ...base, stage: "finish", percent: 100, outcome: null }),
+  );
+  expect(host.textContent).toContain("100%");
+  expect(host.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow")).toBe("100");
+});
+
+it("进度单调递增，解压报 100% 之后不会停在 100%", () => {
+  const events = [
+    ...Array.from({ length: 10 }, (_, index) => ({
+      stage: "extract" as const,
+      percent: (index + 1) * 10,
+      files: 0,
+      totalFiles: 0,
+    })),
+    ...Array.from({ length: 20 }, (_, index) => ({
+      stage: "install" as const,
+      percent: null,
+      files: (index + 1) * 50,
+      totalFiles: 1000,
+    })),
+    { stage: "finish" as const, percent: 100, files: 1000, totalFiles: 1000 },
+  ];
+
+  const values = events.map(
+    (event) => progressView({ ...event, bytes: 0 }).value as number,
+  );
+
+  expect(values.every((value) => value !== null)).toBe(true);
+  expect(values.slice(0, -1).every((value, index) => value <= values[index + 1])).toBe(true);
+  expect(Math.max(...values.slice(0, -1)), "解压结束时只到 60%").toBeLessThan(100);
+  expect(values.at(-1)).toBe(100);
 });
 
 it("失败：收尾成中止状态，不再像还在跑", async () => {

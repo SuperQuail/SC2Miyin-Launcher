@@ -35,6 +35,69 @@ fn import_reports_progress_and_finishes_at_100() {
     );
 }
 
+/// 解压报 100% 之后还要把上万个小文件搬进库目录 —— 那一段必须有自己的阶段，
+/// 100% 只能出现在真正结束的那一刻（用户反馈：进度条到 100% 后还要等很久）。
+#[test]
+fn import_does_not_stop_at_100_after_extract() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use crate::progress::Stage;
+
+    let fixture = fixture();
+    let updates = Rc::new(RefCell::new(Vec::new()));
+    let sink = updates.clone();
+    let path = package(
+        &fixture,
+        "phases.zip",
+        "阶段包",
+        &["01.SC2Map", "02.SC2Map"],
+    );
+
+    crate::progress::with_reporter(
+        move |snapshot| sink.borrow_mut().push(snapshot),
+        || import(&fixture.library, &path, "wol", ImportMode::Rename),
+    )
+    .expect("import");
+
+    let updates = updates.borrow().clone();
+    let extracted = updates
+        .iter()
+        .position(|snapshot| snapshot.stage == Stage::Extract && snapshot.percent == Some(100))
+        .expect("解压结束要报到 100%");
+
+    // 解压之后是安装阶段：这一段在旧实现里是静默的，于是界面停在 100%。
+    let installed: Vec<_> = updates[extracted + 1..]
+        .iter()
+        .filter(|snapshot| snapshot.stage == Stage::Install)
+        .collect();
+    assert!(!installed.is_empty(), "解压之后必须进入安装阶段");
+    let total = installed[0].total_files;
+    assert!(total >= 2, "安装阶段要知道文件总数，实际 {total}");
+    assert!(
+        installed
+            .iter()
+            .all(|snapshot| snapshot.files <= snapshot.total_files)
+    );
+    assert!(
+        installed
+            .windows(2)
+            .all(|pair| pair[0].files < pair[1].files),
+        "已搬走的文件数只增不减"
+    );
+
+    // 只有最后一条才是 finish —— 100% 属于结束，不属于解压结束。
+    let last = updates.last().expect("进度");
+    assert_eq!(last.stage, Stage::Finish);
+    assert_eq!(last.percent, Some(100));
+    assert!(
+        updates[..updates.len() - 1]
+            .iter()
+            .all(|snapshot| snapshot.stage != Stage::Finish),
+        "finish 只发一次，且在最后"
+    );
+}
+
 #[test]
 fn slots_follow_official_release_order() {
     let fixture = fixture();

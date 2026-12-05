@@ -15,6 +15,19 @@ pub enum Stage {
     Extract,
     /// 把解出来的文件铺到目标目录。
     Install,
+    /// 导入成功：整条流程唯一一次 100%。
+    Finish,
+}
+
+impl Stage {
+    /// 事件里的阶段名 —— 前端按它决定画「解压中」还是「安装文件 N / M」。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Stage::Extract => "extract",
+            Stage::Install => "install",
+            Stage::Finish => "finish",
+        }
+    }
 }
 
 /// 一条进度快照。
@@ -54,6 +67,18 @@ pub fn with_reporter<T>(reporter: impl FnMut(Snapshot) + 'static, body: impl FnO
     REPORTER.with(|slot| *slot.borrow_mut() = Some(Box::new(reporter)));
     let _detach = Detach;
     body()
+}
+
+/// 报最后一条：**导入成功那一刻才发**，在那之前谁都不许报 100%。
+///
+/// shortcut: 覆盖更新后紧跟的重新启用（activate）不报进度，那一段会停在 100%；
+/// 等真有人报「更新时 100% 卡住」再给铺盘循环加计数。
+pub(crate) fn finish() {
+    report(Snapshot {
+        percent: Some(100),
+        stage: Stage::Finish,
+        ..Default::default()
+    });
 }
 
 /// 报一条进度；这条线程上没有接收者就什么都不做。

@@ -174,24 +174,41 @@ impl Contents {
 }
 
 /// 把 source 下的内容按 strip 段前缀搬到 destination。
+///
+/// 解压之后真正的大头就在这里（上万个小文件逐个 rename，跨卷时还要复制）：按已搬走的
+/// 文件数报铺放进度，否则界面会一直停在解压的 100%。
 fn copy_stripped(source: &Path, destination: &Path, strip: usize) -> Result<()> {
     let mut collected = Vec::new();
     collect_dir(source, source, &mut collected)?;
 
-    for (name, path) in collected {
-        if path.as_os_str().is_empty() {
-            continue;
-        }
-        let parts: Vec<&str> = name.split('/').collect();
-        if parts.len() <= strip {
-            continue;
-        }
-        let relative = parts[strip..].join("/");
+    let moves: Vec<(String, PathBuf)> = collected
+        .into_iter()
+        .filter_map(|(name, path)| {
+            if path.as_os_str().is_empty() {
+                return None;
+            }
+            let parts: Vec<&str> = name.split('/').collect();
+            if parts.len() <= strip {
+                return None;
+            }
+            Some((parts[strip..].join("/"), path))
+        })
+        .collect();
+    let total = moves.len() as u64;
+
+    for (done, (relative, path)) in moves.into_iter().enumerate() {
         let target = crate::safety::ensure_within(destination, &destination.join(relative))?;
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
         crate::platform::move_path(&path, &target)?;
+        crate::progress::report(crate::progress::Snapshot {
+            percent: None,
+            files: done as u64 + 1,
+            total_files: total,
+            bytes: 0,
+            stage: crate::progress::Stage::Install,
+        });
     }
 
     Ok(())

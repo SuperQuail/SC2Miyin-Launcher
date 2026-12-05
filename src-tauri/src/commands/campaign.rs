@@ -192,7 +192,7 @@ pub(crate) fn import_package(
     let installation = require_installation(&state)?;
 
     // 进度事件只服务于界面上的进度条：发不出去不算导入失败。
-    // 7-Zip 刷得比界面快，按 80ms 节流（100% 放行，不然收尾那一下可能被吞掉）。
+    // 7-Zip 刷、逐文件搬都刷得比界面快，按 80ms 节流（100% 放行，不然收尾那一下可能被吞掉）。
     let mut last_sent: Option<std::time::Instant> = None;
     let progress_app = app.clone();
     let report = move |snapshot: miyin_core::progress::Snapshot| {
@@ -206,6 +206,7 @@ pub(crate) fn import_package(
         let _ = progress_app.emit(
             "import://progress",
             serde_json::json!({
+                "stage": snapshot.stage.as_str(),
                 "percent": snapshot.percent,
                 "files": snapshot.files,
                 "totalFiles": snapshot.total_files,

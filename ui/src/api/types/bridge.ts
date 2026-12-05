@@ -115,11 +115,19 @@ export interface ImportedVariant {
   warnings: string[];
 }
 
-/** 导入进度：解压阶段有百分比，铺放阶段只有已完成文件数。 */
+/**
+ * 导入进度阶段：解压 → 安装（把文件搬进库目录）→ 完成。
+ * 只有 finish 是真正的 100%。
+ */
+export type ImportStage = "extract" | "install" | "finish";
+
+/** 导入进度：解压阶段有百分比，安装阶段只有已处理文件数。 */
 export interface ImportProgressEvent {
-  /** 7-Zip 报的解压百分比（0–100）；目录导入没有这一项。 */
+  /** 阶段名；老后端没有这一项。 */
+  stage?: ImportStage | null;
+  /** 7-Zip 报的解压百分比（0–100）；目录导入与安装阶段没有这一项。 */
   percent?: number | null;
-  /** 已落盘文件数 / 清单里的文件总数。 */
+  /** 已处理文件数 / 清单里的文件总数。 */
   files?: number;
   totalFiles?: number;
   bytes?: number;

@@ -428,6 +428,7 @@ export function InstallView({
       {(busy || importProgress.outcome !== null) && progressLabel && (
         <div className="install__progress-rail">
           <ImportProgressBar
+            stage={importProgress.stage}
             percent={importProgress.percent}
             files={importProgress.files}
             totalFiles={importProgress.totalFiles}

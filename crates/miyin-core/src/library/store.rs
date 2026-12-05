@@ -247,6 +247,9 @@ pub fn import_named_with_password(
     super::patch::attach_all_patches_to_variant(&mut index, slot_slug, &variant.id);
     library.save_index(&index)?;
 
+    // 文件已经全在库里、索引也写完了 —— 到这里才允许报 100%。
+    crate::progress::finish();
+
     Ok(variant)
 }
 
