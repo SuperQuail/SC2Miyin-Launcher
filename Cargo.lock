@@ -1963,6 +1963,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "tempfile",
  "webview2-com",
  "windows",
  "winreg",

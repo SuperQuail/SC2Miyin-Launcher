@@ -130,6 +130,74 @@ fn companion_import_preserves_panel_assets_and_normalizes_content_root() {
     assert!(variant.companion.is_some());
 }
 
+/// 旧索引里没有 `companion` 字段（老版本导入、或导入时预检没拿到指针）时，
+/// 读库要按版本目录的 `metadata.json` 补回来 —— 否则卡片上永远不出现「进入自定义启动器」。
+#[test]
+fn old_index_without_companion_is_backfilled_from_the_version_directory() {
+    let fixture = fixture();
+    let manifest = serde_json::json!({
+        "content": {"root": "content"},
+        "launcher": {"dir": "launcher", "ui": "launcher/ui"},
+        "panel": {
+            "command": ["runtime/python/python.exe", "launcher/server.py", "--port", "{port}"],
+            "url": "http://127.0.0.1:{port}/",
+            "health": {"path": "/health", "expect": {"ok": true}}
+        },
+        "runtime": {"kind": "portable-python", "root": "runtime", "required": true},
+        "requirements": {"os": ["windows"], "arch": ["x64"]}
+    })
+    .to_string();
+    let metadata = r#"{"name":"Panel Campaign","campaign":"custom","miyin":{"format":3,"companion":{"version":1}}}"#;
+    let path = build_zip(
+        fixture.work.path(),
+        "panel.zip",
+        &[
+            ("metadata.json", metadata),
+            ("package.json", manifest.as_str()),
+            ("launcher/ui/index.html", "panel"),
+            ("launcher/server.py", "server"),
+            ("runtime/python/python.exe", "runtime"),
+            ("content/Maps/CustomCampaigns/Panel/a.SC2Map", "map"),
+        ],
+    );
+    let imported = import(&fixture.library, &path, "custom", ImportMode::Rename).expect("import");
+    assert!(imported.companion.is_some());
+
+    // 退回旧索引的样子：这一条里没有 companion 字段
+    let index_path = fixture.library.index_path();
+    let mut index: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&index_path).expect("index")).expect("json");
+    index["slots"]["custom"]["variants"][0]
+        .as_object_mut()
+        .expect("variant object")
+        .remove("companion");
+    std::fs::write(
+        &index_path,
+        serde_json::to_string_pretty(&index).expect("serialize"),
+    )
+    .expect("write index");
+
+    let loaded = slot(&fixture, "custom")
+        .variants
+        .into_iter()
+        .find(|variant| variant.id == imported.id)
+        .expect("variant");
+    assert_eq!(
+        loaded.companion.as_ref().map(|item| item.version),
+        Some(1),
+        "旧索引应当从版本目录的 metadata.json 补回面板指针"
+    );
+
+    // 记录还在、目录没了：保持 None，不报错
+    std::fs::remove_dir_all(fixture.library.slot_dir("custom").join(&imported.id)).expect("remove");
+    assert!(
+        slot(&fixture, "custom")
+            .variants
+            .iter()
+            .all(|variant| variant.companion.is_none())
+    );
+}
+
 #[test]
 fn a_package_without_metadata_gets_all_its_mods_as_dependencies() {
     let fixture = fixture();

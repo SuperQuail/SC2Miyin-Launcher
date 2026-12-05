@@ -43,13 +43,21 @@ pub fn program() -> Result<PathBuf> {
     let path = std::env::var_os("MIYIN_7Z")
         .map(PathBuf::from)
         .or_else(debug_asset)
-        .ok_or_else(|| Error::SevenZip("没有拿到内置 7-Zip 的路径".to_string()))?;
-    // 裸程序名（调试构建从 PATH 找到的）交给系统解析，不能用 is_file 验；
-    // MIYIN_7Z 永远是绝对路径，所以这条只在测试与 cargo run 时用得上。
+        .ok_or_else(|| {
+            Error::SevenZip("没有拿到内置 7-Zip 的路径（启动器没能把它释放出来）".to_string())
+        })?;
+    checked(path)
+}
+
+/// MIYIN_7Z 指过来的路径必须真的在：不在就把这个路径报出来，界面上才知道去哪儿看。
+///
+/// 裸程序名（调试构建从 PATH 找到的）交给系统解析，不能用 is_file 验；
+/// MIYIN_7Z 永远是绝对路径，所以这一条只在测试与 cargo run 时用得上。
+fn checked(path: PathBuf) -> Result<PathBuf> {
     let bare = path.components().count() == 1 && !path.is_absolute();
     if !bare && !path.is_file() {
         return Err(Error::SevenZip(format!(
-            "内置 7-Zip 不在 {}",
+            "内置 7-Zip 的路径不存在：{}（重启启动器会重新释放；仍失败时日志在数据根下的 logs/sevenzip.log）",
             path.display()
         )));
     }
@@ -512,5 +520,18 @@ mod tests {
             classify("ERROR: a.zip is not archive", None),
             Error::PackageRejected(_)
         ));
+    }
+
+    #[test]
+    fn a_missing_program_reports_its_own_path() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        let missing = dir.path().join("tools").join("7zip-2605").join("7z.exe");
+        let error = checked(missing.clone()).expect_err("不存在的路径必须报错");
+        assert!(matches!(error, Error::SevenZip(_)));
+        let text = error.to_string();
+        assert!(
+            text.contains(&missing.display().to_string()),
+            "报错要带上是哪个路径：{text}"
+        );
     }
 }

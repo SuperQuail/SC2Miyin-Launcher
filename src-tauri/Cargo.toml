@@ -17,6 +17,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 # 就是一片 ERR_CONNECTION_REFUSED。这个坑踩过一次，别再删。
 custom-protocol = ["tauri/custom-protocol"]
 
+[dev-dependencies]
+# 只给测试用：把内嵌 7-Zip 解到临时目录、验子目录与文件是否齐。
+tempfile = "3.27.0"
+
 [build-dependencies]
 tauri-build = "2.6.3"
 

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use miyin_core::campaign::package;
 use miyin_core::library::{
-    self, DATA_DIR_NAME, ImportMode, Library, ModChanges, Replaced, VariantChanges,
+    self, DATA_DIR_NAME, DataPaths, ImportMode, Library, ModChanges, Replaced, VariantChanges,
     find_target_for_package_with_password, merge, mods,
 };
 use miyin_core::sc2::{DiscoverySource, Installation};
@@ -338,6 +338,10 @@ impl Context {
         unsafe {
             std::env::set_var("MIYIN_TEMP", data_root.join("temp"));
         }
+
+        // MIYIN_7Z 同理：内置 7-Zip 的路径是 UI 进程算出来的，提权换了一个进程就没了。
+        // 不在这里重新准备一次，导入战役包的第一步（读包清单）就会报「没有拿到内置 7-Zip 的路径」。
+        crate::sevenzip::prepare_for_startup(&DataPaths::new(data_root.clone()));
 
         Ok(Self {
             library: Library::new(&data_root),

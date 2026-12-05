@@ -171,11 +171,30 @@ impl Library {
                     }
                     let _ = self.save_index(&index);
                 }
+                // 旧索引里没有面板指针（老版本导入，或导入时预检没拿到）：
+                // 按版本目录的 metadata.json 补回来，否则卡片上永远不出现「进入自定义启动器」。
+                // shortcut: 只补内存、不在这里落盘（免得读路径与并发的写抢 library.json），
+                // 下一次写索引的操作会顺带存下来。目录不在了就保持 None。
+                self.backfill_companions(&mut index);
                 index
             }
             Err(_) => {
                 let _ = std::fs::rename(&path, path.with_extension("json.corrupt"));
                 LibraryIndex::default()
+            }
+        }
+    }
+
+    /// 给缺面板指针的版本补上 `companion`（见 [`Library::index`]）。
+    ///
+    /// 版本目录不在（包已删除、记录还在）或元数据读不出来时保持 `None`，不报错。
+    fn backfill_companions(&self, index: &mut LibraryIndex) {
+        for (slug, slot) in &mut index.slots {
+            for variant in &mut slot.variants {
+                if variant.companion.is_none() {
+                    let root = self.slot_dir(slug).join(&variant.id);
+                    variant.companion = crate::companion::read_extension(&root).ok().flatten();
+                }
             }
         }
     }
