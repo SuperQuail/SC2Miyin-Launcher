@@ -7,7 +7,7 @@
  */
 import type { MouseEvent as ReactMouseEvent } from "react";
 
-import type { Installation, Preview, SlotView } from "../../../api/types";
+import type { CompanionRunning, Installation, Preview, SlotView } from "../../../api/types";
 
 /** 一条右键菜单项（和外壳那里的形状一致）。 */
 export interface CampaignMenuItem {
@@ -71,6 +71,14 @@ export interface CampaignsHost extends CampaignActions {
   /** 还没设置游戏目录时去选目录。 */
   chooseGameDirectory: () => void;
   showMenu: (event: ReactMouseEvent, items: CampaignMenuItem[], onPick: (id: string) => void) => void;
+  /** 当前在跑的面板后端；卡片据此画「后端运行中」。 */
+  companions: CompanionRunning[];
+  /** 在启动器里打开 / 唤回某个版本的面板。 */
+  companionOpen: (slot: string, variantId: string) => void;
+  /** 在系统浏览器里打开同一个面板。 */
+  companionOpenInBrowser: (slot: string, variantId: string) => void;
+  /** 结束某个版本的面板后端。 */
+  companionStop: (slot: string, variantId: string) => Promise<void>;
 }
 
 /** 当前选中的版本；`__vanilla__` 是「原版战役」那张卡片的哨兵值。 */

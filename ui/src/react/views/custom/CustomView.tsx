@@ -206,6 +206,17 @@ export function CustomView(host: CustomHost) {
                 onActivate={() => void host.activate(customSlot.slug, item.id)}
                 onDrop={() => setConfirming(item)}
                 onMenu={(event) => showVariantMenu(event, item)}
+                onCompanion={() => void host.companionOpen(customSlot.slug, item.id)}
+                onCompanionBrowser={() =>
+                  void host.companionOpenInBrowser(customSlot.slug, item.id)
+                }
+                companionRunning={
+                  host.companions.find(
+                    (running) =>
+                      running.campaign_id === customSlot.slug && running.variant_id === item.id,
+                  ) ?? null
+                }
+                onCompanionStop={() => void host.companionStop(customSlot.slug, item.id)}
               />
             ))}
           </div>

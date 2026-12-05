@@ -6,6 +6,99 @@ use crate::library::{
 };
 
 #[test]
+fn import_reports_progress_and_finishes_at_100() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    let fixture = fixture();
+    let updates = Rc::new(RefCell::new(Vec::new()));
+    let sink = updates.clone();
+    let path = package(
+        &fixture,
+        "progress.zip",
+        "进度包",
+        &["01.SC2Map", "02.SC2Map"],
+    );
+
+    crate::progress::with_reporter(
+        move |snapshot| sink.borrow_mut().push(snapshot),
+        || import(&fixture.library, &path, "wol", ImportMode::Rename),
+    )
+    .expect("import");
+
+    let updates: Vec<_> = updates.borrow().clone();
+    assert!(!updates.is_empty(), "解压过程要报进度");
+    assert_eq!(
+        updates.last().and_then(|snapshot| snapshot.percent),
+        Some(100),
+        "解压结束要报到 100%"
+    );
+}
+
+/// 解压报 100% 之后还要把上万个小文件搬进库目录 —— 那一段必须有自己的阶段，
+/// 100% 只能出现在真正结束的那一刻（用户反馈：进度条到 100% 后还要等很久）。
+#[test]
+fn import_does_not_stop_at_100_after_extract() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use crate::progress::Stage;
+
+    let fixture = fixture();
+    let updates = Rc::new(RefCell::new(Vec::new()));
+    let sink = updates.clone();
+    let path = package(
+        &fixture,
+        "phases.zip",
+        "阶段包",
+        &["01.SC2Map", "02.SC2Map"],
+    );
+
+    crate::progress::with_reporter(
+        move |snapshot| sink.borrow_mut().push(snapshot),
+        || import(&fixture.library, &path, "wol", ImportMode::Rename),
+    )
+    .expect("import");
+
+    let updates = updates.borrow().clone();
+    let extracted = updates
+        .iter()
+        .position(|snapshot| snapshot.stage == Stage::Extract && snapshot.percent == Some(100))
+        .expect("解压结束要报到 100%");
+
+    // 解压之后是安装阶段：这一段在旧实现里是静默的，于是界面停在 100%。
+    let installed: Vec<_> = updates[extracted + 1..]
+        .iter()
+        .filter(|snapshot| snapshot.stage == Stage::Install)
+        .collect();
+    assert!(!installed.is_empty(), "解压之后必须进入安装阶段");
+    let total = installed[0].total_files;
+    assert!(total >= 2, "安装阶段要知道文件总数，实际 {total}");
+    assert!(
+        installed
+            .iter()
+            .all(|snapshot| snapshot.files <= snapshot.total_files)
+    );
+    assert!(
+        installed
+            .windows(2)
+            .all(|pair| pair[0].files < pair[1].files),
+        "已搬走的文件数只增不减"
+    );
+
+    // 只有最后一条才是 finish —— 100% 属于结束，不属于解压结束。
+    let last = updates.last().expect("进度");
+    assert_eq!(last.stage, Stage::Finish);
+    assert_eq!(last.percent, Some(100));
+    assert!(
+        updates[..updates.len() - 1]
+            .iter()
+            .all(|snapshot| snapshot.stage != Stage::Finish),
+        "finish 只发一次，且在最后"
+    );
+}
+
+#[test]
 fn slots_follow_official_release_order() {
     let fixture = fixture();
     let slugs: Vec<String> = fixture
@@ -86,6 +179,116 @@ fn import_can_take_a_user_edited_name() {
     )
     .expect("import");
     assert_eq!(auto.name, "包内标题");
+}
+
+#[test]
+fn companion_import_preserves_panel_assets_and_normalizes_content_root() {
+    let fixture = fixture();
+    let manifest = serde_json::json!({
+        "content": {"root": "content"},
+        "launcher": {"dir": "launcher", "ui": "launcher/ui"},
+        "panel": {
+            "command": ["runtime/python/python.exe", "launcher/server.py", "--port", "{port}"],
+            "url": "http://127.0.0.1:{port}/",
+            "health": {"path": "/health", "expect": {"ok": true}}
+        },
+        "runtime": {"kind": "portable-python", "root": "runtime", "required": true},
+        "requirements": {"os": ["windows"], "arch": ["x64"]}
+    })
+    .to_string();
+    let metadata = r#"{"name":"Panel Campaign","campaign":"custom","miyin":{"format":3,"companion":{"version":1}}}"#;
+    let path = build_zip(
+        fixture.work.path(),
+        "panel.zip",
+        &[
+            ("metadata.json", metadata),
+            ("package.json", manifest.as_str()),
+            ("launcher/ui/index.html", "panel"),
+            ("launcher/server.py", "server"),
+            ("runtime/python/python.exe", "runtime"),
+            ("content/Maps/CustomCampaigns/Panel/a.SC2Map", "map"),
+        ],
+    );
+    let variant = import(&fixture.library, &path, "custom", ImportMode::Rename).expect("import");
+    let root = fixture.library.slot_dir("custom").join(&variant.id);
+    assert!(root.join("launcher/ui/index.html").is_file());
+    assert!(root.join("runtime/python/python.exe").is_file());
+    assert!(root.join("Maps/CustomCampaigns/Panel/a.SC2Map").is_file());
+    assert!(!root.join("content").exists());
+    let installed: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("package.json")).expect("manifest"),
+    )
+    .expect("json");
+    assert_eq!(installed["content"]["root"], ".");
+    assert!(variant.companion.is_some());
+}
+
+/// 旧索引里没有 `companion` 字段（老版本导入、或导入时预检没拿到指针）时，
+/// 读库要按版本目录的 `metadata.json` 补回来 —— 否则卡片上永远不出现「进入自定义启动器」。
+#[test]
+fn old_index_without_companion_is_backfilled_from_the_version_directory() {
+    let fixture = fixture();
+    let manifest = serde_json::json!({
+        "content": {"root": "content"},
+        "launcher": {"dir": "launcher", "ui": "launcher/ui"},
+        "panel": {
+            "command": ["runtime/python/python.exe", "launcher/server.py", "--port", "{port}"],
+            "url": "http://127.0.0.1:{port}/",
+            "health": {"path": "/health", "expect": {"ok": true}}
+        },
+        "runtime": {"kind": "portable-python", "root": "runtime", "required": true},
+        "requirements": {"os": ["windows"], "arch": ["x64"]}
+    })
+    .to_string();
+    let metadata = r#"{"name":"Panel Campaign","campaign":"custom","miyin":{"format":3,"companion":{"version":1}}}"#;
+    let path = build_zip(
+        fixture.work.path(),
+        "panel.zip",
+        &[
+            ("metadata.json", metadata),
+            ("package.json", manifest.as_str()),
+            ("launcher/ui/index.html", "panel"),
+            ("launcher/server.py", "server"),
+            ("runtime/python/python.exe", "runtime"),
+            ("content/Maps/CustomCampaigns/Panel/a.SC2Map", "map"),
+        ],
+    );
+    let imported = import(&fixture.library, &path, "custom", ImportMode::Rename).expect("import");
+    assert!(imported.companion.is_some());
+
+    // 退回旧索引的样子：这一条里没有 companion 字段
+    let index_path = fixture.library.index_path();
+    let mut index: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&index_path).expect("index")).expect("json");
+    index["slots"]["custom"]["variants"][0]
+        .as_object_mut()
+        .expect("variant object")
+        .remove("companion");
+    std::fs::write(
+        &index_path,
+        serde_json::to_string_pretty(&index).expect("serialize"),
+    )
+    .expect("write index");
+
+    let loaded = slot(&fixture, "custom")
+        .variants
+        .into_iter()
+        .find(|variant| variant.id == imported.id)
+        .expect("variant");
+    assert_eq!(
+        loaded.companion.as_ref().map(|item| item.version),
+        Some(1),
+        "旧索引应当从版本目录的 metadata.json 补回面板指针"
+    );
+
+    // 记录还在、目录没了：保持 None，不报错
+    std::fs::remove_dir_all(fixture.library.slot_dir("custom").join(&imported.id)).expect("remove");
+    assert!(
+        slot(&fixture, "custom")
+            .variants
+            .iter()
+            .all(|variant| variant.companion.is_none())
+    );
 }
 
 #[test]

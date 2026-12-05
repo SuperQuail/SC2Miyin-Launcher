@@ -3,6 +3,8 @@
 // 参数名是 camelCase，Rust 侧命令是 snake_case，由调用处的对象显式映射。
 import type {
   BoundPatch,
+  CompanionLaunch,
+  CompanionRunning,
   Composition,
   DocInfo,
   EditorLaunch,
@@ -12,7 +14,6 @@ import type {
   GameLaunch,
   ImportMode,
   ImportPreview,
-  ImportProgress,
   InstalledCampaign,
   MainMapChoice,
   MapEntry,
@@ -108,6 +109,30 @@ export interface CampaignHotkeyEntry {
   key: string;
 }
 
+/** 导入结果；覆盖已启用版本时可能伴随重新铺盘提示。 */
+export interface ImportedVariant {
+  variant: Variant;
+  warnings: string[];
+}
+
+/**
+ * 导入进度阶段：解压 → 安装（把文件搬进库目录）→ 铺进游戏目录（只在对已启用版本
+ * 导入时才有）→ 完成。只有 finish 是真正的 100%。
+ */
+export type ImportStage = "extract" | "install" | "install-to-game" | "finish";
+
+/** 导入进度：解压阶段有百分比，安装阶段只有已处理文件数。 */
+export interface ImportProgressEvent {
+  /** 阶段名；老后端没有这一项。 */
+  stage?: ImportStage | null;
+  /** 7-Zip 报的解压百分比（0–100）；目录导入与安装阶段没有这一项。 */
+  percent?: number | null;
+  /** 已处理文件数 / 清单里的文件总数。 */
+  files?: number;
+  totalFiles?: number;
+  bytes?: number;
+}
+
 export interface LauncherApi {
   detectInstallation(): Promise<Installation | null>;
   /** 拉起（或复用）管理员助手；返回是否已就绪（用户取消 UAC 时是 false）。 */
@@ -187,6 +212,12 @@ export interface LauncherApi {
   pickPackage(): Promise<string | null>;
   /** 选一个**文件夹**当战役包（作者直接发的解开的包）。 */
   pickPackageFolder(): Promise<string | null>;
+  /** 当前数据目录（战役库 / 工具 / 日志 / 临时文件都在它下面）。 */
+  dataRootPath(): Promise<string>;
+  /** 选一个数据目录；取消返回 null。 */
+  pickDataRoot(): Promise<string | null>;
+  /** 记住数据目录；重启启动器后生效。传 null 表示恢复默认。 */
+  setDataRoot(path: string | null): Promise<void>;
   pickGameDirectory(): Promise<string | null>;
   /** 读取某个版本自带的封面图（data URL）；没有则返回 null。 */
   variantCover(slot: string, variantId: string): Promise<string | null>;
@@ -222,7 +253,7 @@ export interface LauncherApi {
     mode: ImportMode,
     password?: string | null,
     name?: string | null,
-  ): Promise<Variant>;
+  ): Promise<ImportedVariant>;
   /** 改一个已导入版本的元数据。 */
   updateVariant(
     slot: string,
@@ -315,8 +346,8 @@ export interface LauncherApi {
   openUrl(url: string): Promise<void>;
   /** 订阅下载进度，返回取消订阅的函数。 */
   onUpdateProgress(handler: (progress: UpdateProgress) => void): Promise<() => void>;
-  /** 订阅安装进度（导入 / 更新解压时推送），返回取消订阅的函数。 */
-  onImportProgress(handler: (progress: ImportProgress) => void): Promise<() => void>;
+  /** 订阅战役包安装进度。后端没有这个事件时可以不实现，进度条停在不确定态。 */
+  onImportProgress?(handler: (event: ImportProgressEvent) => void): Promise<() => void>;
   /** 列出版本里的地图。 */
   variantMaps(slot: string, variantId: string): Promise<MapEntry[]>;
   /** 列出版本里的模组与挂载状态。 */
@@ -340,6 +371,18 @@ export interface LauncherApi {
   ): Promise<UpdateResult>;
   /** 直接启动星际争霸并进这张地图（不经过编辑器）。 */
   launchGameWithMap(slot: string, variantId: string, map: string): Promise<GameLaunch>;
+  /** 启动某个战役版本自带的控制面板；后端已经在跑时直接复用（`reused`）。 */
+  openCompanion(campaignId: string, variantId: string): Promise<CompanionLaunch>;
+  /** 在启动器里打开（或唤回）面板窗口；窗口由 Rust 侧管理。 */
+  showCompanion(campaignId: string, variantId: string): Promise<void>;
+  /** 结束某个版本的面板后端（卡片上的「结束」）。 */
+  stopCompanion(campaignId: string, variantId: string): Promise<void>;
+  /** 当前在跑的面板后端；界面用它画每个版本的状态。 */
+  runningCompanions(): Promise<CompanionRunning[]>;
+  /** 退出启动器（确认框里选了「退出并结束面板」）：先收掉所有面板。 */
+  quitLauncher(): Promise<void>;
+  /** 最小化到托盘（确认框里选了「最小化到托盘」）：面板继续在后台运行。 */
+  hideLauncher(): Promise<void>;
   /** 版本自带的说明文档；没有就是 null。 */
   variantDoc(slot: string, variantId: string): Promise<DocInfo | null>;
   /** 读出说明文档的字节，交给 PDF 渲染器。 */

@@ -205,13 +205,28 @@ fn dir_has_entries(root: &Path) -> bool {
 
 /// 决定数据根，并在需要时把 exe 旁的旧 `data/` 搬过来。
 ///
-/// 数据根**永远是** [`data_root`] 算出来的那个；旧 `data/` 只是迁移源。
+/// `configured` 是用户在设置里选定的数据目录 —— 给了就用它（不再迁移、不碰游戏目录），
+/// 让启动器可以放在任何位置、数据也可以放在任何位置。没给就是 [`data_root`] 的老规矩。
 /// 新根是空目录 / 半份目录时先把它挪到 `<root>.incomplete` 留证再重搬 ——
 /// 上次跨盘搬迁断在半路留下的半份不能当完整库用，否则界面上整个库会消失。
 ///
 /// 搬迁先落到 `<root>.partial`，完成后再**改名**进来 —— 改名是原子的，
 /// 所以中途断电只会留下一个 `.partial`，下一次启动会被认出来并接着办完。
-pub fn resolve_data_root(installation_root: &Path, executable: &Path) -> DataRootPlan {
+pub fn resolve_data_root(
+    installation_root: &Path,
+    executable: &Path,
+    configured: Option<&Path>,
+) -> DataRootPlan {
+    // 用户指定了数据目录：照用，不做任何迁移 —— 那是他自己的文件夹，动别的目录才奇怪。
+    if let Some(root) = configured.filter(|path| !path.as_os_str().is_empty()) {
+        return DataRootPlan {
+            root: root.to_path_buf(),
+            legacy: None,
+            migrated: false,
+            note: format!("使用自定义数据目录 {}", root.display()),
+        };
+    }
+
     let root = data_root(installation_root);
     let legacy = legacy_root(executable);
     let legacy = legacy.is_dir().then_some(legacy);

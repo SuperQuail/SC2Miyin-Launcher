@@ -36,17 +36,6 @@ pub fn extract_to_with_password(
     destination: &Path,
     password: Option<&str>,
 ) -> Result<ExtractStats> {
-    extract_to_with_password_progress(package, content_root, destination, password, &mut |_| {})
-}
-
-/// 同 [`extract_to_with_password`]，但把解压进度（0–100）透传给调用方。
-pub fn extract_to_with_password_progress(
-    package: &Path,
-    content_root: &str,
-    destination: &Path,
-    password: Option<&str>,
-    progress: &mut dyn FnMut(u8),
-) -> Result<ExtractStats> {
     let mut archive = contents::Contents::open_source(package, password)?;
     let mut stats = ExtractStats::default();
 
@@ -55,15 +44,9 @@ pub fn extract_to_with_password_progress(
     // 逐条 `copy_to` 对 zip 是对的（流式，不用先整包落一遍盘），
     // 但对 rar/7z 就是 164 个条目 = 164 次 tar —— 比整体解一次还慢。
     //
-    // `strip` 用内容根有几段目录来算：包常常多套一层「包名」目录，
+    // 内容根由 `unpack_all` 负责剥：包常常多套一层「包名」目录，
     // 那一层不该出现在库目录里。
-    let strip = content_root
-        .replace('\\', "/")
-        .split('/')
-        .filter(|part| !part.is_empty())
-        .count();
-
-    if archive.unpack_all_with_progress(destination, strip, progress)? {
+    if archive.unpack_all(destination, content_root)? {
         // 文件已经在盘上了，统计按条目清单算
         for entry in archive.entries() {
             if entry.is_dir {
@@ -77,6 +60,15 @@ pub fn extract_to_with_password_progress(
                 _ => {}
             }
         }
+        // 文件已经在盘上，没有逐文件的进度可报；但界面要从「解压 60%」走到「安装 99%」，
+        // 少了这一条，进度条会从 60% 直接跳到 finish。
+        crate::progress::report(crate::progress::Snapshot {
+            percent: None,
+            files: stats.files as u64,
+            total_files: stats.files as u64,
+            bytes: stats.bytes,
+            stage: crate::progress::Stage::Install,
+        });
         return Ok(stats);
     }
 
@@ -85,6 +77,12 @@ pub fn extract_to_with_password_progress(
         .iter()
         .map(|item| (item.name.clone(), item.is_dir))
         .collect();
+
+    // 逐文件铺放时没有 7-Zip 的百分比，能报的只有真实做完了多少 —— 界面靠它显示
+    // 「已完成 N / M 个文件」，没有就停在不确定态，绝不编一个百分比出来。
+    let total_files = listing.iter().filter(|(_, is_dir)| !is_dir).count() as u64;
+    let mut files = 0u64;
+    let mut bytes = 0u64;
 
     for (index, (name, is_dir)) in listing.into_iter().enumerate() {
         let Some(relative) = safe_entry_path(&name) else {
@@ -106,9 +104,19 @@ pub fn extract_to_with_password_progress(
 
         archive.copy_to(index, &target)?;
         stats.files += 1;
-        stats.bytes += std::fs::metadata(&target)
+        let size = std::fs::metadata(&target)
             .map(|meta| meta.len())
             .unwrap_or(0);
+        stats.bytes += size;
+        files += 1;
+        bytes += size;
+        crate::progress::report(crate::progress::Snapshot {
+            percent: None,
+            files,
+            total_files,
+            bytes,
+            stage: crate::progress::Stage::Install,
+        });
         match extension_of(&stripped).as_str() {
             "sc2map" => stats.maps += 1,
             "sc2mod" => stats.mods += 1,

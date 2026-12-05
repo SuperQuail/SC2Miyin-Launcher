@@ -306,6 +306,13 @@ impl StandardMetadata {
             .and_then(|patch| patch.priority)
     }
 
+    /// 取控制面板声明；没有就是 None。
+    pub fn companion(&self) -> Option<crate::companion::CompanionExtension> {
+        self.miyin
+            .as_ref()
+            .and_then(|extensions| extensions.companion.clone())
+    }
+
     /// 扩展字段里的标签。
     pub fn tags(&self) -> Vec<String> {
         self.miyin
@@ -369,6 +376,9 @@ pub struct MiyinExtensions {
     /// 补丁专属字段。
     #[serde(default)]
     pub patch: Option<PatchExtensions>,
+    /// 战役自带控制面板（companion launcher）的指针。
+    #[serde(default)]
+    pub companion: Option<crate::companion::CompanionExtension>,
 }
 
 /// 补丁专属扩展。

@@ -45,7 +45,10 @@ pub fn import(
     slot_slug: &str,
     mode: ImportMode,
 ) -> Result<Variant> {
-    import_named_with_password(library, package, slot_slug, mode, None, None)
+    let variant = import_named_with_password(library, package, slot_slug, mode, None, None)?;
+    // 没有安装环境时「导进库」就是真正可玩的那一刻 —— 100% 在这里报。
+    crate::progress::finish();
+    Ok(variant)
 }
 
 /// 同上，带密码（加密包）。
@@ -59,7 +62,9 @@ pub fn import_with_password(
     mode: ImportMode,
     password: Option<&str>,
 ) -> Result<Variant> {
-    import_named_with_password(library, package, slot_slug, mode, password, None)
+    let variant = import_named_with_password(library, package, slot_slug, mode, password, None)?;
+    crate::progress::finish();
+    Ok(variant)
 }
 
 /// 同上；`name` 是**用户改过的显示名**（导入页可编辑），空 / 只有空白时按包内标题走。
@@ -71,34 +76,9 @@ pub fn import_named_with_password(
     password: Option<&str>,
     name: Option<&str>,
 ) -> Result<Variant> {
-    import_named_with_password_progress(
-        library,
-        package,
-        slot_slug,
-        mode,
-        password,
-        name,
-        &mut |_| {},
-    )
-}
-
-/// 同 [`import_named_with_password`]，但把整体进度（0–100）报给调用方。
-///
-/// 只有整包解压是长时间操作：它映射到 5–90，剩下的留给改名与写索引。
-pub fn import_named_with_password_progress(
-    library: &Library,
-    package: &Path,
-    slot_slug: &str,
-    mode: ImportMode,
-    password: Option<&str>,
-    name: Option<&str>,
-    progress: &mut dyn FnMut(u8),
-) -> Result<Variant> {
     let slot_kind = require_slot(slot_slug)?;
 
-    progress(2);
     let inspection = package::inspect_with_password(package, password)?;
-    progress(5);
     if inspection.has_blocking_issue() {
         let reason = inspection
             .issues
@@ -150,12 +130,12 @@ pub fn import_named_with_password_progress(
     )?;
     std::fs::create_dir_all(&staging)?;
 
-    let stats = match package::extract_to_with_password_progress(
+    let stats = match package::extract_companion_to(
         package,
+        &inspection.version_root,
         &inspection.content_root,
         &staging,
         password,
-        &mut |percent| progress(5 + (u16::from(percent) * 85 / 100) as u8),
     ) {
         Ok(stats) => stats,
         Err(error) => {
@@ -167,6 +147,15 @@ pub fn import_named_with_password_progress(
     if stats.files == 0 {
         let _ = std::fs::remove_dir_all(&staging);
         return Err(Error::PackageRejected("压缩包为空".to_string()));
+    }
+
+    if inspection.version_root != inspection.content_root {
+        if let Err(error) =
+            package::normalize_companion_manifest(&staging, inspection.companion.as_ref())
+        {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(error);
+        }
     }
     if stats.files > MAX_ENTRIES || stats.bytes > MAX_UNPACKED_BYTES {
         let _ = std::fs::remove_dir_all(&staging);
@@ -196,8 +185,15 @@ pub fn import_named_with_password_progress(
     }
 
     if let Some(parked) = replaced {
-        let _ = std::fs::remove_dir_all(parked);
+        // 面板数据不在包里：从旧目录搬进新目录；搬不动就把旧目录留着，
+        // 宁可多一份目录，也不能把用户写的东西删掉
+        if keep_panel_data(&parked, &target) {
+            let _ = std::fs::remove_dir_all(parked);
+        }
     }
+
+    // 面板数据目录由启动器建好：清单里的 `--data-dir .miyin-data` 要靠它过静态校验
+    let _ = std::fs::create_dir_all(target.join(super::PANEL_DATA_DIR));
 
     // 启用时地图该落到哪个子目录：以包内声明的资料片为准（进化包 -> swarm/evolution），
     // 声明与所选槽位对不上时退回槽位自己的子目录。
@@ -240,6 +236,7 @@ pub fn import_named_with_password_progress(
         kind: inspection.kind,
         payloads: inspection.payloads.clone(),
         overrides: inspection.overrides.clone(),
+        companion: inspection.companion.clone(),
     };
 
     // 最新的排在最前面；覆盖更新时先摘掉旧记录
@@ -254,9 +251,62 @@ pub fn import_named_with_password_progress(
     // 补丁是全局库：新改版默认拿到全部现有补丁，逐个启用 / 调优先级。
     super::patch::attach_all_patches_to_variant(&mut index, slot_slug, &variant.id);
     library.save_index(&index)?;
-    progress(100);
 
     Ok(variant)
+}
+
+/// 把面板数据从被换下的旧版本目录搬进新目录；没有数据时返回 `true`（旧目录可以放心删）。
+///
+/// 返回 `false` = 搬不动：调用方必须留着旧目录，用户的东西还在里面。
+fn keep_panel_data(old: &Path, new: &Path) -> bool {
+    let from = old.join(super::PANEL_DATA_DIR);
+    if !from.is_dir() {
+        return true;
+    }
+    // 包不得自带这个目录；真带了也以用户数据为准（见 PANEL_DATA_DIR）
+    let to = new.join(super::PANEL_DATA_DIR);
+    let _ = std::fs::remove_dir_all(&to);
+    crate::platform::move_path(&from, &to).is_ok()
+}
+
+/// 删旧版本目录之前，把它的面板数据挪到槽位目录下暂存；返回落脚点（没有数据返回 `None`）。
+fn park_panel_data(library: &Library, slot_slug: &str, variant_id: &str) -> Option<PathBuf> {
+    let slot_dir = library.slot_dir(slot_slug);
+    let from = slot_dir.join(variant_id).join(super::PANEL_DATA_DIR);
+    if !from.is_dir() {
+        return None;
+    }
+    let parked = safety::ensure_within(
+        &slot_dir,
+        &slot_dir.join(format!(".panel-data-{}", unique_suffix())),
+    )
+    .ok()?;
+    crate::platform::move_path(&from, &parked)
+        .ok()
+        .map(|()| parked)
+}
+
+/// 把暂存的面板数据放进新版本目录；搬不动就给一句提示，数据原样留在暂存处。
+fn unpark_panel_data(
+    library: &Library,
+    slot_slug: &str,
+    parked: Option<PathBuf>,
+    variant_id: &str,
+) -> Vec<String> {
+    let Some(parked) = parked else {
+        return Vec::new();
+    };
+    let to = library
+        .slot_dir(slot_slug)
+        .join(variant_id)
+        .join(super::PANEL_DATA_DIR);
+    match crate::platform::move_path(&parked, &to) {
+        Ok(()) => Vec::new(),
+        Err(error) => vec![format!(
+            "面板数据没能跟着搬进新版本目录（{error}），原样留在 {}",
+            parked.display()
+        )],
+    }
 }
 
 /// 删除库中的一个版本。若它正在启用，会先切回原版战役。
@@ -674,12 +724,27 @@ pub fn replace_variant_with(
     let keep_mods = old.mounted_mods.clone();
     let keep_main = old.main_map.clone();
 
+    // 面板数据不在包里：删旧目录之前先挪出来，导完再放进新版本目录
+    let parked_data = park_panel_data(library, slot_slug, old_id);
+
     // 旧的先走：会先切回原版（把游戏目录擦干净）、删目录、摘索引
     let mut warnings = remove_variant_with(library, installation, slot_slug, old_id, decision)?;
 
     // 新的进来 —— 用 Rename，id 由内容重新生成
-    let mut variant =
-        import_with_password(library, package, slot_slug, ImportMode::Rename, password)?;
+    let mut variant = import_named_with_password(
+        library,
+        package,
+        slot_slug,
+        ImportMode::Rename,
+        password,
+        None,
+    )?;
+    warnings.extend(unpark_panel_data(
+        library,
+        slot_slug,
+        parked_data,
+        &variant.id,
+    ));
 
     // 挂载清单**只是一份记录**：谁在名单里、谁就能铺；名单里有但包里没有的，铺的时候自然被忽略
     // （落盘只按包里的载荷走）。所以名单可以放心地"老 ∪ 新"。
@@ -735,6 +800,8 @@ pub fn replace_variant_with(
         )?);
     }
 
+    // 到这里新版才真的可用（库里写完 + 原来装着的也重新铺好），100% 放在这里。
+    crate::progress::finish();
     variant.mounted_mods = Some(merged);
     Ok(Replaced {
         variant,

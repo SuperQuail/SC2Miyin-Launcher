@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>弥音控制面板演示</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --accent: #4f86ff;
+    --line: rgba(255, 255, 255, 0.12);
+    --card: rgba(20, 26, 44, 0.72);
+    --text: #e8ecf6;
+    --muted: #97a0b6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--text);
+    font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    background:
+      radial-gradient(900px 520px at 12% -10%, rgba(79, 134, 255, 0.35), transparent 62%),
+      radial-gradient(720px 420px at 105% 8%, rgba(40, 120, 200, 0.28), transparent 58%),
+      linear-gradient(165deg, #0a0d18 0%, #121a30 52%, #0b1020 100%);
+  }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 56px 32px 72px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px; border-radius: 999px;
+    background: rgba(79, 134, 255, 0.16); color: #a9c4ff;
+    font-size: 12px; font-weight: 600; letter-spacing: 0.3px;
+  }
+  .chip::before {
+    content: ""; width: 7px; height: 7px; border-radius: 50%;
+    background: #5ad07a; box-shadow: 0 0 0 3px rgba(90, 208, 122, 0.18);
+  }
+  h1 { margin: 18px 0 10px; font-size: 30px; letter-spacing: 0.5px; }
+  .lead { margin: 0 0 30px; color: var(--muted); font-size: 14px; line-height: 1.8; max-width: 620px; }
+  .grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; }
+  .card {
+    padding: 20px 22px; border-radius: 18px;
+    background: var(--card); border: 1px solid var(--line);
+    box-shadow: 0 18px 40px rgba(4, 8, 20, 0.35);
+    backdrop-filter: blur(14px);
+  }
+  .label { margin: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.6px; }
+  .value { margin: 0; font-size: 46px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .hint { margin: 10px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  button {
+    height: 38px; padding: 0 18px; border: 0; border-radius: 999px;
+    background: var(--accent); color: #fff; font: inherit; font-weight: 600;
+    cursor: pointer; transition: filter 150ms ease, transform 150ms ease;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: translateY(1px); }
+  .steps { margin: 26px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .steps li {
+    padding: 11px 14px; border-radius: 12px;
+    border: 1px solid var(--line); background: rgba(16, 22, 38, 0.55);
+    color: #c3cbdd; font-size: 13px; line-height: 1.65;
+  }
+  .steps b { color: var(--text); }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <span class="chip">启动器内打开 · 演示面板</span>
+    <h1>弥音控制面板演示</h1>
+    <p class="lead">
+      这一页用来验证「进入自定义启动器」：窗口顶栏是否带「返回启动器」、点 × 收起后页面状态是否保留。
+      面板只是本地静态页，不读写游戏目录。
+    </p>
+
+    <div class="grid">
+      <section class="card">
+        <p class="label">页面状态计数</p>
+        <div class="row">
+          <p class="value" id="count">0</p>
+          <button id="inc" type="button">计数 +1</button>
+        </div>
+        <p class="hint">点几次加一，收起窗口再回来，数字应该还在 —— 说明页面没有重新加载。</p>
+      </section>
+      <section class="card">
+        <p class="label">当前时间</p>
+        <p class="value" id="clock">--:--:--</p>
+        <p class="hint">每秒刷新一次，用来确认窗口确实在处理页面。</p>
+      </section>
+    </div>
+
+    <ul class="steps">
+      <li><b>返回启动器</b>：窗口顶栏左侧的按钮，收起窗口，面板后端继续运行。</li>
+      <li><b>点窗口右上角 ×</b>：同样只是收起，页面留在后台。</li>
+      <li><b>回到自定义启动器</b>：卡片上的按钮，唤回同一个窗口，计数不变。</li>
+      <li><b>结束控制面板</b>：顶栏右侧的按钮，后端与窗口一起收掉。</li>
+    </ul>
+  </div>
+
+  <script>
+    let count = 0;
+    const countEl = document.getElementById("count");
+    document.getElementById("inc").addEventListener("click", () => {
+      count += 1;
+      countEl.textContent = String(count);
+    });
+
+    const clockEl = document.getElementById("clock");
+    const tick = () => {
+      clockEl.textContent = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+    };
+    tick();
+    setInterval(tick, 1000);
+  </script>
+</body>
+</html>

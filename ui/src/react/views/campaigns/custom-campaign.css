@@ -1,4 +1,4 @@
-/* 由 scripts/scope-vue-styles.mjs 从 src/components/CustomCampaignPanel.vue 抽出，请勿手改 */
+/* 自制战役面板：信息条、模组与地图列表。 */
 .campaigns-custom .custom {
   display: flex;
   flex-direction: column;
@@ -19,31 +19,41 @@
   margin: -16px -18px 4px;
   padding: 18px;
   overflow: hidden;
-  background-color: #1b2436;
-  
+  /* 雾面玻璃：半透明表面 + 背景模糊；颜色全从令牌来，浅 / 深色主题各自成立 */
+  border: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
+  border-radius: var(--radius-md);
+  background-color: color-mix(in srgb, var(--surface-1) 74%, transparent);
   background-image:
     radial-gradient(
       460px 240px at 84% 12%,
-      color-mix(in srgb, var(--accent) 42%, transparent),
+      color-mix(in srgb, var(--accent) 22%, transparent),
       transparent 70%
     ),
     radial-gradient(
       360px 200px at 12% 96%,
-      color-mix(in srgb, var(--accent) 18%, transparent),
+      color-mix(in srgb, var(--accent) 10%, transparent),
       transparent 72%
-    ),
-    linear-gradient(118deg, #2b3a5c 0%, #1d2740 58%, #131a2b 100%);
+    );
   background-size: cover;
   background-position: center 30%;
+  /* 静态滤镜，没有入场动画；系统「减少动态效果」下无需额外处理 */
+  backdrop-filter: blur(18px) saturate(1.2);
 }
 .campaigns-custom .banner__scrim {
   position: absolute;
   inset: 0;
+}
+/* 有封面时压一层深色底，薄雾只负责压住花纹、保证按钮可读 */
+.campaigns-custom .banner--cover {
+  background-color: color-mix(in srgb, var(--surface) 40%, #000);
+}
+.campaigns-custom .banner--cover .banner__scrim {
   background: linear-gradient(
     180deg,
     rgba(10, 16, 28, 0.25) 0%,
     rgba(10, 16, 28, 0.72) 100%
   );
+  backdrop-filter: blur(10px) saturate(1.1);
 }
 .campaigns-custom .banner__body, .campaigns-custom .banner__actions {
   position: relative;
@@ -52,39 +62,70 @@
 .campaigns-custom .banner__title {
   margin: 0 0 3px;
   font-size: 17px;
-  color: #fff;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+  color: var(--on-surface);
 }
 .campaigns-custom .banner__sub {
   margin: 0;
   font-size: 12.5px;
+  color: var(--on-surface-variant);
+}
+.campaigns-custom .banner--cover .banner__title {
+  color: #fff;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+.campaigns-custom .banner--cover .banner__sub {
   color: rgba(255, 255, 255, 0.86);
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
 }
 .campaigns-custom .banner__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .campaigns-custom .banner__btn.btn-text {
+  color: var(--on-surface);
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+}
+.campaigns-custom .banner__btn.btn-text:hover {
+  background: var(--surface-3);
+}
+.campaigns-custom .banner--cover .banner__btn.btn-text {
   color: #fff;
   background: rgba(255, 255, 255, 0.16);
 }
-.campaigns-custom .banner__btn.btn-text:hover {
+.campaigns-custom .banner--cover .banner__btn.btn-text:hover {
   background: rgba(255, 255, 255, 0.26);
 }
 .campaigns-custom .banner__state.is-on {
-  color: #fff;
-  background: color-mix(in srgb, var(--success) 55%, transparent);
+  color: var(--success);
+  background: color-mix(in srgb, var(--success-soft) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
 }
 .campaigns-custom .banner__state.is-on:hover {
-  background: color-mix(in srgb, var(--success) 75%, transparent);
+  background: var(--success-soft);
 }
 .campaigns-custom .banner__state.is-off {
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
+  border: 1px solid color-mix(in srgb, var(--outline-strong) 55%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+  color: var(--on-surface);
 }
 .campaigns-custom .banner__state.is-off:hover {
+  background: var(--surface-3);
+}
+.campaigns-custom .banner--cover .banner__state.is-on {
+  color: #fff;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--success) 55%, transparent);
+}
+.campaigns-custom .banner--cover .banner__state.is-on:hover {
+  background: color-mix(in srgb, var(--success) 75%, transparent);
+}
+.campaigns-custom .banner--cover .banner__state.is-off {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+.campaigns-custom .banner--cover .banner__state.is-off:hover {
   background: rgba(255, 255, 255, 0.24);
 }
 .campaigns-custom .custom__main, .campaigns-custom .custom__warn {

@@ -192,26 +192,27 @@ pub fn activate_with(
         .cloned()
         .ok_or_else(|| Error::CampaignNotFound(variant_id.to_string()))?;
 
-    let variant_dir = library.slot_dir(slot_slug).join(&variant.id);
-    if !variant_dir.is_dir() {
-        return Err(Error::CampaignNotFound(variant.id.clone()));
-    }
-
     let plan = plan_for(library, slot_slug, &variant, &kind)?;
 
-    // 换版本：把这个槽位之前装着的**全部**撤下（清单里可能不止一个 owner）
-    warnings.extend(clear_slot(
-        &mut manifest,
-        library,
-        installation,
-        slot_slug,
-        decision,
-    )?);
+    // 换版本：把这个槽位之前装着的**全部**撤下（清单里可能不止一个 owner）。
+    // 自制战役可以多版本共存，只能撤当前 owner；官方槽位仍旧整槽切换。
+    let owner = Owner::Campaign {
+        slot: slot_slug.to_string(),
+        variant: variant_id.to_string(),
+    };
+    if kind.is_custom() {
+        warnings.extend(manifest.remove_with(library.root(), installation, &owner, decision)?);
+    } else {
+        warnings.extend(clear_slot(
+            &mut manifest,
+            library,
+            installation,
+            slot_slug,
+            decision,
+        )?);
+    }
 
     // 铺新版本；失败回滚。
-    //
-    // 回滚的终点是「原版」—— 旧版本在上一步已经撤下了，这一点要在错误信息里说清楚，
-    // 否则用户会以为「安装失败 = 什么都没变」。
     match manifest.apply(library.root(), installation, &plan) {
         Ok(found) => warnings.extend(found),
         Err(error) => {

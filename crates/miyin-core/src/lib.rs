@@ -12,6 +12,7 @@
 pub mod archive;
 pub mod campaign;
 pub mod campaign_hotkeys;
+pub mod companion;
 pub mod dev;
 pub mod error;
 pub mod hotkeys;
@@ -19,6 +20,7 @@ pub mod hub;
 pub mod library;
 pub mod net;
 pub mod platform;
+pub mod progress;
 pub mod safety;
 pub mod saves;
 pub mod sc2;

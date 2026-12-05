@@ -6,7 +6,7 @@
  */
 import type { MouseEvent as ReactMouseEvent } from "react";
 
-import type { SlotView } from "../../../api/types";
+import type { CompanionRunning, SlotView } from "../../../api/types";
 import type { CampaignMenuItem, CampaignPendingActivation } from "../campaigns/host";
 
 export interface CustomHost {
@@ -43,4 +43,12 @@ export interface CustomHost {
   showMenu: (event: ReactMouseEvent, items: CampaignMenuItem[], onPick: (id: string) => void) => void;
   /** 打开作弊码查询（外壳的弹层）。 */
   openCheats: () => void;
+  /** 当前在跑的面板后端；卡片据此画「后端运行中」。 */
+  companions: CompanionRunning[];
+  /** 在启动器里打开 / 唤回某个版本的面板。 */
+  companionOpen: (slot: string, variantId: string) => void;
+  /** 在系统浏览器里打开同一个面板。 */
+  companionOpenInBrowser: (slot: string, variantId: string) => void;
+  /** 结束某个版本的面板后端。 */
+  companionStop: (slot: string, variantId: string) => Promise<void>;
 }

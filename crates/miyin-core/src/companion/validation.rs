@@ -1,0 +1,424 @@
+//! companion v1 纯静态校验；不启动进程，也不访问网络。
+
+use std::collections::BTreeSet;
+
+use reqwest::Url;
+
+use crate::companion::CompanionManifest;
+use crate::companion::paths::{
+    is_bare_program, looks_like_path, reject_public_host, relative_path, render, validate_program,
+};
+use crate::{Error, Result};
+
+/// 校验作者包清单。
+///
+/// `package_prefix` 是版本目录相对压缩包根的路径；`entries` 是整包条目，
+/// 元组第二项 `true` 表示目录、`false` 表示文件。所有清单路径仍相对版本目录。
+pub fn validate_manifest(
+    manifest: &CompanionManifest,
+    package_prefix: &str,
+    entries: &[(String, bool)],
+) -> Result<()> {
+    validate_static(manifest, 1)?;
+    let prefix = relative_path(package_prefix, "package_prefix", true)?;
+    let index = EntryIndex::new(entries, &prefix);
+    let root = content_root(manifest)?;
+    index.require_dir(&root, "content.root")?;
+    let has_game_dir = ["Maps", "Mods"]
+        .into_iter()
+        .any(|name| index.contains(&join_relative(&root, name)));
+    let has_flat_payload = root.is_empty() && index.has_flat_payload();
+    if !has_game_dir && !has_flat_payload {
+        return Err(Error::Companion(
+            "content.root 下必须存在 Maps 或 Mods；包根也可直接包含 .SC2Map/.SC2Mod 载荷".into(),
+        ));
+    }
+    index.require_dir(&manifest.launcher.dir, "launcher.dir")?;
+    index.require_file(
+        &join_relative(&manifest.launcher.ui, "index.html"),
+        "launcher.ui/index.html",
+    )?;
+    if let Some(runtime) = &manifest.runtime {
+        if runtime.required || index.contains(&runtime.root) {
+            index.require_dir(&runtime.root, "runtime.root")?;
+        }
+    }
+    if let Some(cwd) = &manifest.panel.cwd {
+        index.require_dir(cwd, "panel.cwd")?;
+    }
+    for (position, argument) in manifest.panel.command.iter().enumerate() {
+        if !looks_like_path(argument) {
+            continue;
+        }
+        let field = format!("panel.command[{position}]");
+        if position == 0 {
+            index.require_file(argument, &field)?;
+        } else {
+            require_entry_exists(&index, argument, &field)?;
+        }
+    }
+    Ok(())
+}
+
+/// 不依赖包条目的结构、安全与平台校验；生成启动计划前也执行。
+pub(crate) fn validate_static(manifest: &CompanionManifest, port: u16) -> Result<()> {
+    if port == 0 {
+        return Err(Error::Companion("面板端口不能为 0".into()));
+    }
+    content_root(manifest)?;
+    relative_path(&manifest.launcher.dir, "launcher.dir", false)?;
+    relative_path(&manifest.launcher.ui, "launcher.ui", false)?;
+    if let Some(cwd) = &manifest.panel.cwd {
+        relative_path(cwd, "panel.cwd", true)?;
+    }
+    if let Some(runtime) = &manifest.runtime {
+        if runtime.kind != "portable-python" {
+            return Err(Error::Companion(format!(
+                "runtime.kind 只支持 portable-python：{}",
+                runtime.kind
+            )));
+        }
+        relative_path(&runtime.root, "runtime.root", false)?;
+    }
+
+    let command = &manifest.panel.command;
+    let Some(program) = command.first() else {
+        return Err(Error::Companion("面板清单缺少 panel.command".into()));
+    };
+    if program.trim().is_empty() {
+        return Err(Error::Companion("panel.command[0] 为空".into()));
+    }
+    validate_program(program)?;
+    if looks_like_path(program) {
+        relative_path(program, "panel.command[0]", false)?;
+    } else if !is_bare_program(program) {
+        return Err(Error::Companion(
+            "panel.command[0] 必须是无冒号简单名".into(),
+        ));
+    }
+    for argument in &command[1..] {
+        if argument.contains('\0') {
+            return Err(Error::Companion("panel.command 含 NUL".into()));
+        }
+        render(argument, port)?;
+        if looks_like_path(argument) {
+            relative_path(argument, "panel.command 参数", true)?;
+        }
+    }
+    reject_public_host(command)?;
+    panel_url(&manifest.panel.url, port)?;
+
+    let health = &manifest.panel.health;
+    if health.path.contains(['\r', '\n']) {
+        return Err(Error::Companion("health.path 不能含 CR/LF".into()));
+    }
+    if !health.path.starts_with('/') {
+        return Err(Error::Companion("health.path 必须以 / 开头".into()));
+    }
+    if !health.expect.is_object() {
+        return Err(Error::Companion("health.expect 必须是 JSON 对象".into()));
+    }
+    let base = panel_url(&manifest.panel.url, port)?;
+    let joined = base
+        .join(&health.path)
+        .map_err(|error| Error::Companion(format!("health.path 不是有效 URL 路径：{error}")))?;
+    validate_loopback_url(&joined, port)?;
+    validate_requirements(manifest)?;
+    Ok(())
+}
+
+/// 校验面板声明的最低星际争霸 II 版本；无法解析或版本不足时拒绝启动。
+pub fn validate_game_version(minimum: Option<&str>, current: Option<&str>) -> Result<()> {
+    let Some(minimum) = minimum.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(());
+    };
+    let current = current
+        .ok_or_else(|| Error::Companion("无法读取当前星际争霸 II 版本，不能验证面板要求".into()))?;
+    if crate::update::version::parse(minimum).is_none() {
+        return Err(Error::Companion(format!(
+            "面板要求的最低游戏版本无效：{minimum}"
+        )));
+    }
+    if crate::update::version::parse(current).is_none() {
+        return Err(Error::Companion(format!(
+            "当前星际争霸 II 版本无法解析：{current}"
+        )));
+    }
+    match crate::update::version::compare(current, minimum) {
+        Some(std::cmp::Ordering::Less) => Err(Error::Companion(format!(
+            "面板要求星际争霸 II {minimum} 或更高版本，当前为 {current}"
+        ))),
+        Some(_) => Ok(()),
+        None => Err(Error::Companion(format!(
+            "无法比较游戏版本（当前 {current}，要求 {minimum}）"
+        ))),
+    }
+}
+
+/// 返回规范化后的内容根；`.` 与空串都表示版本目录。
+pub fn content_root(manifest: &CompanionManifest) -> Result<String> {
+    relative_path(&manifest.content.root, "content.root", true)
+}
+
+/// 解析并限制为 `http://127.0.0.1:<port>`；不允许 userinfo。
+pub(crate) fn panel_url(value: &str, port: u16) -> Result<Url> {
+    let rendered = render(value.trim(), port)?;
+    let url = Url::parse(&rendered)
+        .map_err(|error| Error::Companion(format!("面板地址不是有效 URL：{error}")))?;
+    validate_loopback_url(&url, port)?;
+    Ok(url)
+}
+
+fn validate_loopback_url(url: &Url, port: u16) -> Result<()> {
+    if url.scheme() != "http"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.host_str() != Some("127.0.0.1")
+        || url.port() != Some(port)
+    {
+        return Err(Error::Companion(format!(
+            "面板地址必须是 http://127.0.0.1:{port}，且不能含 userinfo"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_requirements(manifest: &CompanionManifest) -> Result<()> {
+    let Some(requirements) = &manifest.requirements else {
+        return Ok(());
+    };
+    if !requirements.os.is_empty() {
+        let mut matched = false;
+        for os in &requirements.os {
+            match os.trim().to_ascii_lowercase().as_str() {
+                "windows" | "win" if cfg!(windows) => matched = true,
+                "windows" | "win" => {}
+                _ => return Err(Error::Companion(format!("未知 requirements.os：{os}"))),
+            }
+        }
+        if !matched {
+            return Err(Error::Companion("面板只支持 Windows".into()));
+        }
+    }
+    if !requirements.arch.is_empty() {
+        let mut matched = false;
+        for arch in &requirements.arch {
+            let matches = match arch.trim().to_ascii_lowercase().as_str() {
+                "x64" | "x86_64" | "amd64" => cfg!(target_arch = "x86_64"),
+                "arm64" | "aarch64" => cfg!(target_arch = "aarch64"),
+                _ => {
+                    return Err(Error::Companion(format!(
+                        "requirements.arch 只支持 x64/arm64：{arch}"
+                    )));
+                }
+            };
+            matched |= matches;
+        }
+        if !matched {
+            return Err(Error::Companion("面板不支持当前架构".into()));
+        }
+    }
+    Ok(())
+}
+
+fn join_relative(prefix: &str, suffix: &str) -> String {
+    if prefix.is_empty() {
+        suffix.to_string()
+    } else {
+        format!("{prefix}/{suffix}")
+    }
+}
+
+struct EntryIndex {
+    files: BTreeSet<String>,
+    dirs: BTreeSet<String>,
+}
+
+impl EntryIndex {
+    fn new(entries: &[(String, bool)], prefix: &str) -> Self {
+        let mut files = BTreeSet::new();
+        let mut dirs = BTreeSet::from([String::new()]);
+        for (path, is_dir) in entries {
+            let Ok(path) = relative_path(path, "包条目", true) else {
+                continue;
+            };
+            if !prefix.is_empty() {
+                if path.eq_ignore_ascii_case(prefix) {
+                    dirs.insert(String::new());
+                    continue;
+                }
+                if path.len() <= prefix.len()
+                    || !path
+                        .get(..prefix.len())
+                        .is_some_and(|candidate| candidate.eq_ignore_ascii_case(prefix))
+                    || path.as_bytes().get(prefix.len()) != Some(&b'/')
+                {
+                    continue;
+                }
+            }
+            let relative = if prefix.is_empty() {
+                path
+            } else {
+                path.get(prefix.len() + 1..).unwrap_or_default().to_string()
+            };
+            if *is_dir {
+                if relative.is_empty() {
+                    dirs.insert(String::new());
+                } else {
+                    dirs.insert(relative.to_ascii_lowercase());
+                    add_parents(&mut dirs, &relative);
+                }
+            } else {
+                files.insert(relative.to_ascii_lowercase());
+                add_parents(&mut dirs, &relative);
+            }
+        }
+        Self { files, dirs }
+    }
+
+    fn contains(&self, path: &str) -> bool {
+        let Ok(normalized) = relative_path(path, "包内路径", true) else {
+            return false;
+        };
+        let key = normalized.to_ascii_lowercase();
+        self.files.contains(&key) || self.dirs.contains(&key)
+    }
+
+    fn has_flat_payload(&self) -> bool {
+        self.files.iter().chain(self.dirs.iter()).any(|path| {
+            path.rsplit('/')
+                .next()
+                .is_some_and(|name| name.ends_with(".sc2map") || name.ends_with(".sc2mod"))
+        })
+    }
+
+    fn require_file(&self, path: &str, field: &str) -> Result<()> {
+        let normalized = relative_path(path, field, false)?;
+        if self.files.contains(&normalized.to_ascii_lowercase()) {
+            Ok(())
+        } else {
+            Err(Error::Companion(format!(
+                "{field} 不存在于包内：{normalized}"
+            )))
+        }
+    }
+
+    fn require_dir(&self, path: &str, field: &str) -> Result<()> {
+        let normalized = relative_path(path, field, true)?;
+        if self.dirs.contains(&normalized.to_ascii_lowercase()) {
+            Ok(())
+        } else {
+            Err(Error::Companion(format!(
+                "{field} 目录不存在于包内：{normalized}"
+            )))
+        }
+    }
+}
+
+fn add_parents(dirs: &mut BTreeSet<String>, path: &str) {
+    let parts: Vec<&str> = path.split('/').collect();
+    for index in 0..parts.len().saturating_sub(1) {
+        dirs.insert(parts[..=index].join("/").to_ascii_lowercase());
+    }
+}
+
+fn require_entry_exists(index: &EntryIndex, path: &str, field: &str) -> Result<()> {
+    let normalized = relative_path(path, field, true)?;
+    if index.contains(&normalized) {
+        Ok(())
+    } else {
+        Err(Error::Companion(format!(
+            "{field} 不存在于包内：{normalized}"
+        )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::companion::{CompanionContent, CompanionHealth, CompanionLauncher, CompanionPanel};
+
+    fn manifest() -> CompanionManifest {
+        CompanionManifest {
+            content: CompanionContent {
+                root: "content".into(),
+            },
+            launcher: CompanionLauncher {
+                dir: "launcher".into(),
+                ui: "launcher/ui".into(),
+            },
+            panel: CompanionPanel {
+                command: vec![
+                    "node".into(),
+                    "launcher/server.js".into(),
+                    "--port".into(),
+                    "{port}".into(),
+                ],
+                cwd: None,
+                url: "http://127.0.0.1:{port}/".into(),
+                health: CompanionHealth {
+                    path: "/api/health".into(),
+                    expect: serde_json::json!({"ok": true}),
+                },
+                ready_timeout_ms: None,
+            },
+            runtime: None,
+            requirements: None,
+        }
+    }
+
+    fn entries() -> Vec<(String, bool)> {
+        vec![
+            ("content".into(), true),
+            ("content/Maps".into(), true),
+            ("content/Mods".into(), true),
+            ("launcher".into(), true),
+            ("launcher/ui".into(), true),
+            ("launcher/ui/index.html".into(), false),
+            ("launcher/server.js".into(), false),
+        ]
+    }
+
+    #[test]
+    fn validates_nested_package_and_prefix() {
+        let prefixed = entries()
+            .into_iter()
+            .map(|(path, dir)| (format!("outer/version/{path}"), dir))
+            .collect::<Vec<_>>();
+        validate_manifest(&manifest(), "outer/version", &prefixed).unwrap();
+        assert!(validate_manifest(&manifest(), "", &entries()).is_ok());
+        assert!(validate_manifest(&manifest(), "", &entries()[..5]).is_err());
+    }
+
+    #[test]
+    fn rejects_userinfo_unknown_placeholders_and_non_object_expect() {
+        let mut value = manifest();
+        value.panel.url = "http://user@127.0.0.1:{port}/".into();
+        assert!(validate_static(&value, 1234).is_err());
+        value.panel.url = "http://127.0.0.1:{port}/{other}".into();
+        assert!(validate_static(&value, 1234).is_err());
+        value.panel.url = "http://127.0.0.1:{port}/".into();
+        value.panel.health.expect = serde_json::json!(true);
+        assert!(validate_static(&value, 1234).is_err());
+    }
+
+    #[test]
+    fn minimum_game_version_is_checked_without_guessing() {
+        assert!(validate_game_version(None, None).is_ok());
+        assert!(validate_game_version(Some("5.0.0"), Some("5.0.16.97579")).is_ok());
+        assert!(validate_game_version(Some("5.0.0"), Some("4.9.0")).is_err());
+        assert!(validate_game_version(Some("5.0.0"), None).is_err());
+        assert!(validate_game_version(Some("not-a-version"), Some("5.0.0")).is_err());
+    }
+
+    #[test]
+    fn content_root_is_available_to_installation_checks() {
+        let mut value = manifest();
+        value.content.root = ".".into();
+        assert_eq!(content_root(&value).unwrap(), "");
+        for root in ["../outside", "/absolute", "C:/absolute", "//server/share"] {
+            value.content.root = root.into();
+            assert!(content_root(&value).is_err(), "{root}");
+        }
+    }
+}

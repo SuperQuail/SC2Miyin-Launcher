@@ -93,6 +93,11 @@ export function AppShell() {
     bootstrap: () => void app.installation.bootstrap(),
     chooseGameDirectory: () => void app.installation.chooseGameDirectory(),
     showMenu: showContextMenu,
+    companions: app.companion.running,
+    companionOpen: (campaignId, variantId) => void app.companion.open(campaignId, variantId),
+    companionOpenInBrowser: (campaignId, variantId) =>
+      void app.companion.openInBrowser(campaignId, variantId),
+    companionStop: app.companion.stop,
     launch: () => void app.library.launch(),
     activate: app.library.requestActivation,
     removeVariant: app.library.removeVariant,
@@ -123,6 +128,11 @@ export function AppShell() {
     cancelActivation: app.library.cancelActivation,
     removeVariant: app.library.removeVariant,
     showMenu: showContextMenu,
+    companions: app.companion.running,
+    companionOpen: (campaignId, variantId) => void app.companion.open(campaignId, variantId),
+    companionOpenInBrowser: (campaignId, variantId) =>
+      void app.companion.openInBrowser(campaignId, variantId),
+    companionStop: app.companion.stop,
     openCheats: app.nav.openCheats,
   };
 
@@ -158,6 +168,7 @@ export function AppShell() {
     },
     actions: {
       chooseGameDirectory: () => void app.installation.chooseGameDirectory(),
+      chooseDataRoot: () => void app.installation.chooseDataRoot(),
       reveal: app.installation.reveal,
       collectCampaign: (dir) => void app.saves.collectCampaign(dir),
       toggleSaveIsolation: (enabled) => void app.saves.toggleSaveIsolation(enabled),

@@ -39,6 +39,7 @@ function fakeVariant(over: Partial<Variant> = {}): Variant {
     registration_id: null,
     declared_mods: [],
     doc: null,
+    companion: null,
     ...over,
   };
 }

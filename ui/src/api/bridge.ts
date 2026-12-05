@@ -11,6 +11,8 @@ import { listen } from "@tauri-apps/api/event";
 import { delay, demo, demoActivationConflicts } from "./demo";
 import type {
   BoundPatch,
+  CompanionLaunch,
+  CompanionRunning,
   Composition,
   ConvertedScnexus,
   DetectedProxy,
@@ -22,6 +24,8 @@ import type {
   GameLaunch,
   GameModEntry,
   ImportPreview,
+  ImportedVariant,
+  ImportProgressEvent,
   CampaignHotkeyEntry,
   CampaignUnit,
   HotkeyEntry,
@@ -54,7 +58,6 @@ import type {
   ToolRelease,
   ToolStatus,
   UpdateCheck,
-  ImportProgress,
   UpdateProgress,
   UpdateResult,
   Variant,
@@ -105,6 +108,9 @@ const desktop: LauncherApi = {
   revealPath: (path) => invoke<void>("reveal_path", { path }),
   pickPackage: () => invoke<string | null>("pick_package"),
   pickPackageFolder: () => invoke<string | null>("pick_package_folder"),
+  dataRootPath: () => invoke<string>("data_root_path"),
+  pickDataRoot: () => invoke<string | null>("pick_data_root"),
+  setDataRoot: (path) => invoke<void>("set_data_root", { path }),
   pickGameDirectory: () => invoke<string | null>("pick_game_directory"),
   variantCover: (slot, variantId) => invoke<string | null>("variant_cover", { slot, variantId }),
 
@@ -115,7 +121,7 @@ const desktop: LauncherApi = {
   prepareImport: (path, entry, password) =>
     invoke<ImportPreview>("prepare_import", { path, entry: entry ?? null, password: password ?? null }),
   importPackageWith: (path, slot, mode, password, name) =>
-    invoke<Variant>("import_package", {
+    invoke<ImportedVariant>("import_package", {
       path,
       slot,
       mode,
@@ -170,6 +176,15 @@ const desktop: LauncherApi = {
     invoke<EditorLaunch>("open_map_in_editor", { slot, variantId, map }),
   launchGameWithMap: (slot, variantId, map) =>
     invoke<GameLaunch>("launch_game_with_map", { slot, variantId, map }),
+  openCompanion: (campaignId, variantId) =>
+    invoke<CompanionLaunch>("companion_open", { campaignId, variantId }),
+  showCompanion: (campaignId, variantId) =>
+    invoke<void>("companion_show", { campaignId, variantId }),
+  stopCompanion: (campaignId, variantId) =>
+    invoke<void>("companion_stop", { campaignId, variantId }),
+  runningCompanions: () => invoke<CompanionRunning[]>("companion_running"),
+  quitLauncher: () => invoke<void>("quit_launcher"),
+  hideLauncher: () => invoke<void>("hide_launcher"),
   resolveSiteUrl: (https, http) => invoke<string>("resolve_site_url", { https, http }),
   updateVariantFromPackage: (slot, variantId, path, password) =>
     invoke<UpdateResult>("update_variant_from_package", {
@@ -231,10 +246,11 @@ const desktop: LauncherApi = {
   openUrl: (url) => invoke<void>("open_url", { url }),
   onUpdateProgress: async (handler) =>
     listen<UpdateProgress>("update://progress", (event) => handler(event.payload)),
-  onImportProgress: async (handler) =>
-    listen<ImportProgress>("import://progress", (event) => handler(event.payload)),
   onUpdateLog: async (handler) =>
     listen<string>("update://log", (event) => handler(event.payload)),
+  // 解压阶段报 7-Zip 的百分比，铺放阶段报已完成文件数；事件来不了时界面停在不确定态。
+  onImportProgress: async (handler) =>
+    listen<ImportProgressEvent>("import://progress", (event) => handler(event.payload)),
 };
 
 /** 当前可用的后端实现。 */

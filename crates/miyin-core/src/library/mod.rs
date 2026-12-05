@@ -44,6 +44,7 @@ pub mod store;
 
 mod conflict;
 mod data_root;
+mod import_installed;
 mod main_map;
 mod mod_keys;
 mod model;
@@ -59,6 +60,9 @@ pub use conflict::{
 pub use data_root::{
     DATA_DIR_NAME, DataPaths, DataRootPlan, data_paths, data_root, resolve_data_root,
 };
+pub use import_installed::{
+    ImportedVariant, import_for_installation, import_for_installation_with,
+};
 pub use install::{AbortOnBusy, BusyDecision, SkipOnBusy};
 pub use install::{Installed, Item, Manifest, Owner, Plan, Preview, PreviewEntry};
 pub use main_map::resolve_main_map;
@@ -72,10 +76,19 @@ pub use model::{
 pub use slot::{CampaignSlot, SlotView};
 pub use store::{
     Replaced, VariantChanges, find_target_for_package, find_target_for_package_with_password,
-    import, import_named_with_password, import_named_with_password_progress, import_with_password,
-    remove_variant, remove_variant_with, replace_variant, replace_variant_with,
-    replace_variant_with_password, update_variant,
+    import, import_named_with_password, import_with_password, remove_variant, remove_variant_with,
+    replace_variant, replace_variant_with, replace_variant_with_password, update_variant,
 };
+
+/// 面板持久数据目录：版本目录下的 `.miyin-data/`。
+///
+/// 版本目录在覆盖更新（`ImportMode::Overwrite`）与「更新」时是**整体替换**的，
+/// 只有这个目录会被搬进新版本目录保留下来。所以面板会写的东西（`Runs/`、`Config/` 之类）
+/// 一律放它下面，版本目录的其它位置只属于包内容。
+///
+/// 由 [`store::import`] 建好（面板清单里 `--data-dir .miyin-data` 的静态校验要求它存在），
+/// 包不得自带；导出时跳过（见 `export/companion.rs`）。
+pub const PANEL_DATA_DIR: &str = ".miyin-data";
 
 /// 原子写：先写同目录的临时文件，再改名覆盖。
 ///
@@ -158,11 +171,30 @@ impl Library {
                     }
                     let _ = self.save_index(&index);
                 }
+                // 旧索引里没有面板指针（老版本导入，或导入时预检没拿到）：
+                // 按版本目录的 metadata.json 补回来，否则卡片上永远不出现「进入自定义启动器」。
+                // shortcut: 只补内存、不在这里落盘（免得读路径与并发的写抢 library.json），
+                // 下一次写索引的操作会顺带存下来。目录不在了就保持 None。
+                self.backfill_companions(&mut index);
                 index
             }
             Err(_) => {
                 let _ = std::fs::rename(&path, path.with_extension("json.corrupt"));
                 LibraryIndex::default()
+            }
+        }
+    }
+
+    /// 给缺面板指针的版本补上 `companion`（见 [`Library::index`]）。
+    ///
+    /// 版本目录不在（包已删除、记录还在）或元数据读不出来时保持 `None`，不报错。
+    fn backfill_companions(&self, index: &mut LibraryIndex) {
+        for (slug, slot) in &mut index.slots {
+            for variant in &mut slot.variants {
+                if variant.companion.is_none() {
+                    let root = self.slot_dir(slug).join(&variant.id);
+                    variant.companion = crate::companion::read_extension(&root).ok().flatten();
+                }
             }
         }
     }

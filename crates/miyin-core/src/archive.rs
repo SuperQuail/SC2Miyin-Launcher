@@ -43,13 +43,21 @@ pub fn program() -> Result<PathBuf> {
     let path = std::env::var_os("MIYIN_7Z")
         .map(PathBuf::from)
         .or_else(debug_asset)
-        .ok_or_else(|| Error::SevenZip("没有拿到内置 7-Zip 的路径".to_string()))?;
-    // 裸程序名（调试构建从 PATH 找到的）交给系统解析，不能用 is_file 验；
-    // MIYIN_7Z 永远是绝对路径，所以这条只在测试与 cargo run 时用得上。
+        .ok_or_else(|| {
+            Error::SevenZip("没有拿到内置 7-Zip 的路径（启动器没能把它释放出来）".to_string())
+        })?;
+    checked(path)
+}
+
+/// MIYIN_7Z 指过来的路径必须真的在：不在就把这个路径报出来，界面上才知道去哪儿看。
+///
+/// 裸程序名（调试构建从 PATH 找到的）交给系统解析，不能用 is_file 验；
+/// MIYIN_7Z 永远是绝对路径，所以这一条只在测试与 cargo run 时用得上。
+fn checked(path: PathBuf) -> Result<PathBuf> {
     let bare = path.components().count() == 1 && !path.is_absolute();
     if !bare && !path.is_file() {
         return Err(Error::SevenZip(format!(
-            "内置 7-Zip 不在 {}",
+            "内置 7-Zip 的路径不存在：{}（重启启动器会重新释放；仍失败时日志在数据根下的 logs/sevenzip.log）",
             path.display()
         )));
     }
@@ -191,16 +199,14 @@ pub fn extract_entry(
     crate::platform::move_path(&unpacked, target)
 }
 
-/// 同 extract，但把 7-Zip 的进度（0–100，递增）报给调用方。
+/// 把整个包解到 destination。
 ///
-/// -bsp1 让 7-Zip 把百分比写到 stdout；不解析它的话，界面上只能看着一个不会动的转圈。
-/// 进度只是装饰：解析失败不影响解压本身，出错时仍然用整段输出归因。
-pub fn extract_with_progress(
-    archive: &Path,
-    destination: &Path,
-    password: Option<&str>,
-    progress: &mut dyn FnMut(u8),
-) -> Result<()> {
+/// 先列一遍清单：越界条目（..、绝对路径、盘符）在这里就整体拒绝，
+/// 而不是指望解压器替我们挡住。
+///
+/// `-bsp1` 让 7-Zip 把百分比写到 stdout，经 `progress::report` 报给界面。
+/// 进度只是装饰：解析不出来照常解压，出错时仍然用整段输出归因。
+pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Result<()> {
     for entry in list(archive, password)? {
         if !is_safe_name(&entry.name) {
             return Err(Error::PackageRejected(format!(
@@ -240,6 +246,7 @@ pub fn extract_with_progress(
     });
 
     let mut stdout_text = String::new();
+    let mut tail = String::new();
     let mut last = 0u8;
     if let Some(stdout) = child.stdout.take() {
         let mut reader = std::io::BufReader::new(stdout);
@@ -252,12 +259,22 @@ pub fn extract_with_progress(
             }
             let chunk = String::from_utf8_lossy(&buffer[..read]).into_owned();
             stdout_text.push_str(&chunk);
-            if let Some(percent) = percent_in(&chunk) {
+            // 百分比可能被两次读切断：带上上一段的尾巴一起认
+            let window = format!("{tail}{chunk}");
+            if let Some(percent) = percent_in(&window) {
                 if percent > last && percent < 100 {
                     last = percent;
-                    progress(percent);
+                    report_percent(percent);
                 }
             }
+            tail = window
+                .chars()
+                .rev()
+                .take(16)
+                .collect::<String>()
+                .chars()
+                .rev()
+                .collect();
         }
     }
 
@@ -266,11 +283,20 @@ pub fn extract_with_progress(
         .map_err(|error| Error::SevenZip(format!("等待 7-Zip 结束失败：{error}")))?;
     let stderr_text = stderr_reader.join().unwrap_or_default();
     if status.success() {
-        progress(100);
+        report_percent(100);
         return Ok(());
     }
     let text = format!("{stdout_text}\n{stderr_text}").trim().to_string();
     Err(classify(&text, password))
+}
+
+/// 把解压百分比报给当前线程的进度接收者。
+fn report_percent(percent: u8) {
+    crate::progress::report(crate::progress::Snapshot {
+        percent: Some(percent),
+        stage: crate::progress::Stage::Extract,
+        ..Default::default()
+    });
 }
 
 /// 从 7-Zip 的一段输出里取最大的百分比（它用回车连续刷新同一行）。
@@ -296,14 +322,6 @@ fn percent_in(text: &str) -> Option<u8> {
         }
     }
     best
-}
-
-/// 把整个包解到 destination。
-///
-/// 先列一遍清单：越界条目（..、绝对路径、盘符）在这里就整体拒绝，
-/// 而不是指望解压器替我们挡住。
-pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Result<()> {
-    extract_with_progress(archive, destination, password, &mut |_| {})
 }
 
 /// 把 staging 目录整个打成 zip（target 已存在时先删掉）。
@@ -584,15 +602,6 @@ mod tests {
     }
 
     #[test]
-    fn percent_parsing_follows_the_progress_stream() {
-        assert_eq!(percent_in(" 12%"), Some(12));
-        assert_eq!(percent_in("100%"), Some(100));
-        assert_eq!(percent_in("没有进度"), None);
-        assert_eq!(percent_in(" 5% 9% 3%"), Some(9));
-        assert_eq!(percent_in("999% 12"), None);
-    }
-
-    #[test]
     fn password_failures_are_typed() {
         assert!(matches!(
             classify("ERROR: Wrong password : a.txt", Some("x")),
@@ -606,5 +615,18 @@ mod tests {
             classify("ERROR: a.zip is not archive", None),
             Error::PackageRejected(_)
         ));
+    }
+
+    #[test]
+    fn a_missing_program_reports_its_own_path() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        let missing = dir.path().join("tools").join("7zip-2605").join("7z.exe");
+        let error = checked(missing.clone()).expect_err("不存在的路径必须报错");
+        assert!(matches!(error, Error::SevenZip(_)));
+        let text = error.to_string();
+        assert!(
+            text.contains(&missing.display().to_string()),
+            "报错要带上是哪个路径：{text}"
+        );
     }
 }

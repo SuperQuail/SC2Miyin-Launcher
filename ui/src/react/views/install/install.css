@@ -259,3 +259,31 @@
   background: color-mix(in srgb, var(--warning) 20%, transparent);
   color: var(--warning);
 }
+
+/* ---------- 导入进度（页面底部，导入时才出现）---------- */
+
+/* sticky：内容短时就是页面末尾那一块，内容长时钉在视口底部，都不占别处的空间 */
+.install__progress-rail {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  width: 100%;
+  max-width: 760px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--surface-1) 94%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 18%);
+}
+
+/* 失败时收起前的那一小会儿：条走需要的颜色（--danger），不再画成"还在跑" */
+.install__progress--failed .progress__bar {
+  background: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .install__progress-rail {
+    backdrop-filter: none;
+  }
+}

@@ -5,6 +5,7 @@
 //! `generate_handler!` 注册。
 
 pub(crate) mod campaign;
+pub(crate) mod companion;
 pub(crate) mod dev;
 pub(crate) mod hotkeys;
 pub(crate) mod mods;

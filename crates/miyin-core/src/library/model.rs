@@ -96,6 +96,9 @@ pub struct Variant {
     /// 那个说的是「用户当前挂了哪些」。界面拿它标出哪些是必需的。
     #[serde(default)]
     pub declared_mods: Vec<String>,
+    /// 战役自带控制面板的指针；没有就是 None。
+    #[serde(default)]
+    pub companion: Option<crate::companion::CompanionExtension>,
 }
 
 /// 模组是从哪来的。

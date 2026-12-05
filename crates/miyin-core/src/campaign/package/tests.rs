@@ -551,3 +551,142 @@ fn does_not_fall_back_when_there_are_several_subfolders() {
     let inspection = inspect(&outer).expect("预检");
     assert_eq!(inspection.format, CampaignFormat::Plain, "不该挑一个子目录");
 }
+
+fn companion_manifest(content_root: &str, runtime_required: bool) -> String {
+    serde_json::json!({
+        "content": {"root": content_root},
+        "launcher": {"dir": "launcher", "ui": "launcher/ui"},
+        "panel": {
+            "command": ["runtime/python/python.exe", "launcher/server.py", "--port", "{port}"],
+            "cwd": ".",
+            "url": "http://127.0.0.1:{port}/",
+            "health": {"path": "/health", "expect": {"ok": true}},
+            "ready_timeout_ms": 45000
+        },
+        "runtime": {"kind": "portable-python", "root": "runtime", "required": runtime_required},
+        "requirements": {"os": ["windows"], "arch": ["x64"]}
+    })
+    .to_string()
+}
+
+fn companion_package(dir: &Path, content_root: &str, runtime_required: bool) -> PathBuf {
+    let manifest = companion_manifest(content_root, runtime_required);
+    build_zip(dir, "companion.zip", &[
+        ("metadata.json", r#"{"name":"Panel Campaign","campaign":"custom","miyin":{"format":3,"companion":{"version":1,"manifest":"package.json"}}}"#.as_bytes()),
+        ("package.json", manifest.as_bytes()),
+        ("launcher/ui/index.html", b"panel"),
+        ("launcher/server.py", b"server"),
+        ("runtime/python/python.exe", b"runtime"),
+        ("content/Maps/CustomCampaigns/Panel/a.SC2Map", b"map"),
+        ("content/Mods/Panel.SC2Mod", b"mod"),
+    ])
+}
+
+#[test]
+fn companion_content_root_drives_layout_and_payload_paths() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let archive = companion_package(dir.path(), "content", true);
+    let inspection = inspect(&archive).expect("预检");
+    assert!(inspection.installable, "问题：{:?}", inspection.issues);
+    assert_eq!(inspection.content_root, "content");
+    assert_eq!(inspection.version_root, "");
+    assert_eq!(inspection.map_count, 1);
+    assert_eq!(inspection.mod_count, 1);
+    if cfg!(windows) {
+        assert!(
+            inspection.companion_issue.is_none(),
+            "{:?}",
+            inspection.companion_issue
+        );
+    } else {
+        // 面板只支持 Windows：其它平台上「面板不可用」才是正确结果，内容仍可安装。
+        let issue = inspection
+            .companion_issue
+            .expect("非 Windows 上应有面板不可用说明");
+        assert!(issue.message.contains("只支持 Windows"), "{issue:?}");
+    }
+    assert!(
+        inspection
+            .payloads
+            .iter()
+            .any(|payload| payload.source == "Maps/CustomCampaigns/Panel/a.SC2Map")
+    );
+    assert!(
+        inspection
+            .payloads
+            .iter()
+            .any(|payload| payload.source == "Mods/Panel.SC2Mod")
+    );
+}
+
+#[test]
+fn companion_panel_failure_does_not_block_content_installation() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let manifest = companion_manifest("content", true);
+    let files = [
+        ("metadata.json", r#"{"name":"Panel Campaign","campaign":"custom","miyin":{"format":3,"companion":{"version":1}}}"#.as_bytes()),
+        ("package.json", manifest.as_bytes()),
+        ("content/Maps/CustomCampaigns/Panel/a.SC2Map", b"map" as &[u8]),
+    ];
+    let archive = build_zip(dir.path(), "companion.zip", &files);
+    let inspection = inspect(&archive).expect("预检");
+    assert!(inspection.installable, "问题：{:?}", inspection.issues);
+    assert_eq!(inspection.content_root, "content");
+    assert!(inspection.companion_issue.is_some());
+    assert!(
+        inspection
+            .companion
+            .as_ref()
+            .and_then(|item| item.error.as_deref())
+            .is_some()
+    );
+}
+
+#[test]
+fn future_companion_version_falls_back_to_normal_package_layout() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let archive = build_zip(dir.path(), "future.zip", &[
+        ("metadata.json", r#"{"name":"Future","campaign":"custom","miyin":{"format":3,"companion":{"version":2}}}"#.as_bytes()),
+        ("Maps/CustomCampaigns/Future/a.SC2Map", b"map" as &[u8]),
+    ]);
+    let inspection = inspect(&archive).expect("预检");
+    assert!(inspection.installable, "问题：{:?}", inspection.issues);
+    assert_eq!(inspection.content_root, "");
+    assert_eq!(inspection.version_root, "");
+    assert!(inspection.companion_issue.is_some());
+    assert!(
+        inspection
+            .companion
+            .as_ref()
+            .is_some_and(|item| item.error.is_some())
+    );
+}
+
+#[test]
+fn companion_invalid_content_root_blocks_installation() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let archive = build_zip(
+        dir.path(),
+        "bad-root.zip",
+        &[
+            (
+                "metadata.json",
+                r#"{"name":"Bad","campaign":"custom","miyin":{"companion":{"version":1}}}"#
+                    .as_bytes(),
+            ),
+            (
+                "package.json",
+                companion_manifest("../outside", false).as_bytes(),
+            ),
+            ("content/Maps/CustomCampaigns/Bad/a.SC2Map", b"map" as &[u8]),
+        ],
+    );
+    let inspection = inspect(&archive).expect("预检");
+    assert!(!inspection.installable);
+    assert!(
+        inspection
+            .issues
+            .iter()
+            .any(|issue| issue.code == "COMPANION_CONTENT_ROOT")
+    );
+}

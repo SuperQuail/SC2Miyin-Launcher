@@ -1925,7 +1925,7 @@ dependencies = [
 
 [[package]]
 name = "miyin-cli"
-version = "0.1.0-alpha.25"
+version = "0.1.0-alpha.26"
 dependencies = [
  "miyin-core",
  "serde",
@@ -1936,7 +1936,7 @@ dependencies = [
 
 [[package]]
 name = "miyin-core"
-version = "0.1.0-alpha.25"
+version = "0.1.0-alpha.26"
 dependencies = [
  "dirs 7.0.0",
  "encoding_rs",
@@ -1948,13 +1948,14 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "walkdir",
+ "windows",
  "winreg",
  "zip",
 ]
 
 [[package]]
 name = "miyin-launcher"
-version = "0.1.0-alpha.25"
+version = "0.1.0-alpha.26"
 dependencies = [
  "miyin-core",
  "rfd",
@@ -1962,6 +1963,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "tempfile",
  "webview2-com",
  "windows",
  "winreg",

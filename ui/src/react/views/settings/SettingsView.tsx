@@ -46,6 +46,8 @@ export interface SettingsViewProps {
   };
   actions: {
     chooseGameDirectory: () => void;
+  /** 更改数据目录（重启后生效）。 */
+  chooseDataRoot: () => void;
     reveal: (path: string) => void;
     collectCampaign: (dir: string) => void;
     toggleSaveIsolation: (enabled: boolean) => void;
@@ -173,11 +175,18 @@ export function SettingsView(props: SettingsViewProps) {
       <section className="card panel">
         <header className="panel__head">
           <h3 className="panel__title">战役库</h3>
-          <Button onClick={() => actions.reveal(props.libraryRoot)}>打开库目录</Button>
+          <div className="panel__actions">
+            <Button variant="outline" onClick={() => actions.chooseDataRoot()}>
+              更改数据目录
+            </Button>
+            <Button onClick={() => actions.reveal(props.libraryRoot)}>打开库目录</Button>
+          </div>
         </header>
         <p className="path">{props.libraryRoot || "（未初始化）"}</p>
         <p className="hint">
-          导入的每个版本都完整保存在战役库中（位于游戏安装目录同级），与游戏目录分离。
+          导入的每个版本都完整保存在战役库中，与游戏目录分离。
+          数据目录默认在游戏安装目录同级，也可以放在任意位置（例如另一块盘）；
+          更改后需要重启启动器生效，当前这份库不会被移动。
           同一个战役可以并存多个版本，切换时只启用选中的那一份。
         </p>
       </section>

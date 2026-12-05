@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use miyin_core::campaign::metadata::PackageKind;
 use miyin_core::campaign::package::{self, PackageInspection};
 use miyin_core::library::{
-    self, Conflict, DocInfo, ImportMode, MainMapChoice, MapEntry, ModEntry, SlotView, Variant,
-    VariantChanges,
+    self, Conflict, DocInfo, ImportMode, ImportedVariant, MainMapChoice, MapEntry, ModEntry,
+    SlotView, Variant, VariantChanges,
 };
 use tauri::{Emitter, State};
 
@@ -175,39 +175,63 @@ pub(crate) fn import_package(
     name: Option<String>,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
-) -> Result<Variant, String> {
-    let inspection = package::inspect_with_password(Path::new(&path), password.as_deref())
-        .map_err(|error| error.to_string())?;
-
-    let chosen = slot
-        .filter(|value| !value.trim().is_empty())
-        .or_else(|| library::slot_for(&inspection.campaign_type).map(str::to_string))
-        .ok_or_else(|| "无法从包内识别所属战役，请手动指定".to_string())?;
-
-    // 进度事件只服务于界面上的进度条：发不出去不算失败。
-    let mut last_percent = 0u8;
-    let mut last_sent = std::time::Instant::now();
-    let mut report = move |percent: u8| {
-        if percent == last_percent && last_sent.elapsed() < std::time::Duration::from_millis(80) {
-            return;
+) -> Result<ImportedVariant, String> {
+    // 指定了槽位就不必先读一遍包：导入里还会再预检一次，这一遍纯属白读
+    // （一万个文件要 400 ms）。
+    let chosen = match slot.filter(|value| !value.trim().is_empty()) {
+        Some(slot) => slot,
+        None => {
+            let inspection = package::inspect_with_password(Path::new(&path), password.as_deref())
+                .map_err(|error| error.to_string())?;
+            library::slot_for(&inspection.campaign_type)
+                .map(str::to_string)
+                .ok_or_else(|| "无法从包内识别所属战役，请手动指定".to_string())?
         }
-        last_percent = percent;
-        last_sent = std::time::Instant::now();
-        let _ = app.emit(
+    };
+
+    let mode = mode.unwrap_or_default();
+    if mode == ImportMode::Overwrite {
+        // 覆盖更新会替换版本目录；先结束该槽位的面板，避免旧后端继续读取半套文件。
+        state.companion.stop_slot(&app, &chosen);
+    }
+    let installation = require_installation(&state)?;
+
+    // 进度事件只服务于界面上的进度条：发不出去不算导入失败。
+    // 7-Zip 刷、逐文件搬都刷得比界面快，按 80ms 节流（100% 放行，不然收尾那一下可能被吞掉）。
+    let mut last_sent: Option<std::time::Instant> = None;
+    let progress_app = app.clone();
+    let report = move |snapshot: miyin_core::progress::Snapshot| {
+        if let Some(at) = last_sent {
+            if at.elapsed() < std::time::Duration::from_millis(80) && snapshot.percent != Some(100)
+            {
+                return;
+            }
+        }
+        last_sent = Some(std::time::Instant::now());
+        let _ = progress_app.emit(
             "import://progress",
-            serde_json::json!({ "percent": percent }),
+            serde_json::json!({
+                "stage": snapshot.stage.as_str(),
+                "percent": snapshot.percent,
+                "files": snapshot.files,
+                "totalFiles": snapshot.total_files,
+                "bytes": snapshot.bytes,
+            }),
         );
     };
 
-    library::import_named_with_password_progress(
-        &state.library,
-        Path::new(&path),
-        &chosen,
-        mode.unwrap_or_default(),
-        password.as_deref(),
-        name.as_deref(),
-        &mut report,
-    )
+    miyin_core::progress::with_reporter(report, || {
+        library::import_for_installation_with(
+            &state.library,
+            &installation,
+            Path::new(&path),
+            &chosen,
+            mode,
+            password.as_deref(),
+            name.as_deref(),
+            &mut AskOnBusy,
+        )
+    })
     .map_err(|error| error.to_string())
 }
 
@@ -216,9 +240,12 @@ pub(crate) fn import_package(
 pub(crate) fn activate_variant(
     slot: String,
     variant_id: Option<String>,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
     let installation = require_installation(&state)?;
+    // 切换版本前先收掉这个战役的面板，避免它继续读着上一版的状态。
+    state.companion.stop_slot(&app, &slot);
     // 存档组由 core 的 activate 统一跟着切（所有会 activate 的路径都走它），
     // 命令层不要再切一次 —— 否则每次启用都多切一轮、多一份「还原前」备份。
     library::activation::activate_with(
@@ -236,8 +263,12 @@ pub(crate) fn activate_variant(
 /// 「全部还原」入口用它 —— 用户要一个一键把游戏目录恢复成本体状态的动作，
 /// 而不是逐个槽位点停用（历史上多装 / 半装的也能一并清掉）。不删战役库里的内容。
 #[tauri::command(async)]
-pub(crate) fn deactivate_all_campaigns(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+pub(crate) fn deactivate_all_campaigns(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, String> {
     let installation = require_installation(&state)?;
+    state.companion.stop_all(&app);
     library::activation::deactivate_with(&state.library, &installation, &mut AskOnBusy)
         .map_err(decision_error)
 }
@@ -545,9 +576,11 @@ pub(crate) fn pick_export_path(default_name: String) -> Option<String> {
 pub(crate) fn delete_variant(
     slot: String,
     variant_id: String,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
     let installation = require_installation(&state)?;
+    state.companion.stop(&app, &slot, &variant_id);
     library::remove_variant_with(
         &state.library,
         &installation,
@@ -659,6 +692,7 @@ pub(crate) fn update_variant_from_package(
     variant_id: Option<String>,
     path: String,
     password: Option<String>,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<miyin_core::library::Replaced, String> {
     let installation = require_installation(&state)?;
@@ -680,15 +714,18 @@ pub(crate) fn update_variant_from_package(
     };
 
     match target {
-        Some(id) => library::replace_variant_with(
-            &state.library,
-            &installation,
-            &slot,
-            &id,
-            Path::new(&path),
-            password.as_deref(),
-            &mut AskOnBusy,
-        ),
+        Some(id) => {
+            state.companion.stop(&app, &slot, &id);
+            library::replace_variant_with(
+                &state.library,
+                &installation,
+                &slot,
+                &id,
+                Path::new(&path),
+                password.as_deref(),
+                &mut AskOnBusy,
+            )
+        }
         None => library::import_with_password(
             &state.library,
             Path::new(&path),

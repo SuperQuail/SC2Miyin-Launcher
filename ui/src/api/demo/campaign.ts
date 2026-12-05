@@ -1,12 +1,12 @@
 // 演示后端：安装、战役库、启用 / 导入 / 导出与启动。
 import type {
   ActivationConflict,
+  CompanionRunning,
   ConvertedScnexus,
   ExportFormat,
   ExportLoss,
   ExportPreview,
   GameModEntry,
-  ImportProgress,
   Installation,
   LauncherApi,
   LibraryMod,
@@ -366,16 +366,8 @@ function demoExportPreview(
   };
 }
 
-// 演示模式下的安装进度：真后端会推 import://progress，这里照着演一遍，
-// 让进度条在 `pnpm dev` 里也看得见。
-const importProgressListeners = new Set<(progress: ImportProgress) => void>();
-
-async function playImportProgress(): Promise<void> {
-  for (const percent of [6, 18, 35, 52, 70, 88, 100]) {
-    for (const listener of importProgressListeners) listener({ percent });
-    await new Promise((resolve) => setTimeout(resolve, 55));
-  }
-}
+const demoCompanions = new Map<string, CompanionRunning>();
+const companionKey = (campaignId: string, variantId: string): string => campaignId + "/" + variantId;
 
 export const campaignDemo = {
   detectInstallation: () => delay(demoInstallation as Installation | null),
@@ -516,6 +508,9 @@ export const campaignDemo = {
   // 演示「密码」那条路：选到的就是一个加密包
   pickPackage: () => delay("D:\\Downloads\\demo-campaign-locked.zip"),
   pickPackageFolder: () => delay("D:\\Downloads\\MyCampaign"),
+  dataRootPath: async () => "D:\\Game\\BLZ\\miyin_launcher_data",
+  pickDataRoot: async () => null,
+  setDataRoot: () => delay(undefined),
   pickGameDirectory: () => delay("D:\\Game\\BLZ\\StarCraft II"),
   // 演示数据没有真实图片文件，统一返回 null，界面会退回官方美术
   variantCover: () => delay(null),
@@ -557,7 +552,6 @@ export const campaignDemo = {
   importPackageWith: (path, slot, mode, _password, name) =>
     delay(
       (() => {
-        void playImportProgress();
         const id = nextDemoCounter();
         const title = name?.trim() || "导入的战役包";
         const created = variant(
@@ -575,16 +569,9 @@ export const campaignDemo = {
           target.variants.unshift(created);
         }
         void path;
-        return created;
+        return { variant: created, warnings: [] };
       })(),
     ),
-
-  onImportProgress: async (handler) => {
-    importProgressListeners.add(handler);
-    return () => {
-      importProgressListeners.delete(handler);
-    };
-  },
 
   updateVariant: (_slot, variantId, changes) =>
     delay(
@@ -637,6 +624,31 @@ export const campaignDemo = {
     map,
     guidance: "（演示模式）已经交给星际争霸，正在加载这张地图。",
   }),
+  openCompanion: (campaignId, variantId) => {
+    const key = companionKey(campaignId, variantId);
+    const existing = demoCompanions.get(key);
+    if (existing) return delay({ url: existing.url, pid: existing.pid, reused: true });
+    const found = demoslots
+      .flatMap((slot) => slot.variants)
+      .find((item) => item.id === variantId);
+    const running: CompanionRunning = {
+      campaign_id: campaignId,
+      variant_id: variantId,
+      url: "http://127.0.0.1:39123/",
+      pid: 4242,
+      name: found?.name ?? "演示控制面板",
+    };
+    demoCompanions.set(key, running);
+    return delay({ url: running.url, pid: running.pid, reused: false });
+  },
+  showCompanion: () => delay(undefined),
+  stopCompanion: (campaignId, variantId) => {
+    demoCompanions.delete(companionKey(campaignId, variantId));
+    return delay(undefined);
+  },
+  runningCompanions: () => delay([...demoCompanions.values()].map((item) => ({ ...item }))),
+  quitLauncher: () => delay(undefined),
+  hideLauncher: () => delay(undefined),
   openMapInEditor: (_slot, _variantId, map) =>
     delay({
       editor: "D:\\Game\\BLZ\\StarCraft II\\Support64\\SC2Editor_x64.exe",

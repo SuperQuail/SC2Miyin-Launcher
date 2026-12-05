@@ -55,6 +55,8 @@ export function ImportDialog({
   onBusy?: (busy: boolean) => void;
 }) {
   const isCustomEntry = entry === "custom";
+  /** 界面上怎么称呼这一条：「改版」或「版本」（AGENTS §14.2）。 */
+  const entryNoun = isCustomEntry ? "版本" : "改版";
   const isUpdate = mode === "update";
   /** 提权闸门：导入 / 更新是写盘动作（预检那一步不拦）。 */
   const permission = usePermissionGate();
@@ -68,8 +70,6 @@ export function ImportDialog({
     onBusy?.(importing);
   }, [importing, onBusy]);
 
-
-
   /** 二次确认弹窗开着没有（高置信度被强改时）。 */
   const [overrideOpen, setOverrideOpen] = useState(false);
 
@@ -82,6 +82,7 @@ export function ImportDialog({
   const inspection: PackageInspection | null = pending?.preview.inspection ?? null;
   const preview: ImportPreview | null = pending?.preview ?? null;
   const isPatch = inspection?.kind === "patch";
+  const companionIssue = inspection?.companion_issue ?? null;
 
   /** 没有自动认出归属时才需要用户选；但**永远允许**改。 */
   const needsTarget = !isCustomEntry && pending !== null && pending.preview.slot === null;
@@ -94,7 +95,9 @@ export function ImportDialog({
    */
   const aboutBelonging = new Set(["NO_METADATA", "CAMPAIGN_IDENTIFIED", "CAMPAIGN_UNKNOWN"]);
   const shownIssues = (inspection?.issues ?? []).filter(
-    (issue) => !isCustomEntry || !aboutBelonging.has(issue.code),
+    (issue) =>
+      (!isCustomEntry || !aboutBelonging.has(issue.code)) &&
+      issue.code !== inspection?.companion_issue?.code,
   );
 
   const pendingName = inspection?.name ?? inspection?.suggested_dir_name ?? "未命名战役";
@@ -300,7 +303,8 @@ export function ImportDialog({
 
       setPending(null);
       refresh();
-      notify("success", created ? "已导入「" + created.name + "」" : "已导入");
+      notify("success", created ? "已导入「" + created.variant.name + "」" : "已导入");
+      if (created?.warnings.length) notify("info", created.warnings[0]);
       onImported(target);
     } catch (error) {
       notify("error", errorText(error));
@@ -415,7 +419,7 @@ export function ImportDialog({
                       type="button"
                       onClick={() => setPending({ ...pending, mode: "rename" })}
                     >
-                      重命名后导入（两个版本并存）
+                      重命名后导入（两个{entryNoun}并存）
                     </button>
                   </div>
                 </div>
@@ -423,21 +427,28 @@ export function ImportDialog({
             </>
           )}
 
-          {shownIssues.length > 0 && (
+          {(shownIssues.length > 0 || companionIssue) && (
             <ul className="issues">
               {shownIssues.map((issue) => (
                 <li key={issue.code} className={"issue issue--" + issue.level}>
                   {issue.message}
                 </li>
               ))}
+              {companionIssue && (
+                <li key={"companion:" + companionIssue.code} className={"issue issue--" + companionIssue.level}>
+                  {companionIssue.message}
+                  {companionIssue.hint ? ` ${companionIssue.hint}` : ""}
+                  <p className="import__note">控制面板不可用不会阻止战役内容导入。</p>
+                </li>
+              )}
             </ul>
           )}
 
           <div className="import__actions">
             {isUpdate && (
               <p className="import__note">
-                更新将<strong>先删除此版本、再安装新版本</strong>；若该版本正在启用，会先切回原版，
-                安装完成后再启用新版本。存档与补丁绑定挂在战役上，不受影响。
+                更新将<strong>先删除该{entryNoun}、再安装新的{entryNoun}</strong>；若它正在启用，会先切回原版，
+                安装完成后再重新启用。存档与补丁绑定挂在战役上，不受影响。
               </p>
             )}
             <Button onClick={() => setPending(null)}>取消</Button>

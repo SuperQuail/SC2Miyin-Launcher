@@ -66,6 +66,49 @@ pub(crate) fn set_installation(
     Ok(installation)
 }
 
+/// 当前数据目录（战役库、工具、日志、临时文件都在这下面）。
+#[tauri::command(async)]
+pub(crate) fn data_root_path(state: State<'_, AppState>) -> String {
+    state.paths.root.display().to_string()
+}
+
+/// 选一个数据目录；取消返回 null。
+#[tauri::command(async)]
+pub(crate) fn pick_data_root() -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title("选择数据目录（战役库、工具与日志都会放在这里）")
+        .pick_folder()
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
+/// 记住用户选的数据目录；**重启后生效**（库在启动时打开，运行中不搬家）。
+#[tauri::command(async)]
+pub(crate) fn set_data_root(path: Option<String>) -> Result<(), String> {
+    let dir = crate::config_dir().ok_or_else(|| "找不到配置目录（%APPDATA%）".to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|error| format!("无法创建配置目录：{error}"))?;
+    let file = dir.join("config.json");
+    let mut config = crate::load_config(&file);
+
+    match path
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+    {
+        Some(value) => {
+            let root = std::path::PathBuf::from(&value);
+            if !root.is_absolute() {
+                return Err("数据目录必须是绝对路径".into());
+            }
+            std::fs::create_dir_all(&root)
+                .map_err(|error| format!("无法创建数据目录（{}）：{error}", root.display()))?;
+            config.data_root = Some(root);
+        }
+        None => config.data_root = None,
+    }
+
+    let text = serde_json::to_string_pretty(&config).map_err(|error| error.to_string())?;
+    std::fs::write(&file, text).map_err(|error| format!("写入配置失败：{error}"))
+}
+
 /// 可选工具的清单与安装状态。
 #[tauri::command(async)]
 pub(crate) fn list_tools(state: State<'_, AppState>) -> Result<Vec<ToolStatus>, String> {

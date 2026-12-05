@@ -91,7 +91,7 @@ export function VariantEditSheet({
     >
       <p className="sheet__note">
         只改启动器记录的元数据，不动包里的原始文件 —— 随时可以改回来。
-        改名字不会改版本目录，挂在它上面的补丁不受影响。
+        改名不会改动它在库里的目录，挂在它上面的补丁不受影响。
       </p>
 
       <Field label="战役名">

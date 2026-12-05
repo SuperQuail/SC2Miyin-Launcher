@@ -1,73 +1,50 @@
 # 战役包打包指南
 
-给**包作者**看的。格式的权威定义在 [package-format.md](package-format.md) 与
-[package-format-v3.md](package-format-v3.md)，这份讲怎么把它用起来。
+> 给包作者的使用说明。权威契约见 [package-format.md](package-format.md)；控制面板细则见 [companion-launcher.md](companion-launcher.md)。
+> 新包统一写 `miyin.format: 3`；自带面板使用 companion v1。
 
----
-
-## 1. 最小可用包
-
-一个文件夹（或一个 zip），里面放地图就行：
+## 1. 最小战役包
 
 ```text
-我的战役.zip
-└── Maps/
-    └── Campaign/
-        └── void/
-            ├── 01.SC2Map
-            └── 02.SC2Map
+我的战役/
+├── metadata.json
+├── Maps/
+│   └── CustomCampaigns/
+│       └── 我的战役/
+│           ├── 01.SC2Map
+│           └── 02.SC2Map
+└── Mods/
+    └── 依赖模组.SC2Mod
 ```
 
-启动器会认出来这是**虚空之遗的改版**。认不出来的包导入时会让你选。
-
-## 2. 加元数据，让它更聪明
-
-在包根放 `metadata.json`：
+`metadata.json`：
 
 ```json
 {
-  "name": "复刻战役 · 重制",
+  "name": "我的战役",
   "author": "your-name",
-  "version": "8.1",
-  "campaign": "void",
-  "description": "改了 Marine 数值，补了终章过场",
+  "version": "1.0.0",
+  "campaign": "custom",
+  "description": "一部独立战役",
   "miyin": {
-    "format": 2,
-    "id": "scmr-terran",
-    "tags": ["重制", "剧情"],
-    "cover": "cover.png",
-    "main_map": "Maps/CustomCampaigns/我的战役/入口.SC2Map"
+    "format": 3,
+    "id": "your-name.my-campaign",
+    "tags": ["剧情"],
+    "main_map": "Maps/CustomCampaigns/我的战役/01.SC2Map"
   }
 }
 ```
 
-CCM 的老格式（`metadata.txt` 那种 `键=值`）**照样认** —— 想同时兼容两边就都放一份。
-`miyin` 是弥音自己的命名空间，别的工具会直接忽略它。
+没有元数据也能导入，但启动器无法显示作者、版本等信息，归属可能要求手动指定。地图与模组保持单文件 MPQ 或展开目录树的原形态即可。
 
-### `miyin` 里能写什么
+## 2. 把文件放到任意游戏目录
 
-| 字段 | 作用 |
-| --- | --- |
-| `format` | 扩展格式版本。**当前是 2**；写高了启动器会明确拒绝，不会猜着解析 |
-| `id` | 注册 ID。同一个战役的多个版本靠它认亲；不写就按目录名算 |
-| `tags` | 卡片上的标签 |
-| `cover` | 封面图（相对包根的路径）。不写就用官方美术 |
-| `main_map` | 自制战役的**游玩入口**地图 |
-| `mods` | 这张地图依赖哪些模组（`modid` 或模组名） |
-| `doc` | 说明文档（PDF），界面上能直接看 |
-| `kind` | `campaign`（默认）或 `patch` |
-| `overrides` | **覆盖规则**，见下一节 |
-
-## 3. 覆盖规则：把文件放到游戏目录里任意位置
-
-默认情况下启动器按"战役该在哪"来摆（`Maps/Campaign/<子目录>/`）。
-但有些东西**不属于任何战役** —— 界面 Mod、全局数值表、想在别处加一份的东西。
-这时用 `overrides`：
+格式 3 的 `overrides` 适合界面 Mod、全局数据表等非地图文件：
 
 ```json
 {
   "miyin": {
-    "format": 2,
+    "format": 3,
     "overrides": [
       { "from": "extra/Interfaces", "to": "Interfaces" },
       { "from": "tweaks/UnitData.SC2Mod", "to": "Mods" },
@@ -77,61 +54,121 @@ CCM 的老格式（`metadata.txt` 那种 `键=值`）**照样认** —— 想同
 }
 ```
 
-三种写法：
+- 只写 `from`：覆盖游戏目录里的同一相对路径。
+- 写 `to`：源内容整体落到该目录，文件名保留。
+- 第一条命中生效；具体规则放前面。
+- 不能用 `..`、盘符或绝对路径。覆盖前启动器会备份并展示预演。
 
-| 写法 | 效果 |
-| --- | --- |
-| `{ "from": "说明.txt" }` | **原样覆盖**游戏目录里的同一个相对路径（这里是 `说明.txt`） |
-| `{ "from": "tweaks/UnitData.SC2Mod", "to": "Mods" }` | 落到 `Mods/UnitData.SC2Mod` |
-| `{ "from": "extra/Interfaces", "to": "Interfaces" }` | `extra/Interfaces` 底下的东西整体落到 `Interfaces/` 那一层 |
+## 3. 自带控制面板：完整示例
 
-**`to` 一律当目录**（文件会保住自己的文件名）。三条边界：
-
-1. **第一条命中的规则生效** —— 更具体的写前面。
-2. 落点**必须在游戏目录之内**，不能有 `..` 或盘符，出目录会被拒绝。
-3. 覆盖别的文件**会被记账**：启动器先把原文件备份进 `data/backup/`，
-   切回原版时原样还原。你不用自己写"备份说明"。
-
-> 铺盘前启动器会**先把这次会动哪些文件摆给你看**（新增/覆盖/接管/删除各几项），
-> 你点确认它才动。
-
-## 4. 地图与模组的两种形态都行
+### 3.1 目录
 
 ```text
-单文件   01.SC2Map                     一个 MPQ 文件
-展开树   01.SC2Map/Base.SC2Data/...    编辑器里"存成组件"之后的样子
+我的面板战役/
+├── metadata.json
+├── package.json
+├── content/
+│   ├── Maps/CustomCampaigns/我的面板战役/…
+│   └── Mods/…
+├── launcher/
+│   ├── server.py
+│   └── ui/dist/
+│       ├── index.html
+│       └── assets/…
+├── runtime/python/python.exe
+└── docs/说明.pdf
 ```
 
-两种都能导入，导入后会**保持原形态**落盘。
+`metadata.json`：
 
-## 5. 打包时的几个坑
-
-- **别把 `Maps/` 或 `Mods/` 上面再套一层目录**（比如 `我的战役/Maps/…`）。
-  套了就按"任意分类目录"处理，只取文件名，游戏可能扫不到。
-- **元数据放包根**。放在 `Maps/Campaign/void/` 那种深处，启动器会去找，
-  但别的工具多半认不出。
-- **自制战役的地图要放在 `Maps/CustomCampaigns/<你的名字>/`** ——
-  放进 `Maps/Campaign/` 会污染官方目录，而且游戏不会把它当自制战役列出来。
-- **不要打包游戏本体文件**。包里出现 `SC2Data/` 这类内容时想清楚：
-  那是"覆盖游戏资源"，属于高级用法，用户会看到明确的警告。
-- 大包没问题（几百 MB 常见），但**每个文件都会被记账**，别塞几万个碎文件。
-
-## 6. 导入之后
-
-启动器把包解到自己的库里（`data/campaigns/<战役>/<版本>/`），
-**启用**的时候才往游戏目录铺。所以：
-
-- 同一个战役可以**同时留好几个版本**，随时切；
-- 切版本不需要重新导入；
-- 停用会把铺进去的文件撤掉、把被覆盖的官方文件还原。
-
-## 7. 想验证一下？
-
-```bash
-# 装完依赖后
-pnpm -C ui dev          # 浏览器演示模式
-cargo run -p miyin-launcher
+```json
+{
+  "name": "我的面板战役",
+  "author": "your-name",
+  "version": "1.0.0",
+  "campaign": "custom",
+  "miyin": {
+    "format": 3,
+    "id": "your-name.panel-campaign",
+    "main_map": "Maps/CustomCampaigns/我的面板战役/01.SC2Map",
+    "companion": { "version": 1, "manifest": "package.json" }
+  }
+}
 ```
 
-导入时如果哪里不对，启动器会给出**具体到文件**的提示（zip 越界、体积超限、
-落点出目录、格式版本太新……），照提示改就行。
+`package.json`：
+
+```json
+{
+  "content": { "root": "content" },
+  "launcher": { "dir": "launcher", "ui": "launcher/ui/dist" },
+  "panel": {
+    "command": [
+      "runtime/python/python.exe",
+      "-B",
+      "launcher/server.py",
+      "--host", "127.0.0.1",
+      "--port", "{port}"
+    ],
+    "cwd": ".",
+    "url": "http://127.0.0.1:{port}/",
+    "health": { "path": "/api/health", "expect": { "ok": true } },
+    "ready_timeout_ms": 45000
+  },
+  "runtime": { "kind": "portable-python", "root": "runtime", "required": true },
+  "requirements": { "os": ["windows"], "arch": ["x64"], "network": false }
+}
+```
+
+### 3.2 路径规则
+
+- 所有相对路径都从**版本目录**开始，不是从 `package.json` 所在子目录或 `panel.cwd` 开始。
+- `content.root: "."` 表示版本目录；通常建议像示例一样单独使用 `content/`，避免把面板文件混进安装边界。
+- `launcher.ui` 直接写 `launcher/ui/dist`，不要写成相对 `launcher.dir` 的 `ui/dist`；该目录必须有 `index.html`。
+- `runtime.root` 只用于校验和诊断，启动器不会自动改命令；解释器路径仍要写在 `panel.command`。
+- 唯一占位符是 `{port}`。URL 只能是 `http://127.0.0.1:{port}/...`，不能写死端口或使用其它主机。
+
+### 3.3 后端必须满足
+
+- 提供 `GET /api/health`，返回 HTTP 200 和 JSON；响应须包含 `expect` 声明的对象子集。
+- 只监听 `127.0.0.1`，校验 Host 匹配自身回环 origin。
+- 对 POST 等非安全方法校验 Origin 精确匹配自身 origin；健康 GET 豁免。
+- 不写游戏目录，不执行安装脚本，不依赖弥音私有 IPC。
+- 运行数据写在版本目录内，不要把本机绝对路径写进清单。
+
+## 4. 静态预检与安装
+
+导入时启动器只做静态检查，不启动面板：
+
+- 面板版本、清单、UI、运行时或系统要求有问题：给出 `companion_issue` 警告，内容仍可安装，但面板入口不可用。
+- `content.root` 缺失、非法或越界：阻断安装，因为启动器无法确定哪些文件可以进入游戏目录。
+- 面板能否真正启动、健康检查是否通过，要到用户打开面板时才知道。
+
+因此不要把“导入成功”当成“面板已通过运行测试”。发布前必须在干净环境完成一次导入、激活、打开和结束面板的验证。
+
+## 5. 用户打开面板时会发生什么
+
+- 未激活版本不能打开面板；先启用该版本。
+- 弥音分配临时端口，每 200 ms 检查健康状态；超时或进程退出会结束整棵进程树并报错，不自动重试。
+- 同一版本同时只允许一个后端；重复打开会复用原进程和端口。
+- 启动期间点「结束」会取消启动并收回进程，不会留下后台进程。
+- 关闭窗口只是收起，后端继续运行；切版本、停用、删除或退出启动器会结束后端。
+- 面板以跨源 iframe 嵌入。导航回调允许本地 `/panel.html` 外壳 Origin 与本次 backend Origin；Wry 不区分顶层和 iframe，所以 backend Origin 也可被顶层导航。iframe sandbox 不含 `allow-top-navigation`，防止面板逃离外壳；其它导航与新窗口一律拒绝。只有顶栏显式「在浏览器打开」按钮会调用系统浏览器。
+
+## 6. 导出与发布
+
+- 需要保留控制面板时，选择**弥音包格式**。载荷平铺到包根，非载荷资产按版本目录相对路径保留；清单的 `content.root` 会重写为 `"."`。
+- 导出会排除载荷源、根元数据、封面/说明源与 `.miyin-companion.log`；`Config/`、`Runs/`、缓存不会自动排除，发布前须清理或确认。
+- 星际枢纽兼容包不保留 companion；导出预览会列出这项损失。资产重名或文件/目录前缀冲突会导致导出失败。
+- 导出后再导入一次，确认 `content.root`、`launcher.ui/index.html`、运行时和健康检查仍有效。
+
+## 7. 发布前检查清单
+
+1. `metadata.json` 与 `package.json` 都是合法 UTF-8 JSON，`miyin.format` 为 `3`。
+2. companion 指针为 `{ "version": 1, "manifest": "package.json" }`。
+3. `content.root` 存在且只含游戏内容；地图依赖的 `Mods/` 子目录未被拍平。
+4. `launcher.dir` 存在，`launcher.ui/index.html` 与引用资源已构建并打包。
+5. `runtime.required=true` 时运行时目录存在；命令中的解释器路径正确。
+6. 健康检查返回 JSON 对象子集，Origin/Host 校验已实现。
+7. 命令是 argv，不含 shell、`.bat` 或 `.cmd` 入口，所有路径都在版本目录内。
+8. 真机验证：导入 → 激活 → 打开 → 收起 → 再次打开 → 结束，确认没有残留进程。

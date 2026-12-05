@@ -2,7 +2,8 @@ import { useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import { formatBytes, slotArt } from "../../api/art";
 import { api } from "../../api/bridge";
-import type { SlotView, Variant } from "../../api/types";
+import type { CompanionRunning, SlotView, Variant } from "../../api/types";
+import { Button } from "../ui";
 import "./variant-card.css";
 
 /**
@@ -12,6 +13,25 @@ import "./variant-card.css";
  *
  * 包内自带封面（data URL）；没有就用该战役的官方美术。
  */
+/** 按钮禁用时说明原因；能点时不给悬停提示，省得与按钮文案重复。 */
+function companionIssue(variant: Variant): string | undefined {
+  const companion = variant.companion;
+  if (!companion) return undefined;
+  if (companion.error?.trim()) return companion.error.trim();
+  if (companion.version !== 1) {
+    return companion.version == null
+      ? "控制面板声明缺少契约版本（当前支持 v1）"
+      : `控制面板契约版本为 v${companion.version}，当前仅支持 v1`;
+  }
+  return undefined;
+}
+
+/** 按钮禁用时说明原因；能点时不给悬停提示，省得与按钮文案重复。 */
+function companionHint(variant: Variant, active: boolean): string | undefined {
+  if (!variant.companion) return "这个版本没有自带控制面板";
+  return companionIssue(variant) ?? (active ? undefined : "先启用该版本，再进入控制面板");
+}
+
 export function VariantCard({
   slot,
   variant,
@@ -21,6 +41,10 @@ export function VariantCard({
   onActivate,
   onDrop,
   onMenu,
+  onCompanion,
+  onCompanionBrowser,
+  companionRunning,
+  onCompanionStop,
 }: {
   slot: SlotView;
   /** null 表示「原版战役」这张卡片。 */
@@ -32,6 +56,14 @@ export function VariantCard({
   onActivate: () => void;
   onDrop: () => void;
   onMenu: (event: ReactMouseEvent) => void;
+  /** 在启动器里打开战役自带的控制面板；没有面板的版本不传。 */
+  onCompanion?: () => void;
+  /** 在系统浏览器里打开同一个控制面板。 */
+  onCompanionBrowser?: () => void;
+  /** 这个版本的面板后端正在跑；null = 没在跑。 */
+  companionRunning?: CompanionRunning | null;
+  /** 结束这个版本的面板后端（「后端运行中」那一行的「结束」）。 */
+  onCompanionStop?: () => void;
 }) {
   const [customCover, setCustomCover] = useState<string | null>(null);
   const variantId = variant?.id ?? "";
@@ -59,6 +91,7 @@ export function VariantCard({
   const cover = customCover ?? slotArt(slot.slug);
   const coverStyle = cover ? { backgroundImage: "url(" + cover + ")" } : undefined;
   const title = isVanilla ? "原版战役" : (variant?.name ?? "");
+  const unavailable = variant ? companionIssue(variant) : undefined;
 
   const meta = (() => {
     if (!variant) return "暴雪官方战役";
@@ -99,6 +132,54 @@ export function VariantCard({
           {title}
         </h4>
         <p className="variant__meta">{meta}</p>
+        {/* 只有自带控制面板的版本才给入口；没有面板的战役不该出现「进入启动器」按钮。 */}
+        {variant && variant.companion && (
+          <div className="variant__companion">
+            <Button
+              variant="tonal"
+              disabled={!active}
+              title={companionHint(variant, active)}
+              onClick={(event) => {
+                event.stopPropagation();
+                onCompanion?.();
+              }}
+            >
+              {companionRunning ? "回到自定义启动器" : "进入自定义启动器"}
+            </Button>
+            {variant.companion && (
+              <Button
+                variant="outline"
+                disabled={!active}
+                title={companionHint(variant, active)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onCompanionBrowser?.();
+                }}
+              >
+                进入浏览器控制面板
+              </Button>
+            )}
+            {unavailable && <p className="variant__meta">{unavailable}</p>}
+          </div>
+        )}
+        {companionRunning && (
+          <div className="variant__status">
+            <span className="variant__status-dot" aria-hidden="true" />
+            <span className="variant__status-text" title={companionRunning.url}>
+              后端运行中 · {companionRunning.url.replace(/^https?:\/\//, "")}
+            </span>
+            <button
+              type="button"
+              className="variant__status-end"
+              onClick={(event) => {
+                event.stopPropagation();
+                onCompanionStop?.();
+              }}
+            >
+              结束
+            </button>
+          </div>
+        )}
         {variant && variant.tags.length > 0 && (
           <p className="variant__tags">
             {variant.tags.map((tag) => (

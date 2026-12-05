@@ -55,6 +55,35 @@ export interface Variant {
   declared_mods: string[];
   /** 版本自带的说明文档（PDF）；没有就是 null。 */
   doc: string | null;
+  /** 战役自带控制面板的声明；没有就是 null。 */
+  companion?: CompanionInfo | null;
+}
+
+/** 战役自带控制面板的指针（清单在版本目录里）。 */
+export interface CompanionInfo {
+  version: number;
+  manifest: string | null;
+  /** 静态预检或契约解析失败时的不可用原因；null / 缺省表示可用。 */
+  error?: string | null;
+}
+
+/** 控制面板启动结果。 */
+export interface CompanionLaunch {
+  url: string;
+  /** 面板进程号（排障用）。 */
+  pid: number;
+  /** 复用了已经在跑的后端（没有重新启动进程）。 */
+  reused: boolean;
+}
+
+/** 一个正在跑的面板后端（卡片上的「后端运行中」那一行）。 */
+export interface CompanionRunning {
+  campaign_id: string;
+  variant_id: string;
+  url: string;
+  pid: number;
+  /** 版本显示名（退出确认框里给人看）。 */
+  name: string;
 }
 
 /** 一个官方资料片槽位。 */
@@ -116,6 +145,8 @@ export interface PackageInspection {
   entry_count: number;
   unpacked_bytes: number;
   issues: HealthIssue[];
+  /** 控制面板的静态预检警告；不阻止战役内容安装。 */
+  companion_issue?: HealthIssue | null;
 }
 
 /** 启动器后端能力。 */
@@ -213,11 +244,6 @@ export interface ImportPreview {
 
 /** 导入方式。 */
 export type ImportMode = "rename" | "overwrite";
-
-/** 安装进度：后端在解压 / 落盘时推送，percent 为 0–100。 */
-export interface ImportProgress {
-  percent: number;
-}
 
 /** 库里的一个补丁。 */
 /** 战役资料 JSON（docs/campaign-profile.md）。除 title 外均可省略。 */
