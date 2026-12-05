@@ -252,6 +252,22 @@ html[data-style="ring"] .campaignbar__field button {
   border-radius: var(--radius-sm);
 }
 
+/* 自制战役信息条：Ring 下是直角、不模糊的工程面板 */
+html[data-style="ring"] .campaigns-custom .banner {
+  border-radius: 0;
+  border-color: var(--outline);
+  background-image: none;
+  backdrop-filter: none;
+}
+
+html[data-style="ring"] .campaigns-custom .banner:not(.banner--cover) {
+  background-color: var(--surface-1);
+}
+
+html[data-style="ring"] .campaigns-custom .banner__scrim {
+  backdrop-filter: none;
+}
+
 html[data-style="ring"] .ct {
   border-color: var(--outline);
   border-radius: var(--radius-lg);

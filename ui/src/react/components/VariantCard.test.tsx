@@ -73,19 +73,20 @@ async function mount(companion: Variant["companion"]): Promise<HTMLElement> {
 }
 
 describe("控制面板不可用原因", () => {
-  it("静态预检失败时禁用两个入口并显示原因", async () => {
+  it("静态预检失败时入口保持可点，并显示原因", async () => {
     const host = await mount({ version: 1, manifest: null, error: "清单不存在" });
     const buttons = [...host.querySelectorAll<HTMLButtonElement>(".variant__companion button")];
     expect(buttons).toHaveLength(2);
-    expect(buttons.every((button) => button.disabled)).toBe(true);
+    // 278e90a 起不再静默禁用：点得动，失败原因才看得见（由打开面板时报出来）
+    expect(buttons.every((button) => button.disabled)).toBe(false);
     expect(buttons.every((button) => button.title === "清单不存在")).toBe(true);
     expect(host.textContent).toContain("清单不存在");
   });
 
-  it("契约版本不是 v1 时禁用并说明支持的版本", async () => {
+  it("契约版本不是 v1 时入口保持可点并说明支持的版本", async () => {
     const host = await mount({ version: 2, manifest: "package.json", error: null });
     const button = host.querySelector<HTMLButtonElement>(".variant__companion button");
-    expect(button?.disabled).toBe(true);
+    expect(button?.disabled).toBe(false);
     expect(button?.title).toContain("仅支持 v1");
     expect(host.textContent).toContain("v2");
   });

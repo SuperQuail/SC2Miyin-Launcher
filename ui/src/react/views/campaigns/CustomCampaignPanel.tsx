@@ -6,6 +6,7 @@ import { errorText } from "../../../api/errors";
 import type { DocInfo, MainMapChoice, MapEntry, ModEntry, Variant } from "../../../api/types";
 import { copyText } from "../../lib/clipboard";
 import { usePermissionGate } from "../../state/usePermission";
+import { Button, Sheet } from "../../ui";
 import type { CampaignMenuItem } from "./host";
 import "./custom-campaign.css";
 
@@ -50,6 +51,8 @@ export function CustomCampaignPanel({
   const [cover, setCover] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  /** 已选好、等用户确认覆盖的压缩包路径。 */
+  const [updatePath, setUpdatePath] = useState<string | null>(null);
   const [keyword, setKeyword] = useState("");
   /** 折叠起来的章节；默认全展开。 */
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -152,6 +155,42 @@ export function CustomCampaignPanel({
     }
   }
 
+  /** 选一个压缩包，先问一句再覆盖当前版本。 */
+  async function pickUpdatePackage(): Promise<void> {
+    try {
+      const path = await api.pickPackage();
+      if (!path) return;
+      setUpdatePath(path);
+    } catch (error) {
+      notify("error", errorText(error));
+    }
+  }
+
+  /** 用户确认覆盖：删旧装新；面板数据由后端带过去。 */
+  async function confirmUpdate(): Promise<void> {
+    const path = updatePath;
+    if (!path) return;
+    setUpdatePath(null);
+    setBusy(true);
+    try {
+      const result = await permission.run(
+        () => api.updateVariantFromPackage(slot, variant.id, path),
+        {
+          op: "update_variant_from_package",
+          args: { slot, variantId: variant.id, path },
+        },
+      );
+      await load();
+      refresh();
+      notify("success", result ? "已更新「" + result.variant.name + "」" : "已更新");
+      if (result && result.warnings.length > 0) notify("info", result.warnings[0]);
+    } catch (error) {
+      notify("error", errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /** 把某张地图设为主地图。 */
   async function markAsMain(map: MapEntry): Promise<void> {
     setBusy(true);
@@ -218,7 +257,7 @@ export function CustomCampaignPanel({
           否则一个自制战役配着虚空之遗的图，纯属张冠李戴。
         */}
         <header
-          className="banner"
+          className={"banner" + (cover ? " banner--cover" : "")}
           style={cover ? { backgroundImage: "url(" + cover + ")" } : undefined}
         >
           <div className="banner__scrim" />
@@ -235,6 +274,15 @@ export function CustomCampaignPanel({
                 查看说明
               </button>
             )}
+            <button
+              className="btn btn-text banner__btn"
+              type="button"
+              disabled={busy || loading}
+              title="用新的压缩包替换这个版本的文件；面板数据会保留"
+              onClick={() => void pickUpdatePackage()}
+            >
+              更新战役包
+            </button>
             {/*
               **这个按钮显示的是"现在的状态"，不是"点了会发生什么"** ——
               绿=开着、灰=关着；动作写在 title 里。
@@ -374,6 +422,27 @@ export function CustomCampaignPanel({
           ))}
         </div>
       </div>
+
+      {/* 用压缩包覆盖当前版本：先把后果说清楚，再动手 */}
+      {updatePath && (
+        <Sheet
+          title={"更新「" + variant.name + "」？"}
+          onClose={() => setUpdatePath(null)}
+          actions={
+            <>
+              <Button onClick={() => setUpdatePath(null)}>取消</Button>
+              <Button variant="primary" onClick={() => void confirmUpdate()}>
+                覆盖更新
+              </Button>
+            </>
+          }
+        >
+          <p className="sheet__text">
+            将用所选压缩包覆盖当前版本的文件。
+            <strong>面板数据（.miyin-data）会保留。</strong>
+          </p>
+        </Sheet>
+      )}
     </section>
   );
 }
