@@ -75,6 +75,12 @@ pub fn extract_to_with_password(
         .map(|item| (item.name.clone(), item.is_dir))
         .collect();
 
+    // 逐文件铺放时没有 7-Zip 的百分比，能报的只有真实做完了多少 —— 界面靠它显示
+    // 「已完成 N / M 个文件」，没有就停在不确定态，绝不编一个百分比出来。
+    let total_files = listing.iter().filter(|(_, is_dir)| !is_dir).count() as u64;
+    let mut files = 0u64;
+    let mut bytes = 0u64;
+
     for (index, (name, is_dir)) in listing.into_iter().enumerate() {
         let Some(relative) = safe_entry_path(&name) else {
             continue;
@@ -95,9 +101,19 @@ pub fn extract_to_with_password(
 
         archive.copy_to(index, &target)?;
         stats.files += 1;
-        stats.bytes += std::fs::metadata(&target)
+        let size = std::fs::metadata(&target)
             .map(|meta| meta.len())
             .unwrap_or(0);
+        stats.bytes += size;
+        files += 1;
+        bytes += size;
+        crate::progress::report(crate::progress::Snapshot {
+            percent: None,
+            files,
+            total_files,
+            bytes,
+            stage: crate::progress::Stage::Install,
+        });
         match extension_of(&stripped).as_str() {
             "sc2map" => stats.maps += 1,
             "sc2mod" => stats.mods += 1,

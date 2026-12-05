@@ -27,8 +27,29 @@ const importPackageWith = vi.fn<
 >();
 const pickPackage = vi.fn<() => Promise<string | null>>();
 
+/** 进度订阅的处理器：测试里手动喂事件，验证「后端报进度 → 底部进度条」。 */
+const progressHandlers = vi.hoisted(
+  () =>
+    new Set<
+      (event: { percent?: number | null; files?: number; totalFiles?: number; bytes?: number }) => void
+    >(),
+);
+
 vi.mock("../../../api/bridge", () => ({
   api: {
+    onImportProgress: (
+      handler: (event: {
+        percent?: number | null;
+        files?: number;
+        totalFiles?: number;
+        bytes?: number;
+      }) => void,
+    ) => {
+      progressHandlers.add(handler);
+      return Promise.resolve(() => {
+        progressHandlers.delete(handler);
+      });
+    },
     prepareImport: (path: string, entry?: string, password?: string | null) =>
       prepareImport(path, entry, password),
     importPackageWith: (
@@ -141,6 +162,7 @@ beforeEach(() => {
   pickPackage.mockReset();
   notify.mockClear();
   onInstalled.mockClear();
+  progressHandlers.clear();
 });
 
 /** 让 hook 里的异步（预检、安装）跑完。 */
@@ -332,6 +354,50 @@ describe("批量安装", () => {
     });
     await clickPrimary();
     expect(importPackageWith).toHaveBeenCalledWith("one.zip", "hots", "rename", null, null);
+  });
+});
+
+describe("安装进度", () => {
+  it("导入时页面底部出现进度条：百分比 → 100% → 收起", async () => {
+    prepareImport.mockImplementation(async (path) => preview(path, "hots", "大包"));
+    let finish: ((value: ImportedVariant) => void) | undefined;
+    importPackageWith.mockImplementation(
+      () =>
+        new Promise<ImportedVariant>((resolve) => {
+          finish = resolve;
+        }),
+    );
+
+    await mount(["big.zip"]);
+    expect(document.querySelector(".install__progress"), "还没开始导入，不该有进度条").toBeNull();
+
+    await clickPrimary();
+    const bar = document.querySelector(".install__progress");
+    expect(bar, "导入开始后底部要有进度条").not.toBeNull();
+    expect(bar?.querySelector(".progress--indeterminate"), "还没收到进度：不确定态").not.toBeNull();
+    expect(bar?.textContent).toContain("正在导入「大包」");
+
+    // 后端报来解压百分比
+    await act(async () => {
+      for (const handler of progressHandlers) handler({ percent: 42 });
+    });
+    expect(document.querySelector(".install__progress")?.textContent).toContain("42%");
+
+    // 装完了：100% 的收尾状态
+    await act(async () => {
+      finish?.({ variant, warnings: [] });
+    });
+    await flush();
+    expect(document.querySelector(".install__progress")?.textContent).toContain("导入完成");
+    expect(
+      document.querySelector(".install__progress [role='progressbar']")?.getAttribute("aria-valuenow"),
+    ).toBe("100");
+
+    // 停留一会儿再收起（LINGER_MS = 1500）
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1700));
+    });
+    expect(document.querySelector(".install__progress"), "结束后要收起").toBeNull();
   });
 });
 

@@ -4,9 +4,11 @@ import { slotArt } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
 import type { ImportMode, ImportPreview, SlotView } from "../../../api/types";
+import { useImportProgress } from "../../state/useImportProgress";
 import { usePermissionGate } from "../../state/usePermission";
 import { PasswordSheet } from "../campaigns/PasswordSheet";
-import { Button, Choice, Field, Progress } from "../../ui";
+import { Button, Choice, Field } from "../../ui";
+import { ImportProgressBar } from "./ImportProgressBar";
 import "./install.css";
 
 /** 一个待安装的包（一行 = 单包那张卡片 / 清单里的一行）。 */
@@ -105,8 +107,15 @@ export function InstallView({
   const rowSeq = useRef(0);
   const [mode, setMode] = useState<ImportMode>("overwrite");
   const [checking, setChecking] = useState(false);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 正在装哪个包、批量里排第几 —— 底部进度条上那行字。 */
+  const [progressLabel, setProgressLabel] = useState<{
+    name: string;
+    count: number;
+    total: number;
+  } | null>(null);
+  /** 当前这个包自己的安装进度；结束时停一会儿再收起。 */
+  const importProgress = useImportProgress();
   /** 正在问密码的那一行（`wrong` = 上一次填的密码不对）。 */
   const [asking, setAsking] = useState<{ id: number; wrong: boolean } | null>(null);
 
@@ -234,7 +243,6 @@ export function InstallView({
     }
 
     setBusy(true);
-    setProgress({ done: 0, total: queue.length });
     const failures: string[] = [];
     let installed = 0;
     let lastSlot = "";
@@ -244,7 +252,6 @@ export function InstallView({
       for (let index = 0; index < queue.length; index += 1) {
         const row = queue[index];
         const name = customName(row) ?? autoName(row);
-        setProgress({ done: index, total: queue.length });
 
         if (!row.preview) {
           const why = row.error ?? "校验未通过";
@@ -267,6 +274,8 @@ export function InstallView({
 
         try {
           const custom = customName(row);
+          setProgressLabel({ name, count: index + 1, total: queue.length });
+          importProgress.reset();
           await permission.run(
             () => api.importPackageWith(row.path, row.target, mode, row.password, custom),
             {
@@ -278,16 +287,16 @@ export function InstallView({
           lastSlot = row.target;
           lastName = name;
           patch(row.id, { state: "ok", failure: null });
+          importProgress.settle("done");
         } catch (error) {
           const why = errorText(error);
           failures.push(name + "：" + why);
           patch(row.id, { state: "failed", failure: why });
+          importProgress.settle("failed");
         }
-        setProgress({ done: index + 1, total: queue.length });
       }
     } finally {
       setBusy(false);
-      setProgress(null);
     }
 
     if (failures.length === 0) {
@@ -391,14 +400,6 @@ export function InstallView({
               <Button variant="text" disabled={busy} onClick={() => void addFolder()}>
                 ＋ 从文件夹
               </Button>
-              {progress && (
-                <Progress
-                  value={progress.done}
-                  max={progress.total}
-                  label="正在导入"
-                  detail={progress.done + " / " + progress.total}
-                />
-              )}
             </div>
             <Button
               variant="primary"
@@ -421,6 +422,22 @@ export function InstallView({
           onCancel={() => setAsking(null)}
           onSubmit={unlock}
         />
+      )}
+
+      {/* 导入进度：钉在页面底部，导入进行时出现，结束停一会儿再收起（useImportProgress 管） */}
+      {(busy || importProgress.outcome !== null) && progressLabel && (
+        <div className="install__progress-rail">
+          <ImportProgressBar
+            percent={importProgress.percent}
+            files={importProgress.files}
+            totalFiles={importProgress.totalFiles}
+            bytes={importProgress.bytes}
+            outcome={importProgress.outcome}
+            label={"正在导入「" + progressLabel.name + "」"}
+            count={progressLabel.count}
+            total={progressLabel.total}
+          />
+        </div>
       )}
     </div>
   );

@@ -25,6 +25,7 @@ import type {
   GameModEntry,
   ImportPreview,
   ImportedVariant,
+  ImportProgressEvent,
   CampaignHotkeyEntry,
   CampaignUnit,
   HotkeyEntry,
@@ -247,9 +248,9 @@ const desktop: LauncherApi = {
     listen<UpdateProgress>("update://progress", (event) => handler(event.payload)),
   onUpdateLog: async (handler) =>
     listen<string>("update://log", (event) => handler(event.payload)),
-  // 后端目前不发这个事件；订阅本身不报错，进度条停在不确定态。
+  // 解压阶段报 7-Zip 的百分比，铺放阶段报已完成文件数；事件来不了时界面停在不确定态。
   onImportProgress: async (handler) =>
-    listen<{ percent?: number }>("import://progress", (event) => handler(event.payload)),
+    listen<ImportProgressEvent>("import://progress", (event) => handler(event.payload)),
 };
 
 /** 当前可用的后端实现。 */

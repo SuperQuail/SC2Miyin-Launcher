@@ -6,6 +6,36 @@ use crate::library::{
 };
 
 #[test]
+fn import_reports_progress_and_finishes_at_100() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    let fixture = fixture();
+    let updates = Rc::new(RefCell::new(Vec::new()));
+    let sink = updates.clone();
+    let path = package(
+        &fixture,
+        "progress.zip",
+        "进度包",
+        &["01.SC2Map", "02.SC2Map"],
+    );
+
+    crate::progress::with_reporter(
+        move |snapshot| sink.borrow_mut().push(snapshot),
+        || import(&fixture.library, &path, "wol", ImportMode::Rename),
+    )
+    .expect("import");
+
+    let updates: Vec<_> = updates.borrow().clone();
+    assert!(!updates.is_empty(), "解压过程要报进度");
+    assert_eq!(
+        updates.last().and_then(|snapshot| snapshot.percent),
+        Some(100),
+        "解压结束要报到 100%"
+    );
+}
+
+#[test]
 fn slots_follow_official_release_order() {
     let fixture = fixture();
     let slugs: Vec<String> = fixture

@@ -115,6 +115,16 @@ export interface ImportedVariant {
   warnings: string[];
 }
 
+/** 导入进度：解压阶段有百分比，铺放阶段只有已完成文件数。 */
+export interface ImportProgressEvent {
+  /** 7-Zip 报的解压百分比（0–100）；目录导入没有这一项。 */
+  percent?: number | null;
+  /** 已落盘文件数 / 清单里的文件总数。 */
+  files?: number;
+  totalFiles?: number;
+  bytes?: number;
+}
+
 export interface LauncherApi {
   detectInstallation(): Promise<Installation | null>;
   /** 拉起（或复用）管理员助手；返回是否已就绪（用户取消 UAC 时是 false）。 */
@@ -328,8 +338,8 @@ export interface LauncherApi {
   openUrl(url: string): Promise<void>;
   /** 订阅下载进度，返回取消订阅的函数。 */
   onUpdateProgress(handler: (progress: UpdateProgress) => void): Promise<() => void>;
-  /** 订阅战役包安装进度（0–100）。后端没有这个事件时可以不实现，进度条停在不确定态。 */
-  onImportProgress?(handler: (event: { percent?: number }) => void): Promise<() => void>;
+  /** 订阅战役包安装进度。后端没有这个事件时可以不实现，进度条停在不确定态。 */
+  onImportProgress?(handler: (event: ImportProgressEvent) => void): Promise<() => void>;
   /** 列出版本里的地图。 */
   variantMaps(slot: string, variantId: string): Promise<MapEntry[]>;
   /** 列出版本里的模组与挂载状态。 */

@@ -10,7 +10,7 @@ use miyin_core::library::{
     self, Conflict, DocInfo, ImportMode, ImportedVariant, MainMapChoice, MapEntry, ModEntry,
     SlotView, Variant, VariantChanges,
 };
-use tauri::State;
+use tauri::{Emitter, State};
 
 use crate::{
     AppState, decision_error, installed_target, lock_error, platform::AskOnBusy,
@@ -190,16 +190,42 @@ pub(crate) fn import_package(
         state.companion.stop_slot(&app, &chosen);
     }
     let installation = require_installation(&state)?;
-    library::import_for_installation_with(
-        &state.library,
-        &installation,
-        Path::new(&path),
-        &chosen,
-        mode,
-        password.as_deref(),
-        name.as_deref(),
-        &mut AskOnBusy,
-    )
+
+    // 进度事件只服务于界面上的进度条：发不出去不算导入失败。
+    // 7-Zip 刷得比界面快，按 80ms 节流（100% 放行，不然收尾那一下可能被吞掉）。
+    let mut last_sent: Option<std::time::Instant> = None;
+    let progress_app = app.clone();
+    let report = move |snapshot: miyin_core::progress::Snapshot| {
+        if let Some(at) = last_sent {
+            if at.elapsed() < std::time::Duration::from_millis(80) && snapshot.percent != Some(100)
+            {
+                return;
+            }
+        }
+        last_sent = Some(std::time::Instant::now());
+        let _ = progress_app.emit(
+            "import://progress",
+            serde_json::json!({
+                "percent": snapshot.percent,
+                "files": snapshot.files,
+                "totalFiles": snapshot.total_files,
+                "bytes": snapshot.bytes,
+            }),
+        );
+    };
+
+    miyin_core::progress::with_reporter(report, || {
+        library::import_for_installation_with(
+            &state.library,
+            &installation,
+            Path::new(&path),
+            &chosen,
+            mode,
+            password.as_deref(),
+            name.as_deref(),
+            &mut AskOnBusy,
+        )
+    })
     .map_err(|error| error.to_string())
 }
 

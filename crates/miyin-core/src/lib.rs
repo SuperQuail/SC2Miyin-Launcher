@@ -20,6 +20,7 @@ pub mod hub;
 pub mod library;
 pub mod net;
 pub mod platform;
+pub mod progress;
 pub mod safety;
 pub mod saves;
 pub mod sc2;
