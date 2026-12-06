@@ -53,6 +53,16 @@ export interface ToolRelease {
   has_asset: boolean;
 }
 
+/** 内置 7-Zip 的诊断结果（设置页「诊断修复」）。 */
+export interface SevenZipStatus {
+  /** 现在能不能用。 */
+  ok: boolean;
+  /** 一行一项的检查结果：结论 → 每个候选目录 → 日志。 */
+  checks: string[];
+  /** 可用时的 7z.exe 路径。 */
+  console: string | null;
+}
+
 /** 自动安装可选工具的结果。 */
 export interface ToolEnsure {
   id: string;

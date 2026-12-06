@@ -27,6 +27,16 @@ function companionIssue(variant: Variant): string | undefined {
 }
 
 /** 按钮禁用时说明原因；能点时不给悬停提示，省得与按钮文案重复。 */
+/** 这个版本有没有 web 面板可进：老索引没有 panel 字段，按有面板处理。 */
+function hasPanel(variant: Variant): boolean {
+  const companion = variant.companion;
+  if (!companion) return false;
+  if (companion.panel === true) return true;
+  if (companion.panel === false) return false;
+  // 老索引：只有 exe、没有面板信息时，按「没有面板」处理（否则会同时出现两组按钮）
+  return !companion.exe;
+}
+
 function companionHint(variant: Variant, active: boolean): string | undefined {
   if (!variant.companion) return "这个版本没有自带控制面板";
   return companionIssue(variant) ?? (active ? undefined : "先启用该版本，再进入控制面板");
@@ -66,6 +76,24 @@ export function VariantCard({
   onCompanionStop?: () => void;
 }) {
   const [customCover, setCustomCover] = useState<string | null>(null);
+  const [launcherBusy, setLauncherBusy] = useState(false);
+  const [launcherError, setLauncherError] = useState<string | null>(null);
+
+  /** exe 式自定义启动器的三个动作：托管 / 独立进程 / 结束。 */
+  async function runLauncher(action: "open" | "spawn" | "stop"): Promise<void> {
+    if (!variant) return;
+    setLauncherBusy(true);
+    setLauncherError(null);
+    try {
+      if (action === "open") await api.openNativeLauncher(slot.slug, variant.id);
+      else if (action === "spawn") await api.spawnNativeLauncher(slot.slug, variant.id);
+      else await api.stopNativeLauncher();
+    } catch (error) {
+      setLauncherError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setLauncherBusy(false);
+    }
+  }
   const variantId = variant?.id ?? "";
   /** 官方战役的条目是「改版」，自制战役的条目是「版本」。 */
   const isCustom = slot.slug === "custom";
@@ -132,8 +160,10 @@ export function VariantCard({
           {title}
         </h4>
         <p className="variant__meta">{meta}</p>
-        {/* 只有自带控制面板的版本才给入口；没有面板的战役不该出现「进入启动器」按钮。 */}
-        {variant && variant.companion && (
+        {/* 只有自带 **web 面板** 的版本才给这一组入口。
+            声明了 exe 式启动器、又没有 panel 的包（index.panel === false），
+            只出现下面那三个 exe 按钮 —— 两组同时出现是错的。 */}
+        {variant && variant.companion && hasPanel(variant) && (
           <div className="variant__companion">
             <Button
               variant="tonal"
@@ -160,6 +190,45 @@ export function VariantCard({
               </Button>
             )}
             {unavailable && <p className="variant__meta">{unavailable}</p>}
+          </div>
+        )}
+        {/* exe 式自定义启动器：托管 / 独立进程 / 结束 三个入口，互不替代 */}
+        {variant?.companion?.exe && (
+          <div className="variant__companion">
+            <Button
+              variant="tonal"
+              disabled={!active || launcherBusy}
+              title={active ? "在弥音窗口里打开它" : "先启用该版本"}
+              onClick={(event) => {
+                event.stopPropagation();
+                void runLauncher("open");
+              }}
+            >
+              打开自定义启动器
+            </Button>
+            <Button
+              variant="outline"
+              disabled={!active || launcherBusy}
+              title={active ? "只启动它自己的进程，不托管进弥音" : "先启用该版本"}
+              onClick={(event) => {
+                event.stopPropagation();
+                void runLauncher("spawn");
+              }}
+            >
+              打开独立进程自定义启动器
+            </Button>
+            <Button
+              variant="outline"
+              disabled={launcherBusy}
+              title="结束托管窗口与独立进程"
+              onClick={(event) => {
+                event.stopPropagation();
+                void runLauncher("stop");
+              }}
+            >
+              结束启动器子进程
+            </Button>
+            {launcherError && <p className="variant__meta">{launcherError}</p>}
           </div>
         )}
         {companionRunning && (

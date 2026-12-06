@@ -14,6 +14,18 @@ pub struct CompanionExtension {
     /// 静态预检发现的问题；有值时禁止启动面板。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// 包清单声明的 exe 式启动器（相对版本目录）；由导入预检回填。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exe: Option<String>,
+    /// 托管窗口标题；缺省用版本名。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// 主按钮行为：custom-launcher 表示「启动」直接打开这个启动器。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<String>,
+    /// 包清单里有没有 web 面板（panel 块）；导入预检回填。None = 老索引，按有面板处理。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel: Option<bool>,
 }
 
 impl CompanionExtension {
@@ -40,8 +52,9 @@ pub struct CompanionManifest {
     pub content: CompanionContent,
     /// 面板启动器文件。
     pub launcher: CompanionLauncher,
-    /// 面板进程与就绪检查。
-    pub panel: CompanionPanel,
+    /// 面板进程与就绪检查；只有 exe 式启动器时可以整块省略。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel: Option<CompanionPanel>,
     /// 可选的捆绑运行时。
     pub runtime: Option<CompanionRuntime>,
     /// 可选的平台要求。
@@ -60,8 +73,31 @@ pub struct CompanionContent {
 pub struct CompanionLauncher {
     /// 启动器目录，相对版本目录。
     pub dir: String,
-    /// UI 目录，相对版本目录；其下必须有 `index.html`。
-    pub ui: String,
+    /// UI 目录，相对版本目录；其下必须有 `index.html`。只有 exe 式启动器时可省略。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui: Option<String>,
+    /// exe 式自定义启动器，相对版本目录。有它就能托管到我们的窗口，或独立启动。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exe: Option<String>,
+    /// 托管窗口的标题；缺省用版本名。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// 启动前注入给子进程的环境变量；值里可以用 {sc2} 表示游戏安装目录。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env: Option<std::collections::BTreeMap<String, String>>,
+    /// 启动前要对齐的配置文件（存在就只改声明的键，不存在就新建）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub config: Vec<LauncherConfig>,
+}
+
+/// 启动前要写进配置文件的一项。INI 风格的 key=value，其它行原样保留。
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct LauncherConfig {
+    /// 相对版本目录的配置文件路径。
+    pub file: String,
+    /// 要设置（或覆盖）的键值；值里可以用 {sc2} 表示游戏安装目录。
+    #[serde(default)]
+    pub set: std::collections::BTreeMap<String, String>,
 }
 
 /// 面板进程定义。

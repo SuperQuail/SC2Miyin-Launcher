@@ -42,6 +42,8 @@ export default defineConfig({
         main: "index.html",
         // 控制面板窗口的外壳（顶栏 + 内嵌面板页），由 Tauri 以 panel.html 加载
         panel: "panel.html",
+        // 托管窗口外壳：顶栏是我们的，顶栏以下是托管进来的第三方原生窗口
+        native: "native.html",
       },
     },
     // 不在这里清空：dist 里还有开发者页的产物（另一次构建写的）。

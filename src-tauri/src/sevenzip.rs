@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use miyin_core::library::DataPaths;
@@ -30,17 +30,33 @@ static LOG: OnceLock<PathBuf> = OnceLock::new();
 
 /// 解压工具窗口的调试日志（release 没控制台，出问题只能靠它）。
 fn log_line(text: &str) {
-    let fallback = std::env::var_os("LOCALAPPDATA").map(|base| {
-        PathBuf::from(base)
-            .join("net.miyin.launcher")
-            .join("sevenzip-tool.log")
-    });
     // 数据根写不进去时日志也落不下来：再兜底写一份到 %LOCALAPPDATA%，至少留得下原因。
-    for path in LOG.get().cloned().into_iter().chain(fallback) {
+    for path in [LOG.get().cloned(), local_appdata_log()]
+        .into_iter()
+        .flatten()
+    {
         if append_line(&path, text) {
             return;
         }
     }
+}
+
+/// 数据根写不进去时的日志兜底位置。
+fn local_appdata_log() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|base| {
+        PathBuf::from(base)
+            .join("net.miyin.launcher")
+            .join("sevenzip-tool.log")
+    })
+}
+
+/// 日志落在哪：界面要知道去哪个文件看。
+fn log_path() -> String {
+    LOG.get()
+        .cloned()
+        .or_else(local_appdata_log)
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|| "sevenzip-tool.log".to_string())
 }
 
 /// 往 `path` 末尾追加一行；目录 / 文件写不了就返回 false，由调用方换下一个位置。
@@ -101,10 +117,27 @@ pub(crate) struct SevenZip {
     pub gui: PathBuf,
 }
 
+/// 进程内已经准备成功的那一份。**失败不缓存**：杀毒软件正在扫描时失败一次，
+/// 不该让整场会话都导不进包；「诊断并修复」也靠这条真的从头来一遍。
+static CACHE: OnceLock<Mutex<Option<SevenZip>>> = OnceLock::new();
+
+fn cache() -> MutexGuard<'static, Option<SevenZip>> {
+    CACHE
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+}
+
 /// 首次调用时把内嵌的 7-Zip 解出来；之后复用。
 pub(crate) fn ensure() -> Result<SevenZip, String> {
-    static CACHE: OnceLock<Result<SevenZip, String>> = OnceLock::new();
-    CACHE.get_or_init(prepare).clone()
+    let cached = cache().clone();
+    if let Some(zip) = cached {
+        return Ok(zip);
+    }
+    let zip = prepare()?;
+    let mut slot = cache();
+    *slot = Some(zip.clone());
+    Ok(zip)
 }
 
 /// 解压工具的候选目录：**都是我们自己的位置**，按「可写概率」从高到低。
@@ -150,14 +183,13 @@ fn pick(
 
 fn prepare() -> Result<SevenZip, String> {
     let Some(paths) = PATHS.get() else {
-        return Err("启动流程没有给出数据根，无法解出内置 7-Zip".to_string());
+        return Err("启动流程未提供数据根，无法释放内置 7-Zip".to_string());
     };
     match pick(&candidates(paths), attempt_into) {
         Ok((dir, console)) => {
-            // SAFETY: 启动早期调用（起线程 / Tauri 之前），没有并发读环境变量。
-            unsafe {
-                std::env::set_var("MIYIN_7Z", &console);
-            }
+            // 注册进 core，而不是写环境变量：运行时的「诊断并修复」可能重解到另一个目录，
+            // 那时改环境变量是 unsafe（别的线程可能正在读），改注册不是。
+            miyin_core::archive::register_program(&console);
             log_line(&format!("内嵌 7-Zip 就绪：{}", console.display()));
             Ok(SevenZip {
                 console,
@@ -168,6 +200,19 @@ fn prepare() -> Result<SevenZip, String> {
             for error in &errors {
                 log_line(&format!("内嵌 7-Zip 候选不可用：{error}"));
             }
+            // 三个位置都实测起不来，才退到本机装的 7-Zip：这是「我方这份被拦住」的证据，
+            // 不是猜测，所以不算把「程序坏了」伪装成「用户没装 7-Zip」。
+            if let Some(console) = system_install().filter(|path| probe(path).is_ok()) {
+                miyin_core::archive::register_program(&console);
+                log_line(&format!(
+                    "内置 7-Zip 无法启动，改用本机安装的：{}",
+                    console.display()
+                ));
+                return Ok(SevenZip {
+                    gui: console.with_file_name("7zFM.exe"),
+                    console,
+                });
+            }
             let message = failure_message(&errors);
             log_line(&message);
             Err(message)
@@ -175,16 +220,40 @@ fn prepare() -> Result<SevenZip, String> {
     }
 }
 
-/// 全失败时给用户的那句话：试过哪些目录、日志在哪、下一步能做什么。
-fn failure_message(errors: &[String]) -> String {
-    let log = LOG
+/// 本机安装的 7-Zip（内置那份跑不起来时的退路）。
+///
+/// 只做「找得到」这一步；能不能跑由调用方 probe 实测。
+fn system_install() -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(|base| PathBuf::from(base).join("7-Zip").join("7z.exe"))
+        .collect();
+    if let Some(path) = std::env::var_os("PATH") {
+        candidates.extend(std::env::split_paths(&path).map(|dir| dir.join("7z.exe")));
+    }
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+/// 这个 7z.exe 是不是我们自己释放出来的那一份。
+fn is_ours(console: &Path) -> bool {
+    PATHS
         .get()
-        .map(|path| path.display().to_string())
-        .unwrap_or_else(|| "数据根下的 logs/sevenzip.log".to_string());
+        .map(|paths| candidates(paths).iter().any(|dir| console.starts_with(dir)))
+        .unwrap_or(false)
+}
+
+/// 全失败时给用户的那句话：试过哪些目录、日志在哪、下一步能做什么。
+///
+/// **不要**建议「把启动器挪到可写目录」：数据根固定在游戏安装目录同级（AGENTS 14.1），
+/// 挪 exe 改不了它写不写得进去。
+fn failure_message(errors: &[String]) -> String {
     format!(
-        "已尝试的目录：{}。日志：{log}。可把启动器放到普通文件夹（桌面等用户目录）运行，\
-         并在杀毒软件中把启动器与日志目录加入白名单，然后重新启动启动器",
-        errors.join("；")
+        "内置 7-Zip 无法启动，本机也没有可替代的 7-Zip。已尝试的目录：{}。\
+         可在「设置 → 可选工具」中选择「诊断修复」重试；若仍失败，需将启动器与数据目录 \
+         miyin_launcher_data 加入安全软件白名单，或安装官方 7-Zip 后使用「修复」使其接管。日志：{}",
+        errors.join("；"),
+        log_path()
     )
 }
 
@@ -201,7 +270,7 @@ fn attempt_into(dir: &Path) -> Result<PathBuf, String> {
             let _ = std::fs::remove_file(dir.join(".ready"));
             extract_into(dir)
                 .and_then(|console| probe(&console))
-                .map_err(|second| format!("{first}；重解一次仍失败：{second}"))
+                .map_err(|second| format!("{first}；重新解压后仍失败：{second}"))
         }
     }
 }
@@ -211,18 +280,30 @@ fn attempt_into(dir: &Path) -> Result<PathBuf, String> {
 /// 文件在 ≠ 能用：被杀软隔离时可能只剩一个启动就被拦下的壳。
 fn probe(console: &Path) -> Result<PathBuf, String> {
     if !console.with_file_name("7z.dll").is_file() {
-        return Err("7z.dll 不在解压目录里".to_string());
+        return Err("7z.dll 缺失".to_string());
     }
+    let size = std::fs::metadata(console)
+        .map(|meta| meta.len())
+        .unwrap_or(0);
+    let expected = asset_size("7z.exe");
     let mut command = Command::new(console);
     command
         .arg("i")
+        // 当前目录跟着进程走：更新脚本会把启动器从 temp/ 拉起来，那个目录随后被清空，
+        // 进程的当前目录就失效了 —— 这时 CreateProcess 报的正是「找不到指定的文件」。
+        .current_dir(console.parent().unwrap_or(Path::new(".")))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     miyin_core::platform::hide_console(&mut command);
-    let mut child = command
-        .spawn()
-        .map_err(|error| format!("7z.exe 起不来：{error}"))?;
+    let mut child = command.spawn().map_err(|error| {
+        let hint = if size == expected {
+            "；文件大小正常，执行可能被安全软件拦截"
+        } else {
+            "；文件大小异常，可能已被截断或隔离"
+        };
+        format!("7z.exe 无法启动（{size} 字节，应为 {expected}）{hint}：{error}")
+    })?;
     let deadline = Instant::now() + PROBE_TIMEOUT;
     loop {
         match child.try_wait() {
@@ -241,31 +322,141 @@ fn probe(console: &Path) -> Result<PathBuf, String> {
     }
 }
 
+/// 资产表里这一项应该是多少字节。
+fn asset_size(name: &str) -> u64 {
+    ASSETS
+        .iter()
+        .find(|asset| asset.name == name)
+        .map(|asset| asset.bytes.len() as u64)
+        .unwrap_or(0)
+}
+
+/// 把一份资产写到 `dir`：**字节数对得上才算写好**。
+///
+/// 只看「文件在不在」不够 —— 被杀毒软件隔离时常常留下 0 字节的占位：文件在、`.ready` 也在，
+/// 于是永远跳过它，界面显示「就绪」，一运行就是「找不到指定的文件」。
+fn write_asset(dir: &Path, asset: &Asset) -> Result<(), String> {
+    let path = dir.join(asset.name);
+    let expected = asset.bytes.len() as u64;
+    if std::fs::metadata(&path).map(|meta| meta.len()).ok() == Some(expected) {
+        return Ok(());
+    }
+    // 资源里有 Lang/zh-cn.txt 这种带子目录的：std::fs::write 不会替我们建目录，
+    // 少了这一步最后一个资源永远写不进去，整个解压都算失败。
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("建目录失败：{e}"))?;
+    }
+    std::fs::write(&path, asset.bytes).map_err(|e| format!("写入 {} 失败：{e}", asset.name))?;
+    match std::fs::metadata(&path) {
+        Ok(meta) if meta.len() == expected => Ok(()),
+        Ok(meta) => Err(format!(
+            "{} 写入后仅 {} 字节（应为 {expected}），可能已被安全软件隔离",
+            asset.name,
+            meta.len()
+        )),
+        Err(error) => Err(format!("{} 写入后无法读取：{error}", asset.name)),
+    }
+}
+
 /// 把内嵌的 7-Zip 解到 `dir`；写不进去（只读 / 权限不足）时返回原因，由调用方换下一个候选。
+///
+/// 逐项按字节数核对：内容不对就重写，所以残缺的、被隔离过的旧副本能自己修好。
 fn extract_into(dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("建目录失败：{e}"))?;
-    let marker = dir.join(".ready");
-    let missing = !marker.is_file();
-
     for asset in ASSETS {
-        let path = dir.join(asset.name);
-        if path.is_file() && !missing {
-            continue;
-        }
-        // 资源里有 Lang/zh-cn.txt 这种带子目录的：std::fs::write 不会替我们建目录，
-        // 少了这一步最后一个资源永远写不进去，整个解压都算失败。
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("建目录失败：{e}"))?;
-        }
-        std::fs::write(&path, asset.bytes).map_err(|e| format!("写 {} 失败：{e}", asset.name))?;
+        write_asset(dir, asset)?;
     }
-    let _ = std::fs::write(&marker, VERSION.as_bytes());
+    // 老版本靠这个标记决定「跳过重写」；现在改成比字节数了，留着只为别让旧目录多一个陌生文件。
+    let _ = std::fs::write(dir.join(".ready"), VERSION.as_bytes());
+    Ok(dir.join("7z.exe"))
+}
 
-    let console = dir.join("7z.exe");
-    if !console.is_file() || !dir.join("7zFM.exe").is_file() {
-        return Err("内嵌 7-Zip 解压失败".to_string());
+/// 内置 7-Zip 的诊断结果（IPC 契约：UI 的 `SevenZipStatus`）。
+#[derive(Clone, serde::Serialize)]
+pub(crate) struct SevenZipStatus {
+    /// 现在能不能用（真跑一次 `7z i`）。
+    pub ok: bool,
+    /// 一行一项的检查结果：结论 → 每个候选目录 → 日志。
+    pub checks: Vec<String>,
+    /// 可用时的 7z.exe 路径。
+    pub console: Option<String>,
+}
+
+/// 一个候选目录的样子：**逐个文件比字节数**，不是只看在不在。
+fn describe(dir: &Path) -> String {
+    if !dir.is_dir() {
+        return format!("{}：目录不存在", dir.display());
     }
-    Ok(console)
+    let mut broken = Vec::new();
+    for asset in ASSETS {
+        let expected = asset.bytes.len() as u64;
+        match std::fs::metadata(dir.join(asset.name)) {
+            Ok(meta) if meta.len() == expected => {}
+            Ok(meta) => broken.push(format!(
+                "{} {} 字节（应为 {expected}）",
+                asset.name,
+                meta.len()
+            )),
+            Err(_) => broken.push(format!("{} 缺失", asset.name)),
+        }
+    }
+    if broken.is_empty() {
+        return format!("{}：文件齐全", dir.display());
+    }
+    format!("{}：{}", dir.display(), broken.join("、"))
+}
+
+/// 只看不改：现在能不能用、每个候选目录各差什么。
+fn diagnose() -> SevenZipStatus {
+    let result = ensure().and_then(|zip| probe(&zip.console).map(|_| zip));
+    let mut checks = Vec::new();
+    let console = match &result {
+        Ok(zip) => {
+            checks.push(format!("当前可用：{}", zip.console.display()));
+            if !is_ours(&zip.console) {
+                checks.push("内置副本无法启动，当前使用本机安装的 7-Zip".to_string());
+            }
+            Some(zip.console.display().to_string())
+        }
+        Err(error) => {
+            checks.push(format!("当前不可用：{error}"));
+            None
+        }
+    };
+    match PATHS.get() {
+        Some(paths) => checks.extend(candidates(paths).iter().map(|dir| describe(dir))),
+        None => checks.push("启动流程未提供数据根".to_string()),
+    }
+    checks.push(format!("日志：{}", log_path()));
+    SevenZipStatus {
+        ok: console.is_some(),
+        checks,
+        console,
+    }
+}
+
+/// 诊断内置 7-Zip：不解压、不改任何文件。
+#[tauri::command(async)]
+pub(crate) fn diagnose_sevenzip() -> SevenZipStatus {
+    diagnose()
+}
+
+/// 修复：丢掉进程内的结果，按候选顺序重新解一遍再自检。
+///
+/// 清掉的是**上次成功**的那份 —— 它可能指向一个已经被删掉、或被杀毒软件隔离的目录。
+#[tauri::command(async)]
+pub(crate) fn repair_sevenzip() -> SevenZipStatus {
+    log_line("repair: 重新准备内置 7-Zip");
+    let mut slot = cache();
+    *slot = None;
+    drop(slot);
+    let status = diagnose();
+    log_line(&format!(
+        "repair: ok={} {}",
+        status.ok,
+        status.console.as_deref().unwrap_or("（不可用）")
+    ));
+    status
 }
 
 /// 启动入口里调用：失败只记日志，不拦启动（拿不到 7-Zip 时导入才会报错）。
@@ -305,7 +496,7 @@ pub(crate) fn open_sevenzip(app: tauri::AppHandle) -> Result<(), String> {
         .hwnd()
         .map_err(|error| {
             log_line(&format!("open_sevenzip: no main hwnd: {error}"));
-            format!("拿不到主窗口句柄：{error}")
+            format!("无法取得主窗口句柄：{error}")
         })?
         .0 as isize;
     let top = (TOPBAR_HEIGHT * main.scale_factor().unwrap_or(1.0)).round() as i32;
@@ -686,6 +877,60 @@ mod tests {
         .expect("第一个不可写就该用第二个");
         assert_eq!(dir, list[1]);
         assert!(console.ends_with("7z.exe"));
+    }
+
+    /// 升级上来的机器实际长这样：文件都在、没有 .ready（旧版本失败时留下的残骸）。
+    #[test]
+    fn a_copy_without_ready_marker_is_rebuilt_completely() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        let target = dir.path().join(format!("7zip-{VERSION}"));
+        extract_into(&target).expect("第一次解压");
+        std::fs::remove_file(target.join(".ready")).expect("摘掉就绪标记");
+        extract_into(&target).expect("没有就绪标记就该整体重写一遍");
+        assert!(target.join(".ready").is_file());
+        assert!(target.join("Lang").join("zh-cn.txt").is_file());
+    }
+
+    /// 毒副本：.ready 在，但 Lang 子目录整个没了 —— 以前会一直算「就绪」却缺文件。
+    #[test]
+    fn a_copy_missing_a_nested_asset_repairs_itself() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        let target = dir.path().join(format!("7zip-{VERSION}"));
+        extract_into(&target).expect("第一次解压");
+        std::fs::remove_dir_all(target.join("Lang")).expect("删掉语言文件");
+        extract_into(&target).expect("缺的资产要能补回来");
+        assert!(target.join("Lang").join("zh-cn.txt").is_file());
+    }
+
+    #[test]
+    fn describe_names_the_files_that_are_missing() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        let absent = dir.path().join("还没有");
+        assert!(describe(&absent).contains("目录不存在"));
+        extract_into(dir.path()).expect("解到临时目录根部");
+        assert!(describe(dir.path()).contains("文件齐全"));
+    }
+
+    /// 杀毒软件把握手文件截成 0 字节时：文件「在」、`.ready` 也在，但一跑就是「找不到指定的文件」。
+    /// 只有比字节数才认得出这种副本。
+    #[test]
+    fn a_truncated_asset_is_rewritten() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        let target = dir.path().join(format!("7zip-{VERSION}"));
+        extract_into(&target).expect("第一次解压");
+        std::fs::write(target.join("7z.exe"), []).expect("把 7z.exe 清空");
+        assert!(
+            describe(&target).contains("7z.exe 0 字节"),
+            "诊断要指出是哪个文件不对：{}",
+            describe(&target)
+        );
+        extract_into(&target).expect("大小不对就该重写");
+        assert_eq!(
+            std::fs::metadata(target.join("7z.exe"))
+                .expect("读 7z.exe")
+                .len(),
+            asset_size("7z.exe")
+        );
     }
 
     #[test]

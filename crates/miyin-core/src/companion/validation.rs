@@ -33,20 +33,27 @@ pub fn validate_manifest(
             "content.root 下必须存在 Maps 或 Mods；包根也可直接包含 .SC2Map/.SC2Mod 载荷".into(),
         ));
     }
-    index.require_dir(&manifest.launcher.dir, "launcher.dir")?;
-    index.require_file(
-        &join_relative(&manifest.launcher.ui, "index.html"),
-        "launcher.ui/index.html",
-    )?;
+    if !manifest.launcher.dir.trim().is_empty() && manifest.launcher.dir.trim() != "." {
+        index.require_dir(&manifest.launcher.dir, "launcher.dir")?;
+    }
+    if let Some(ui) = &manifest.launcher.ui {
+        index.require_file(&join_relative(ui, "index.html"), "launcher.ui/index.html")?;
+    }
+    if let Some(exe) = &manifest.launcher.exe {
+        index.require_file(exe, "launcher.exe")?;
+    }
     if let Some(runtime) = &manifest.runtime {
         if runtime.required || index.contains(&runtime.root) {
             index.require_dir(&runtime.root, "runtime.root")?;
         }
     }
-    if let Some(cwd) = &manifest.panel.cwd {
+    let Some(panel) = &manifest.panel else {
+        return Ok(());
+    };
+    if let Some(cwd) = &panel.cwd {
         index.require_dir(cwd, "panel.cwd")?;
     }
-    for (position, argument) in manifest.panel.command.iter().enumerate() {
+    for (position, argument) in panel.command.iter().enumerate() {
         if !looks_like_path(argument) {
             continue;
         }
@@ -60,15 +67,70 @@ pub fn validate_manifest(
     Ok(())
 }
 
+/// 启动前准备（环境变量 / 配置文件）的静态校验：路径必须安全，占位符只认 {sc2}。
+fn validate_launcher_prep(launcher: &crate::companion::CompanionLauncher) -> Result<()> {
+    let check_value = |value: &str, field: &str| -> Result<()> {
+        let rest = value.replace("{sc2}", "");
+        if rest.contains('{') || rest.contains('}') {
+            return Err(Error::Companion(format!(
+                "{field} 里有未知占位符（只支持 {{sc2}}）：{value}"
+            )));
+        }
+        Ok(())
+    };
+    if let Some(env) = &launcher.env {
+        for (key, value) in env {
+            if key.trim().is_empty() || key.contains('=') || key.contains('\0') {
+                return Err(Error::Companion(format!(
+                    "launcher.env 的键名不合法：{key}"
+                )));
+            }
+            check_value(value, "launcher.env")?;
+        }
+    }
+    for (index, config) in launcher.config.iter().enumerate() {
+        relative_path(
+            &config.file,
+            &format!("launcher.config[{index}].file"),
+            false,
+        )?;
+        for (key, value) in &config.set {
+            if key.trim().is_empty() || key.contains('=') {
+                return Err(Error::Companion(format!(
+                    "launcher.config[{index}].set 的键名不合法：{key}"
+                )));
+            }
+            check_value(value, &format!("launcher.config[{index}].set"))?;
+        }
+    }
+    Ok(())
+}
+
 /// 不依赖包条目的结构、安全与平台校验；生成启动计划前也执行。
 pub(crate) fn validate_static(manifest: &CompanionManifest, port: u16) -> Result<()> {
     if port == 0 {
         return Err(Error::Companion("面板端口不能为 0".into()));
     }
     content_root(manifest)?;
-    relative_path(&manifest.launcher.dir, "launcher.dir", false)?;
-    relative_path(&manifest.launcher.ui, "launcher.ui", false)?;
-    if let Some(cwd) = &manifest.panel.cwd {
+    // 允许 "."：exe 式启动器常常就摆在包根
+    relative_path(&manifest.launcher.dir, "launcher.dir", true)?;
+    if let Some(ui) = &manifest.launcher.ui {
+        relative_path(ui, "launcher.ui", false)?;
+    }
+    if let Some(exe) = &manifest.launcher.exe {
+        relative_path(exe, "launcher.exe", false)?;
+    }
+    validate_launcher_prep(&manifest.launcher)?;
+    let Some(panel) = &manifest.panel else {
+        // 只有 exe 式启动器的包：没有面板可校验，但至少要有一个入口。
+        if manifest.launcher.exe.is_none() {
+            return Err(Error::Companion(
+                "面板清单必须提供 panel 或 launcher.exe 之一".into(),
+            ));
+        }
+        return validate_requirements(manifest);
+    };
+    if let Some(cwd) = &panel.cwd {
         relative_path(cwd, "panel.cwd", true)?;
     }
     if let Some(runtime) = &manifest.runtime {
@@ -81,7 +143,7 @@ pub(crate) fn validate_static(manifest: &CompanionManifest, port: u16) -> Result
         relative_path(&runtime.root, "runtime.root", false)?;
     }
 
-    let command = &manifest.panel.command;
+    let command = &panel.command;
     let Some(program) = command.first() else {
         return Err(Error::Companion("面板清单缺少 panel.command".into()));
     };
@@ -106,9 +168,9 @@ pub(crate) fn validate_static(manifest: &CompanionManifest, port: u16) -> Result
         }
     }
     reject_public_host(command)?;
-    panel_url(&manifest.panel.url, port)?;
+    panel_url(&panel.url, port)?;
 
-    let health = &manifest.panel.health;
+    let health = &panel.health;
     if health.path.contains(['\r', '\n']) {
         return Err(Error::Companion("health.path 不能含 CR/LF".into()));
     }
@@ -118,7 +180,7 @@ pub(crate) fn validate_static(manifest: &CompanionManifest, port: u16) -> Result
     if !health.expect.is_object() {
         return Err(Error::Companion("health.expect 必须是 JSON 对象".into()));
     }
-    let base = panel_url(&manifest.panel.url, port)?;
+    let base = panel_url(&panel.url, port)?;
     let joined = base
         .join(&health.path)
         .map_err(|error| Error::Companion(format!("health.path 不是有效 URL 路径：{error}")))?;
@@ -345,9 +407,13 @@ mod tests {
             },
             launcher: CompanionLauncher {
                 dir: "launcher".into(),
-                ui: "launcher/ui".into(),
+                ui: Some("launcher/ui".into()),
+                exe: None,
+                title: None,
+                env: None,
+                config: Vec::new(),
             },
-            panel: CompanionPanel {
+            panel: Some(CompanionPanel {
                 command: vec![
                     "node".into(),
                     "launcher/server.js".into(),
@@ -361,7 +427,7 @@ mod tests {
                     expect: serde_json::json!({"ok": true}),
                 },
                 ready_timeout_ms: None,
-            },
+            }),
             runtime: None,
             requirements: None,
         }
@@ -390,15 +456,37 @@ mod tests {
         assert!(validate_manifest(&manifest(), "", &entries()[..5]).is_err());
     }
 
+    /// exe 式启动器可以就摆在包根，且不需要 web 面板。
+    #[test]
+    fn accepts_exe_only_manifest_with_root_launcher_dir() {
+        let json = r#"{
+            "content": {"root": "."},
+            "launcher": {"dir": ".", "exe": "启动器.exe", "title": "启动器"}
+        }"#;
+        let manifest = crate::companion::parse_manifest(json).expect("清单应当解析通过");
+        let entries = vec![
+            ("Maps".to_string(), true),
+            ("启动器.exe".to_string(), false),
+        ];
+        assert!(validate_manifest(&manifest, "", &entries).is_ok());
+        // 缺 exe 又没有 panel 的清单要拒绝：那样卡片上没有任何入口。
+        let empty = r#"{"content": {"root": "."}, "launcher": {"dir": "."}}"#;
+        let manifest = crate::companion::parse_manifest(empty).expect("结构本身合法");
+        assert!(validate_manifest(&manifest, "", &entries).is_err());
+    }
+
     #[test]
     fn rejects_userinfo_unknown_placeholders_and_non_object_expect() {
         let mut value = manifest();
-        value.panel.url = "http://user@127.0.0.1:{port}/".into();
+        let panel = value.panel.as_mut().expect("示例自带面板");
+        panel.url = "http://user@127.0.0.1:{port}/".into();
         assert!(validate_static(&value, 1234).is_err());
-        value.panel.url = "http://127.0.0.1:{port}/{other}".into();
+        let panel = value.panel.as_mut().expect("示例自带面板");
+        panel.url = "http://127.0.0.1:{port}/{other}".into();
         assert!(validate_static(&value, 1234).is_err());
-        value.panel.url = "http://127.0.0.1:{port}/".into();
-        value.panel.health.expect = serde_json::json!(true);
+        let panel = value.panel.as_mut().expect("示例自带面板");
+        panel.url = "http://127.0.0.1:{port}/".into();
+        panel.health.expect = serde_json::json!(true);
         assert!(validate_static(&value, 1234).is_err());
     }
 

@@ -26,8 +26,10 @@ pub fn parse_manifest(text: &str) -> Result<CompanionManifest> {
     let mut manifest: CompanionManifest = serde_json::from_str(text)
         .map_err(|error| Error::Companion(format!("面板清单格式错误：{error}")))?;
     manifest.content.root = normalize_content_root(&manifest.content.root)?;
-    if !manifest.panel.health.expect.is_object() {
-        return Err(Error::Companion("health.expect 必须是 JSON 对象".into()));
+    if let Some(panel) = &manifest.panel {
+        if !panel.health.expect.is_object() {
+            return Err(Error::Companion("health.expect 必须是 JSON 对象".into()));
+        }
     }
     Ok(manifest)
 }
@@ -92,19 +94,21 @@ pub fn plan(manifest: &CompanionManifest, root: &Path, port: u16) -> Result<Comp
         ));
     }
     package_path(&root, &manifest.launcher.dir, true)?;
-    package_path(
-        &root,
-        &format!("{}/index.html", manifest.launcher.ui),
-        false,
-    )?;
+    if let Some(ui) = &manifest.launcher.ui {
+        package_path(&root, &format!("{ui}/index.html"), false)?;
+    }
+    let Some(panel) = &manifest.panel else {
+        return Err(Error::Companion(
+            "这个版本只有 exe 式启动器，没有 web 控制面板".into(),
+        ));
+    };
     if let Some(runtime) = &manifest.runtime {
         if runtime.required {
             package_path(&root, &runtime.root, true)?;
         }
     }
 
-    let command = manifest
-        .panel
+    let command = panel
         .command
         .iter()
         .map(|argument| render(argument, port))
@@ -135,20 +139,19 @@ pub fn plan(manifest: &CompanionManifest, root: &Path, port: u16) -> Result<Comp
                 .map(|path| path.to_string_lossy().into_owned())
         })
         .collect::<Result<Vec<_>>>()?;
-    let cwd = match manifest.panel.cwd.as_deref() {
+    let cwd = match panel.cwd.as_deref() {
         Some(value) => package_path(&root, &relative_path(value, "panel.cwd", true)?, true)?,
         None => root.clone(),
     };
-    let url = crate::companion::validation::panel_url(&manifest.panel.url, port)?.to_string();
+    let url = crate::companion::validation::panel_url(&panel.url, port)?.to_string();
     let base = reqwest::Url::parse(&url)
         .map_err(|error| Error::Companion(format!("面板地址无效：{error}")))?;
     let health_url = base
-        .join(&manifest.panel.health.path)
+        .join(&panel.health.path)
         .map_err(|error| Error::Companion(format!("health.path 无效：{error}")))?
         .to_string();
     let timeout = Duration::from_millis(
-        manifest
-            .panel
+        panel
             .ready_timeout_ms
             .unwrap_or(DEFAULT_READY_TIMEOUT_MS)
             .clamp(500, 120_000),
@@ -159,7 +162,7 @@ pub fn plan(manifest: &CompanionManifest, root: &Path, port: u16) -> Result<Comp
         cwd,
         url,
         health_url,
-        expect: manifest.panel.health.expect.clone(),
+        expect: panel.health.expect.clone(),
         timeout,
     })
 }
@@ -245,7 +248,8 @@ mod tests {
     fn parses_v1_and_rejects_old_flat_schema() {
         let manifest = parse_manifest(EXAMPLE).unwrap();
         assert_eq!(manifest.content.root, "content");
-        assert_eq!(manifest.panel.health.expect, json!({"ok": true}));
+        let panel = manifest.panel.as_ref().expect("示例自带面板");
+        assert_eq!(panel.health.expect, json!({"ok": true}));
         assert!(parse_manifest(r#"{"command":["node"],"url":"http://127.0.0.1:1"}"#).is_err());
     }
 
@@ -268,6 +272,10 @@ mod tests {
             version: 1,
             manifest: None,
             error: None,
+            exe: None,
+            title: None,
+            launch: None,
+            panel: None,
         };
         assert!(load_manifest(root.path(), &extension).is_ok());
         let newer = CompanionExtension {
@@ -311,7 +319,7 @@ mod tests {
         assert_eq!(launch_plan.health_url, "http://127.0.0.1:39123/api/health");
         assert_eq!(launch_plan.expect, json!({"ok": true}));
         let mut bad = manifest;
-        bad.panel.url = "http://user@127.0.0.1:{port}/".into();
+        bad.panel.as_mut().expect("示例自带面板").url = "http://user@127.0.0.1:{port}/".into();
         assert!(plan(&bad, root.path(), 39123).is_err());
     }
 

@@ -51,6 +51,7 @@ import type {
   SaveIsolation,
   SaveSet,
   SaveTarget,
+  SevenZipStatus,
   SlotView,
   StandaloneMod,
   Staged,
@@ -183,6 +184,14 @@ const desktop: LauncherApi = {
   stopCompanion: (campaignId, variantId) =>
     invoke<void>("companion_stop", { campaignId, variantId }),
   runningCompanions: () => invoke<CompanionRunning[]>("companion_running"),
+  /** exe 式自定义启动器：托管进我们的窗口。 */
+  openNativeLauncher: (campaignId, variantId) =>
+    invoke<void>("native_launcher_open", { campaignId, variantId }),
+  /** exe 式自定义启动器：只启动它自己的进程，不托管。 */
+  spawnNativeLauncher: (campaignId, variantId) =>
+    invoke<void>("native_launcher_spawn", { campaignId, variantId }),
+  /** 结束启动器子进程（托管与独立进程一起收）。 */
+  stopNativeLauncher: () => invoke<void>("native_launcher_stop"),
   quitLauncher: () => invoke<void>("quit_launcher"),
   hideLauncher: () => invoke<void>("hide_launcher"),
   resolveSiteUrl: (https, http) => invoke<string>("resolve_site_url", { https, http }),
@@ -205,6 +214,8 @@ const desktop: LauncherApi = {
   listTools: () => invoke<ToolStatus[]>("list_tools"),
   openSevenZip: () => invoke<void>("open_sevenzip"),
   closeSevenZip: () => invoke<void>("close_sevenzip"),
+  diagnoseSevenZip: () => invoke<SevenZipStatus>("diagnose_sevenzip"),
+  repairSevenZip: () => invoke<SevenZipStatus>("repair_sevenzip"),
   ensureTool: (id) => invoke<ToolEnsure>("ensure_tool", { id }),
   toolReleases: (id) => invoke<ToolRelease[]>("tool_releases", { id }),
   installTool: (id, version) => invoke<ToolStatus>("install_tool", { id, version }),

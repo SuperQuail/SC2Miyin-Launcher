@@ -26,7 +26,13 @@ import type {
   UpdateResult,
   Variant,
 } from "./campaign";
-import type { Installation, ToolEnsure, ToolRelease, ToolStatus } from "./install";
+import type {
+  Installation,
+  SevenZipStatus,
+  ToolEnsure,
+  ToolRelease,
+  ToolStatus,
+} from "./install";
 import type {
   GameModEntry,
   LibraryMod,
@@ -379,6 +385,12 @@ export interface LauncherApi {
   stopCompanion(campaignId: string, variantId: string): Promise<void>;
   /** 当前在跑的面板后端；界面用它画每个版本的状态。 */
   runningCompanions(): Promise<CompanionRunning[]>;
+  /** exe 式自定义启动器：托管进我们的窗口。 */
+  openNativeLauncher(campaignId: string, variantId: string): Promise<void>;
+  /** exe 式自定义启动器：只启动它自己的进程，不托管。 */
+  spawnNativeLauncher(campaignId: string, variantId: string): Promise<void>;
+  /** 结束启动器子进程（托管与独立进程一起收）。 */
+  stopNativeLauncher(): Promise<void>;
   /** 退出启动器（确认框里选了「退出并结束面板」）：先收掉所有面板。 */
   quitLauncher(): Promise<void>;
   /** 最小化到托盘（确认框里选了「最小化到托盘」）：面板继续在后台运行。 */
@@ -413,6 +425,10 @@ export interface LauncherApi {
   openSevenZip(): Promise<void>;
   /** 关闭 7-Zip 覆盖层（顶栏「退出 7-Zip」按钮）。 */
   closeSevenZip(): Promise<void>;
+  /** 诊断内置 7-Zip：只读，不解压、不改文件。 */
+  diagnoseSevenZip(): Promise<SevenZipStatus>;
+  /** 修复内置 7-Zip：丢掉缓存重新释放一遍，再返回诊断结果。 */
+  repairSevenZip(): Promise<SevenZipStatus>;
 
   /** 全库模组汇总。 */
   listLibraryMods(): Promise<LibraryMod[]>;
