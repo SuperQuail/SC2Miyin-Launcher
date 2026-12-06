@@ -47,8 +47,7 @@ pub(crate) use paths::payload_target;
 pub use paths::{known_campaign_prefix, safe_entry_path};
 pub use payloads::{count_payloads, is_our_metadata_dir};
 pub use types::{
-    MAX_ENTRIES, MAX_UNPACKED_BYTES, MIYIN_FORMAT_VERSION, PackageInspection, Payload,
-    PayloadTarget, UNKNOWN_AUTHOR,
+    MAX_ENTRIES, MIYIN_FORMAT_VERSION, PackageInspection, Payload, PayloadTarget, UNKNOWN_AUTHOR,
 };
 
 use std::path::{Path, PathBuf};
@@ -448,22 +447,17 @@ fn scan_entries(archive: &contents::Contents) -> (Vec<Entry>, u64, Vec<HealthIss
         );
     }
 
+    // 条目过多只提示、不拦截：启动器不该成为安装的阻碍（大整合包是常态）
     if entries.len() > MAX_ENTRIES {
-        issues.push(HealthIssue::broken(
-            "TOO_MANY_ENTRIES",
-            format!("压缩包条目过多（{} 个，上限 {MAX_ENTRIES}）", entries.len()),
-        ));
-    }
-
-    if unpacked_bytes > MAX_UNPACKED_BYTES {
-        issues.push(HealthIssue::broken(
-            "TOO_LARGE",
-            format!(
-                "解压后体积过大（{:.1} GB，上限 {:.0} GB）",
-                unpacked_bytes as f64 / 1024.0 / 1024.0 / 1024.0,
-                MAX_UNPACKED_BYTES as f64 / 1024.0 / 1024.0 / 1024.0
+        issues.push(
+            HealthIssue::warning(
+                "TOO_MANY_ENTRIES",
+                format!("压缩包条目很多（{} 个），仍会照常安装", entries.len()),
+            )
+            .with_hint(
+                "导入与启用会比较慢；如果这不是有意的整包，检查包里是否混进了缓存或临时文件",
             ),
-        ));
+        );
     }
 
     (entries, unpacked_bytes, issues)

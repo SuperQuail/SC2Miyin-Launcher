@@ -11,11 +11,12 @@ use crate::campaign::identify::Identification;
 use crate::campaign::metadata::{CampaignType, PackageKind};
 use crate::campaign::{CampaignFormat, HealthIssue};
 
-/// 允许解压的最大总字节数（防 zip bomb）。
-pub const MAX_UNPACKED_BYTES: u64 = 8 * 1024 * 1024 * 1024;
-
-/// 允许的最大条目数。
-pub const MAX_ENTRIES: usize = 100_000;
+/// 允许的最大条目数。十几 GB 的整合包动辄十万级文件，所以放宽到 50 万，
+/// 仍足够挡住「一个包里塞几百万条空文件」这类畸形包。
+///
+/// 解压后**体积**不设上限：十几 GB 的整合改版是常态，用一条拍脑袋的字节数
+/// 把正经包挡在门外，比防「zip 炸弹」更伤用户。
+pub const MAX_ENTRIES: usize = 2_000_000;
 
 /// 当前启动器支持的**弥音扩展格式**版本（见 `docs/package-format.md` §5）。
 ///

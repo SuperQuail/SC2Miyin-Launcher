@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::campaign::package::{self, MAX_ENTRIES, MAX_UNPACKED_BYTES};
+use crate::campaign::package::{self, MAX_ENTRIES};
 use crate::campaign::sanitize::{sanitize_dir_name, with_suffix};
 use serde::Deserialize;
 
@@ -157,11 +157,10 @@ pub fn import_named_with_password(
             return Err(error);
         }
     }
-    if stats.files > MAX_ENTRIES || stats.bytes > MAX_UNPACKED_BYTES {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(Error::PackageRejected(
-            "解压后超出体积或文件数量上限".to_string(),
-        ));
+    // 体积与文件数量都不再拦安装：启动器是搬运工，不是守门员。
+    // 磁盘不够时复制本身会报错，那才是真正该告诉用户的原因。
+    if stats.files > MAX_ENTRIES {
+        eprintln!("[miyin] 这个包文件很多（{} 个），导入会比较慢", stats.files);
     }
 
     // 覆盖已有版本时先把旧的挪到一边，切换成功后再删 ——
