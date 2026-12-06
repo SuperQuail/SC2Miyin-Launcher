@@ -2,7 +2,7 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -233,6 +233,8 @@ pub fn race_download(
 
     // 第一个拿到完整内容的线程把它置为 true，其余在读取循环里看到就放弃
     let finished = AtomicBool::new(false);
+    // 进度只报**跑得最快的那条**：几个镜像同时报会让界面来回跳。
+    let progress = RaceProgress::new(reporter, urls.len());
     let mut failures: Vec<String> = Vec::new();
 
     let results: Vec<std::result::Result<DownloadOutcome, String>> = std::thread::scope(|scope| {
@@ -241,8 +243,9 @@ pub fn race_download(
             .enumerate()
             .map(|(index, url)| {
                 let finished = &finished;
+                let progress = &progress;
                 scope.spawn(move || {
-                    download_one(client, url, destination, index, finished, reporter)
+                    download_one(client, url, destination, index, finished, progress)
                 })
             })
             .collect();
@@ -266,6 +269,73 @@ pub fn race_download(
     )))
 }
 
+/// 竞速时的进度汇总：**只报跑得最快那条**的字节数。
+///
+/// 每个候选各自记录写到哪儿，界面拿到的是「最靠前的那个」——
+/// 单调递增，不会在几个镜像之间来回跳。徽标的数值也因此始终是"当前最快"，
+/// 而不是"最后一次收到谁的消息"。
+struct RaceProgress<'a> {
+    reporter: Reporter<'a>,
+    /// 每个候选当前写到多少字节；下标 = 候选序号。
+    bytes: Vec<AtomicU64>,
+    /// 每个候选的总字节数（0 = 还不知道）。
+    totals: Vec<AtomicU64>,
+    /// 已经报出去的最大字节数。
+    reported: AtomicU64,
+}
+
+impl<'a> RaceProgress<'a> {
+    fn new(reporter: Reporter<'a>, racers: usize) -> Self {
+        Self {
+            reporter,
+            bytes: (0..racers).map(|_| AtomicU64::new(0)).collect(),
+            totals: (0..racers).map(|_| AtomicU64::new(0)).collect(),
+            reported: AtomicU64::new(0),
+        }
+    }
+
+    /// 某个候选又写了 `written` 字节；只有最靠前的那条推进时才报给界面。
+    fn advance(&self, index: usize, written: u64, total: Option<u64>) {
+        if let Some(slot) = self.bytes.get(index) {
+            slot.store(written, Ordering::Relaxed);
+        }
+        if let (Some(slot), Some(total)) = (self.totals.get(index), total) {
+            slot.store(total, Ordering::Relaxed);
+        }
+
+        let mut peak = 0u64;
+        let mut leader = 0usize;
+        for (position, slot) in self.bytes.iter().enumerate() {
+            let value = slot.load(Ordering::Relaxed);
+            if value > peak {
+                peak = value;
+                leader = position;
+            }
+        }
+
+        // CAS 保证同一个进度只会被报一次（两个候选同时追上来时不会报两遍）
+        let mut previous = self.reported.load(Ordering::Relaxed);
+        while peak > previous {
+            match self.reported.compare_exchange_weak(
+                previous,
+                peak,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => {
+                    let total = match self.totals[leader].load(Ordering::Relaxed) {
+                        0 => None,
+                        value => Some(value),
+                    };
+                    self.reporter.tell_progress(peak, total);
+                    return;
+                }
+                Err(actual) => previous = actual,
+            }
+        }
+    }
+}
+
 /// 单个候选的下载。
 fn download_one(
     client: &reqwest::blocking::Client,
@@ -273,7 +343,7 @@ fn download_one(
     destination: &Path,
     index: usize,
     finished: &AtomicBool,
-    reporter: Reporter<'_>,
+    progress: &RaceProgress<'_>,
 ) -> std::result::Result<DownloadOutcome, String> {
     let part = part_path(destination, index);
 
@@ -309,7 +379,7 @@ fn download_one(
             file.write_all(&buffer[..read])
                 .map_err(|error| format!("{url} -> 写入失败: {error}"))?;
             written += read as u64;
-            reporter.tell_progress(written, total);
+            progress.advance(index, written, total);
         }
 
         file.flush()
@@ -461,6 +531,33 @@ mod tests {
             ..NetworkSettings::default()
         };
         assert!(detect_proxy(&settings).is_none());
+    }
+
+    /// 进度只跟跑得最快的那条走，落后的追上来也不该再报（否则界面会抖）。
+    #[test]
+    fn progress_follows_the_fastest_racer_only() {
+        let seen = std::sync::Mutex::new(Vec::new());
+        let record = |done: u64, total: Option<u64>| {
+            seen.lock().expect("锁").push((done, total));
+        };
+        let reporter = Reporter {
+            log: None,
+            progress: Some(&record),
+        };
+        let progress = RaceProgress::new(reporter, 2);
+
+        progress.advance(0, 100, Some(1000));
+        progress.advance(1, 300, Some(1000));
+        // 落后的那条往前挪一点：不是最快，不该再报
+        progress.advance(0, 200, Some(1000));
+        // 最快那条继续往前：报
+        progress.advance(1, 400, None);
+
+        let seen = seen.lock().expect("锁").clone();
+        assert_eq!(
+            seen,
+            vec![(100, Some(1000)), (300, Some(1000)), (400, Some(1000))]
+        );
     }
 
     #[test]
