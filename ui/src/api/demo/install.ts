@@ -1,5 +1,5 @@
 // 演示后端：可选外部工具。
-import type { LauncherApi, ToolEnsure, ToolStatus } from "../types";
+import type { LauncherApi, SevenZipStatus, ToolEnsure, ToolStatus } from "../types";
 
 import { delay } from "./fixtures";
 
@@ -49,6 +49,17 @@ export const installDemo = {
   openToolRepo: () => delay(undefined),
   openSevenZip: () => delay(undefined),
   closeSevenZip: () => delay(undefined),
+  diagnoseSevenZip: () =>
+    delay({
+      ok: true,
+      checks: [
+        "当前可用：D:\\demo\\miyin_launcher_data\\tools\\7zip-2605\\7z.exe",
+        "D:\\demo\\miyin_launcher_data\\tools\\7zip-2605：就绪",
+        "日志：D:\\demo\\miyin_launcher_data\\logs\\sevenzip.log",
+      ],
+      console: "D:\\demo\\miyin_launcher_data\\tools\\7zip-2605\\7z.exe",
+    } as SevenZipStatus),
+  repairSevenZip: () => delay({ ok: true, checks: ["当前可用：演示模式"], console: null } as SevenZipStatus),
   // 演示模式没有真实挂载，自然没有启动挂载警告
   takeMountWarnings: () => delay([]),
 } satisfies Partial<LauncherApi>;

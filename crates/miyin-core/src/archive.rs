@@ -5,8 +5,8 @@
 //!
 //! # 没有回退
 //!
-//! 只认环境变量 MIYIN_7Z（启动器启动时把内嵌的 7-Zip 解到数据根，并把路径写进它）。
-//! 找不到就说明程序自己的准备流程失败了 —— 回退到 PATH 里的 7z 只会把
+//! 只认启动器释放出来的那一份：进程内注册（[`register_program`]）优先，其次环境变量
+//! MIYIN_7Z。找不到就说明程序自己的准备流程失败了 —— 回退到 PATH 里的 7z 只会把
 //! 「程序坏了」伪装成「用户没装 7-Zip」，所以这里直接报错（见 AGENTS 14.8）。
 //!
 //! # 编码
@@ -22,6 +22,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::{Mutex, OnceLock};
 
 use crate::error::{Error, Result};
 
@@ -32,20 +33,35 @@ pub use staging::Staging;
 /// 缺密码时给用户看的那句话（各处提示保持一致）。
 const NEED_PASSWORD: &str = "这个压缩包有密码，请输入密码后再导入";
 
+/// 进程内注册的内置 7z.exe（见 [`register_program`]）。
+static PROGRAM: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+
+/// 告诉 core 内置的 7z.exe 在哪：启动器每释放完一次 7-Zip 就调一次。
+///
+/// 比 MIYIN_7Z 优先，而且**运行时可以改** —— 「诊断并修复」把 7-Zip 重解到另一个目录时，
+/// 运行中改环境变量在 Rust 里是 unsafe（别的线程可能正在读），改这个不是。
+pub fn register_program(path: impl Into<PathBuf>) {
+    let slot = PROGRAM.get_or_init(|| Mutex::new(None));
+    *slot.lock().unwrap_or_else(|poison| poison.into_inner()) = Some(path.into());
+}
+
 /// 内置 7z.exe 的路径。
 ///
-/// 启动器启动时把内嵌的 7-Zip 解到数据根，并把路径写进 MIYIN_7Z —— 那是**唯一**的来源。
-/// 找不到就是程序自己的准备流程失败了，直接报错（见 module 注释）。
+/// 来源只有 [`register_program`] 与 MIYIN_7Z 两个，前者优先 —— 都是启动器在释放完
+/// 内嵌 7-Zip 之后给的。找不到就是程序自己的准备流程失败了，直接报错（见 module 注释）。
 ///
 /// 调试构建里额外认仓库里的那份资产：cargo test / cargo run 不会走启动器的准备流程，
-/// 没这一条，所有压缩包测试都得各自去设环境变量。release 构建没有这条，线上仍然只认 MIYIN_7Z。
+/// 没这一条，所有压缩包测试都得各自去设环境变量。release 构建没有这条。
 pub fn program() -> Result<PathBuf> {
-    let path = std::env::var_os("MIYIN_7Z")
-        .map(PathBuf::from)
+    let registered = PROGRAM.get().and_then(|slot| {
+        slot.lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clone()
+    });
+    let path = registered
+        .or_else(|| std::env::var_os("MIYIN_7Z").map(PathBuf::from))
         .or_else(debug_asset)
-        .ok_or_else(|| {
-            Error::SevenZip("没有拿到内置 7-Zip 的路径（启动器没能把它释放出来）".to_string())
-        })?;
+        .ok_or_else(|| Error::SevenZip("未取得内置 7-Zip 的路径（启动器未能释放）".to_string()))?;
     checked(path)
 }
 
@@ -57,7 +73,7 @@ fn checked(path: PathBuf) -> Result<PathBuf> {
     let bare = path.components().count() == 1 && !path.is_absolute();
     if !bare && !path.is_file() {
         return Err(Error::SevenZip(format!(
-            "内置 7-Zip 的路径不存在：{}（重启启动器会重新释放；仍失败时日志在数据根下的 logs/sevenzip.log）",
+            "内置 7-Zip 的路径不存在：{}（重启启动器将重新释放；若仍失败，需将启动器加入安全软件白名单，日志位于数据根下的 logs/sevenzip.log）",
             path.display()
         )));
     }

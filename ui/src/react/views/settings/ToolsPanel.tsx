@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { formatBytes } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
-import type { ToolRelease, ToolStatus } from "../../../api/types";
-import { Button } from "../../ui";
+import type { SevenZipStatus, ToolRelease, ToolStatus } from "../../../api/types";
+import { Button, Sheet } from "../../ui";
 
 /**
  * 可选外部工具（React 版，从 `components/ToolsPanel.vue` 整块迁过来）。
@@ -19,6 +19,9 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
   /** 展开版本列表的那个工具 id。 */
   const [picking, setPicking] = useState<string | null>(null);
   const [releases, setReleases] = useState<Record<string, ToolRelease[]>>({});
+  /** 内置 7-Zip 的诊断结果；null = 弹窗没开。 */
+  const [zip, setZip] = useState<SevenZipStatus | null>(null);
+  const [zipBusy, setZipBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -55,6 +58,35 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
       await api.openSevenZip();
     } catch (error) {
       notify("error", errorText(error));
+    }
+  }
+
+  /** 诊断内置 7-Zip：只读，结果留在弹窗里（反馈问题时整段附上）。 */
+  async function checkSevenZip(): Promise<void> {
+    setZipBusy(true);
+    try {
+      setZip(await api.diagnoseSevenZip());
+    } catch (error) {
+      notify("error", errorText(error));
+    } finally {
+      setZipBusy(false);
+    }
+  }
+
+  /** 修复：重新释放一遍再诊断；弹窗留在原地，好让人看见前后差别。 */
+  async function repairSevenZip(): Promise<void> {
+    setZipBusy(true);
+    try {
+      const status = await api.repairSevenZip();
+      setZip(status);
+      notify(
+        status.ok ? "success" : "error",
+        status.ok ? "内置 7-Zip 已就绪" : "内置 7-Zip 仍不可用，详见诊断结果",
+      );
+    } catch (error) {
+      notify("error", errorText(error));
+    } finally {
+      setZipBusy(false);
     }
   }
 
@@ -115,10 +147,13 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
             <Button variant="primary" onClick={() => void openSevenZip()}>
               <span className="btn--tiny">打开 7-Zip</span>
             </Button>
+            <Button disabled={zipBusy} onClick={() => void checkSevenZip()}>
+              <span className="btn--tiny">诊断修复</span>
+            </Button>
           </div>
         </div>
         <p className="tool__about">
-          导入 7z / rar 等压缩包时启动器会自动用它解压；也可以从这里打开 7-Zip 的完整界面，做解压、压缩、测试等操作。
+          导入 7z / rar 等压缩包时启动器会自动调用该工具解压；也可由此打开 7-Zip 的完整界面，进行解压、压缩、测试等操作。
         </p>
       </article>
 
@@ -190,6 +225,33 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
           )}
         </article>
       ))}
+
+      {zip && (
+        <Sheet
+          title="内置 7-Zip 诊断"
+          onClose={() => setZip(null)}
+          actions={
+            <>
+              <Button onClick={() => setZip(null)}>关闭</Button>
+              <Button variant="primary" disabled={zipBusy} onClick={() => void repairSevenZip()}>
+                {zipBusy ? "正在修复…" : "修复"}
+              </Button>
+            </>
+          }
+        >
+          <p className="sheet__text">
+            {zip.ok
+              ? "内置 7-Zip 当前可用，导入 7z / rar 压缩包不受影响。"
+              : "内置 7-Zip 当前不可用：导入压缩包将在第一步失败。选择「修复」将重新释放一次。"}
+            以下为各存放位置的实际状态；反馈问题时附上整段内容即可。
+          </p>
+          {zip.checks.map((line, index) => (
+            <p key={index} className="sheet__text">
+              {line}
+            </p>
+          ))}
+        </Sheet>
+      )}
     </section>
   );
 }
