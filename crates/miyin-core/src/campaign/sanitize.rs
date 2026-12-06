@@ -23,7 +23,7 @@ const ILLEGAL_CHARS: &[char] = &['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 ///
 /// 取 100 是为了给 `Maps\\CustomCampaigns\\<名字>\\Maps\\<地图名>` 这类深层
 /// 路径留出余量，避免 Windows 260 字符上限带来的 `ENOENT`。
-pub const MAX_DIR_NAME_LEN: usize = 100;
+pub const MAX_DIR_NAME_LEN: usize = 200;
 
 /// 把任意外部输入转换为安全的单层目录名。
 ///
