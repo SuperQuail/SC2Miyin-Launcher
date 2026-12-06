@@ -78,7 +78,23 @@ pub(super) fn inspect(
         return unavailable(extension, issue, None, issues);
     };
     let text = decode_text(&bytes);
-    let content = match serde_json::from_str::<serde_json::Value>(&text) {
+    let parsed = serde_json::from_str::<serde_json::Value>(&text);
+    // 把 exe 式启动器回填进扩展：界面靠它决定显示哪一组按钮，不用再读一遍清单。
+    if let Ok(value) = &parsed {
+        if let Some(launcher) = value.get("launcher") {
+            extension.exe = launcher
+                .get("exe")
+                .and_then(|exe| exe.as_str())
+                .map(|exe| exe.replace('\\', "/"));
+            extension.title = launcher
+                .get("title")
+                .and_then(|title| title.as_str())
+                .map(str::to_string);
+        }
+        // 有没有 web 面板：界面据此决定显不显示「进入自定义启动器」那一组按钮
+        extension.panel = Some(value.get("panel").is_some());
+    }
+    let content = match parsed {
         Ok(value) => match value
             .get("content")
             .and_then(|content| content.get("root"))

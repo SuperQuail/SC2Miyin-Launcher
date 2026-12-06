@@ -24,6 +24,8 @@ mod commands;
 mod platform;
 // 内嵌 7-Zip（导入解压 + 「解压工具」窗口）
 mod sevenzip;
+// 托管战役自带的原生启动器：独立窗口，顶栏是我们的，下面是它原本的界面
+mod native_panel;
 // 提权助手（同 exe 的 --privileged-worker 模式）
 mod worker;
 // 缺 WebView2 运行时时的自动补全（原生进度窗 + 下载安装），只有 Windows 有这回事
@@ -103,10 +105,19 @@ impl AppState {
             .parent()
             .map(|dir| dir.join(NETWORK_FILE))
             .unwrap_or_else(|| data_root.join(NETWORK_FILE));
-        let network = std::fs::read_to_string(&network_path)
+        let mut network: NetworkSettings = std::fs::read_to_string(&network_path)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
+        // 1.0.0 的自动迁移：旧配置里「包含预发行」是默认打开的，正式版一律先关掉再写回。
+        if network.migrate() {
+            if let Ok(text) = serde_json::to_string_pretty(&network) {
+                if let Some(dir) = network_path.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let _ = std::fs::write(&network_path, text);
+            }
+        }
 
         let library = Library::new(data_root);
 
@@ -410,6 +421,14 @@ pub fn run() {
     if let Err(error) = paths.ensure() {
         eprintln!("[miyin] 建数据目录没成功（{error}）：临时文件写入可能失败");
     }
+    // 更新脚本会把启动器从 temp/updates/ 里拉起来，而 temp/ 每次启动都会被清空：
+    // 进程的当前目录一旦消失，之后 CreateProcess 拉子进程（7-Zip、游戏）就报「找不到指定的文件」。
+    if std::env::current_dir()
+        .map(|dir| !dir.is_dir())
+        .unwrap_or(true)
+    {
+        let _ = std::env::set_current_dir(&paths.root);
+    }
     match paths.sweep_temp() {
         Ok(0) => {}
         Ok(removed) => eprintln!("[miyin] 清理临时目录：{removed} 项"),
@@ -656,6 +675,11 @@ pub fn run() {
             worker::privileged_op,
             sevenzip::open_sevenzip,
             sevenzip::close_sevenzip,
+            native_panel::native_launcher_open,
+            native_panel::native_launcher_spawn,
+            native_panel::native_launcher_stop,
+            sevenzip::diagnose_sevenzip,
+            sevenzip::repair_sevenzip,
             scnexus::list_scnexus_campaigns,
             scnexus::convert_scnexus_campaign,
         ])

@@ -65,6 +65,14 @@ export interface CompanionInfo {
   manifest: string | null;
   /** 静态预检或契约解析失败时的不可用原因；null / 缺省表示可用。 */
   error?: string | null;
+  /** 包清单声明的 exe 式自定义启动器（相对版本目录）；没有就是 null。 */
+  exe?: string | null;
+  /** 托管窗口标题；缺省用版本名。 */
+  title?: string | null;
+  /** 主按钮行为；custom-launcher 表示「启动」直接打开这个启动器。 */
+  launch?: string | null;
+  /** 包里有没有 web 面板；null / 缺省 = 老索引，按有面板处理。 */
+  panel?: boolean | null;
 }
 
 /** 控制面板启动结果。 */

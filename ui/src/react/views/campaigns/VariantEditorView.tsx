@@ -34,6 +34,20 @@ export function VariantEditorView({
   const [maps, setMaps] = useState<MapEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
+  /** 启动：包声明了「启动按钮 = 自定义启动器」时先开它，否则走老路（战网）。 */
+  async function launchVariant(): Promise<void> {
+    const companion = variant?.companion;
+    if (variant && companion?.launch === "custom-launcher" && companion.exe) {
+      try {
+        await api.openNativeLauncher(slot.slug, variant.id);
+      } catch (error) {
+        host.notify("error", errorText(error));
+      }
+      return;
+    }
+    host.launch();
+  }
+
   useEffect(() => {
     if (!currentId) return;
     let cancelled = false;
@@ -131,7 +145,7 @@ export function VariantEditorView({
             <Button
               variant={enabled ? "primary" : "outline"}
               disabled={!enabled || host.busy}
-              onClick={host.launch}
+              onClick={() => void launchVariant()}
             >
               开始游戏
             </Button>

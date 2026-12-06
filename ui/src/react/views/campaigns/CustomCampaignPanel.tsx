@@ -214,6 +214,18 @@ export function CustomCampaignPanel({
 
   /** 启动：直接启动星际争霸进这张图（不经过编辑器）。 */
   async function launch(map?: string): Promise<void> {
+    // 包把主按钮声明成「打开自定义启动器」时，先走它 —— 它才是这个战役的入口。
+    if (!map && variant.companion?.launch === "custom-launcher" && variant.companion.exe) {
+      setBusy(true);
+      try {
+        await api.openNativeLauncher(slot, variant.id);
+      } catch (error) {
+        notify("error", errorText(error));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const target = map ?? mainMap;
     if (!target) {
       notify("info", "尚未设置主地图。请在地图列表中选择一张，并点击「设为主地图」");

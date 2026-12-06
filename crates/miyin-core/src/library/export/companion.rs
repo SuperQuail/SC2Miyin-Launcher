@@ -206,6 +206,10 @@ mod tests {
                 version: 1,
                 manifest: Some("package.json".into()),
                 error: None,
+                exe: None,
+                title: None,
+                launch: None,
+                panel: None,
             }),
             payloads: vec![crate::campaign::package::Payload {
                 source: "content/Maps/Campaign/a.SC2Map".into(),

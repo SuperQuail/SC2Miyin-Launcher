@@ -125,6 +125,78 @@
 5. 删除版本连同 `.miyin-data/` 一起删除（`store.rs:362-366`）。
 6. 包不得包含 `.miyin-data/`；导出时跳过（`crates/miyin-core/src/library/export/companion.rs:119`）。
 
+### 2.5 exe 式自定义启动器（可选）
+
+有些战役自带的是**原生 exe**（C++ / Direct2D 手绘界面），没有 web 面板。清单可以只声明它：
+
+```json
+{
+  "content": { "root": "content" },
+  "launcher": {
+    "dir": "launcher",
+    "exe": "launcher/尼雅德拉战役启动器.exe",
+    "title": "尼雅德拉战役启动器"
+  }
+}
+```
+
+| 字段 | 规则 |
+| --- | --- |
+| `launcher.exe` | 可选。相对版本目录；静态预检要求它在包里真实存在。有它，卡片上才出现三个启动器入口 |
+| `launcher.title` | 可选。托管窗口的标题，缺省用版本名 |
+| `launcher.ui` | 只有 web 面板才需要 |
+| `panel` | 可选。整块省略就是「纯 exe 式启动器」，此时 `launcher.exe` 必填 |
+
+**三个入口都要有**（按钮文案即契约）：
+
+| 按钮 | 行为 |
+| --- | --- |
+| 打开自定义启动器 | 新建一个我们自己的窗口：顶栏是弥音的，顶栏以下 `SetParent` 收进它原本的窗口，并用 `SetWindowRgn` 把 WebView2 裁到只剩顶栏 |
+| 打开独立进程自定义启动器 | 只拉起它自己的进程，不托管、不改父窗口 |
+| 结束启动器子进程 | 结束整棵进程树；托管窗口一起关 |
+
+几条改不掉的边界：
+
+- 托管只在 Windows 上有效，其它平台这条入口不可用。
+- **它的最小尺寸是它自己的**：宿主窗口比它小就会被裁（实测尼亚德拉约 1360×970 DIP），启动器不改也不缩放它的界面。
+- 它的 `MessageBox`（选目录、写配置失败）是独立顶层窗口，会出现在我们窗口外面。
+- 只有**已启用**的版本才允许打开，与 web 面板同一条规矩。
+- 启动器可以就摆在包根：`launcher.dir` 写 `"."` 合法（`exe` 再写相对包根的路径）。
+
+**启动前准备**（可选，作者自己声明；启动器不该为某个包写特例代码）：
+
+| 字段 | 作用 |
+| --- | --- |
+| `launcher.env` | 启动前注入给子进程的环境变量表；值里可用 `{sc2}` 表示识别到的游戏安装目录 |
+| `launcher.config` | 启动前要对齐的配置文件列表：`{ "file": "launcher.ini", "set": { "GameRoot": "{sc2}" } }` |
+
+`config` 只改声明的那几个 `key=value` 行，其余行原样保留；文件不存在就新建；
+原文件不是 UTF-8（例如 UTF-16）时先备份成 `<名字>.bak` 再写。
+`{sc2}` 是唯一支持的占位符；没有识别到安装目录时，带 `{sc2}` 的项整条跳过。
+
+例（尼雅德拉之心——它的启动器把游戏目录记在自己旁边的 `launcher.ini` 里）：
+
+```json
+"launcher": {
+  "dir": ".",
+  "exe": "尼亚德拉战役启动器.exe",
+  "env": { "SC2PATH": "{sc2}" },
+  "config": [{ "file": "launcher.ini", "set": { "GameRoot": "{sc2}" } }]
+}
+```
+
+**主按钮**由元数据的 `miyin.launch` 决定：
+
+```json
+"miyin": { "launch": "custom-launcher", "companion": { "version": 1, "manifest": "package.json" } }
+```
+
+写了 `launch: "custom-launcher"`，自制战役页的「启动」按钮就打开这个 exe 式启动器（托管窗口），
+不再直接进主地图；不写就是老行为。只声明了 `launcher.exe` 而没写 `launch` 时，
+主按钮照旧进游戏，托管入口仍在版本卡片的三个按钮上。
+- 托管窗口的 WebView2 必须与主窗口用同一套 `additionalBrowserArgs`，否则窗口建不出来、而且不会报错。
+
+
 ## 3. 安装与静态预检
 
 1. 弥音先读取 `metadata.json` 的指针，再读取并严格解析 companion v1 清单。

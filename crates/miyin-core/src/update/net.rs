@@ -39,9 +39,28 @@ pub struct NetworkSettings {
     /// 是否允许走 GitHub 镜像加速。
     #[serde(default = "default_true")]
     pub use_mirrors: bool,
-    /// 是否包含预发行版本。
-    #[serde(default = "default_true")]
+    /// 是否包含预发行版本。**1.0.0 起默认 false**：正式版不再跟测试版更新。
+    #[serde(default)]
     pub include_prerelease: bool,
+    /// 设置文件的版本。旧文件没有这个字段（按 0 处理），启动时一次性迁移。
+    #[serde(default)]
+    pub settings_version: u32,
+}
+
+/// 设置文件版本。1 = 1.0.0 之后的语义（默认只跟稳定版）。
+pub const SETTINGS_VERSION: u32 = 1;
+
+impl NetworkSettings {
+    /// 一次性迁移旧配置；返回是否改动过（调用方据此写回）。
+    pub fn migrate(&mut self) -> bool {
+        if self.settings_version >= SETTINGS_VERSION {
+            return false;
+        }
+        // 1.0.0 之前默认收测试版。正式版之后一律先按稳定版处理，需要测试版的用户自己打开。
+        self.include_prerelease = false;
+        self.settings_version = SETTINGS_VERSION;
+        true
+    }
 }
 
 fn default_true() -> bool {
@@ -54,7 +73,8 @@ impl Default for NetworkSettings {
             proxy_mode: ProxyMode::Auto,
             proxy_url: None,
             use_mirrors: true,
-            include_prerelease: true,
+            include_prerelease: false,
+            settings_version: SETTINGS_VERSION,
         }
     }
 }

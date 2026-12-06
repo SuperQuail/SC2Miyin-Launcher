@@ -307,10 +307,15 @@ impl StandardMetadata {
     }
 
     /// 取控制面板声明；没有就是 None。
+    ///
+    /// 顺带把 miyin.launch 带进去：界面只看这一个指针就能决定主按钮的行为。
     pub fn companion(&self) -> Option<crate::companion::CompanionExtension> {
-        self.miyin
-            .as_ref()
-            .and_then(|extensions| extensions.companion.clone())
+        let extensions = self.miyin.as_ref()?;
+        let mut extension = extensions.companion.clone()?;
+        if extension.launch.is_none() {
+            extension.launch = extensions.launch.clone();
+        }
+        Some(extension)
     }
 
     /// 扩展字段里的标签。
@@ -379,6 +384,10 @@ pub struct MiyinExtensions {
     /// 战役自带控制面板（companion launcher）的指针。
     #[serde(default)]
     pub companion: Option<crate::companion::CompanionExtension>,
+    /// **启动按钮**：写 custom-launcher 表示主按钮打开战役自带的 exe 式启动器，
+    /// 而不是直接进游戏。缺省就是不写：老行为，进主地图。
+    #[serde(default)]
+    pub launch: Option<String>,
 }
 
 /// 补丁专属扩展。
