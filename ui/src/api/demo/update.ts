@@ -10,7 +10,7 @@ export const updateDemo = {
       proxy_mode: "auto" as const,
       proxy_url: null,
       use_mirrors: true,
-      include_prerelease: true,
+      receive_prerelease_updates: false,
     }),
   setNetworkSettings: () => delay(undefined),
   detectedProxy: () => delay({ url: "http://127.0.0.1:7897", source: "Windows 系统代理" }),

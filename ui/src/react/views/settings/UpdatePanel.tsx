@@ -33,7 +33,7 @@ export function UpdatePanel(props: UpdatePanelProps) {
     proxy_mode: "auto",
     proxy_url: null,
     use_mirrors: true,
-    include_prerelease: true,
+    receive_prerelease_updates: false,
   });
   const [proxy, setProxy] = useState<{ url: string; source: string } | null>(null);
   const [savingNetwork, setSavingNetwork] = useState(false);
@@ -228,8 +228,10 @@ export function UpdatePanel(props: UpdatePanelProps) {
       <label className="check">
         <input
           type="checkbox"
-          checked={network.include_prerelease}
-          onChange={(event) => setNetwork({ ...network, include_prerelease: event.target.checked })}
+          checked={network.receive_prerelease_updates}
+          onChange={(event) =>
+            setNetwork({ ...network, receive_prerelease_updates: event.target.checked })
+          }
         />
         <span>接收预发行版本（alpha / beta）</span>
       </label>

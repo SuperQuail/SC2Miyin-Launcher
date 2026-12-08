@@ -19,7 +19,7 @@ fn main() {
     println!("当前版本 : {}", miyin_core::update::current_version());
     println!("代理模式 : {:?}", settings.proxy_mode);
     println!("镜像加速 : {}", settings.use_mirrors);
-    println!("含预发行 : {}", settings.include_prerelease);
+    println!("含预发行 : {}", settings.receive_prerelease_updates);
     println!("探测代理 : {:?}", net::detect_proxy(&settings));
     println!("--------------------------------------------");
 
