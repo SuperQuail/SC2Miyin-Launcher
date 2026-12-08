@@ -39,28 +39,9 @@ pub struct NetworkSettings {
     /// 是否允许走 GitHub 镜像加速。
     #[serde(default = "default_true")]
     pub use_mirrors: bool,
-    /// 是否包含预发行版本。**1.0.0 起默认 false**：正式版不再跟测试版更新。
+    /// 接收预发行更新，默认关闭。旧键不设别名，避免继承旧版默认开启的值。
     #[serde(default)]
-    pub include_prerelease: bool,
-    /// 设置文件的版本。旧文件没有这个字段（按 0 处理），启动时一次性迁移。
-    #[serde(default)]
-    pub settings_version: u32,
-}
-
-/// 设置文件版本。1 = 1.0.0 之后的语义（默认只跟稳定版）。
-pub const SETTINGS_VERSION: u32 = 1;
-
-impl NetworkSettings {
-    /// 一次性迁移旧配置；返回是否改动过（调用方据此写回）。
-    pub fn migrate(&mut self) -> bool {
-        if self.settings_version >= SETTINGS_VERSION {
-            return false;
-        }
-        // 1.0.0 之前默认收测试版。正式版之后一律先按稳定版处理，需要测试版的用户自己打开。
-        self.include_prerelease = false;
-        self.settings_version = SETTINGS_VERSION;
-        true
-    }
+    pub receive_prerelease_updates: bool,
 }
 
 fn default_true() -> bool {
@@ -73,8 +54,7 @@ impl Default for NetworkSettings {
             proxy_mode: ProxyMode::Auto,
             proxy_url: None,
             use_mirrors: true,
-            include_prerelease: false,
-            settings_version: SETTINGS_VERSION,
+            receive_prerelease_updates: false,
         }
     }
 }
@@ -487,6 +467,31 @@ pub fn get_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_prerelease_setting_does_not_opt_in() {
+        for json in [
+            r#"{"include_prerelease":true,"proxy_mode":"off","use_mirrors":false}"#,
+            r#"{"include_prerelease":true,"settings_version":1,"proxy_mode":"off","use_mirrors":false}"#,
+        ] {
+            let settings: NetworkSettings = serde_json::from_str(json).expect("旧配置");
+            assert!(!settings.receive_prerelease_updates);
+            assert_eq!(settings.proxy_mode, ProxyMode::Off);
+            assert!(!settings.use_mirrors);
+        }
+        assert!(!NetworkSettings::default().receive_prerelease_updates);
+    }
+
+    #[test]
+    fn explicit_prerelease_opt_in_survives_reload() {
+        let settings: NetworkSettings =
+            serde_json::from_str(r#"{"receive_prerelease_updates":true}"#).expect("设置请求");
+        let saved = serde_json::to_value(settings).expect("保存设置");
+        assert_eq!(saved["receive_prerelease_updates"], true);
+        assert!(saved.get("include_prerelease").is_none());
+        let reloaded: NetworkSettings = serde_json::from_value(saved).expect("重新读取设置");
+        assert!(reloaded.receive_prerelease_updates);
+    }
 
     #[test]
     fn normalizes_proxy_addresses() {

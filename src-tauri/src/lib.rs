@@ -105,19 +105,10 @@ impl AppState {
             .parent()
             .map(|dir| dir.join(NETWORK_FILE))
             .unwrap_or_else(|| data_root.join(NETWORK_FILE));
-        let mut network: NetworkSettings = std::fs::read_to_string(&network_path)
+        let network: NetworkSettings = std::fs::read_to_string(&network_path)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
-        // 1.0.0 的自动迁移：旧配置里「包含预发行」是默认打开的，正式版一律先关掉再写回。
-        if network.migrate() {
-            if let Ok(text) = serde_json::to_string_pretty(&network) {
-                if let Some(dir) = network_path.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let _ = std::fs::write(&network_path, text);
-            }
-        }
 
         let library = Library::new(data_root);
 

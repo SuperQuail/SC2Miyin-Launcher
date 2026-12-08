@@ -31,7 +31,7 @@ jobs:
 
       - name: 前端产物
         run: |
-          # 任何一步失败就让整个 job 红 —— 别再发出只有说明文件的空包
+          # 前端构建失败时终止发布
           $ErrorActionPreference = 'Stop'
           pnpm -C ui install --frozen-lockfile
           pnpm -C ui build
@@ -81,8 +81,8 @@ jobs:
           # 带空格的 exe 名会让 msedgewebview2 启动即崩（白屏/闪退），实测 a12 与当前版本都如此。
           Copy-Item 'target/release/miyin-launcher.exe' "$stage/SC2Miyin-Launcher.exe"
           if (-not (Test-Path "$stage/SC2Miyin-Launcher.exe")) { throw '启动器没拷进 staging，拒绝出包' }
-          Copy-Item 'docs/使用说明.txt' "$stage/"
-          Compress-Archive -Path "$stage/*" -DestinationPath "$stage.zip" -Force
+          Copy-Item 'docs/metadata.md' "$stage/"
+          Compress-Archive -LiteralPath "$stage/SC2Miyin-Launcher.exe", "$stage/metadata.md" -DestinationPath "$stage.zip" -Force
           # CLI 单独打一个包 —— 只有开发者用，别塞进普通用户下载的主包
           $cli = "miyin-cli-$version"
           New-Item -ItemType Directory -Path $cli -Force | Out-Null

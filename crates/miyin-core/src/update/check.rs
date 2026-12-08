@@ -295,12 +295,12 @@ fn parse_and_pick(
             .filter(|release| !release.draft)
             .map(to_release)
             .collect(),
-        settings.include_prerelease,
+        settings.receive_prerelease_updates,
     );
 
     reporter.say(format!(
         "读到 {total} 个发行版本（{}）",
-        if settings.include_prerelease {
+        if settings.receive_prerelease_updates {
             "含预发行"
         } else {
             "不含预发行"

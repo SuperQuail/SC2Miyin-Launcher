@@ -26,14 +26,14 @@
 | JSON 字段 | CCM 键 | 说明 |
 | --- | --- | --- |
 | `name` | `title` | 显示名；缺失时用压缩包名 |
-| `description` | `desc` | 描述 |
+| `description` | `desc` | 面向玩家的简介与简短使用说明 |
 | `author` | `author` | 作者；无元数据时记为「未知作者」 |
 | `campaign` | `campaign` | 归属资料片或 `custom` |
 | `version` | `version` | 自由版本字符串；建议含数字以便比较 |
 | `id` | `id` | 注册 ID；`miyin.id` 优先 |
 | `cover` | `cover` | 封面图相对版本目录的路径；`miyin.cover` 优先 |
 | `main_map` | `mainmap` | 自制战役入口地图；`miyin.main_map` 优先 |
-| `doc` | `doc` | 说明 PDF；`miyin.doc` 优先 |
+| `doc` | `doc` | 详细说明 PDF 在导入后版本目录内的相对路径；`miyin.doc` 优先 |
 | `modid` | `modid` | 模组身份；`miyin.modid` 优先 |
 | `mods` | `mods` | 依赖模组；`miyin.mods` 优先 |
 | `tags` | `tags` | 标签；JSON 使用 `miyin.tags` 数组 |

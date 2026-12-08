@@ -12,8 +12,8 @@ export interface NetworkSettings {
   proxy_url: string | null;
   /** 是否允许走 GitHub 镜像加速。 */
   use_mirrors: boolean;
-  /** 是否包含预发行版本。 */
-  include_prerelease: boolean;
+  /** 是否接收预发行更新，默认关闭。 */
+  receive_prerelease_updates: boolean;
 }
 
 /** 自动探测到的代理。 */

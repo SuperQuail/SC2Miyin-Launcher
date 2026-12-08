@@ -10,7 +10,7 @@ vi.mock("../../../api/bridge", () => ({
       proxy_mode: "auto",
       proxy_url: null,
       use_mirrors: true,
-      include_prerelease: true,
+      receive_prerelease_updates: false,
     }),
     detectedProxy: async () => null,
   },
