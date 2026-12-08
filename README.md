@@ -39,11 +39,11 @@
 ## 快速开始
 
 从 [Releases](https://github.com/SuperQuail/SC2Miyin-Launcher/releases) 下载
-`SC2Miyin-Launcher-<版本>-win64.zip`，解压后双击 `SC2Miyin Launcher.exe`。
+`SC2Miyin-Launcher-<版本>-win64.zip`，解压到普通文件夹后双击 `SC2Miyin-Launcher.exe`。
 
-- **免安装**，绿色版：数据写在 exe 同级的 `data/`，整个文件夹拷走就换了台机器。
+- **免安装**，绿色版压缩包包含启动器和 [metadata 编写约定](docs/metadata.md)。战役库默认位于星际争霸 II 安装目录同级的 `miyin_launcher_data/`。
 - 首次启动会自动从注册表找星际争霸 II；找不到就在「设置」里手动指定游戏根目录。
-- **升级只替换 exe**，`data/` 留着，导入过的战役不会丢。
+- **升级只替换 exe**。默认检查正式版。如需测试版，在「设置 → 更新」勾选「接收预发行版本」，再点「保存网络设置」。
 - 直接把压缩包**拖进窗口**也能导入。
 
 ## 从源码构建
@@ -114,6 +114,7 @@ docs/                  格式规范与发行说明
 
 ## 文档
 
+- [战役包打包指南](docs/package-authoring.md) —— 编写 `metadata.json`、填写简介和声明说明文档的示例
 - [战役包 / 补丁包格式规范](docs/package-format.md) —— 兼容 CCM 与枢纽标准，
   扩展放在 `miyin` 命名空间
 - [发行说明](docs/release-notes/)

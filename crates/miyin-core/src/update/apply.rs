@@ -102,8 +102,7 @@ impl Drop for StagingGuard {
 
 /// 在解开的目录里找 exe 与其它要一起换掉的文件。
 ///
-/// 只在**顶层**找：更新包的结构是平的（`exe` + `使用说明.txt`），
-/// 递归找会把用户自己的东西也扫进来。
+/// 只在**顶层**找，兼容只有 exe 或附带文档的平铺更新包。
 fn find_payload(root: &Path) -> Result<(PathBuf, Vec<PathBuf>)> {
     let mut executable: Option<PathBuf> = None;
     let mut extras: Vec<PathBuf> = Vec::new();
@@ -191,7 +190,7 @@ fn build_script(staged: &Staged, current_exe: &Path) -> Result<String> {
         ":copied".to_string(),
     ];
 
-    // 顺带把说明文档也换成新的（用户自己放的东西不碰）
+    // 同步更新包附带的文档等文件。
     for extra in &staged.extras {
         if let Some(name) = extra.file_name() {
             lines.push(format!(
@@ -276,14 +275,21 @@ mod tests {
     fn payload_search_stays_on_the_top_level() {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join("SC2Miyin Launcher.exe"), b"MZ").expect("write");
-        std::fs::write(dir.path().join("使用说明.txt"), b"hi").expect("write");
         std::fs::create_dir_all(dir.path().join("data/campaigns")).expect("mkdir");
         std::fs::write(dir.path().join("data/campaigns/x.txt"), b"x").expect("write");
 
-        let (exe, extras) = find_payload(dir.path()).expect("应当找到");
+        let (exe, extras) = find_payload(dir.path()).expect("只有 exe 也能更新");
         assert!(exe.ends_with("SC2Miyin Launcher.exe"));
-        assert_eq!(extras.len(), 1, "data/ 里的东西不该被当成要替换的负载");
+        assert!(extras.is_empty(), "data/ 里的东西不该被当成要替换的负载");
+
+        std::fs::write(dir.path().join("使用说明.txt"), b"hi").expect("write");
+        let (_, extras) = find_payload(dir.path()).expect("兼容带说明的旧包");
+        assert_eq!(extras.len(), 1);
         assert!(extras[0].ends_with("使用说明.txt"));
+
+        std::fs::write(dir.path().join("metadata.md"), b"metadata").expect("write");
+        let (_, extras) = find_payload(dir.path()).expect("兼容新版附带的元数据约定");
+        assert!(extras.iter().any(|path| path.ends_with("metadata.md")));
     }
 
     #[test]

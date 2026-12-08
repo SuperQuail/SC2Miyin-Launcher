@@ -17,7 +17,7 @@
     └── 依赖模组.SC2Mod
 ```
 
-`metadata.json`：
+将 UTF-8 编码的 `metadata.json` 放在包根，与 `Maps/`、`Mods/` 同级。
 
 ```json
 {
@@ -25,7 +25,7 @@
   "author": "your-name",
   "version": "1.0.0",
   "campaign": "custom",
-  "description": "一部独立战役",
+  "description": "一部独立战役。导入后启用该版本，再点击「开始游戏」。",
   "miyin": {
     "format": 3,
     "id": "your-name.my-campaign",
@@ -34,6 +34,8 @@
   }
 }
 ```
+
+字段含义、说明文档路径和 CCM 写法见 [metadata 编写约定](metadata.md)。
 
 没有元数据也能导入，但启动器无法显示作者、版本等信息，归属可能要求手动指定。地图与模组保持单文件 MPQ 或展开目录树的原形态即可。
 
