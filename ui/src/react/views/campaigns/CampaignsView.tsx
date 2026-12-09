@@ -49,14 +49,10 @@ export function CampaignsView(host: CampaignsHost) {
       event,
       [
         { id: "cheats", label: "作弊码查询" },
-        { id: "sevenzip", label: "解压工具（7-Zip）" },
         { id: "reload", label: "重新读取战役库", separatorBefore: true },
       ],
       (id) => {
         if (id === "cheats") host.openCheats();
-        if (id === "sevenzip") {
-          void api.openSevenZip().catch((error: unknown) => host.notify("error", errorText(error)));
-        }
         if (id === "reload") host.refresh();
       },
     );

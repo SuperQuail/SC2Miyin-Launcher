@@ -46,7 +46,6 @@ function ThemeIcon({ theme }: { theme: string }) {
 export function TopBar({ preview }: { preview: boolean }) {
   const app = useAppState();
   const [maximized, setMaximized] = useState(false);
-  const [sevenZipOpen, setSevenZipOpen] = useState(false);
 
   async function syncMaximized(): Promise<void> {
     try {
@@ -55,21 +54,6 @@ export function TopBar({ preview }: { preview: boolean }) {
       // 拿不到就当没最大化
     }
   }
-
-  // 7-Zip 覆盖层打开时顶栏仍然渲染；这里显示「退出 7-Zip」按钮
-  useEffect(() => {
-    if (!app.isDesktop) return;
-    let dispose: (() => void) | undefined;
-    void (async () => {
-      try {
-        const { listen } = await import("@tauri-apps/api/event");
-        dispose = await listen<boolean>("sevenzip://open", (event) => setSevenZipOpen(event.payload));
-      } catch {
-        // 浏览器演示模式 / 事件桥不可用时忽略
-      }
-    })();
-    return () => dispose?.();
-  }, [app.isDesktop]);
 
   useEffect(() => {
     if (!app.isDesktop) return;
@@ -156,11 +140,6 @@ export function TopBar({ preview }: { preview: boolean }) {
       )}
 
       <div className="topbar__right">
-        {sevenZipOpen && (
-          <button className="tab tab--danger" type="button" onClick={() => void api.closeSevenZip()}>
-            退出 7-Zip
-          </button>
-        )}
         <button className="themectl" type="button" title={themeTitle} onClick={app.theme.cycleTheme}>
           <ThemeIcon theme={app.theme.theme} />
         </button>

@@ -42,7 +42,6 @@ Tauri 自动把 `campaignId` 映射到 `campaign_id`；**不要**在 TS 侧手�
 | `update://log` | `string` | settings.rs | `useUpdate` |
 | `update://progress` | `{ done, total, percent }` | settings.rs | `useUpdate` |
 | `dev://export` | `{ done, total }` | dev.rs | `useDev` |
-| `sevenzip://open` | `boolean` | sevenzip.rs | `TopBar` |
 | `companion://changed` | `CompanionRunning[]` | commands/companion.rs | `useCompanion` |
 | `companion://exited` | `CompanionExit` | commands/companion.rs | `useCompanion` |
 | `companion://quit-blocked` | `CompanionRunning[]` | lib.rs | `useCompanion` |

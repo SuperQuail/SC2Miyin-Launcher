@@ -53,15 +53,7 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
     }
   }
 
-  async function openSevenZip(): Promise<void> {
-    try {
-      await api.openSevenZip();
-    } catch (error) {
-      notify("error", errorText(error));
-    }
-  }
-
-  /** 诊断内置 7-Zip：只读，结果留在弹窗里（反馈问题时整段附上）。 */
+  /** 检查归档工具是否可用，并在弹窗里列出诊断结果。 */
   async function checkSevenZip(): Promise<void> {
     setZipBusy(true);
     try {
@@ -140,20 +132,17 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
       <article className="tool">
         <div className="tool__head">
           <div className="tool__title">
-            <span className="tool__name">7-Zip 解压工具</span>
+            <span className="tool__name">7-Zip 归档工具</span>
             <span className="tag tag--ok">已内置</span>
           </div>
           <div className="tool__actions">
-            <Button variant="primary" onClick={() => void openSevenZip()}>
-              <span className="btn--tiny">打开 7-Zip</span>
-            </Button>
             <Button disabled={zipBusy} onClick={() => void checkSevenZip()}>
               <span className="btn--tiny">诊断修复</span>
             </Button>
           </div>
         </div>
         <p className="tool__about">
-          导入 7z / rar 等压缩包时启动器会自动调用该工具解压；也可由此打开 7-Zip 的完整界面，进行解压、压缩、测试等操作。
+          启动器在后台使用 7-Zip 命令行处理压缩包。为避免影响 Windows 文件关联，已移除内置 7-Zip 文件管理器入口。
         </p>
       </article>
 
