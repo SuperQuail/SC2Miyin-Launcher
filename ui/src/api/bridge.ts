@@ -212,8 +212,6 @@ const desktop: LauncherApi = {
   windowIsMaximized: () => invoke<boolean>("window_is_maximized"),
 
   listTools: () => invoke<ToolStatus[]>("list_tools"),
-  openSevenZip: () => invoke<void>("open_sevenzip"),
-  closeSevenZip: () => invoke<void>("close_sevenzip"),
   diagnoseSevenZip: () => invoke<SevenZipStatus>("diagnose_sevenzip"),
   repairSevenZip: () => invoke<SevenZipStatus>("repair_sevenzip"),
   ensureTool: (id) => invoke<ToolEnsure>("ensure_tool", { id }),

@@ -1,14 +1,8 @@
-//! 内嵌 7-Zip（LGPL-2.1+）：导入压缩包时不再依赖用户机器上装没装 7-Zip，
-//! 「工具」里的解压界面也直接用 7-Zip 自己的窗口（嵌入到启动器窗口里）。
+//! 准备内嵌 7-Zip 命令行版（LGPL-2.1+），供 core 读写归档。
 //!
-//! 资产放在 src-tauri/assets/7zip/，构建时 include_bytes! 进 exe；运行时先解到
-//! `<数据根>/tools/7zip-<版本>/`，写不进去再依次退到 %LOCALAPPDATA% 与 %TEMP% 下的同名目录，
-//! 并通过 MIYIN_7Z 告诉 core 用哪个 7z.exe。
-//!
-//! **每次启动都验一遍**（文件在 + `7z i` 跑得起来），不只看 .ready：被杀毒软件
-//! 隔离掉的副本会在下一次启动时自动重新解出来。三个候选都失败才报错，报错里带上每个
-//! 候选的失败原因与日志路径。**不找系统装的 7-Zip** —— 内嵌的这份必须自己保证可用，
-//! 否则「程序坏了」会被伪装成「用户没装 7-Zip」（AGENTS 14.8）。
+//! 资产释放到 `<数据根>/tools/7zip-<版本>-cli/`，失败时依次试 %LOCALAPPDATA% 和
+//! %TEMP% 下同名目录，通过 `register_program` 把自检通过的 7z.exe 注册给 core。
+//! 三个候选都无法运行时才探测系统安装的命令行版。
 //!
 //! 许可：7-Zip 是 LGPL-2.1+，随包附带 License.txt。
 
@@ -19,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use miyin_core::library::DataPaths;
 
-const VERSION: &str = "2605";
+const VERSION: &str = "2409";
 /// `7z i` 正常几十毫秒就结束；等这么久还没退出就算跑不起来。
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -28,7 +22,7 @@ static PATHS: OnceLock<DataPaths> = OnceLock::new();
 /// 解压工具日志：`<数据根>/logs/sevenzip.log`。
 static LOG: OnceLock<PathBuf> = OnceLock::new();
 
-/// 解压工具窗口的调试日志（release 没控制台，出问题只能靠它）。
+/// 归档工具的准备与修复日志。
 fn log_line(text: &str) {
     // 数据根写不进去时日志也落不下来：再兜底写一份到 %LOCALAPPDATA%，至少留得下原因。
     for path in [LOG.get().cloned(), local_appdata_log()]
@@ -90,14 +84,6 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../assets/7zip/7z.dll"),
     },
     Asset {
-        name: "7zFM.exe",
-        bytes: include_bytes!("../assets/7zip/7zFM.exe"),
-    },
-    Asset {
-        name: "7zG.exe",
-        bytes: include_bytes!("../assets/7zip/7zG.exe"),
-    },
-    Asset {
         name: "License.txt",
         bytes: include_bytes!("../assets/7zip/License.txt"),
     },
@@ -105,23 +91,13 @@ const ASSETS: &[Asset] = &[
         name: "readme.txt",
         bytes: include_bytes!("../assets/7zip/readme.txt"),
     },
-    Asset {
-        name: "Lang/zh-cn.txt",
-        bytes: include_bytes!("../assets/7zip/Lang/zh-cn.txt"),
-    },
 ];
-
-#[derive(Clone)]
-pub(crate) struct SevenZip {
-    pub console: PathBuf,
-    pub gui: PathBuf,
-}
 
 /// 进程内已经准备成功的那一份。**失败不缓存**：杀毒软件正在扫描时失败一次，
 /// 不该让整场会话都导不进包；「诊断并修复」也靠这条真的从头来一遍。
-static CACHE: OnceLock<Mutex<Option<SevenZip>>> = OnceLock::new();
+static CACHE: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
 
-fn cache() -> MutexGuard<'static, Option<SevenZip>> {
+fn cache() -> MutexGuard<'static, Option<PathBuf>> {
     CACHE
         .get_or_init(|| Mutex::new(None))
         .lock()
@@ -129,7 +105,7 @@ fn cache() -> MutexGuard<'static, Option<SevenZip>> {
 }
 
 /// 首次调用时把内嵌的 7-Zip 解出来；之后复用。
-pub(crate) fn ensure() -> Result<SevenZip, String> {
+fn ensure() -> Result<PathBuf, String> {
     let cached = cache().clone();
     if let Some(zip) = cached {
         return Ok(zip);
@@ -142,10 +118,9 @@ pub(crate) fn ensure() -> Result<SevenZip, String> {
 
 /// 解压工具的候选目录：**都是我们自己的位置**，按「可写概率」从高到低。
 ///
-/// 数据根（游戏目录同级）常因权限或只读盘写不进去，所以一层层往下退到用户目录与临时目录；
-/// 不找系统装的 7-Zip，理由见模块注释。
+/// 使用独立的 CLI 目录，旧版本的 GUI 工具会留在原目录。
 fn candidates(paths: &DataPaths) -> Vec<PathBuf> {
-    let suffix = format!("7zip-{VERSION}");
+    let suffix = format!("7zip-{VERSION}-cli");
     let mut list = vec![paths.tools.join(&suffix)];
     if let Some(base) = std::env::var_os("LOCALAPPDATA") {
         list.push(
@@ -164,37 +139,34 @@ fn candidates(paths: &DataPaths) -> Vec<PathBuf> {
     list
 }
 
-/// 依次试候选目录，返回第一个就绪的 `(目录, 7z.exe)`；全失败时带回每个目录的原因。
+/// 依次试候选目录，返回第一个就绪的 7z.exe；全失败时带回每个目录的原因。
 ///
 /// 解压与自检由调用方注入：这样「第一个目录不可写就选第二个」可以脱离磁盘测。
 fn pick(
     candidates: &[PathBuf],
     mut attempt: impl FnMut(&Path) -> Result<PathBuf, String>,
-) -> Result<(PathBuf, PathBuf), Vec<String>> {
+) -> Result<PathBuf, Vec<String>> {
     let mut errors = Vec::new();
     for dir in candidates {
         match attempt(dir) {
-            Ok(console) => return Ok((dir.clone(), console)),
+            Ok(console) => return Ok(console),
             Err(error) => errors.push(format!("{}：{error}", dir.display())),
         }
     }
     Err(errors)
 }
 
-fn prepare() -> Result<SevenZip, String> {
+fn prepare() -> Result<PathBuf, String> {
     let Some(paths) = PATHS.get() else {
         return Err("启动流程未提供数据根，无法释放内置 7-Zip".to_string());
     };
     match pick(&candidates(paths), attempt_into) {
-        Ok((dir, console)) => {
+        Ok(console) => {
             // 注册进 core，而不是写环境变量：运行时的「诊断并修复」可能重解到另一个目录，
             // 那时改环境变量是 unsafe（别的线程可能正在读），改注册不是。
             miyin_core::archive::register_program(&console);
             log_line(&format!("内嵌 7-Zip 就绪：{}", console.display()));
-            Ok(SevenZip {
-                console,
-                gui: dir.join("7zFM.exe"),
-            })
+            Ok(console)
         }
         Err(errors) => {
             for error in &errors {
@@ -208,10 +180,7 @@ fn prepare() -> Result<SevenZip, String> {
                     "内置 7-Zip 无法启动，改用本机安装的：{}",
                     console.display()
                 ));
-                return Ok(SevenZip {
-                    gui: console.with_file_name("7zFM.exe"),
-                    console,
-                });
+                return Ok(console);
             }
             let message = failure_message(&errors);
             log_line(&message);
@@ -341,11 +310,6 @@ fn write_asset(dir: &Path, asset: &Asset) -> Result<(), String> {
     if std::fs::metadata(&path).map(|meta| meta.len()).ok() == Some(expected) {
         return Ok(());
     }
-    // 资源里有 Lang/zh-cn.txt 这种带子目录的：std::fs::write 不会替我们建目录，
-    // 少了这一步最后一个资源永远写不进去，整个解压都算失败。
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("建目录失败：{e}"))?;
-    }
     std::fs::write(&path, asset.bytes).map_err(|e| format!("写入 {} 失败：{e}", asset.name))?;
     match std::fs::metadata(&path) {
         Ok(meta) if meta.len() == expected => Ok(()),
@@ -406,17 +370,17 @@ fn describe(dir: &Path) -> String {
     format!("{}：{}", dir.display(), broken.join("、"))
 }
 
-/// 只看不改：现在能不能用、每个候选目录各差什么。
+/// 检查 7z.exe 是否可用，并报告各候选目录的文件状态。
 fn diagnose() -> SevenZipStatus {
-    let result = ensure().and_then(|zip| probe(&zip.console).map(|_| zip));
+    let result = ensure().and_then(|console| probe(&console));
     let mut checks = Vec::new();
     let console = match &result {
-        Ok(zip) => {
-            checks.push(format!("当前可用：{}", zip.console.display()));
-            if !is_ours(&zip.console) {
+        Ok(console) => {
+            checks.push(format!("当前可用：{}", console.display()));
+            if !is_ours(console) {
                 checks.push("内置副本无法启动，当前使用本机安装的 7-Zip".to_string());
             }
-            Some(zip.console.display().to_string())
+            Some(console.display().to_string())
         }
         Err(error) => {
             checks.push(format!("当前不可用：{error}"));
@@ -435,7 +399,7 @@ fn diagnose() -> SevenZipStatus {
     }
 }
 
-/// 诊断内置 7-Zip：不解压、不改任何文件。
+/// 诊断归档 CLI。尚未就绪时重新尝试准备。
 #[tauri::command(async)]
 pub(crate) fn diagnose_sevenzip() -> SevenZipStatus {
     diagnose()
@@ -464,376 +428,9 @@ pub(crate) fn prepare_for_startup(paths: &DataPaths) {
     let _ = PATHS.set(paths.clone());
     let _ = LOG.set(paths.logs.join("sevenzip.log"));
     match ensure() {
-        Ok(zip) => eprintln!("[miyin] 内嵌 7-Zip：{}", zip.console.display()),
+        Ok(console) => eprintln!("[miyin] 内嵌 7-Zip：{}", console.display()),
         Err(error) => eprintln!("[miyin] 内嵌 7-Zip 不可用：{error}"),
     }
-}
-
-/// 顶栏高度（与 UI 的 --header-height 一致）：7-Zip 只占它下面的区域。
-const TOPBAR_HEIGHT: f64 = 48.0;
-
-/// 当前嵌进主窗口的 7-Zip 子窗口（子窗口句柄, 顶栏像素高度）。None = 没开。
-static TOOL_CHILD: std::sync::Mutex<Option<(isize, i32)>> = std::sync::Mutex::new(None);
-
-/// 打开「解压工具」：把 7-Zip 文件管理器窗口嵌进主窗口**顶栏下方**的区域。
-///
-/// 顶栏（我们的标题栏 / 导航）继续由 WebView2 渲染；WebView2 用窗口区域裁到只剩顶栏，
-/// 这样 7-Zip 的 DirectComposition 不会把顶栏盖掉。关闭时恢复整块 webview。
-#[tauri::command(async)]
-pub(crate) fn open_sevenzip(app: tauri::AppHandle) -> Result<(), String> {
-    use tauri::Manager;
-
-    log_line("open_sevenzip: start");
-    ensure().map_err(|error| {
-        log_line(&format!("open_sevenzip: ensure failed: {error}"));
-        error
-    })?;
-
-    let Some(main) = app.get_webview_window("main") else {
-        return Err("主窗口尚未就绪".to_string());
-    };
-    let host = main
-        .hwnd()
-        .map_err(|error| {
-            log_line(&format!("open_sevenzip: no main hwnd: {error}"));
-            format!("无法取得主窗口句柄：{error}")
-        })?
-        .0 as isize;
-    let top = (TOPBAR_HEIGHT * main.scale_factor().unwrap_or(1.0)).round() as i32;
-
-    // 已经开着：重新铺一下并保持顶栏裁剪
-    if let Ok(mut slot) = TOOL_CHILD.lock() {
-        if let Some((child, top)) = *slot {
-            if is_window(child) {
-                place_overlay(host, child, top);
-                clip_webview(host, top);
-                return Ok(());
-            }
-            *slot = None;
-        }
-    }
-
-    let gui = ensure()?.gui;
-    let app_handle = app.clone();
-    std::thread::spawn(move || embed_gui(app_handle, host, top, gui));
-    Ok(())
-}
-
-/// 关闭 7-Zip（顶栏「退出 7-Zip」按钮用）：只发 WM_CLOSE，收尾交给监控线程。
-#[tauri::command(async)]
-pub(crate) fn close_sevenzip() -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-        use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
-
-        if let Ok(slot) = TOOL_CHILD.lock() {
-            if let Some((child, _)) = *slot {
-                unsafe {
-                    let _ =
-                        PostMessageW(Some(HWND(child as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0));
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-/// 后台线程：拉起 7zFM，SetParent 到顶栏下方，并跟随窗口尺寸。
-fn embed_gui(app: tauri::AppHandle, host: isize, top: i32, gui: PathBuf) {
-    use tauri::Emitter;
-
-    let mut child = match Command::new(&gui)
-        .current_dir(gui.parent().unwrap_or(Path::new(".")))
-        .spawn()
-    {
-        Ok(child) => child,
-        Err(error) => {
-            log_line(&format!("embed: spawn failed: {error}"));
-            return;
-        }
-    };
-    log_line(&format!("embed: spawned pid={}", child.id()));
-
-    let pid = child.id();
-    let gui_hwnd = match wait_for_window(pid, 50) {
-        Some(hwnd) => hwnd,
-        None => {
-            log_line("embed: 7-Zip window not found");
-            let _ = child.kill();
-            return;
-        }
-    };
-
-    if !embed_window(host, gui_hwnd) {
-        log_line("embed: SetParent failed");
-    } else {
-        log_line("embed: SetParent ok");
-        place_overlay(host, gui_hwnd, top);
-        clip_webview(host, top);
-        if let Ok(mut slot) = TOOL_CHILD.lock() {
-            *slot = Some((gui_hwnd, top));
-        }
-        let _ = app.emit("sevenzip://open", true);
-    }
-
-    loop {
-        if !is_window(host) {
-            let _ = child.kill();
-            let _ = child.wait();
-            break;
-        }
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) => {}
-            Err(_) => break,
-        }
-        place_overlay(host, gui_hwnd, top);
-        std::thread::sleep(std::time::Duration::from_millis(250));
-    }
-    restore_webview(host);
-    if let Ok(mut slot) = TOOL_CHILD.lock() {
-        *slot = None;
-    }
-    let _ = app.emit("sevenzip://open", false);
-    log_line("embed: closed");
-}
-
-/// 找宿主窗口里某个类名的子窗口（WebView2 宿主叫 WRY_WEBVIEW）。
-#[cfg(windows)]
-fn find_child_class(host: isize, class: &str) -> Option<isize> {
-    use windows::Win32::Foundation::{HWND, LPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{EnumChildWindows, GetClassNameW};
-    use windows::core::BOOL;
-
-    struct Search<'a> {
-        class: &'a str,
-        found: Option<isize>,
-    }
-
-    unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        unsafe {
-            let search = &mut *(lparam.0 as *mut Search);
-            let mut buffer = [0u16; 64];
-            let len = GetClassNameW(hwnd, &mut buffer);
-            let name = String::from_utf16_lossy(&buffer[..len.max(0) as usize]);
-            if name == search.class {
-                search.found = Some(hwnd.0 as isize);
-                return BOOL(0);
-            }
-            BOOL(1)
-        }
-    }
-
-    let mut search = Search { class, found: None };
-    unsafe {
-        let _ = EnumChildWindows(
-            Some(HWND(host as *mut _)),
-            Some(callback),
-            LPARAM(&mut search as *mut _ as isize),
-        );
-    }
-    search.found
-}
-
-#[cfg(not(windows))]
-fn find_child_class(_host: isize, _class: &str) -> Option<isize> {
-    None
-}
-
-/// 把 webview 裁到只剩顶栏：WebView2 的 DirectComposition 会盖住 7-Zip，
-/// 裁掉顶栏以下的部分之后，7-Zip 只在下方区域显示，顶栏仍由我们的页面渲染。
-#[cfg(windows)]
-fn clip_webview(host: isize, top: i32) {
-    use windows::Win32::Foundation::{HWND, RECT};
-    use windows::Win32::Graphics::Gdi::{CreateRectRgn, SetWindowRgn};
-    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
-
-    let Some(webview) = find_child_class(host, "WRY_WEBVIEW") else {
-        log_line("embed: WRY_WEBVIEW not found");
-        return;
-    };
-    let mut rect = RECT::default();
-    unsafe {
-        if GetClientRect(HWND(host as *mut _), &mut rect).is_err() {
-            return;
-        }
-        let width = rect.right - rect.left;
-        let region = CreateRectRgn(0, 0, width, top);
-        if region.is_invalid() {
-            log_line("embed: CreateRectRgn failed");
-            return;
-        }
-        // 区域交给系统，成功后 windows 自己负责释放。
-        let _ = SetWindowRgn(HWND(webview as *mut _), Some(region), true);
-        log_line("embed: webview clipped to topbar");
-    }
-}
-
-#[cfg(not(windows))]
-fn clip_webview(_host: isize, _top: i32) {}
-
-/// 恢复 webview 的整块区域。
-#[cfg(windows)]
-fn restore_webview(host: isize) {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::Graphics::Gdi::SetWindowRgn;
-
-    if let Some(webview) = find_child_class(host, "WRY_WEBVIEW") {
-        unsafe {
-            let _ = SetWindowRgn(HWND(webview as *mut _), None, true);
-        }
-        log_line("embed: webview region restored");
-    }
-}
-
-#[cfg(not(windows))]
-fn restore_webview(_host: isize) {}
-
-/// 等 7zFM 的主窗口（类名 7-Zip::FM）出现，最多约 5 秒。
-fn wait_for_window(pid: u32, tries: usize) -> Option<isize> {
-    for _ in 0..tries {
-        if let Some(hwnd) = find_window(pid) {
-            return Some(hwnd);
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    None
-}
-
-#[cfg(windows)]
-fn find_window(_pid: u32) -> Option<isize> {
-    use windows::Win32::Foundation::{HWND, LPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetClassNameW, GetWindowThreadProcessId,
-    };
-    use windows::core::BOOL;
-
-    struct Search {
-        pid: u32,
-        found: Option<isize>,
-    }
-
-    unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        unsafe {
-            let search = &mut *(lparam.0 as *mut Search);
-            let mut owner = 0u32;
-            let _ = GetWindowThreadProcessId(hwnd, Some(&mut owner));
-            if owner != search.pid {
-                return BOOL(1);
-            }
-            let mut class = [0u16; 64];
-            let len = GetClassNameW(hwnd, &mut class);
-            let name = String::from_utf16_lossy(&class[..len.max(0) as usize]);
-            if name == "7-Zip::FM" {
-                search.found = Some(hwnd.0 as isize);
-                return BOOL(0);
-            }
-            BOOL(1)
-        }
-    }
-
-    let mut search = Search {
-        pid: _pid,
-        found: None,
-    };
-    unsafe {
-        let _ = EnumWindows(Some(callback), LPARAM(&mut search as *mut _ as isize));
-    }
-    search.found
-}
-
-#[cfg(not(windows))]
-fn find_window(_pid: u32) -> Option<isize> {
-    None
-}
-
-#[cfg(windows)]
-fn embed_window(host: isize, child: isize) -> bool {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_STYLE, GetWindowLongW, HWND_TOP, SW_SHOW, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_SHOWWINDOW, SetParent, SetWindowLongW, SetWindowPos, ShowWindow, WS_CAPTION, WS_CHILD,
-        WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE,
-    };
-
-    let host = HWND(host as *mut _);
-    let child = HWND(child as *mut _);
-    unsafe {
-        let style = GetWindowLongW(child, GWL_STYLE);
-        let cleaned = style
-            & !(WS_POPUP.0 as i32
-                | WS_CAPTION.0 as i32
-                | WS_THICKFRAME.0 as i32
-                | WS_MINIMIZEBOX.0 as i32
-                | WS_MAXIMIZEBOX.0 as i32
-                | WS_SYSMENU.0 as i32);
-        let new_style = cleaned | WS_CHILD.0 as i32 | WS_VISIBLE.0 as i32;
-        SetWindowLongW(child, GWL_STYLE, new_style);
-        if SetParent(child, Some(host)).is_err() {
-            return false;
-        }
-        let _ = SetWindowPos(
-            child,
-            Some(HWND_TOP),
-            0,
-            0,
-            0,
-            0,
-            SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE,
-        );
-        let _ = ShowWindow(child, SW_SHOW);
-        true
-    }
-}
-
-#[cfg(not(windows))]
-fn embed_window(_host: isize, _child: isize) -> bool {
-    false
-}
-
-/// 把 7-Zip 子窗口铺到顶栏下方，并保持在最上层子窗口位置。
-#[cfg(windows)]
-fn place_overlay(host: isize, child: isize, top: i32) {
-    use windows::Win32::Foundation::{HWND, RECT};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetClientRect, HWND_TOP, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos,
-    };
-
-    let host = HWND(host as *mut _);
-    let child = HWND(child as *mut _);
-    let mut rect = RECT::default();
-    unsafe {
-        if GetClientRect(host, &mut rect).is_err() {
-            return;
-        }
-        let width = rect.right - rect.left;
-        let height = (rect.bottom - rect.top - top).max(0);
-        let _ = SetWindowPos(
-            child,
-            Some(HWND_TOP),
-            0,
-            top,
-            width,
-            height,
-            SWP_NOACTIVATE | SWP_SHOWWINDOW,
-        );
-    }
-}
-
-#[cfg(not(windows))]
-fn place_overlay(_host: isize, _child: isize, _top: i32) {}
-
-#[cfg(windows)]
-fn is_window(hwnd: isize) -> bool {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::WindowsAndMessaging::IsWindow;
-    unsafe { IsWindow(Some(HWND(hwnd as *mut _))).as_bool() }
-}
-
-#[cfg(not(windows))]
-fn is_window(_hwnd: isize) -> bool {
-    false
 }
 
 #[cfg(test)]
@@ -841,14 +438,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn extraction_creates_the_subdirectory_nested_assets_need() {
+    fn extraction_only_installs_the_cli_bundle() {
         let dir = tempfile::tempdir().expect("临时目录");
-        let target = dir.path().join(format!("7zip-{VERSION}"));
-        let console = extract_into(&target).expect("内嵌资产应当整个解开");
-        assert!(console.is_file());
+        let target = dir.path().join("cli");
+        let console = extract_into(&target).expect("释放 CLI 资产");
+        assert_eq!(console, target.join("7z.exe"));
+        let mut names: Vec<_> = std::fs::read_dir(&target)
+            .expect("读取 CLI 目录")
+            .map(|entry| entry.expect("读取 CLI 资产").file_name())
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            [".ready", "7z.dll", "7z.exe", "License.txt", "readme.txt"]
+        );
+    }
+
+    #[test]
+    fn upgrade_leaves_the_legacy_gui_directory_alone() {
+        let dir = tempfile::tempdir().expect("临时目录");
+        let paths = DataPaths::new(dir.path().to_path_buf());
+        let legacy = paths.tools.join("7zip-2605");
+        std::fs::create_dir_all(&legacy).expect("创建历史工具目录");
+        let gui = legacy.join("7zFM.exe");
+        std::fs::write(&gui, b"legacy GUI fixture").expect("写入测试替身");
+        let candidates = candidates(&paths);
         assert!(
-            target.join("Lang").join("zh-cn.txt").is_file(),
-            "Lang 子目录要先建出来，否则最后一个资源写不进去"
+            candidates
+                .iter()
+                .all(|candidate| candidate.file_name() != legacy.file_name())
+        );
+        let console = extract_into(&candidates[0]).expect("在新目录释放 CLI");
+        assert!(console.is_file());
+        assert_eq!(
+            std::fs::read(gui).expect("读取历史测试替身"),
+            b"legacy GUI fixture"
         );
     }
 
@@ -857,17 +481,17 @@ mod tests {
     #[test]
     fn the_extracted_copy_actually_runs() {
         let dir = tempfile::tempdir().expect("临时目录");
-        let target = dir.path().join(format!("7zip-{VERSION}"));
+        let target = candidates(&DataPaths::new(dir.path().to_path_buf())).remove(0);
         attempt_into(&target).expect("解出来并能跑起来");
     }
 
     #[test]
     fn an_unwritable_candidate_falls_through_to_the_next_one() {
         let list = vec![
-            PathBuf::from("data/tools/7zip-2605"),
-            PathBuf::from("temp/tools/7zip-2605"),
+            PathBuf::from("data/tools/7zip-2409-cli"),
+            PathBuf::from("temp/tools/7zip-2409-cli"),
         ];
-        let (dir, console) = pick(&list, |dir| {
+        let console = pick(&list, |dir| {
             if dir.starts_with("data") {
                 Err("建目录失败：拒绝访问".to_string())
             } else {
@@ -875,31 +499,30 @@ mod tests {
             }
         })
         .expect("第一个不可写就该用第二个");
-        assert_eq!(dir, list[1]);
-        assert!(console.ends_with("7z.exe"));
+        assert_eq!(console, list[1].join("7z.exe"));
     }
 
     /// 升级上来的机器实际长这样：文件都在、没有 .ready（旧版本失败时留下的残骸）。
     #[test]
     fn a_copy_without_ready_marker_is_rebuilt_completely() {
         let dir = tempfile::tempdir().expect("临时目录");
-        let target = dir.path().join(format!("7zip-{VERSION}"));
+        let target = candidates(&DataPaths::new(dir.path().to_path_buf())).remove(0);
         extract_into(&target).expect("第一次解压");
         std::fs::remove_file(target.join(".ready")).expect("摘掉就绪标记");
         extract_into(&target).expect("没有就绪标记就该整体重写一遍");
         assert!(target.join(".ready").is_file());
-        assert!(target.join("Lang").join("zh-cn.txt").is_file());
+        assert!(target.join("7z.dll").is_file());
     }
 
-    /// 毒副本：.ready 在，但 Lang 子目录整个没了 —— 以前会一直算「就绪」却缺文件。
+    /// 只有主程序而缺少 DLL 的副本仍需要修复。
     #[test]
-    fn a_copy_missing_a_nested_asset_repairs_itself() {
+    fn a_copy_missing_the_dll_repairs_itself() {
         let dir = tempfile::tempdir().expect("临时目录");
-        let target = dir.path().join(format!("7zip-{VERSION}"));
+        let target = candidates(&DataPaths::new(dir.path().to_path_buf())).remove(0);
         extract_into(&target).expect("第一次解压");
-        std::fs::remove_dir_all(target.join("Lang")).expect("删掉语言文件");
+        std::fs::remove_file(target.join("7z.dll")).expect("移除测试目录里的 DLL");
         extract_into(&target).expect("缺的资产要能补回来");
-        assert!(target.join("Lang").join("zh-cn.txt").is_file());
+        assert!(target.join("7z.dll").is_file());
     }
 
     #[test]
@@ -916,7 +539,7 @@ mod tests {
     #[test]
     fn a_truncated_asset_is_rewritten() {
         let dir = tempfile::tempdir().expect("临时目录");
-        let target = dir.path().join(format!("7zip-{VERSION}"));
+        let target = candidates(&DataPaths::new(dir.path().to_path_buf())).remove(0);
         extract_into(&target).expect("第一次解压");
         std::fs::write(target.join("7z.exe"), []).expect("把 7z.exe 清空");
         assert!(

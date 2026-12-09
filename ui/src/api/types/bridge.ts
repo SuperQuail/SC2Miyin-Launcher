@@ -421,11 +421,7 @@ export interface LauncherApi {
   uninstallTool(id: string): Promise<void>;
   /** 在浏览器里打开工具的仓库。 */
   openToolRepo(id: string): Promise<void>;
-  /** 打开内置的 7-Zip 解压工具（嵌在启动器窗口里）。 */
-  openSevenZip(): Promise<void>;
-  /** 关闭 7-Zip 覆盖层（顶栏「退出 7-Zip」按钮）。 */
-  closeSevenZip(): Promise<void>;
-  /** 诊断内置 7-Zip：只读，不解压、不改文件。 */
+  /** 诊断归档 CLI，尚未就绪时重新尝试准备。 */
   diagnoseSevenZip(): Promise<SevenZipStatus>;
   /** 修复内置 7-Zip：丢掉缓存重新释放一遍，再返回诊断结果。 */
   repairSevenZip(): Promise<SevenZipStatus>;

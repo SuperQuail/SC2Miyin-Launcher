@@ -664,8 +664,6 @@ pub fn run() {
             ui::variant_cover,
             worker::request_privileged_worker,
             worker::privileged_op,
-            sevenzip::open_sevenzip,
-            sevenzip::close_sevenzip,
             native_panel::native_launcher_open,
             native_panel::native_launcher_spawn,
             native_panel::native_launcher_stop,
