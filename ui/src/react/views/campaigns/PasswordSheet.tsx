@@ -38,7 +38,7 @@ export function PasswordSheet({
 
   return (
     <Sheet
-      title="这个包有密码"
+      title="压缩包已加密"
       dismissOnBackdrop={false}
       onClose={onCancel}
       actions={
@@ -56,7 +56,7 @@ export function PasswordSheet({
       <Field
         label="压缩包密码"
         invalid={wrong}
-        error={wrong ? "密码不对，请再输入一次" : undefined}
+        error={wrong ? "密码错误，请重新输入" : undefined}
         hint="密码区分大小写"
       >
         <input

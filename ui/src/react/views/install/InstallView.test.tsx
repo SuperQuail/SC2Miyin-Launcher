@@ -273,7 +273,7 @@ describe("批量安装", () => {
     // 认得出的那个照装上了
     expect(importPackageWith).toHaveBeenCalledTimes(1);
     expect(importPackageWith).toHaveBeenCalledWith("known.zip", "hots", "overwrite", null, null);
-    expect(document.body.textContent).toContain("尚未选择导入到哪部战役");
+    expect(document.body.textContent).toContain("尚未选择目标战役，请选择后重试");
   });
 
   it("校验就失败的包：那行报「无法读取该包」，别的照装", async () => {
@@ -569,7 +569,7 @@ describe("加密包", () => {
 
     // 框还在，并且说清了原因
     expect(document.querySelector(".sheet input[type='password']")).not.toBeNull();
-    expect(document.body.textContent).toContain("密码不对");
+    expect(document.body.textContent).toContain("密码错误，请重新输入");
     // 这个包仍然不可装
     expect(document.querySelector<HTMLButtonElement>(".install__foot .btn-primary")?.disabled).toBe(
       true,

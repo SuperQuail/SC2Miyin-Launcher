@@ -143,7 +143,7 @@ export function ExportSheet({
             <span className="export-format__title">星际枢纽兼容包</span>
           </span>
           <span className="export-format__desc">
-            星际枢纽可以直接导入；不支持的内容会先逐条列出，不会悄悄丢掉。
+            星际枢纽可直接导入此格式。导出前将逐项列出该格式不支持的内容。
           </span>
           <span className="export-format__arrow" aria-hidden="true">
             →
@@ -159,7 +159,7 @@ export function ExportSheet({
         />
         <span>
           包含补丁
-          <em>把已启用的补丁合并进导出包；不合并时补丁不会跟着走。</em>
+          <em>勾选后将已启用的补丁合并至导出包。</em>
         </span>
       </label>
 
@@ -185,7 +185,7 @@ export function ExportSheet({
           )}
           {previewReady && preview !== null && !preview.supported && (
             <p className="export-losses__warn">
-              这个版本不能导出为{formatName}，请选择另一种格式。
+              此战役无法导出为{formatName}，请选择其他格式。
             </p>
           )}
         </div>

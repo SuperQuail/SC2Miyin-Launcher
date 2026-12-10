@@ -74,7 +74,7 @@
   background: rgba(20, 28, 46, 0.72);
 }
 
-.variant--selected .variant__badge--left {
+.variant--active .variant__badge--left {
   left: 42px;
 }
 
@@ -127,60 +127,22 @@
   color: var(--accent);
 }
 
-.variant__companion {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 8px;
+.variant__pick {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  cursor: pointer;
 }
 
-.variant__companion .btn {
-  width: 100%;
-  padding: 4px 10px;
-  font-size: 11.5px;
-  font-weight: 600;
+.variant__pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
 }
 
-.variant__status {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 10px;
-  padding: 7px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--success-soft);
-  font-size: 11.5px;
-}
-
-.variant__status-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--success);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 18%, transparent);
-}
-
-.variant__status-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--on-surface-variant);
-}
-
-.variant__status-end {
-  flex: none;
-  padding: 2px 6px;
-  border-radius: var(--radius-xs);
-  color: var(--danger);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.variant__status-end:hover {
-  background: var(--danger-soft);
+.variant .companion-launcher,
+.variant__drop {
+  z-index: 2;
 }
 
 .variant__drop {

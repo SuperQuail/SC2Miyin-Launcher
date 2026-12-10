@@ -447,8 +447,8 @@ export function ImportDialog({
           <div className="import__actions">
             {isUpdate && (
               <p className="import__note">
-                更新将<strong>先删除该{entryNoun}、再安装新的{entryNoun}</strong>；若它正在启用，会先切回原版，
-                安装完成后再重新启用。存档与补丁绑定挂在战役上，不受影响。
+                更新时将<strong>删除现有{entryNoun}并安装新{entryNoun}</strong>。若当前已启用，将先切换为原版战役，
+                安装完成后启用新{entryNoun}。存档与补丁绑定不受影响。
               </p>
             )}
             <Button onClick={() => setPending(null)}>取消</Button>
@@ -480,7 +480,7 @@ export function ImportDialog({
       {/* 加密包：预检回 needs_password 时弹这里，填完重新预检 */}
       {asking && pending && (
         <PasswordSheet
-          source={pending.preview.path.split(/[\\/]/).pop() ?? "这个包"}
+          source={pending.preview.path.split(/[\\/]/).pop() ?? "待导入的压缩包"}
           wrong={passwordWrong}
           onCancel={() => setAsking(false)}
           onSubmit={applyPassword}
@@ -501,7 +501,7 @@ export function ImportDialog({
             此包属于 <strong>{identifiedName}</strong>。
             <br />
             <br />
-            导入到其他战役会使地图落在游戏无法读取的位置，
+            导入到其他战役会将地图写入游戏无法读取的目录，
             <strong>进入游戏后可能无法找到地图</strong>。
           </p>
           <div className="sheet__actions">

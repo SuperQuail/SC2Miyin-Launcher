@@ -131,7 +131,7 @@ export function CampaignsView(host: CampaignsHost) {
                 <button
                   className="support-author"
                   type="button"
-                  title="在 GitHub 上给 NeoBot 点 Star"
+                  title="在 GitHub 上为 NeoBot 加星标"
                   onClick={() => {
                     void api.openUrl("https://github.com/SuperQuail/NeoBot/").catch((error) => {
                       host.notify("error", errorText(error));
@@ -139,7 +139,7 @@ export function CampaignsView(host: CampaignsHost) {
                   }}
                 >
                   <ThumbUpIcon />
-                  点 Star 支持作者
+                  添加星标支持作者
                 </button>
 
                 <div className="hero__actions">
@@ -218,7 +218,7 @@ export function CampaignsView(host: CampaignsHost) {
 
             <p className="section-hint">
               导入时启动器会读取包内信息并归入对应战役。每部战役默认使用原版；
-              点开后可导入并切换玩家制作的改版，多个改版同时保留、互不覆盖。
+              在战役详情页可导入并切换玩家制作的改版。多个改版可以并存，互不覆盖。
             </p>
 
 

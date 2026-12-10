@@ -150,7 +150,7 @@ describe("导出向导", () => {
     });
 
     expect(document.querySelector<HTMLButtonElement>(".sheet__actions .btn-primary")?.disabled).toBe(true);
-    expect(document.body.textContent).toContain("不能导出为星际枢纽包");
+    expect(document.body.textContent).toContain("无法导出为星际枢纽包，请选择其他格式");
   });
 
   it("选完保存位置才写文件：exportVariant 收到格式参数，成功关窗", async () => {

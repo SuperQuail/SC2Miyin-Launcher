@@ -82,6 +82,11 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.campaigns-custom .banner__launch-actions {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+}
 .campaigns-custom .banner__btn.btn-text {
   color: var(--on-surface);
   background: color-mix(in srgb, var(--surface-2) 72%, transparent);
@@ -95,14 +100,6 @@
 }
 .campaigns-custom .banner--cover .banner__btn.btn-text:hover {
   background: rgba(255, 255, 255, 0.26);
-}
-.campaigns-custom .banner__state.is-on {
-  color: var(--success);
-  background: color-mix(in srgb, var(--success-soft) 82%, transparent);
-  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
-}
-.campaigns-custom .banner__state.is-on:hover {
-  background: var(--success-soft);
 }
 .campaigns-custom .banner__state.is-off {
   border: 1px solid color-mix(in srgb, var(--outline-strong) 55%, transparent);

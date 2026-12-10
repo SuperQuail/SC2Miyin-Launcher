@@ -285,16 +285,20 @@ export function UserSidePage() {
             onActivate={() => setDismissed("")}
             onDrop={() => setDismissed("")}
             onMenu={() => setDismissed("")}
+            notify={notify}
           />
           <VariantCard
             slot={fakeSlot()}
-            variant={fakeVariant()}
+            variant={fakeVariant({ companion: { version: 1, manifest: "package.json", panel: true, exe: "launcher.exe" } })}
             active
             selected
             onPick={() => setDismissed("")}
             onActivate={() => setDismissed("")}
             onDrop={() => setDismissed("")}
             onMenu={() => setDismissed("")}
+            notify={notify}
+            onCompanion={() => notify("info", "已打开演示控制面板。")}
+            onCompanionBrowser={() => notify("info", "已在浏览器中打开演示控制面板。")}
           />
         </div>
       </Card>
