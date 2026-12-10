@@ -117,6 +117,26 @@ fn expanded_map_is_listed_and_resolves_to_the_installed_directory() {
         std::fs::read(installed.join("Base.SC2Data/internal.SC2Map")).expect("读取已安装组件"),
         b"data"
     );
+
+    // 库根与地图路径可能分别来自配置和文件系统，拼写不一定一致。
+    let root_alias = root.join("..").join(root.file_name().expect("库目录名"));
+    assert_eq!(
+        manifest
+            .target_of(&root_alias, &fixture.installation, &source)
+            .expect("通过库根别名反查"),
+        Some(installed.clone())
+    );
+
+    #[cfg(windows)]
+    {
+        let verbatim_root = root.canonicalize().expect("解析带逐字前缀的库根");
+        assert_eq!(
+            manifest
+                .target_of(&verbatim_root, &fixture.installation, &source)
+                .expect("通过带逐字前缀的库根反查"),
+            Some(installed)
+        );
+    }
 }
 
 #[test]

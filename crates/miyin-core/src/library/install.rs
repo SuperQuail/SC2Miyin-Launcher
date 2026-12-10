@@ -490,17 +490,32 @@ impl Manifest {
         installation: &Installation,
         source: &Path,
     ) -> Result<Option<PathBuf>> {
-        let absolute = source.to_string_lossy().to_string();
-        let relative = source
-            .strip_prefix(library_root)
-            .ok()
-            .map(|rest| rest.to_string_lossy().replace('\\', "/"));
-
-        let Some(item) = self.files.iter().find(|item| {
-            item.source.as_deref().is_some_and(|recorded| {
-                recorded == absolute || relative.as_deref() == Some(recorded)
+        let absolute = source.to_string_lossy();
+        let key = source_key(library_root, source);
+        let item = self
+            .files
+            .iter()
+            .find(|item| {
+                item.source
+                    .as_deref()
+                    .is_some_and(|recorded| recorded == absolute || recorded == key)
             })
-        }) else {
+            .or_else(|| {
+                // map_path 返回解析后的路径，库根可能仍带着 Windows 逐字前缀或别名。
+                let source = safety::resolve(source).ok()?;
+                let key = safety::resolve(library_root)
+                    .ok()
+                    .map(|root| source_key(&root, &source));
+                self.files.iter().find(|item| {
+                    item.source.as_deref().is_some_and(|recorded| {
+                        let path = Path::new(recorded);
+                        key.as_deref() == Some(recorded)
+                            || path.is_absolute()
+                                && safety::resolve(path).is_ok_and(|path| path == source)
+                    })
+                })
+            });
+        let Some(item) = item else {
             return Ok(None);
         };
 
