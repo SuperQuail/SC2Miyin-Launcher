@@ -9,6 +9,7 @@ import { CustomCampaignPanel } from "./CustomCampaignPanel";
 import { DocViewer } from "../../components/DocViewer";
 import { ActivationPreviewDialog } from "./ActivationPreviewDialog";
 import { ScnexusCard } from "../../components/ScnexusCard";
+import { CompanionLauncher } from "../../components/CompanionLauncher";
 import { VariantCard } from "../../components/VariantCard";
 import { VANILLA, variantPath, type CampaignMenuItem, type CampaignsHost } from "./host";
 import { ConvertScnexusSheet } from "./slot-menu/ConvertScnexusSheet";
@@ -130,17 +131,17 @@ export function SlotMenu({
   function showVariantMenu(event: ReactMouseEvent, variant: Variant | null): void {
     const entries: CampaignMenuItem[] = variant
       ? [
-          { id: "pick", label: "选中该" + entryNoun },
+          { id: "pick", label: "选择该" + entryNoun },
           { id: "activate", label: "启用该" + entryNoun },
           { id: "play", label: "启用并开始游戏" },
           { id: "edit", label: "编辑信息…", separatorBefore: true },
-          { id: "export", label: "导出这个包…" },
+          { id: "export", label: "导出战役包…" },
           { id: "copy", label: "复制" + entryNoun + "目录路径", separatorBefore: true },
           { id: "drop", label: "删除该" + entryNoun, danger: true },
         ]
       : [
-          { id: "pick", label: "选中「原版战役」" },
-          { id: "activate", label: "切回原版战役" },
+          { id: "pick", label: "选择原版战役" },
+          { id: "activate", label: "切换为原版战役" },
           { id: "play", label: "开始游戏" },
         ];
 
@@ -238,6 +239,7 @@ export function SlotMenu({
               onActivate={() => void host.activate(slot.slug, null)}
               onDrop={() => undefined}
               onMenu={(event) => showVariantMenu(event, null)}
+              notify={host.notify}
             />
           )}
           {slot.variants.map((item) => (
@@ -251,6 +253,7 @@ export function SlotMenu({
               onActivate={() => void host.activate(slot.slug, item.id)}
               onDrop={() => setConfirming(item)}
               onMenu={(event) => showVariantMenu(event, item)}
+              notify={host.notify}
               onCompanion={() => void host.companionOpen(slot.slug, item.id)}
               onCompanionBrowser={() => void host.companionOpenInBrowser(slot.slug, item.id)}
               companionRunning={
@@ -291,6 +294,7 @@ export function SlotMenu({
             showMenu={host.showMenu}
             onOpenDoc={setOpenedDoc}
             activate={host.activate}
+            onCompanion={host.companionOpen}
           />
         )}
 
@@ -355,6 +359,17 @@ export function SlotMenu({
           >
             {dirty ? "启用并开始游戏" : "开始游戏"}
           </button>
+          {!isCustom && selectedVariant && (
+            <CompanionLauncher
+              key={selectedVariant.id}
+              slot={slot.slug}
+              variant={selectedVariant}
+              active={!dirty}
+              disabled={host.busy || exporting || updateBusy}
+              notify={host.notify}
+              onCompanion={() => host.companionOpen(slot.slug, selectedVariant.id)}
+            />
+          )}
           <button
             className="btn btn-primary"
             type="button"

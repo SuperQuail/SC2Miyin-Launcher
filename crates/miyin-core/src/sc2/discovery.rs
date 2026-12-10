@@ -43,7 +43,7 @@ pub struct GameModEntry {
 }
 
 /// 递归量一个目录的体积。
-fn directory_size(root: &Path) -> u64 {
+pub(crate) fn directory_size(root: &Path) -> u64 {
     walkdir::WalkDir::new(root)
         .into_iter()
         .filter_map(std::result::Result::ok)

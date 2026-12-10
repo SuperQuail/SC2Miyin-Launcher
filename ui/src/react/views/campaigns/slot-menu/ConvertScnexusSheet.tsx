@@ -48,8 +48,8 @@ export function ConvertScnexusSheet({
       }
     >
       <p className="sheet__text">
-        将把「{campaign.name}」复制到启动器战役库。转换后可像普通战役一样启用、导出。
-        星际枢纽中的安装不会被改动。
+        「{campaign.name}」将复制到启动器战役库。转换后可通过启动器启用或导出该战役。
+        默认保留星际枢纽中的原有副本。
       </p>
       <p className="sheet__text">
         来源：<code>{campaign.path}</code>
@@ -64,13 +64,13 @@ export function ConvertScnexusSheet({
           onChange={(event) => setRemoveSource(event.target.checked)}
         />
         <span>
-          转换后删除星际枢纽里的副本
-          <em>不勾选时只复制，星际枢纽里那份保持原样。</em>
+          转换后删除星际枢纽中的副本
+          <em>未勾选时仅复制战役，保留原有副本。</em>
         </span>
       </label>
 
       {!canRemove ? (
-        <p className="hub-note">这个战役在星际枢纽里正在启用，转换后不会删除源副本。</p>
+        <p className="hub-note">该战役已在星际枢纽中启用，转换后将保留原有副本。</p>
       ) : removeSource ? (
         <p className="hub-warn">
           转换成功后会删除 <code>{campaign.path}</code>，这一步不可恢复。

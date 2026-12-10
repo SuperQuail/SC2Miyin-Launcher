@@ -28,8 +28,8 @@ export function progressView({
       value: INSTALL_SHARE + EXTRACT_SHARE,
       detail:
         totalFiles > 0
-          ? "正在铺进游戏目录 " + files + " / " + totalFiles
-          : "正在铺进游戏目录…",
+          ? "正在写入游戏目录 " + files + " / " + totalFiles
+          : "正在写入游戏目录…",
     };
   }
 

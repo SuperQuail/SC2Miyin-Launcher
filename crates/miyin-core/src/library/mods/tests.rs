@@ -3,6 +3,66 @@
 use super::*;
 use crate::sc2::{DiscoverySource, Installation};
 
+#[test]
+fn expanded_mod_keeps_its_name_when_imported_and_mounted() {
+    use std::io::Write;
+
+    let tmp = tempfile::tempdir().expect("创建临时目录");
+    let game = tmp.path().join("game");
+    std::fs::create_dir(&game).expect("创建游戏目录");
+    std::fs::write(game.join("StarCraft II.exe"), b"stub").expect("写入标记");
+    let installation = Installation::from_root(&game, DiscoverySource::Manual).expect("安装");
+
+    let name = "组件模组.sC2mOd";
+    let folder = tmp.path().join(name);
+    let component = "Base.SC2Data/data.xml";
+    std::fs::create_dir_all(folder.join("Base.SC2Data")).expect("创建组件目录");
+    std::fs::write(folder.join(component), b"component").expect("写入组件文件");
+
+    let archive = tmp.path().join("download.zip");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).expect("创建压缩包"));
+    let options = zip::write::SimpleFileOptions::default();
+    zip.start_file("wrapper/readme.txt", options)
+        .expect("添加说明");
+    zip.write_all(b"readme").expect("写入说明");
+    zip.start_file(format!("wrapper/{name}/{component}"), options)
+        .expect("添加组件");
+    zip.write_all(b"component").expect("写入压缩包组件");
+    zip.finish().expect("关闭压缩包");
+
+    for (index, source) in [folder, archive].iter().enumerate() {
+        let data = tmp.path().join(format!("data-{index}"));
+        let record = import(&data, source, None, None, ModImportMode::default())
+            .expect("导入模组")
+            .record;
+        assert_eq!(record.folder, name);
+        assert_eq!(record.name, "组件模组");
+        assert!(matches!(record.kind, ModKind::Folder));
+        assert_eq!(record.parts, 1);
+        assert_eq!(record.size_bytes, 9);
+        set_enabled(&data, &record.id, true).expect("启用模组");
+        assert_eq!(sync(&data, &installation).expect("挂载模组").placed, [name]);
+        assert_eq!(
+            std::fs::read(installation.mods_root.join(name).join(component)).expect("读取组件"),
+            b"component"
+        );
+        set_enabled(&data, &record.id, false).expect("停用模组");
+        sync(&data, &installation).expect("卸载模组");
+    }
+}
+
+#[test]
+fn counts_packed_and_expanded_mod_parts() {
+    let root = tempfile::tempdir().expect("创建临时目录");
+    let components = root.path().join("展开.sC2mOd");
+    std::fs::create_dir(&components).expect("创建模组目录");
+    std::fs::write(components.join("DocumentHeader"), b"header").expect("写入文档头");
+    std::fs::write(components.join("internal.SC2Mod"), b"data").expect("写入组件");
+    std::fs::write(root.path().join("packed.SC2Mod"), b"archive").expect("写入单文件模组");
+
+    assert_eq!(super::index::scan_dir(root.path()), (2, 17));
+}
+
 fn mod_record(id: &str, folder: &str, source: ModSource) -> StandaloneMod {
     StandaloneMod {
         id: id.to_string(),

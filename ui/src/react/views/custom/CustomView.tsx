@@ -80,7 +80,7 @@ export function CustomView(host: CustomHost) {
           label: customSlot?.active === variant.id ? "停用" : "启用",
         },
         { id: "edit", label: "编辑信息…", separatorBefore: true },
-        { id: "export", label: "导出这个包…" },
+        { id: "export", label: "导出战役包…" },
         { id: "copy", label: "复制版本目录路径", separatorBefore: true },
         { id: "drop", label: "从战役库删除", danger: true, separatorBefore: true },
       ],
@@ -206,6 +206,7 @@ export function CustomView(host: CustomHost) {
                 onActivate={() => void host.activate(customSlot.slug, item.id)}
                 onDrop={() => setConfirming(item)}
                 onMenu={(event) => showVariantMenu(event, item)}
+                notify={host.notify}
                 onCompanion={() => void host.companionOpen(customSlot.slug, item.id)}
                 onCompanionBrowser={() =>
                   void host.companionOpenInBrowser(customSlot.slug, item.id)
@@ -224,7 +225,7 @@ export function CustomView(host: CustomHost) {
           <section className="empty">
             <p className="empty__title">暂无自制战役</p>
             <p className="empty__text">
-              点「＋ 导入战役包」选择压缩包；在此页导入的包都会归为自制战役。
+              点击「＋ 导入战役包」选择压缩包。通过此页导入的战役包均归为自制战役。
             </p>
           </section>
         )}
@@ -241,6 +242,7 @@ export function CustomView(host: CustomHost) {
             showMenu={host.showMenu}
             onOpenDoc={setOpenedDoc}
             activate={host.activate}
+            onCompanion={host.companionOpen}
           />
         )}
 

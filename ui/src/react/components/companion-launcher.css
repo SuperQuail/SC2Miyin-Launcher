@@ -1,0 +1,92 @@
+.companion-launcher {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btn.companion-launcher__primary {
+  box-shadow: var(--shadow-1);
+}
+
+.btn.companion-launcher__primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.companion-launcher .btn {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  box-shadow: var(--shadow-2);
+}
+
+.btn.companion-launcher__more {
+  position: relative;
+  width: 32px;
+  padding: 0;
+  background: var(--surface-2);
+  font-size: 16px;
+}
+
+.companion-launcher .companion-launcher__primary:disabled {
+  opacity: 1;
+  background: var(--surface-2);
+  color: var(--on-surface-variant);
+}
+
+.companion-launcher .btn:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
+.companion-launcher__running {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.companion-launcher-menu {
+  position: fixed;
+  z-index: 100;
+  min-width: 176px;
+  max-width: min(300px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--on-surface);
+  box-shadow: var(--shadow-3);
+  font-size: 12px;
+}
+
+.companion-launcher-menu__status {
+  padding: 6px 9px;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.companion-launcher-menu [role="menuitem"] {
+  display: block;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: var(--radius-xs);
+  text-align: left;
+}
+
+.companion-launcher-menu [role="menuitem"]:hover,
+.companion-launcher-menu [role="menuitem"]:focus-visible {
+  background: var(--surface-3);
+}
+
+.companion-launcher-menu [aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

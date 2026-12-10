@@ -107,9 +107,16 @@ pub(super) fn single_child_file(root: &Path) -> Option<PathBuf> {
 /// 所以判定是：收掉一层「包名」目录之后，`Mods/` 里**每个条目都是一个模组**。
 /// 只有一个的包也走同一条路，不用特判。
 fn locate_mods(root: &Path, fallback: &str) -> Vec<(PathBuf, String, ModKind)> {
-    let base = single_child_dir(root).unwrap_or_else(|| root.to_path_buf());
+    let child = single_child_dir(root);
+    let base = child.as_deref().unwrap_or(root);
+    if let Some(found) = named_mod(base) {
+        return vec![found];
+    }
 
-    let mods_dir = base.join("Mods");
+    let mut mods_dir = root.join("Mods");
+    if !mods_dir.is_dir() {
+        mods_dir = base.join("Mods");
+    }
     if mods_dir.is_dir() {
         let mut found: Vec<(PathBuf, String, ModKind)> = std::fs::read_dir(&mods_dir)
             .into_iter()
@@ -134,8 +141,34 @@ fn locate_mods(root: &Path, fallback: &str) -> Vec<(PathBuf, String, ModKind)> {
         }
     }
 
-    // 没有 Mods/：整包当成一个目录模组
-    vec![(base, fallback.to_string(), ModKind::Folder)]
+    // 没有 Mods/ 时，仍保留平铺的 .SC2Mod 的原名和形态。
+    let mut found: Vec<_> = std::fs::read_dir(base)
+        .into_iter()
+        .flatten()
+        .filter_map(std::result::Result::ok)
+        .filter_map(|entry| named_mod(&entry.path()))
+        .collect();
+    if !found.is_empty() {
+        found.sort_by(|left, right| left.1.cmp(&right.1));
+        return found;
+    }
+
+    // 未找到具名模组时，整包当成一个目录模组
+    vec![(base.to_path_buf(), fallback.to_string(), ModKind::Folder)]
+}
+
+/// `.SC2Mod` 文件或组件目录都保留原名。
+fn named_mod(path: &Path) -> Option<(PathBuf, String, ModKind)> {
+    if !path.extension()?.eq_ignore_ascii_case("sc2mod") {
+        return None;
+    }
+    let name = path.file_name()?.to_string_lossy().into_owned();
+    let kind = if path.is_dir() {
+        ModKind::Folder
+    } else {
+        ModKind::File
+    };
+    Some((path.to_path_buf(), name, kind))
 }
 
 /// 把来源解到暂存目录。
@@ -213,9 +246,9 @@ fn stage(data: &Path, source: &Path, password: Option<&str>) -> Result<Staged> {
         }
 
         let display = folder
-            .strip_suffix(".SC2Mod")
-            .or_else(|| folder.strip_suffix(".sc2mod"))
-            .unwrap_or(&folder)
+            .rsplit_once('.')
+            .filter(|(_, ext)| ext.eq_ignore_ascii_case("sc2mod"))
+            .map_or(folder.as_str(), |(stem, _)| stem)
             .to_string();
 
         mods.push(StagedMod {

@@ -4,6 +4,7 @@ import { formatBytes } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
 import type { DocInfo, MainMapChoice, MapEntry, ModEntry, Variant } from "../../../api/types";
+import { CompanionLauncher } from "../../components/CompanionLauncher";
 import { copyText } from "../../lib/clipboard";
 import { usePermissionGate } from "../../state/usePermission";
 import { Button, Sheet } from "../../ui";
@@ -25,6 +26,7 @@ export function CustomCampaignPanel({
   showMenu,
   onOpenDoc,
   activate,
+  onCompanion,
 }: {
   slot: string;
   variant: Variant;
@@ -35,6 +37,7 @@ export function CustomCampaignPanel({
   notify: (kind: "info" | "success" | "error", text: string) => void;
   showMenu: (event: ReactMouseEvent, items: CampaignMenuItem[], onPick: (id: string) => void) => void;
   onOpenDoc: (doc: DocInfo) => void;
+  onCompanion?: (slot: string, variantId: string) => void | Promise<void>;
   /**
    * 外壳统一的启用流程（含预演 / 冲突确认）；不传时退回直连 API。
    * 调用点接上 `host.activate` 即可复用那条流程（见 SlotMenu / CustomView）。
@@ -290,7 +293,7 @@ export function CustomCampaignPanel({
               className="btn btn-text banner__btn"
               type="button"
               disabled={busy || loading}
-              title="用新的压缩包替换这个版本的文件；面板数据会保留"
+              title="使用新压缩包替换此版本的文件，并保留控制面板数据。"
               onClick={() => void pickUpdatePackage()}
             >
               更新战役包
@@ -300,7 +303,7 @@ export function CustomCampaignPanel({
               绿=开着、灰=关着；动作写在 title 里。
             */}
             <button
-              className={"btn btn-text banner__btn banner__state " + (active ? "is-on" : "is-off")}
+              className={"btn banner__btn banner__state " + (active ? "btn-success is-on" : "btn-text is-off")}
               type="button"
               disabled={busy || loading}
               title={active ? "点击停用：从游戏目录移除本战役写入的文件" : "点击启用：将本战役写入游戏目录"}
@@ -308,14 +311,25 @@ export function CustomCampaignPanel({
             >
               {active ? "已启用" : "启用"}
             </button>
-            <button
-              className="btn btn-primary banner__btn"
-              type="button"
-              disabled={busy || loading}
-              onClick={() => void launch()}
-            >
-              启动
-            </button>
+            <div className="banner__launch-actions">
+              <button
+                className="btn btn-primary banner__btn"
+                type="button"
+                disabled={busy || loading}
+                onClick={() => void launch()}
+              >
+                启动
+              </button>
+              <CompanionLauncher
+                key={variant.id}
+                slot={slot}
+                variant={variant}
+                active={active}
+                disabled={busy || loading}
+                notify={notify}
+                onCompanion={onCompanion && (() => onCompanion(slot, variant.id))}
+              />
+            </div>
           </div>
         </header>
 
@@ -343,7 +357,7 @@ export function CustomCampaignPanel({
             <span className="mount__title">关联的模组</span>
             {mountedMods.length > 0 && <span className="mount__count">{mountedMods.length} 个</span>}
           </div>
-          <p className="mount__hint">以下为本战役使用的mod</p>
+          <p className="mount__hint">下列模组与此战役关联。</p>
           {mountedMods.length > 0 ? (
             <ul className="mount__list">
               {mountedMods.map((entry) => (
@@ -357,7 +371,7 @@ export function CustomCampaignPanel({
               ))}
             </ul>
           ) : (
-            <p className="mount__empty">这个战役没有关联的模组。</p>
+            <p className="mount__empty">此战役未关联任何模组。</p>
           )}
         </div>
 

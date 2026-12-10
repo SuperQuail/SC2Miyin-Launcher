@@ -266,7 +266,7 @@ export function InstallView({
           continue;
         }
         if (!row.target) {
-          const why = "尚未选择导入到哪部战役";
+          const why = "尚未选择目标战役，请选择后重试";
           failures.push(name + "：" + why);
           patch(row.id, { state: "failed", failure: why });
           continue;
@@ -458,7 +458,7 @@ function ConflictChoice({
   return (
     <div className="install__conflict">
       <Choice<ImportMode>
-        label={batch ? "战役库中已有同名包，整批按哪种方式处理？" : "战役库中已有同名包"}
+        label={batch ? "战役库中已有同名包，请选择批量处理方式" : "战役库中已有同名包"}
         value={mode}
         onChange={onMode}
         options={[
@@ -489,9 +489,9 @@ function TargetSelect({
       value={row.target}
       disabled={busy || row.state === "ok"}
       onChange={(event) => onTarget(event.target.value)}
-      aria-label={"导入到哪部战役：" + name}
+      aria-label={"目标战役：" + name}
     >
-      <option value="">（选一部战役）</option>
+      <option value="">请选择目标战役</option>
       {slots.map((slot) => (
         <option key={slot.slug} value={slot.slug}>
           {slot.display_name}
@@ -557,7 +557,7 @@ function SingleCard({
           )
         ) : (
           <>
-            <Field label="导入到" row hint="选择导入到哪部战役；决定包内地图写入哪个战役目录">
+            <Field label="导入到" row hint="所选战役决定包内地图的写入目录">
               <TargetSelect row={row} slots={slots} busy={busy} onTarget={onTarget} />
             </Field>
 

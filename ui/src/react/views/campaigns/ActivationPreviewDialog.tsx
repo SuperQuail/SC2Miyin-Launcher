@@ -64,7 +64,7 @@ export function ActivationPreviewDialog({
       </ul>
       <p className="sheet__text">
         将向游戏目录写入 {(preview.bytes / 1024 / 1024).toFixed(1)} MB。
-        被覆盖的文件会先备份到数据目录，切回原版时自动还原。
+        原文件将在覆盖前备份至数据目录，并在切换为原版战役时自动还原。
       </p>
       {preview.overwrite.length > 0 && (
         <details className="sheet__note">

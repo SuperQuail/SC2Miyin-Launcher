@@ -189,7 +189,7 @@ export function VariantEditorView({
                       <span className="ve-list__name">{mod.name}</span>
                       <span className="ve-list__meta">{mod.parts} 个部分</span>
                       <span className={"ve-badge" + (mod.in_game ? " is-on" : "")}>
-                        {mod.in_game ? "已生效" : mod.mounted ? "已挂载" : "未挂载"}
+                        {mod.in_game ? "已生效" : mod.mounted ? "已勾选" : "未勾选"}
                       </span>
                     </li>
                   ))}

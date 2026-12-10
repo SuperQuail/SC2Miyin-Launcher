@@ -135,6 +135,16 @@ textarea {
   border-color: var(--outline-strong);
 }
 
+.btn-success {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success-soft) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
+}
+
+.btn-success:not(:disabled):hover {
+  background: var(--success-soft);
+}
+
 .btn-danger {
   background: var(--danger-soft);
   color: var(--danger);

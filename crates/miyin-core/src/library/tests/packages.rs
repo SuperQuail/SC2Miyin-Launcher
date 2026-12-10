@@ -60,6 +60,86 @@ fn a_custom_campaign_lands_in_custom_campaigns() {
 }
 
 #[test]
+fn expanded_map_is_listed_and_resolves_to_the_installed_directory() {
+    use crate::library::install::Manifest;
+
+    let fixture = fixture();
+    let package = fixture.work.path().join("components");
+    let map = package.join("Terran2.sC2mAp");
+    let data_dir = map.join("Base.SC2Data");
+    std::fs::create_dir_all(&data_dir).expect("创建组件目录");
+    std::fs::write(map.join("DocumentHeader"), b"header").expect("写入文档头");
+    std::fs::write(data_dir.join("internal.SC2Map"), b"data").expect("写入组件");
+    std::fs::write(package.join("Terran10.SC2Map"), b"archive").expect("写入单文件地图");
+
+    let variant =
+        import(&fixture.library, &package, "custom", Default::default()).expect("导入地图");
+    let maps = fixture.library.variant_maps("custom", &variant.id);
+    assert_eq!(maps.len(), 2);
+    assert_eq!(maps[0].path, "Terran2.sC2mAp");
+    assert_eq!(maps[0].size, 10);
+    assert_eq!(maps[1].path, "Terran10.SC2Map");
+
+    let source = fixture
+        .library
+        .map_path("custom", &variant.id, &maps[0].path)
+        .expect("找到库中的地图目录");
+    assert!(source.is_dir());
+    assert!(
+        fixture
+            .library
+            .map_path("custom", &variant.id, ".")
+            .is_err()
+    );
+
+    activate(
+        &fixture.library,
+        &fixture.installation,
+        "custom",
+        Some(&variant.id),
+    )
+    .expect("安装组件地图");
+    let root = fixture.library.root();
+    let manifest = Manifest::load_migrating(root, &fixture.installation);
+    let installed = manifest
+        .target_of(root, &fixture.installation, &source)
+        .expect("反查安装路径")
+        .expect("安装清单应记录组件目录");
+    assert_eq!(
+        installed,
+        fixture
+            .installation
+            .custom_campaigns_root
+            .join(&variant.id)
+            .join("Terran2.sC2mAp")
+    );
+    assert_eq!(
+        std::fs::read(installed.join("Base.SC2Data/internal.SC2Map")).expect("读取已安装组件"),
+        b"data"
+    );
+
+    // 库根与地图路径可能分别来自配置和文件系统，拼写不一定一致。
+    let root_alias = root.join("..").join(root.file_name().expect("库目录名"));
+    assert_eq!(
+        manifest
+            .target_of(&root_alias, &fixture.installation, &source)
+            .expect("通过库根别名反查"),
+        Some(installed.clone())
+    );
+
+    #[cfg(windows)]
+    {
+        let verbatim_root = root.canonicalize().expect("解析带逐字前缀的库根");
+        assert_eq!(
+            manifest
+                .target_of(&verbatim_root, &fixture.installation, &source)
+                .expect("通过带逐字前缀的库根反查"),
+            Some(installed)
+        );
+    }
+}
+
+#[test]
 fn an_explicit_slot_always_beats_auto_detection() {
     // 「用户说了算」的底线：从自制战役页点导入时传的是 custom，
     // 那就**必须**是自制战役 —— 包内声明了什么、识别链认出了什么都不算数。
