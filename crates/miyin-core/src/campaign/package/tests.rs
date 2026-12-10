@@ -42,6 +42,40 @@ fn build_zip(dir: &Path, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
 }
 
 #[test]
+fn directly_selected_component_directories_keep_their_payload_root() {
+    let temp = tempfile::tempdir().expect("创建临时目录");
+    for (index, (name, is_mod)) in [("地图.sC2mAp", false), ("模组.sC2mOd", true)]
+        .into_iter()
+        .enumerate()
+    {
+        let source = temp.path().join(name);
+        let component = "Base.SC2Data/GameData/data.xml";
+        std::fs::create_dir_all(source.join("Base.SC2Data/GameData")).expect("创建组件目录");
+        std::fs::write(source.join(component), b"component").expect("写入组件");
+
+        let inspection = inspect(&source).expect("预检组件目录");
+        assert!(inspection.installable, "{:?}", inspection.issues);
+        assert!(inspection.content_root.is_empty());
+        assert_eq!(inspection.payloads.len(), 1);
+        assert_eq!(inspection.payloads[0].source, name);
+        assert_eq!(inspection.payloads[0].is_mod, is_mod);
+        assert!(inspection.payloads[0].expanded);
+
+        let target = temp.path().join(format!("unpacked-{index}"));
+        let stats = extract_to(&source, &inspection.content_root, &target).expect("复制组件目录");
+        assert_eq!(stats.files, 1);
+        assert_eq!(
+            (stats.maps, stats.mods),
+            (usize::from(!is_mod), usize::from(is_mod))
+        );
+        assert_eq!(
+            std::fs::read(target.join(name).join(component)).expect("读取组件"),
+            b"component"
+        );
+    }
+}
+
+#[test]
 fn inspects_ccm_package_with_nested_metadata() {
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(

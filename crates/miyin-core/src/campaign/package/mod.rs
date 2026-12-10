@@ -45,6 +45,7 @@ pub use extract::{ExtractStats, extract_to, extract_to_with_password};
 #[cfg(test)]
 pub(crate) use paths::payload_target;
 pub use paths::{known_campaign_prefix, safe_entry_path};
+pub(crate) use payloads::payload_root;
 pub use payloads::{count_payloads, is_our_metadata_dir};
 pub use types::{
     MAX_ENTRIES, MIYIN_FORMAT_VERSION, PackageInspection, Payload, PayloadTarget, UNKNOWN_AUTHOR,
@@ -277,7 +278,12 @@ fn password_needed(path: &Path, error: &Error) -> PackageInspection {
 /// 当根再读一次（**最多一层**）。读到东西就换成它的结果，并把那一层补进内容根 ——
 /// 之后 `extract_to(原路径, 这个内容根)` 仍然自洽，剥离出来的就是真正的包内容。
 fn fallback_single_subdir(path: &Path, inspection: PackageInspection) -> Result<PackageInspection> {
-    if !path.is_dir() || inspection.suggested_slot.is_some() {
+    if !path.is_dir()
+        || inspection.suggested_slot.is_some()
+        || path
+            .file_name()
+            .is_some_and(|name| payload_root(Path::new(name)).is_some())
+    {
         return Ok(inspection);
     }
 
@@ -290,6 +296,10 @@ fn fallback_single_subdir(path: &Path, inspection: PackageInspection) -> Result<
     else {
         return Ok(inspection);
     };
+
+    if payload_root(Path::new(&prefix)).is_some() {
+        return Ok(inspection);
+    }
 
     let nested = inspect_source(&child, None)?;
     if nested.has_blocking_issue() || nested.payloads.is_empty() {

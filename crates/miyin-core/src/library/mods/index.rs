@@ -60,33 +60,34 @@ pub(super) fn scan_dir(root: &Path) -> (usize, u64) {
     let mut parts = 0usize;
     let mut bytes = 0u64;
 
-    for entry in walkdir::WalkDir::new(root)
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-    {
-        if !entry.file_type().is_file() {
+    let mut entries = walkdir::WalkDir::new(root).min_depth(1).into_iter();
+    while let Some(entry) = entries.next() {
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let kind = entry.file_type();
+        if !(kind.is_file() || kind.is_dir())
+            || !entry
+                .path()
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("sc2mod"))
+        {
             continue;
         }
-        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-        // 只有 .SC2Mod 本身算「一个部件」；它解开之后的内部文件不算
-        if name.ends_with(".sc2mod") {
-            parts += 1;
-            bytes += entry.metadata().map(|meta| meta.len()).unwrap_or(0);
-        }
+        parts += 1;
+        bytes += if kind.is_dir() {
+            // 展开的 .SC2Mod 算一个部件，内部文件只计入体积。
+            entries.skip_current_dir();
+            crate::sc2::discovery::directory_size(entry.path())
+        } else {
+            entry.metadata().map(|meta| meta.len()).unwrap_or(0)
+        };
     }
 
-    // 没有裸 .SC2Mod（可能是单文件形态）时，退回按全局体积算
+    // 单个展开模组在库中以 ID 命名，根目录不一定带 .SC2Mod 后缀。
     if parts == 0 {
-        bytes = walkdir::WalkDir::new(root)
-            .into_iter()
-            .filter_map(std::result::Result::ok)
-            .filter(|entry| entry.file_type().is_file())
-            .filter_map(|entry| entry.metadata().ok())
-            .map(|meta| meta.len())
-            .sum();
-        parts = 1;
+        return (1, crate::sc2::discovery::directory_size(root));
     }
-
     (parts, bytes)
 }
 

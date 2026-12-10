@@ -26,7 +26,7 @@ pub fn is_our_metadata_dir(relative: &Path) -> bool {
 }
 
 /// 取相对路径里的载荷根：第一个以 `.SC2Map` / `.SC2Mod` 结尾的组件（含它自己）。
-fn payload_root(relative: &Path) -> Option<(String, bool)> {
+pub(crate) fn payload_root(relative: &Path) -> Option<(String, bool)> {
     let mut parts: Vec<String> = Vec::new();
 
     for component in relative.components() {

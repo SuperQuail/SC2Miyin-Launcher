@@ -494,17 +494,17 @@ impl Library {
 
     /// 某张地图在库里的绝对路径；越界或不存在都报错。
     ///
-    /// 编辑器启动要用它 —— 自制战役的地图不进游戏目录，得直接把库里的路径递给编辑器。
+    /// 用于从安装清单查找游戏或编辑器要打开的地图。
     pub fn map_path(&self, slot_slug: &str, variant_id: &str, map: &str) -> Result<PathBuf> {
         let root = self.slot_dir(slot_slug).join(variant_id);
         let path = safety::ensure_within(&root, &root.join(map.replace('\\', "/")))?;
-        if !path.is_file() {
-            return Err(Error::PackageRejected(format!("未找到地图文件：{map}")));
+        if !(path.is_file() || path.is_dir() && is_map_path(&path)) {
+            return Err(Error::PackageRejected(format!("未找到地图：{map}")));
         }
         Ok(path)
     }
 
-    /// 列出某个版本里的所有地图。
+    /// 列出某个版本里的所有地图，包括展开为目录的地图。
     ///
     /// 按**相对路径的自然顺序**排 —— 章节 `1. Rebel Yell` 排在 `2. Overmind` 前面，
     /// `Terran2` 排在 `Terran10` 前面（普通字符串排序会把 10 排到 2 前面）。
@@ -521,41 +521,48 @@ impl Library {
             .and_then(|slot| slot.variants.iter().find(|item| item.id == variant_id))
             .and_then(|variant| variant.main_map.clone());
 
-        let mut maps: Vec<MapEntry> = walkdir::WalkDir::new(&root)
-            .into_iter()
-            .filter_map(std::result::Result::ok)
-            .filter(|entry| entry.file_type().is_file())
-            .filter(|entry| {
-                entry
-                    .path()
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("sc2map"))
-            })
-            .filter_map(|entry| {
-                let relative = entry.path().strip_prefix(&root).ok()?;
-                // 统一用 / 分隔，跨平台且与包内写法一致
-                let path = relative
-                    .components()
-                    .map(|part| part.as_os_str().to_string_lossy().to_string())
-                    .collect::<Vec<_>>()
-                    .join("/");
-                let name = entry
-                    .path()
-                    .file_stem()
-                    .map(|stem| stem.to_string_lossy().to_string())
-                    .unwrap_or_default();
-                let chapter = path.split_once('/').map(|(folder, _)| folder.to_string());
-                let size = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+        let mut maps = Vec::new();
+        let mut entries = walkdir::WalkDir::new(&root).min_depth(1).into_iter();
+        while let Some(entry) = entries.next() {
+            let Ok(entry) = entry else {
+                continue;
+            };
+            let kind = entry.file_type();
+            if !(kind.is_file() || kind.is_dir()) || !is_map_path(entry.path()) {
+                continue;
+            }
+            let Ok(relative) = entry.path().strip_prefix(&root) else {
+                continue;
+            };
+            let size = if kind.is_dir() {
+                // 组件目录作为一张地图列出，内部条目只计入体积。
+                entries.skip_current_dir();
+                crate::sc2::discovery::directory_size(entry.path())
+            } else {
+                entry.metadata().map(|meta| meta.len()).unwrap_or(0)
+            };
 
-                Some(MapEntry {
-                    path,
-                    name,
-                    chapter,
-                    size,
-                    is_main: false,
-                })
-            })
-            .collect();
+            // 统一用 / 分隔，跨平台且与包内写法一致
+            let path = relative
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy().to_string())
+                .collect::<Vec<_>>()
+                .join("/");
+            let name = entry
+                .path()
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let chapter = path.split_once('/').map(|(folder, _)| folder.to_string());
+
+            maps.push(MapEntry {
+                path,
+                name,
+                chapter,
+                size,
+                is_main: false,
+            });
+        }
 
         maps.sort_by(|left, right| natural_cmp(&left.path, &right.path));
 
@@ -569,6 +576,11 @@ impl Library {
 
         maps
     }
+}
+
+fn is_map_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("sc2map"))
 }
 
 /// 校验槽位标识，返回对应的资料片。

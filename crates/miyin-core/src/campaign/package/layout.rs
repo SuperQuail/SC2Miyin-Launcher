@@ -105,7 +105,7 @@ fn relative_parts(relative: &std::path::Path) -> Vec<String> {
 /// 包内所有「游戏根」：每个直接装着 `Maps` / `Mods` / `Interfaces` 的目录。
 ///
 /// 只认每条路径里**第一个**游戏目录段 —— `Maps/Campaign/…` 的游戏根是包根，
-/// 不会因为 `Campaign` 里还有东西就多出候选。
+/// 载荷目录内部的路径不参与布局判断。
 ///
 /// `Miyin/` 是我们自己的附加数据目录（导出包会把旧的补丁内容原样塞进去，
 /// 里面可能有 `Mods/…`），它不是包的内容，不能算游戏根。
@@ -119,6 +119,7 @@ fn game_roots(entries: &[Entry]) -> Vec<String> {
         let parts = relative_parts(&entry.relative);
         let Some(index) = parts
             .iter()
+            .take_while(|part| super::payloads::payload_root(std::path::Path::new(part)).is_none())
             .position(|part| canonical_game_dir(part).is_some())
         else {
             continue;
@@ -229,6 +230,21 @@ mod tests {
     #[test]
     fn metadata_less_map_pack_has_no_content_root() {
         let found = layout(None, &["paiur01.SC2Map", "HTXL.SC2Mod"]);
+        assert_eq!(found.content_root, "");
+        assert!(!found.game_root_mirror);
+        assert!(found.issues.is_empty(), "{:?}", found.issues);
+    }
+
+    #[test]
+    fn game_directories_inside_components_do_not_define_the_content_root() {
+        let found = layout(
+            None,
+            &[
+                "Example.SC2Map/DocumentHeader",
+                "Example.SC2Map/Maps/terrain.xml",
+                "Assets.SC2Mod/Mods/data.xml",
+            ],
+        );
         assert_eq!(found.content_root, "");
         assert!(!found.game_root_mirror);
         assert!(found.issues.is_empty(), "{:?}", found.issues);

@@ -99,7 +99,15 @@ impl Contents {
         }
 
         let mut collected = Vec::new();
-        collect_dir(dir, dir, &mut collected)?;
+        let mut root = dir;
+        // 选中的是解开的载荷时，包内路径要保留 .SC2Map / .SC2Mod 这一层。
+        if let (Some(parent), Some(name)) = (dir.parent(), dir.file_name())
+            && super::package::payload_root(Path::new(name)).is_some()
+        {
+            root = parent;
+            collected.push((name.to_string_lossy().into_owned(), PathBuf::new()));
+        }
+        collect_dir(root, dir, &mut collected)?;
         collected.sort_by(|left, right| left.0.cmp(&right.0));
         let (files, entries) = split_collected(collected);
 
