@@ -21,6 +21,8 @@ use miyin_core::sc2::{DiscoverySource, Installation};
 use serde::Serialize;
 use serde_json::Value;
 
+mod incremental;
+
 /// 白名单。**只有这里列出的 op 会被执行**，加 op 时把单测一起补上。
 ///
 /// 这是设计文档 §3 的完整清单：全部是写游戏目录或库根的操作。
@@ -34,6 +36,9 @@ pub(crate) const OPS: &[&str] = &[
     "delete_variant",
     "import_patch",
     "delete_patch",
+    "apply_incremental_patch",
+    "rollback_incremental_patch",
+    "delete_incremental_patch_backup",
     "mods_import",
     "mods_edit",
     "mods_remove",
@@ -180,6 +185,9 @@ pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
                 .map_err(|error| error.to_string())?;
             Ok(Value::Null)
         }
+        "apply_incremental_patch"
+        | "rollback_incremental_patch"
+        | "delete_incremental_patch_backup" => incremental::run(op, args, &context),
         "mods_import" => {
             let path = source(args, "path")?;
             let password = optional_text(args, "password");
@@ -694,6 +702,9 @@ mod tests {
             "delete_variant",
             "import_patch",
             "delete_patch",
+            "apply_incremental_patch",
+            "rollback_incremental_patch",
+            "delete_incremental_patch_backup",
             "mods_import",
             "mods_edit",
             "mods_remove",
@@ -716,6 +727,9 @@ mod tests {
             "launch_game",
             "import_mod",
             "remove_mod",
+            "inspect_incremental_patch",
+            "preview_incremental_patch",
+            "list_incremental_patch_backups",
         ] {
             assert!(!known(gone), "{gone} 不该由提权助手执行");
         }

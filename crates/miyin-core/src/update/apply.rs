@@ -66,11 +66,7 @@ pub fn stage(
     let outcome = check::download(asset, settings, &archive, reporter)?;
 
     reporter.say(format!("解开更新包到 {}", root.display()));
-    let unpacked = root.join("unpacked");
-    std::fs::create_dir_all(&unpacked)?;
-    crate::archive::extract(&archive, &unpacked, None)?;
-
-    let (executable, extras) = find_payload(&unpacked)?;
+    let (executable, extras) = unpack_payload(&archive, &root.join("unpacked"))?;
     reporter.say(format!("准备就绪：{}", executable.display()));
     reporter.say(format!("包内还有 {} 个附带文件会一起更新", extras.len()));
 
@@ -98,6 +94,12 @@ impl Drop for StagingGuard {
             let _ = std::fs::remove_dir_all(&self.root);
         }
     }
+}
+
+fn unpack_payload(archive: &Path, unpacked: &Path) -> Result<(PathBuf, Vec<PathBuf>)> {
+    std::fs::create_dir_all(unpacked)?;
+    crate::archive::extract(archive, unpacked, None)?;
+    find_payload(unpacked)
 }
 
 /// 在解开的目录里找 exe 与其它要一起换掉的文件。
@@ -290,6 +292,85 @@ mod tests {
         std::fs::write(dir.path().join("metadata.md"), b"metadata").expect("write");
         let (_, extras) = find_payload(dir.path()).expect("兼容新版附带的元数据约定");
         assert!(extras.iter().any(|path| path.ends_with("metadata.md")));
+    }
+
+    #[test]
+    fn release_metadata_is_staged_and_replaced_before_restart() {
+        use std::fs;
+        use std::io::Write;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let staging = dir.path().join("staging");
+        let install = dir.path().join("installed launcher");
+        fs::create_dir(&staging).expect("create staging");
+        fs::create_dir(&install).expect("create install directory");
+        let archive = staging.join("package.zip");
+        let metadata = b"# Updated package metadata\n";
+        // ZIP names match release.yml. On Windows, use a short-lived system executable
+        // so the real copy/restart script can run without launching the GUI.
+        #[cfg(windows)]
+        let launcher = fs::read(
+            PathBuf::from(std::env::var_os("SystemRoot").expect("Windows system root"))
+                .join("System32/whoami.exe"),
+        )
+        .expect("read test executable");
+        #[cfg(not(windows))]
+        let launcher = b"MZ".to_vec();
+        let mut zip = zip::ZipWriter::new(fs::File::create(&archive).expect("create archive"));
+        for (name, bytes) in [
+            ("SC2Miyin-Launcher.exe", launcher.as_slice()),
+            ("metadata.md", metadata.as_slice()),
+        ] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .expect("start file");
+            zip.write_all(bytes).expect("write file");
+        }
+        zip.finish().expect("finish archive");
+
+        let unpacked = staging.join("unpacked");
+        let (executable, extras) = unpack_payload(&archive, &unpacked).expect("stage release ZIP");
+        assert_eq!(executable, unpacked.join("SC2Miyin-Launcher.exe"));
+        let staged_metadata = unpacked.join("metadata.md");
+        assert_eq!(extras.as_slice(), std::slice::from_ref(&staged_metadata));
+        assert_eq!(fs::read(&staged_metadata).expect("read staging"), metadata);
+        let installed_metadata = install.join("metadata.md");
+        fs::write(&installed_metadata, b"old metadata").expect("write old guide");
+        let current_exe = install.join("renamed-launcher.exe");
+        fs::write(&current_exe, b"old launcher").expect("write old launcher");
+        let staged = Staged {
+            version: "0.2.0".into(),
+            bytes: fs::metadata(&archive).expect("package metadata").len(),
+            archive,
+            root: staging,
+            executable,
+            extras,
+            url: String::new(),
+        };
+        let script = build_script(&staged, &current_exe).expect("build replacement script");
+        let copy = format!(
+            "copy /y \"{}\" \"{}\" >nul 2>&1",
+            staged_metadata.display(),
+            installed_metadata.display()
+        );
+        let copy_at = script.find(&copy).expect("overwrite installed metadata.md");
+        assert!(script.find(":copied\r\n").expect("copied label") < copy_at);
+        assert!(copy_at < script.find("start \"\"").expect("restart"));
+
+        #[cfg(windows)]
+        {
+            let script_path = dir.path().join("apply-update.cmd");
+            fs::write(&script_path, script).expect("write replacement script");
+            std::process::Command::new("cmd")
+                .args(["/d", "/c", "apply-update.cmd"])
+                .current_dir(dir.path())
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .expect("execute replacement script");
+            assert_eq!(fs::read(installed_metadata).expect("read guide"), metadata);
+            assert_eq!(fs::read(current_exe).expect("read launcher"), launcher);
+        }
     }
 
     #[test]

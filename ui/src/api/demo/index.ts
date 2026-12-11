@@ -21,6 +21,12 @@ import { updateDemo } from "./update";
 export const demo: LauncherApi = {
   ...campaignDemo,
   ...patchesDemo,
+  inspectIncrementalPatch: async () => null,
+  previewIncrementalPatch: async () => { throw new Error("演示模式中没有增量补丁包。"); },
+  applyIncrementalPatch: async () => { throw new Error("演示模式中没有增量补丁包。"); },
+  listIncrementalPatchBackups: async () => [],
+  rollbackIncrementalPatch: async () => { throw new Error("演示模式中没有版本备份。"); },
+  deleteIncrementalPatchBackup: async () => { throw new Error("演示模式中没有版本备份。"); },
   ...savesDemo,
   ...modDemo,
   ...hotkeysDemo,

@@ -8,6 +8,7 @@ import { CompanionLauncher } from "../../components/CompanionLauncher";
 import { copyText } from "../../lib/clipboard";
 import { usePermissionGate } from "../../state/usePermission";
 import { Button, Sheet } from "../../ui";
+import { IncrementalPatchRollback } from "./IncrementalPatchRollback";
 import type { CampaignMenuItem } from "./host";
 import "./custom-campaign.css";
 
@@ -93,7 +94,7 @@ export function CustomCampaignPanel({
     void load();
     // 换版本就重读（原来是 watch(() => props.variant.id, load)）
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slot, variant.id]);
+  }, [slot, variant.id, variant.version]);
 
   /** 搜索过滤：按路径或名字模糊匹配。 */
   const filtered = useMemo(() => {
@@ -284,6 +285,14 @@ export function CustomCampaignPanel({
             </p>
           </div>
           <div className="banner__actions">
+            <IncrementalPatchRollback
+              slot={slot}
+              variantId={variant.id}
+              disabled={busy || loading}
+              active={active}
+              refresh={refresh}
+              notify={notify}
+            />
             {doc && (
               <button className="btn btn-text banner__btn" type="button" onClick={() => onOpenDoc(doc)}>
                 查看说明

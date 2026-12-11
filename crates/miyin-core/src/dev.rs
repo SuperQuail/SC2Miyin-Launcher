@@ -1,12 +1,10 @@
-//! 开发者页（IDE）要用的**只读**接口：扫游戏目录、给文件做个打开预览。
+//! 开发者页（IDE）的文件扫描、预览和作者导出工具。
 //!
-//! 这一层刻意很薄：它不写盘、不改库、不碰清单。写盘的活还是走
-//! [`crate::library::install`] 那套统一引擎 —— 开发者页现在只是**看**。
-//!
-//! 界面侧是独立的 React 入口（见 AGENTS.md §18），靠下面这些结构体说话。
+//! 补丁工作区维护作者自己的基线索引。安装游戏内容仍由 [`crate::library::install`] 负责。
 
 pub mod export;
 pub mod history;
+pub mod patch_workspace;
 
 use std::path::{Path, PathBuf};
 

@@ -38,6 +38,7 @@ pub mod naming;
 
 pub use mods::{ModChanges, StandaloneMod};
 pub mod export;
+pub mod incremental_patch;
 pub mod merge;
 pub mod patch;
 pub mod store;

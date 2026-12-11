@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../../api/bridge", () => ({
   api: {
     listTools: async () => [],
+    listIncrementalPatchBackups: async () => [],
     networkSettings: async () => ({
       proxy_mode: "auto",
       proxy_url: null,

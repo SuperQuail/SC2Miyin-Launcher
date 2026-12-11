@@ -9,6 +9,8 @@ use tauri::State;
 
 use crate::AppState;
 
+pub(crate) mod incremental;
+
 /// 库里全部补丁。
 #[tauri::command(async)]
 pub(crate) fn list_patches(state: State<'_, AppState>) -> Vec<Patch> {

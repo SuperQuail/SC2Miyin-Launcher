@@ -1,0 +1,63 @@
+.project-manager .tb {
+  flex: none;
+}
+.project-manager__main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px;
+}
+.project-manager__panel {
+  display: grid;
+  gap: 16px;
+  max-width: 600px;
+  margin: 24px auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.project-manager__panel h1,
+.project-manager__panel p {
+  margin: 0;
+}
+.project-manager__panel h1 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.project-manager__create {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.project-manager__list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.project-manager__list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.project-manager__name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.project-manager__muted {
+  color: var(--on-surface-variant);
+}
+.project-save-error {
+  position: fixed;
+  right: 12px;
+  bottom: 28px;
+  z-index: 1;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--danger);
+  color: var(--danger);
+}

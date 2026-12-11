@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ImportPreview, ImportedVariant, SlotView, Variant } from "../../../api/types";
+import type { IncrementalPatchApply, IncrementalPatchImport, IncrementalPatchPreview, ImportPreview, ImportedVariant, SlotView, Variant } from "../../../api/types";
 import { InstallView } from "./InstallView";
 
 /**
@@ -25,6 +25,10 @@ const importPackageWith = vi.fn<
     name?: string | null,
   ) => Promise<ImportedVariant>
 >();
+const inspectIncrementalPatch = vi.fn<(path: string) => Promise<IncrementalPatchImport | null>>();
+const previewIncrementalPatch = vi.fn<(path: string, slot: string, variantId: string, targetVersion: string) => Promise<IncrementalPatchPreview>>();
+const applyIncrementalPatch = vi.fn<(args: IncrementalPatchApply) => Promise<void>>();
+const importPatch = vi.fn();
 const pickPackage = vi.fn<() => Promise<string | null>>();
 
 /** 进度订阅的处理器：测试里手动喂事件，验证「后端报进度 → 底部进度条」。 */
@@ -59,6 +63,10 @@ vi.mock("../../../api/bridge", () => ({
       password?: string | null,
       name?: string | null,
     ) => importPackageWith(path, slot, mode, password, name),
+    inspectIncrementalPatch: (path: string) => inspectIncrementalPatch(path),
+    previewIncrementalPatch: (...args: Parameters<typeof previewIncrementalPatch>) => previewIncrementalPatch(...args),
+    applyIncrementalPatch: (args: IncrementalPatchApply) => applyIncrementalPatch(args),
+    importPatch: (path: string, password: string | null) => importPatch(path, password),
     pickPackage: () => pickPackage(),
     pickPackageFolder: () => Promise.resolve(null),
   },
@@ -160,6 +168,10 @@ beforeEach(() => {
   prepareImport.mockReset();
   importPackageWith.mockReset();
   pickPackage.mockReset();
+  inspectIncrementalPatch.mockReset().mockResolvedValue(null);
+  previewIncrementalPatch.mockReset();
+  applyIncrementalPatch.mockReset().mockResolvedValue(undefined);
+  importPatch.mockReset().mockResolvedValue(undefined);
   notify.mockClear();
   onInstalled.mockClear();
   progressHandlers.clear();
@@ -575,4 +587,51 @@ describe("加密包", () => {
       true,
     );
   });
+});
+
+it("增量包默认预览最高目标，切换目标后按新体积确认备份", async () => {
+  inspectIncrementalPatch.mockResolvedValue({
+    mod_name: "演示战役",
+    available_from_versions: ["1.0"],
+    targets: [{ slot: "hots", variant_id: "v", variant_name: "演示战役", current_version: "1.0", target_versions: ["2.0", "10.0"] }],
+  });
+  previewIncrementalPatch.mockImplementation(async (_path, _slot, _id, version) => ({
+    from_version: "1.0", to_version: version, write_count: 3, delete_count: 1,
+    backup_bytes: version === "10.0" ? 49_999_999 : 50_000_000,
+  }));
+
+  await mount(["incremental.zip"]);
+  expect(prepareImport).not.toHaveBeenCalled();
+  expect(previewIncrementalPatch).toHaveBeenLastCalledWith("incremental.zip", "hots", "v", "10.0");
+  const confirm = document.querySelector<HTMLButtonElement>(".install__foot .btn-primary");
+  expect(confirm?.disabled).toBe(false);
+  expect(document.body.textContent).toContain("将自动保留版本备份");
+
+  const version = document.querySelector<HTMLButtonElement>('[aria-label="目标版本"]');
+  await act(async () => version?.click());
+  const option = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find((item) => item.textContent === "2.0");
+  expect(option).toBeDefined();
+  await act(async () => option?.click());
+  expect(previewIncrementalPatch).toHaveBeenLastCalledWith("incremental.zip", "hots", "v", "2.0");
+  expect(document.body.textContent).toContain("50,000,000 字节");
+  expect(confirm?.disabled).toBe(true);
+  await act(async () => document.querySelector<HTMLInputElement>('input[value="skip"]')?.click());
+  expect(confirm?.disabled).toBe(false);
+
+  await clickPrimary();
+  expect(applyIncrementalPatch).toHaveBeenCalledWith({
+    path: "incremental.zip", slot: "hots", variantId: "v", targetVersion: "2.0",
+    expectedFrom: "1.0", expectedBackupBytes: 50_000_000, keepBackup: false,
+  });
+  expect(onInstalled).toHaveBeenCalledWith("hots");
+});
+
+it("旧式覆盖补丁走原有补丁库导入", async () => {
+  const base = preview("overlay.zip", null, "覆盖补丁");
+  prepareImport.mockResolvedValue({ ...base, inspection: { ...base.inspection, kind: "patch" } });
+  await mount(["overlay.zip"]);
+  expect(document.querySelector(".install__row-select")).toBeNull();
+  await clickPrimary();
+  expect(importPatch).toHaveBeenCalledWith("overlay.zip", null);
+  expect(importPackageWith).not.toHaveBeenCalled();
 });

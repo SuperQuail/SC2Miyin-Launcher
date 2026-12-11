@@ -374,6 +374,11 @@ pub fn remove_variant_with(
     }
     index.bindings.remove(&binding_key(slot_slug, variant_id));
     library.save_index(&index)?;
+    if let Err(error) =
+        super::incremental_patch::delete_variant_backups(library, slot_slug, variant_id)
+    {
+        warnings.push(format!("无法清理该改版的版本备份：{error}"));
+    }
 
     Ok(warnings)
 }
@@ -722,6 +727,8 @@ pub fn replace_variant_with(
         .is_empty();
     let keep_mods = old.mounted_mods.clone();
     let keep_main = old.main_map.clone();
+
+    super::incremental_patch::reject_full_import(package)?;
 
     // 面板数据不在包里：删旧目录之前先挪出来，导完再放进新版本目录
     let parked_data = park_panel_data(library, slot_slug, old_id);

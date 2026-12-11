@@ -1,0 +1,22 @@
+[
+  {
+    "id": "maintenance-pause-2026-12",
+    "title": "【暂停维护公告】",
+    "titleColor": "#F06A70",
+    "frequency": "once",
+    "minVersion": "1.0.1",
+    "maxVersion": "1.0.1",
+    "blocks": [
+      { "type": "paragraph", "spans": [{ "text": "回过头来看，这或许确实是一个失败的项目。大量AI生产的低质量代码、粗糙拙劣的美术设计，以及缺乏充分测试就匆忙上线的更新，让它在许多细节与兼容性上的表现都难以让人满意。" }] },
+      { "type": "paragraph", "spans": [{ "text": "出于各方面原因与现实考量，我决定自即日起，正式暂停对本启动器的更新与日常维护。" }] },
+      { "type": "paragraph", "spans": [
+        { "text": "本项目已在 " },
+        { "text": "GitHub", "href": "https://github.com/SuperQuail/SC2Miyin-Launcher" },
+        { "text": " 上基于 MIT 协议完全开源。如果有需要，大家可以自由 Fork、修改并任意发布属于你们的改版，后续所有代码成果均归改版作者所有。" }
+      ] },
+      { "type": "paragraph", "spans": [{ "text": "不过，总会有更出色的软件诞生，也一定会涌现出更加专业、负责任的开发者，未来总是会越来越好的。" }] },
+      { "type": "paragraph", "spans": [{ "text": "人生有梦，各自精彩，诸位有缘再见。" }] },
+      { "type": "paragraph", "align": "end", "spans": [{ "text": "—— 唐天" }] }
+    ]
+  }
+]

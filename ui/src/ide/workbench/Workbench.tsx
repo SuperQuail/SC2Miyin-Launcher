@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 // 窗口按钮走启动器那套命令（bridge 是框架无关的纯 TS，两边共用 —— AGENTS.md §18）
 import { api as launcher } from "../../api/bridge";
 import Button from "@jetbrains/ring-ui-built/components/button/button";
+import projectsIcon from "@jetbrains/icons/arrow-left";
 import folderIcon from "@jetbrains/icons/folder";
+import patchIcon from "@jetbrains/icons/export";
 
 import {
   type CommitRecord,
@@ -19,7 +21,7 @@ import {
   scan,
 } from "../api";
 import { formatBytes } from "../lib/format";
-import { EMPTY_META, loadSettings, saveSettings, type DevMeta } from "../lib/settings";
+import type { DevMeta, DevSettings } from "../lib/settings";
 import { buildTree, selectionUnder, type TreeNode } from "../lib/tree";
 import { bareMenuItems, commitMenuItems, nodeMenuItems } from "./menus";
 import { ContextMenuLayer, MenuProvider, useContextMenu } from "./parts/MenuLayer";
@@ -49,10 +51,17 @@ type Picking = null | "cover" | "doc";
  * 包名一开始是空的，写什么由用户决定（只记住"上次用的那个"）。
  * 界面按职责拆在 ./parts，导出与历史分别在 ./useExport、./useHistory，菜单项在 ./menus。
  */
-export function Workbench() {
+type WorkbenchProps = {
+  projectId: string;
+  initial: DevSettings;
+  onSave: (id: string, settings: DevSettings) => void;
+  onProjects: () => void;
+};
+
+export function Workbench({ projectId, initial, onSave, onProjects }: WorkbenchProps) {
   const [entries, setEntries] = useState<DevEntry[]>([]);
-  const [extras, setExtras] = useState<string[]>([]);
-  const [picked, setPicked] = useState<string[]>(() => loadSettings()?.picked ?? []);
+  const [extras, setExtras] = useState(() => initial.extras);
+  const [picked, setPicked] = useState(() => initial.picked);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [opened, setOpened] = useState<DevEntry[]>([]);
   const [active, setActive] = useState<string | null>(null);
@@ -61,11 +70,11 @@ export function Workbench() {
   const [status, setStatus] = useState(
     isDesktop ? "正在扫描游戏目录…" : "浏览器预览：没有 IPC，数据是示例",
   );
-  const [pkg, setPkg] = useState(() => loadSettings()?.pkg ?? "");
-  const [meta, setMeta] = useState<DevMeta>(() => loadSettings()?.meta ?? EMPTY_META);
+  const [pkg, setPkg] = useState(() => initial.pkg);
+  const [meta, setMeta] = useState<DevMeta>(() => initial.meta);
   // 封面 / 说明书是从**别的目录**挑的文件，导出时按包内路径一起带上
-  const [coverPath, setCoverPath] = useState(() => loadSettings()?.cover ?? "");
-  const [docPath, setDocPath] = useState(() => loadSettings()?.doc ?? "");
+  const [coverPath, setCoverPath] = useState(() => initial.cover);
+  const [docPath, setDocPath] = useState(() => initial.doc);
   const [maximized, setMaximized] = useState(false);
   const [picking, setPicking] = useState<Picking>(null);
   /** 导出进度：写完几个 / 一共几个。null 表示没在导出。 */
@@ -150,15 +159,17 @@ export function Workbench() {
     return () => removeEventListener("resize", sync);
   }, []);
 
-  // 包信息一变就存 —— 重开页面原样回来
   useEffect(() => {
-    saveSettings({ pkg, meta, cover: coverPath, doc: docPath, picked });
-  }, [pkg, meta, coverPath, docPath, picked]);
+    onSave(projectId, { pkg, meta, cover: coverPath, doc: docPath, picked, extras });
+  }, [onSave, projectId, pkg, meta, coverPath, docPath, picked, extras]);
 
+  const scanRevision = useRef(0);
   const refresh = useCallback(async (extra: string[]) => {
+    const revision = ++scanRevision.current;
     setStatus("正在扫描游戏目录…");
     setScanning(true);
     const result = await scan(extra);
+    if (revision !== scanRevision.current) return;
     setScanning(false);
     if (!result) {
       setStatus("没扫到东西 —— 先在设置里指定星际争霸 II 的安装目录");
@@ -174,8 +185,9 @@ export function Workbench() {
     setStatus("扫到 " + result.entries.length + " 项");
   }, []);
 
+  const initialExtras = useRef(initial.extras);
   useEffect(() => {
-    void refresh([]);
+    void refresh(initialExtras.current);
   }, [refresh]);
 
   const open = useCallback(async (entry: DevEntry) => {
@@ -325,6 +337,7 @@ export function Workbench() {
           pkg={pkg}
           onPkg={setPkg}
           onHome={leaveHome}
+          onPatchWorkspace={() => (location.hash = "#patch-workspace")}
           onRescan={() => void refresh(extras)}
           onAddDirectory={() => void addDirectory()}
           search={search}
@@ -341,7 +354,11 @@ export function Workbench() {
 
         <div className="body">
           <nav className="rail">
+            <Button icon={projectsIcon} title="返回项目管理" aria-label="返回项目管理" disabled={busyExport}
+              onClick={onProjects} />
             <Button icon={folderIcon} active title="游戏目录" />
+            <Button icon={patchIcon} title="补丁工作区" aria-label="补丁工作区" disabled={busyExport}
+              onClick={() => (location.hash = "#patch-workspace")} />
           </nav>
 
           <div className="main">

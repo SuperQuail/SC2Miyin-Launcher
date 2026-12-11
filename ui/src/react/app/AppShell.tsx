@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, type ComponentType } from "react";
 
 import { BACKDROP } from "../../api/art";
 import { api } from "../../api/bridge";
+import { StartupAnnouncements } from "../announcements/StartupAnnouncements";
 import { showContextMenu } from "../lib/contextMenu";
 import { useAppState } from "../state/AppState";
 import { Toast } from "../ui";
@@ -328,6 +329,16 @@ export function AppShell() {
       )}
 
       <Dialogs preview={hasPreview} />
+      {!hasPreview && (
+        <StartupAnnouncements
+          paused={Boolean(
+            app.merge.status || app.library.pendingConflict || app.nav.cheatsOpen ||
+            app.update.updateNoticeVisible || app.update.showRestartPrompt ||
+            app.sites.sitePending || app.companion.quitPrompt
+          )}
+          notify={app.notify}
+        />
+      )}
     </div>
   );
 }

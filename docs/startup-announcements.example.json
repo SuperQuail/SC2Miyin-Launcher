@@ -1,0 +1,27 @@
+[
+  {
+    "id": "example-startup-colors",
+    "title": "启动公告示例",
+    "frequency": "each-startup",
+    "minVersion": "1.0.1a4",
+    "maxVersion": "1.0.1-alpha.4",
+    "closeColor": "#9356D2",
+    "blocks": [
+      { "type": "heading", "spans": [{ "text": "本次更新" }] },
+      {
+        "type": "paragraph",
+        "spans": [
+          { "text": "重要提醒", "color": "#143D70", "backgroundColor": "#FFE28A", "bold": true },
+          { "text": "：请先阅读下方说明。" }
+        ]
+      },
+      {
+        "type": "list",
+        "items": [
+          [{ "text": "这是斜体文字。", "italic": true }],
+          [{ "text": "打开示例网站", "underline": true, "href": "https://example.com/" }]
+        ]
+      }
+    ]
+  }
+]

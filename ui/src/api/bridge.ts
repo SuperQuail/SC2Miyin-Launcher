@@ -139,6 +139,16 @@ const desktop: LauncherApi = {
     invoke<BoundPatch[]>("list_available_patches", { slot, variant }),
   importPatch: (path, password) =>
     invoke<Patch>("import_patch", { path, password: password ?? null }),
+  inspectIncrementalPatch: (path) => invoke("inspect_incremental_patch", { path }),
+  previewIncrementalPatch: (path, slot, variantId, targetVersion) =>
+    invoke("preview_incremental_patch", { path, slot, variantId, targetVersion }),
+  applyIncrementalPatch: ({ path, ...confirmed }) => invoke("apply_incremental_patch", { path, confirmed }),
+  listIncrementalPatchBackups: (slot, variantId) =>
+    invoke("list_incremental_patch_backups", { slot: slot ?? null, variantId: variantId ?? null }),
+  rollbackIncrementalPatch: (slot, variantId, backupId) =>
+    invoke("rollback_incremental_patch", { slot, variantId, backupId }),
+  deleteIncrementalPatchBackup: (slot, variantId, backupId) =>
+    invoke("delete_incremental_patch_backup", { slot, variantId, backupId }),
   autoBindPatches: () => invoke<string[]>("auto_bind_patches"),
   bindPatch: (slot, variant, patchId) =>
     invoke<void>("bind_patch", { slot, variant, patchId }),
