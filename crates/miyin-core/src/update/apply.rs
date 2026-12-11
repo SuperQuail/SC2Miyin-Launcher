@@ -331,7 +331,7 @@ mod tests {
         let (executable, extras) = unpack_payload(&archive, &unpacked).expect("stage release ZIP");
         assert_eq!(executable, unpacked.join("SC2Miyin-Launcher.exe"));
         let staged_metadata = unpacked.join("metadata.md");
-        assert_eq!(extras, [staged_metadata.clone()]);
+        assert_eq!(extras.as_slice(), std::slice::from_ref(&staged_metadata));
         assert_eq!(fs::read(&staged_metadata).expect("read staging"), metadata);
         let installed_metadata = install.join("metadata.md");
         fs::write(&installed_metadata, b"old metadata").expect("write old guide");
