@@ -6,8 +6,8 @@
 看的就是界面上那套东西 —— 同一个 `miyin_core::campaign::package::inspect()`，
 所以**字段名与界面同源，一个不改**。改了这里就等于改契约，请同步本文档。
 
-> 只做四条命令（`inspect` / `identify` / `placements` / `compat`）。
-> 参数解析是手写的 —— 为四条命令引 clap 不划算。
+> `inspect` / `identify` / `placements` / `compat` 用于只读检查战役包。
+> `patch init` / `patch preview` / `patch export` 用于制作增量补丁，安装方式、操作示例和输出契约见 [随发行包附带的说明](metadata.md#用命令行制作增量补丁)。
 
 ---
 
@@ -16,7 +16,7 @@
 ```bash
 cargo build -p miyin-cli                      # 产物：target/debug/miyin-cli.exe
 cargo build --release -p miyin-cli            # 发出去的：target/release/miyin-cli.exe（dist/ 里也有一份）
-# 发行版里它是**单独附件**（*-cli-win64.zip）—— 只有开发者需要，不在普通用户的主包里
+# 发行版里它是**单独附件**（miyin-cli-<版本>.zip），不在启动器主包里
 
 # 一个包：stdout 是一个对象
 target/debug/miyin-cli inspect "D:/包/枪兵之翼.zip"
@@ -368,7 +368,7 @@ print(report["name"], report["suggested_slot"], report["map_count"], "张地图"
 
 ## 9. 边界与已知取舍
 
-- **只读**：四条命令都不写盘、不改包，也不会改动战役库。
+- **包检查只读**：`inspect`、`identify`、`placements` 和 `compat` 都不写盘、不改包，也不会改动战役库。
 - **`identify` / `placements` / `compat` 只收一个包**。要批量就 `inspect` 多个，
   或自己循环（`placements` 与 `compat` 的输出依赖包自己的归属，混着传容易看串）。
 - **`placements` 的 `folder` 用包内建议的目录名**（`suggested_dir_name`）。
@@ -378,7 +378,6 @@ print(report["name"], report["suggested_slot"], report["map_count"], "张地图"
   非 zip 的容器（7z / rar）要借系统解压器，那是另一回事：可能得整体解一遍。
 - **非 zip 的容器**（7z / rar / tar）交给系统 `tar`（见
   `docs/package-format.md`）；系统上没有可用解压器时就是 `NOT_AN_ARCHIVE`。
-- 这是 v1：只有四条命令。要加命令之前先想清楚别的 agent 是不是真的需要它。
 
 ## 10. 已知不一致：CLI 预测的是**今天**的规则
 

@@ -18,7 +18,7 @@ import updateIcon from "@jetbrains/icons/update";
  * 点在里面的文字上就不响应，用户感觉是"有时能拖有时不能"。所以自己接管：
  * 落点不在按钮/输入框/窗口控件上，就调系统拖动。
  */
-function startWindowDrag(event: MouseEvent): void {
+export function startWindowDrag(event: MouseEvent): void {
   if (event.button !== 0) return;
   const target = event.target as HTMLElement | null;
   if (target?.closest("button, a, input, select, textarea, .winctl")) return;
@@ -70,10 +70,36 @@ function CloseIcon(props: SVGAttributes<SVGSVGElement>) {
   );
 }
 
-export type ToolbarProps = {
+type WindowControlsProps = {
+  maximized: boolean;
+  onMinimize: () => void;
+  onToggleMaximize: () => void;
+  onClose: () => void;
+  closeDisabled?: boolean;
+};
+
+export function WindowControls({ maximized, onMinimize, onToggleMaximize, onClose, closeDisabled }: WindowControlsProps) {
+  return (
+    <div className="winctl">
+      <Button className="winctl__btn" icon={MinimizeIcon} title="最小化" aria-label="最小化" onClick={onMinimize} />
+      <Button
+        className="winctl__btn"
+        icon={maximized ? RestoreIcon : MaximizeIcon}
+        title={maximized ? "还原" : "最大化"}
+        aria-label={maximized ? "还原" : "最大化"}
+        onClick={onToggleMaximize}
+      />
+      <Button className="winctl__btn winctl__btn--close" icon={CloseIcon} title="关闭" aria-label="关闭"
+        onClick={onClose} disabled={closeDisabled} />
+    </div>
+  );
+}
+
+export type ToolbarProps = WindowControlsProps & {
   pkg: string;
   onPkg: (value: string) => void;
   onHome: () => void;
+  onPatchWorkspace: () => void;
   onRescan: () => void;
   onAddDirectory: () => void;
   search: string;
@@ -84,10 +110,6 @@ export type ToolbarProps = {
   exporting: boolean;
   /** 正在重新扫描目录 */
   scanning: boolean;
-  maximized: boolean;
-  onMinimize: () => void;
-  onToggleMaximize: () => void;
-  onClose: () => void;
 };
 
 /** 顶部工具栏：返回 / 包名 / 扫描 / 搜索 / 导出 + 自画的窗口按钮。 */
@@ -95,6 +117,7 @@ export function Toolbar({
   pkg,
   onPkg,
   onHome,
+  onPatchWorkspace,
   onRescan,
   onAddDirectory,
   search,
@@ -113,6 +136,7 @@ export function Toolbar({
       {/* 左组：导航 + 目录。按 ButtonToolbar 分组 —— 组与组之间的间隔由它自己给 */}
       <ButtonToolbar>
         <Button icon={arrowLeftIcon} onClick={onHome}>返回启动器</Button>
+        <Button disabled={exporting} onClick={onPatchWorkspace}>补丁制作</Button>
         <Button icon={updateIcon} loader={scanning} onClick={onRescan}>重新扫描</Button>
         <Button icon={addIcon} onClick={onAddDirectory}>添加目录…</Button>
       </ButtonToolbar>
@@ -145,17 +169,12 @@ export function Toolbar({
         {exporting ? "导出中…" : "导出压缩包"}
       </Button>
 
-      {/* 窗口按钮：这页用的是同一个无边框窗口，不画就没有最小化/关闭 */}
-      <div className="winctl">
-        <Button className="winctl__btn" icon={MinimizeIcon} title="最小化" onClick={onMinimize} />
-        <Button
-          className="winctl__btn"
-          icon={maximized ? RestoreIcon : MaximizeIcon}
-          title={maximized ? "还原" : "最大化"}
-          onClick={onToggleMaximize}
-        />
-        <Button className="winctl__btn winctl__btn--close" icon={CloseIcon} title="关闭" onClick={onClose} />
-      </div>
+      <WindowControls
+        maximized={maximized}
+        onMinimize={onMinimize}
+        onToggleMaximize={onToggleMaximize}
+        onClose={onClose}
+      />
     </div>
   );
 }

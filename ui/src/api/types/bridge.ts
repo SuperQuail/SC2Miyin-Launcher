@@ -53,6 +53,12 @@ import type {
   SaveSet,
   SaveTarget,
 } from "./saves";
+import type {
+  IncrementalPatchApply,
+  IncrementalPatchBackup,
+  IncrementalPatchImport,
+  IncrementalPatchPreview,
+} from "./incrementalPatch";
 import type { ConvertedScnexus, ScnexusCampaign } from "./scnexus";
 import type {
   DetectedProxy,
@@ -278,6 +284,12 @@ export interface LauncherApi {
   listBindings(slot: string, variant: string): Promise<BoundPatch[]>;
   listAvailablePatches(slot: string, variant: string): Promise<BoundPatch[]>;
   importPatch(path: string, password?: string | null): Promise<Patch>;
+  inspectIncrementalPatch(path: string): Promise<IncrementalPatchImport | null>;
+  previewIncrementalPatch(path: string, slot: string, variantId: string, targetVersion: string): Promise<IncrementalPatchPreview>;
+  applyIncrementalPatch(args: IncrementalPatchApply): Promise<void>;
+  listIncrementalPatchBackups(slot?: string, variantId?: string): Promise<IncrementalPatchBackup[]>;
+  rollbackIncrementalPatch(slot: string, variantId: string, backupId: string): Promise<void>;
+  deleteIncrementalPatchBackup(slot: string, variantId: string, backupId: string): Promise<void>;
   autoBindPatches(): Promise<string[]>;
   bindPatch(slot: string, variant: string, patchId: string): Promise<void>;
   unbindPatch(slot: string, variant: string, patchId: string): Promise<void>;

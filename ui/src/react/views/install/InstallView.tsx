@@ -1,71 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 
-import { slotArt } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
 import type { ImportMode, ImportPreview, SlotView } from "../../../api/types";
 import { useImportProgress } from "../../state/useImportProgress";
 import { usePermissionGate } from "../../state/usePermission";
 import { PasswordSheet } from "../campaigns/PasswordSheet";
-import { Button, Choice, Field } from "../../ui";
+import { Button } from "../../ui";
 import { ImportProgressBar } from "./ImportProgressBar";
 import "./install.css";
 
-/** 一个待安装的包（一行 = 单包那张卡片 / 清单里的一行）。 */
-interface Row {
-  /** 行自己的编号 —— 同一个文件被添加两次也算两行，别拿 path 当身份。 */
-  id: number;
-  path: string;
-  /** 预检结果；null = 还在预检（或者预检本身就失败了）。 */
-  preview: ImportPreview | null;
-  /** 预检失败的原因。 */
-  error: string | null;
-  /** 装到哪部战役（可改；认不出归属的包就靠它）。 */
-  target: string;
-  /** 用户改过的战役名；null = 用预检里的名字。 */
-  name: string | null;
-  /** 自己这一份的结果 —— 一个失败不影响别的包。 */
-  state: "idle" | "ok" | "failed";
-  failure: string | null;
-  /** 加密包用过的密码（没加密就是 null）。 */
-  password: string | null;
-}
-
-/** 文件名（路径的最后一段），预检失败时当名字用。 */
-function fileName(path: string): string {
-  return path.split(/[\\/]/).pop() ?? path;
-}
-
-/** 预检里带来的显示名；没有就用文件名。 */
-function autoName(row: Row): string {
-  return row.preview?.inspection.name ?? fileName(row.path);
-}
-
-/** 用户改过且非空的显示名；null = 交给后端沿用包内标题。 */
-function customName(row: Row): string | null {
-  const edited = row.name?.trim();
-  return edited ? edited : null;
-}
-
-/** 归属判定的可信度档位（AGENTS §14.7：包内声明 = 确定；目录结构 / 地图依赖 = 较可靠；文件名前缀 = 推测）。 */
-type Tier = "exact" | "reliable" | "guess" | null;
-
-function tierOf(preview: ImportPreview | null): Tier {
-  if (!preview) return null;
-  const evidence = preview.inspection.identification?.evidence ?? null;
-  if (preview.source === "metadata" || evidence === "metadata") return "exact";
-  return evidence === "map_name_prefix" ? "guess" : "reliable";
-}
-
-function tierText(tier: Tier): string {
-  return tier === "exact"
-    ? "确定（包内声明）"
-    : tier === "reliable"
-      ? "较可靠（目录结构或地图依赖）"
-      : tier === "guess"
-        ? "推测（地图文件名前缀）"
-        : "";
-}
+import { BatchRow, ConflictChoice, SingleCard } from "./InstallCards";
+import { IncrementalPatchOptions, type IncrementalPatchSelection } from "./IncrementalPatchOptions";
+import { patchBackupChoice } from "../campaigns/incrementalPatchBackupChoice";
+import { autoName, customName, fileName, type Row } from "./installRow";
 
 /**
  * 导入战役包（独立一页）。
@@ -105,6 +53,8 @@ export function InstallView({
    * state 里那个值还没更新，两行会拿到同一个编号 —— 于是 patch() 一次改两行。
    */
   const rowSeq = useRef(0);
+  const previewSeq = useRef(0);
+  const previewRequests = useRef(new Map<number, number>());
   const [mode, setMode] = useState<ImportMode>("overwrite");
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -126,6 +76,7 @@ export function InstallView({
       id: rowSeq.current,
       path,
       preview: null,
+      incremental: null,
       error: null,
       target: "",
       name: null,
@@ -148,6 +99,13 @@ export function InstallView({
    */
   async function inspect(row: Row): Promise<ImportPreview | null> {
     try {
+      const incremental = await api.inspectIncrementalPatch(row.path);
+      if (incremental) {
+        patch(row.id, { preview: null });
+        const selection = { info: incremental, targetIndex: 0, version: "", preview: null, backupChoice: null };
+        void previewPatch(row, selection, 0);
+        return null;
+      }
       const preview = await api.prepareImport(row.path, entry, row.password);
       patch(row.id, { preview, target: preview.slot ?? "", error: null });
       if (preview.inspection.needs_password) {
@@ -157,6 +115,25 @@ export function InstallView({
     } catch (error) {
       patch(row.id, { error: errorText(error) });
       return null;
+    }
+  }
+
+  async function previewPatch(row: Row, selection: IncrementalPatchSelection, targetIndex: number, targetVersion?: string) {
+    const target = selection.info.targets[targetIndex];
+    // 核心按路线顺序返回可达版本，终点即最高可达版本。
+    const version = targetVersion ?? target?.target_versions.at(-1) ?? "";
+    const next = { ...selection, targetIndex, version, preview: null, backupChoice: null };
+    patch(row.id, { incremental: next, error: null });
+    if (!target || !version) return;
+    const request = ++previewSeq.current;
+    previewRequests.current.set(row.id, request);
+    try {
+      const preview = await api.previewIncrementalPatch(row.path, target.slot, target.variant_id, version);
+      if (previewRequests.current.get(row.id) === request) patch(row.id, { incremental: { ...next, preview } });
+    } catch (error) {
+      if (previewRequests.current.get(row.id) === request) patch(row.id, { error: errorText(error) });
+    } finally {
+      if (previewRequests.current.get(row.id) === request) previewRequests.current.delete(row.id);
     }
   }
 
@@ -220,14 +197,43 @@ export function InstallView({
   }
 
   function remove(id: number): void {
+    previewRequests.current.delete(id);
     setRows((current) => current.filter((row) => row.id !== id));
   }
 
   /** 能装的那些行：预检成功、还没装过、**加密包先解锁**（没解锁别让人以为点了就会装）。 */
   const installable = rows.filter(
-    (row) => row.preview !== null && row.state !== "ok" && !row.preview.inspection.needs_password,
+    (row) => row.state !== "ok" && (row.incremental
+      ? keepBackupFor(row) !== null
+      : row.preview !== null && !row.preview.inspection.needs_password),
   );
   const anyConflict = rows.some((row) => row.preview?.conflict);
+
+  function patchTargetEnabled(selection: IncrementalPatchSelection): boolean {
+    const target = selection.info.targets[selection.targetIndex];
+    if (!target) return false;
+    return slots.find((slot) => slot.slug === target.slot)?.enabled_variants?.includes(target.variant_id) ?? false;
+  }
+
+  function keepBackupFor(row: Row): boolean | null {
+    const selected = row.incremental;
+    if (!selected || patchTargetEnabled(selected)) return null;
+    return selected?.preview ? patchBackupChoice(selected.preview.backup_bytes, selected.backupChoice) : null;
+  }
+
+  function patchOptions(row: Row) {
+    const selection = row.incremental;
+    if (!selection || row.state === "ok") return null;
+    return <IncrementalPatchOptions
+      selection={selection}
+      disabled={busy}
+      targetEnabled={patchTargetEnabled(selection)}
+      error={row.error}
+      onTarget={(index) => void previewPatch(row, selection, index)}
+      onVersion={(version) => void previewPatch(row, selection, selection.targetIndex, version)}
+      onBackupChoice={(backupChoice) => patch(row.id, { incremental: { ...selection, backupChoice } })}
+    />;
+  }
 
   /**
    * 导入 —— **两种形态唯一的入口**。
@@ -236,7 +242,7 @@ export function InstallView({
    * 拖进来一批却因为第三个包坏了就全停下，是最烦人的那种。
    */
   async function install(): Promise<void> {
-    const queue = rows.filter((row) => row.state !== "ok");
+    const queue = rows.filter((row) => row.state !== "ok" && (!row.incremental || keepBackupFor(row) !== null));
     if (queue.length === 0) {
       notify("warning", "请先添加要导入的战役包");
       return;
@@ -253,6 +259,32 @@ export function InstallView({
         const row = queue[index];
         const name = customName(row) ?? autoName(row);
 
+        if (row.incremental) {
+          const selected = row.incremental;
+          const preview = selected.preview;
+          const keepBackup = keepBackupFor(row);
+          const target = selected.info.targets[selected.targetIndex];
+          if (!preview || !target || keepBackup === null) continue;
+          const confirmed = {
+            slot: target.slot, variantId: target.variant_id, targetVersion: preview.to_version,
+            expectedFrom: preview.from_version, expectedBackupBytes: preview.backup_bytes, keepBackup,
+          };
+          try {
+            await permission.run(() => api.applyIncrementalPatch({ path: row.path, ...confirmed }), {
+              op: "apply_incremental_patch", args: { path: row.path, confirmed },
+            });
+            installed += 1;
+            lastSlot = target.slot;
+            lastName = name;
+            patch(row.id, { state: "ok", failure: null });
+          } catch (error) {
+            const why = errorText(error);
+            failures.push(name + "：" + why);
+            patch(row.id, { state: "failed", failure: why, incremental: { ...selected, preview: null, backupChoice: null }, error: why });
+          }
+          continue;
+        }
+
         if (!row.preview) {
           const why = row.error ?? "校验未通过";
           failures.push(name + "：" + why);
@@ -265,7 +297,7 @@ export function InstallView({
           patch(row.id, { state: "failed", failure: why });
           continue;
         }
-        if (!row.target) {
+        if (!row.target && row.preview.inspection.kind !== "patch") {
           const why = "尚未选择目标战役，请选择后重试";
           failures.push(name + "：" + why);
           patch(row.id, { state: "failed", failure: why });
@@ -276,7 +308,11 @@ export function InstallView({
           const custom = customName(row);
           setProgressLabel({ name, count: index + 1, total: queue.length });
           importProgress.reset();
-          await permission.run(
+          if (row.preview.inspection.kind === "patch") {
+            await permission.run(() => api.importPatch(row.path, row.password), {
+              op: "import_patch", args: { path: row.path, password: row.password },
+            });
+          } else await permission.run(
             () => api.importPackageWith(row.path, row.target, mode, row.password, custom),
             {
               op: "import_package",
@@ -308,7 +344,8 @@ export function InstallView({
     }
 
     // 全成功才回来源页（老行为）；有失败就留在这一页，用户能看见哪一份红了再重试
-    if (installed > 0 && failures.length === 0) onInstalled(lastSlot);
+    const hasPendingPatch = rows.some((row) => row.state !== "ok" && row.incremental && !queue.includes(row));
+    if (installed > 0 && failures.length === 0 && !hasPendingPatch) onInstalled(lastSlot);
   }
 
   const single = rows.length === 1 ? rows[0] : null;
@@ -347,6 +384,7 @@ export function InstallView({
       {/* 只有一个包：居中属性表（用户选的「A · 对齐 HMCL」那版） */}
       {single && (
         <SingleCard
+          patchOptions={patchOptions(single)}
           row={single}
           slots={slots}
           mode={mode}
@@ -379,6 +417,7 @@ export function InstallView({
             <div className="install__list">
               {rows.map((row) => (
                 <BatchRow
+                  patchOptions={patchOptions(row)}
                   key={row.id}
                   row={row}
                   slots={slots}
@@ -440,307 +479,6 @@ export function InstallView({
           />
         </div>
       )}
-    </div>
-  );
-}
-
-/** 冲突怎么处理（单包那张表里、清单顶上共用同一条）。 */
-function ConflictChoice({
-  mode,
-  onMode,
-  batch = false,
-}: {
-  mode: ImportMode;
-  onMode: (mode: ImportMode) => void;
-  /** 清单上写「整批」，单包里不用。 */
-  batch?: boolean;
-}) {
-  return (
-    <div className="install__conflict">
-      <Choice<ImportMode>
-        label={batch ? "战役库中已有同名包，请选择批量处理方式" : "战役库中已有同名包"}
-        value={mode}
-        onChange={onMode}
-        options={[
-          { value: "overwrite", label: "覆盖更新", hint: "沿用原目录名，旧内容被替换" },
-          { value: "rename", label: "重命名后导入", hint: "两份并存，可分别启用" },
-        ]}
-      />
-    </div>
-  );
-}
-
-/** 归属下拉（两种形态共用）。 */
-function TargetSelect({
-  row,
-  slots,
-  busy,
-  onTarget,
-}: {
-  row: Row;
-  slots: SlotView[];
-  busy: boolean;
-  onTarget: (target: string) => void;
-}) {
-  const name = row.preview?.inspection.name ?? fileName(row.path);
-  return (
-    <select
-      className="install__row-select"
-      value={row.target}
-      disabled={busy || row.state === "ok"}
-      onChange={(event) => onTarget(event.target.value)}
-      aria-label={"目标战役：" + name}
-    >
-      <option value="">请选择目标战役</option>
-      {slots.map((slot) => (
-        <option key={slot.slug} value={slot.slug}>
-          {slot.display_name}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-/** 只有一个包时那张卡片：封面 + 居中的属性表。 */
-function SingleCard({
-  row,
-  slots,
-  mode,
-  busy,
-  checking,
-  installable,
-  onMode,
-  onTarget,
-  onName,
-  onReplace,
-  onUnlock,
-  onInstall,
-}: {
-  row: Row;
-  slots: SlotView[];
-  mode: ImportMode;
-  busy: boolean;
-  checking: boolean;
-  installable: boolean;
-  onMode: (mode: ImportMode) => void;
-  onTarget: (target: string) => void;
-  onName: (name: string) => void;
-  onReplace: () => void;
-  /** 重新弹密码框（加密包）。 */
-  onUnlock: () => void;
-  onInstall: () => void;
-}) {
-  const inspection = row.preview?.inspection ?? null;
-  const tier = tierOf(row.preview);
-  const conflict = row.preview?.conflict ?? null;
-  const cover = inspection
-    ? (inspection.cover ?? slotArt(row.preview?.slot ?? row.target ?? "wol"))
-    : null;
-  const slotName = row.target
-    ? (slots.find((slot) => slot.slug === row.target)?.display_name ?? row.target)
-    : null;
-
-  return (
-    <section className="install__card">
-      {cover && (
-        <div className="install__cover" style={{ backgroundImage: "url(" + cover + ")" }}>
-          <span className="install__cover-scrim" />
-        </div>
-      )}
-
-      <div className="install__rows">
-        {!inspection ? (
-          row.error ? (
-            <p className="install__row-bad">✗ 无法读取此包：{row.error}</p>
-          ) : (
-            <p className="install__hint">{checking ? "正在校验…" : "正在读取包内容…"}</p>
-          )
-        ) : (
-          <>
-            <Field label="导入到" row hint="所选战役决定包内地图的写入目录">
-              <TargetSelect row={row} slots={slots} busy={busy} onTarget={onTarget} />
-            </Field>
-
-            <Field
-              label={inspection.kind === "patch" ? "补丁名称" : "战役名称"}
-              row
-              hint="导入后显示的名字，可修改"
-            >
-              <input
-                type="text"
-                value={row.name ?? autoName(row)}
-                placeholder={autoName(row)}
-                disabled={busy || row.state === "ok"}
-                onChange={(event) => onName(event.target.value)}
-                aria-label="战役名称"
-              />
-            </Field>
-
-            <Field label="版本" row>
-              <span className="install__value">
-                {inspection.version ?? "未提供"}
-                <span className="install__tag">{inspection.kind === "patch" ? "补丁包" : "战役包"}</span>
-              </span>
-            </Field>
-
-            <Field label="作者" row>
-              <span className="install__value">{inspection.author ?? "未提供"}</span>
-            </Field>
-
-            <Field label="所属战役" row>
-              <span className="install__value">
-                {slotName ?? "无法自动识别，请手动选择所属战役"}
-                {tier && <span className="install__tag">{tier === "exact" ? "确定" : "推断"}</span>}
-              </span>
-            </Field>
-
-            {inspection.identification && (
-              <p className="install__why">
-                可信度：{tierText(tier)}。依据：{inspection.identification.detail}。
-                {tier !== "exact" && "该结果仅为推断，如有误可在上方修改归属。"}
-              </p>
-            )}
-
-            <Field label="包含内容" row>
-              <span className="install__value">
-                {inspection.map_count} 张地图 · {inspection.mod_count} 个模组
-                {inspection.mod_count > 0 && (
-                  <span className="install__hint">（模组为地图依赖项，导入时一并启用）</span>
-                )}
-              </span>
-            </Field>
-
-            {conflict && (
-              <>
-                <p className="install__why">
-                  战役库中已存在「{conflict.existing_name}
-                  {conflict.existing_version ?? ""}」，本次导入的版本为 {conflict.incoming_version ?? "未标注版本"}。
-                </p>
-                <ConflictChoice mode={mode} onMode={onMode} />
-              </>
-            )}
-          </>
-        )}
-
-        {inspection?.needs_password && (
-          <p className="install__why">
-            该包已加密，需输入密码后才能读取包内容。
-          </p>
-        )}
-
-        {row.state === "ok" && <span className="install__row-good">✓ 已导入</span>}
-        {row.state === "failed" && <span className="install__row-bad">✗ 失败：{row.failure}</span>}
-      </div>
-
-      <footer className="install__foot">
-        <Button variant="text" disabled={busy} onClick={onReplace}>
-          重新选择文件
-        </Button>
-        {inspection?.needs_password && (
-          <Button variant="text" disabled={busy} onClick={onUnlock}>
-            输入密码
-          </Button>
-        )}
-        <Button variant="primary" size="lg" loading={busy} disabled={!installable} onClick={onInstall}>
-          导入
-        </Button>
-      </footer>
-    </section>
-  );
-}
-
-/** 清单里的一行。 */
-function BatchRow({
-  row,
-  slots,
-  busy,
-  onTarget,
-  onName,
-  onRemove,
-  onUnlock,
-}: {
-  row: Row;
-  slots: SlotView[];
-  busy: boolean;
-  onTarget: (target: string) => void;
-  onName: (name: string) => void;
-  onRemove: () => void;
-  /** 重新弹密码框（加密包）。 */
-  onUnlock: () => void;
-}) {
-  const inspection = row.preview?.inspection ?? null;
-  const tier = tierOf(row.preview);
-  const tierLabel = tierText(tier);
-  const conflict = row.preview?.conflict ?? null;
-  const slotName = row.target ? (slots.find((slot) => slot.slug === row.target)?.display_name ?? row.target) : null;
-
-  return (
-    <div className={"install__row" + (row.state === "ok" ? " install__row--ok" : "") + (row.state === "failed" ? " install__row--bad" : "")}>
-      <div className="install__row-main">
-        <span className="install__row-name">
-          <input
-            className="install__row-name-input"
-            type="text"
-            value={row.name ?? autoName(row)}
-            placeholder={autoName(row)}
-            disabled={busy || row.state === "ok"}
-            onChange={(event) => onName(event.target.value)}
-            aria-label={"战役名称：" + autoName(row)}
-          />
-          {inspection && <span className="install__tag">{inspection.kind === "patch" ? "补丁包" : "战役包"}</span>}
-          {conflict && <span className="install__tag install__tag--warn">冲突</span>}
-        </span>
-
-        {row.error ? (
-          <span className="install__row-bad">✗ 无法读取该包：{row.error}</span>
-        ) : !row.preview ? (
-          <span className="install__row-meta">正在校验…</span>
-        ) : (
-          <>
-            <span className="install__row-meta">
-              {inspection?.version ?? "未提供"} · {inspection?.author ?? "未提供"} ·{" "}
-              {inspection?.map_count ?? 0} 张地图 · {inspection?.mod_count ?? 0} 个模组
-            </span>
-            <span className="install__row-meta">
-              所属战役：{slotName ?? "无法自动识别，请手动选择所属战役"}
-              {tierLabel && <span className="install__tag">{tier === "exact" ? "确定" : "推断"}</span>}
-            </span>
-            {inspection?.identification && (
-              <span className="install__row-why">
-                可信度：{tierLabel}。依据：{inspection.identification.detail}。
-                {tier !== "exact" && "该结果仅为推断，如有误可在右侧修改归属。"}
-              </span>
-            )}
-            {conflict && (
-              <span className="install__row-why">
-                战役库中已存在「{conflict.existing_name}
-                {conflict.existing_version ?? ""}」，本次导入的版本为 {conflict.incoming_version ?? "未标注版本"}。
-              </span>
-            )}
-          </>
-        )}
-
-        {inspection?.needs_password && (
-          <span className="install__row-bad">✗ 该包已加密，请先输入密码</span>
-        )}
-
-        {row.state === "ok" && <span className="install__row-good">✓ 已导入</span>}
-        {row.state === "failed" && <span className="install__row-bad">✗ 失败：{row.failure}</span>}
-      </div>
-
-      <div className="install__row-side">
-        <TargetSelect row={row} slots={slots} busy={busy} onTarget={onTarget} />
-        {inspection?.needs_password && (
-          <Button variant="text" disabled={busy} onClick={onUnlock}>
-            输入密码
-          </Button>
-        )}
-        {row.state !== "ok" && (
-          <Button variant="text" disabled={busy} onClick={onRemove}>
-            从列表移除
-          </Button>
-        )}
-      </div>
     </div>
   );
 }

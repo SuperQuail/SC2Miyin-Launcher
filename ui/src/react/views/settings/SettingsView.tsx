@@ -17,6 +17,7 @@ import { useDevMode } from "../../lib/devMode";
 import { usePermissionGate } from "../../state/usePermission";
 import { useStyleMode } from "../../state/useStyle";
 import { Button, Sheet } from "../../ui";
+import { IncrementalPatchBackups } from "./IncrementalPatchBackups";
 import { ToolsPanel } from "./ToolsPanel";
 import { UpdatePanel } from "./UpdatePanel";
 import "./settings.css";
@@ -190,6 +191,8 @@ export function SettingsView(props: SettingsViewProps) {
           同一个战役可以并存多个版本，切换时只启用选中的那一份。
         </p>
       </section>
+
+      <IncrementalPatchBackups busy={busy} notify={props.notify} />
 
       <section className="card panel">
         <header className="panel__head">

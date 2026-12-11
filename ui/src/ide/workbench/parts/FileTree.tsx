@@ -136,7 +136,7 @@ export function FileTree({
           <Button loader={scanning} onClick={onRefresh}>刷新</Button>
         </span>
       </header>
-      <div className="pbody pbody--flat">
+      <div className="pbody pbody--tree" tabIndex={0} role="region" aria-label="游戏目录文件树">
         {tree.length === 0 ? (
           /* 空状态：一句话 + 一个 Ring UI Button。不用 Message —— 那是个带尾巴的气泡弹层，
              摆在这儿会浮到隔壁面板上去 */

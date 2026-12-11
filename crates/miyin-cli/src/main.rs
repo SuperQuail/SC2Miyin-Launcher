@@ -1,16 +1,9 @@
-//! 弥音启动器命令行工具：把**战役包的预检结果**变成机器可读的 JSON 与退出码。
+//! 弥音启动器命令行工具：检查战役包和制作增量补丁，复用界面所用的核心逻辑。
 //!
-//! 为什么存在：其它开发工具与 agent 需要按我们的约定检查一个包（能不能装、
-//! 属于哪部战役、会落到游戏目录的哪里），而不该去读 Rust 源码或复刻解析逻辑。
-//!
-//! 契约（见 docs/cli.md，改了要同步）：
-//!
-//! - 默认 stdout 只输出 JSON：一个包一个对象，多条时是数组
-//! - 退出码：0 全部可安装 / 1 有 broken 级问题 / 2 参数错 / 路径不存在
-//! - 人话走 stderr，绝不混进 stdout
-//! - --pretty 缩进输出，默认紧凑
-//!
-//! 只有三条命令，所以参数解析是手写的一小段 —— 为这个引 clap 不划算。
+//! 契约（见 docs/cli.md）：默认 stdout 只输出 JSON，--pretty 只改变缩进。
+//! 人话走 stderr；退出码 0 为完成，1 为预检发现问题，2 为参数或执行错误。
+
+mod patch;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -33,7 +26,7 @@ const EXIT_OK: u8 = 0;
 
 /// 用法说明（中文，因为人话走 stderr；JSON 的键名仍是英文）。
 const USAGE: &str = "\
-弥音启动器 CLI —— 检查战役包，输出 JSON
+弥音启动器 CLI —— 检查战役包、制作增量补丁，输出 JSON
 
 用法：
   miyin-cli inspect <包路径>...        输出 PackageInspection（与界面同源）
@@ -42,6 +35,8 @@ const USAGE: &str = "\
                                        输出每个载荷在游戏目录内的相对路径
   miyin-cli compat <包路径>            对比「按我们的约定装」与「按枢纽（CCM）装」
                                        各自有哪些文件会被游戏认出来
+  miyin-cli patch <init|preview|export> ...
+                                       创建基线、预览或导出增量补丁（patch --help）
 
 选项：
   --pretty       缩进输出 JSON（默认紧凑）
@@ -113,6 +108,7 @@ fn run(args: &[String]) -> CliResult<u8> {
             other if other.starts_with('-') => {
                 return Err(CliError(format!("未知选项：{other}")));
             }
+            "patch" if command.is_none() => return patch::run(&args[index..], pretty),
             other if command.is_none() => command = Some(other.to_string()),
             other => paths.push(PathBuf::from(other)),
         }

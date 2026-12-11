@@ -42,7 +42,6 @@ pub use companion_extract::{
     extract_to as extract_companion_to, normalize_manifest as normalize_companion_manifest,
 };
 pub use extract::{ExtractStats, extract_to, extract_to_with_password};
-#[cfg(test)]
 pub(crate) use paths::payload_target;
 pub use paths::{known_campaign_prefix, safe_entry_path};
 pub(crate) use payloads::payload_root;
@@ -77,6 +76,7 @@ pub fn inspect(path: &Path) -> Result<PackageInspection> {
 /// 和一条稳定的 issue（`PASSWORD_REQUIRED` / `PASSWORD_WRONG`），界面据此弹密码框，
 /// 用户填完带着密码再预检一次。
 pub fn inspect_with_password(path: &Path, password: Option<&str>) -> Result<PackageInspection> {
+    crate::library::incremental_patch::reject_full_import(path)?;
     let inspection = inspect_source(path, password)?;
     let inspection = fallback_single_subdir(path, inspection)?;
     fallback_single_top_dir(path, password, inspection)

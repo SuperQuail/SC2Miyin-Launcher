@@ -117,10 +117,24 @@ pub struct RawEntry {
     pub is_dir: bool,
     /// 这一条是不是加密的。
     pub encrypted: bool,
+    /// 链接或其他非常规文件。
+    pub(crate) special: bool,
 }
 
 /// 列出包里的条目（不解压）。
 pub fn list(archive: &Path, password: Option<&str>) -> Result<Vec<RawEntry>> {
+    let entries = list_unverified(archive, password)?;
+    if entries.iter().any(|entry| entry.encrypted) {
+        match password {
+            None => return Err(Error::PasswordRequired(NEED_PASSWORD.to_string())),
+            Some(password) => verify_password(archive, password)?,
+        }
+    }
+    Ok(entries)
+}
+
+/// Inventory only. ZIP usually exposes names even when individual entries are encrypted.
+pub(crate) fn list_unverified(archive: &Path, password: Option<&str>) -> Result<Vec<RawEntry>> {
     let output = run(&[
         "l".into(),
         "-slt".into(),
@@ -134,17 +148,7 @@ pub fn list(archive: &Path, password: Option<&str>) -> Result<Vec<RawEntry>> {
         return Err(classify(&failure_text(&stdout, &output), password));
     }
 
-    let entries = parse_listing(&stdout);
-    if entries.iter().any(|entry| entry.encrypted) {
-        // 清单能读不代表内容能读：加密条目的名字在中央目录里，密码只拦解压那一步。
-        // 所以这里必须自己判一次，否则「有密码」会被当成「读得出来」，
-        // 一路错到解压才炸，界面也不会去问密码。
-        match password {
-            None => return Err(Error::PasswordRequired(NEED_PASSWORD.to_string())),
-            Some(password) => verify_password(archive, password)?,
-        }
-    }
-    Ok(entries)
+    Ok(parse_listing(&stdout))
 }
 
 /// 用 7-Zip 的测试模式验密码（只解压校验，不落盘）。
@@ -505,6 +509,7 @@ fn parse_listing(text: &str) -> Vec<RawEntry> {
         let mut folder = false;
         let mut dir_attr = false;
         let mut encrypted = false;
+        let mut special = false;
 
         for line in block.lines() {
             let line = line.trim_end_matches('\r');
@@ -521,8 +526,12 @@ fn parse_listing(text: &str) -> Vec<RawEntry> {
                 "Folder" => folder = value.trim() == "+",
                 // zip 里是 `D_ drwxr-xr-x`，7z 里是 `D` —— 只认开头的 D
                 "Attributes" => {
-                    dir_attr = value.split_whitespace().any(|item| item.starts_with('D'))
+                    dir_attr = value.split_whitespace().any(|item| item.starts_with('D'));
+                    special |= value.split_whitespace().any(|item| {
+                        item.len() >= 10 && item.starts_with(['l', 'b', 'c', 'p', 's'])
+                    });
                 }
+                "Symbolic Link" | "Hard Link" if !value.is_empty() => special = true,
                 "Encrypted" => encrypted = value.trim() == "+",
                 _ => {}
             }
@@ -541,6 +550,7 @@ fn parse_listing(text: &str) -> Vec<RawEntry> {
             name,
             size,
             encrypted,
+            special,
         });
     }
 

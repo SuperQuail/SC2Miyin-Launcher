@@ -1,10 +1,8 @@
-/**
- * 开发者页的设置存在本地：包名、包信息、封面与说明书的路径。
- *
- * 这些都是**手填的**，重开一次页面就没了太亏 —— 下次打开原样回来。
- * （提交历史里也存了一份当时的包信息，可以随时捡回来。）
- */
-const SETTINGS_KEY = "miyin.dev.settings";
+/** 开发者项目的本地配置。只存草稿和文件引用，基线索引仍由补丁工作区管理。 */
+import type { WorkspaceSpec } from "../patch-workspace/api";
+
+const LEGACY_SETTINGS_KEY = "miyin.dev.settings";
+const PROJECT_SETTINGS_KEY = "miyin.dev.projects";
 
 /** 表单里的包信息。 */
 export type DevMeta = {
@@ -33,29 +31,93 @@ export const EMPTY_META: DevMeta = {
   mods: "",
 };
 
-/** 表单里的包信息，字段与 `PackageMeta` 对齐，只是多两个"选中的文件路径"。 */
 export type DevSettings = {
   pkg: string;
   meta: DevMeta;
   cover: string;
   doc: string;
-  /** 勾了哪些文件 —— 重开页面、重启启动器都要还在 */
   picked: string[];
+  extras: string[];
 };
 
-export function loadSettings(): DevSettings | null {
+export type PatchSettings = {
+  draft: WorkspaceSpec;
+  version: string;
+  indexPath: string;
+  outputDirectory: string;
+};
+
+export type DevProject = {
+  id: string;
+  name: string;
+  workbench: DevSettings;
+  patch: PatchSettings;
+};
+
+export type ProjectSettings = {
+  version: 1;
+  activeId: string | null;
+  projects: DevProject[];
+};
+
+export function newProject(id: string, name: string): DevProject {
+  return {
+    id,
+    name,
+    workbench: { pkg: "", meta: { ...EMPTY_META }, cover: "", doc: "", picked: [], extras: [] },
+    patch: {
+      draft: { mod_name: "", source_root: "", selections: [], remaps: [] },
+      version: "",
+      indexPath: "",
+      outputDirectory: "",
+    },
+  };
+}
+
+export function loadProjects(): ProjectSettings {
+  const empty: ProjectSettings = { version: 1, activeId: null, projects: [] };
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    return raw ? (JSON.parse(raw) as DevSettings) : null;
+    const raw = localStorage.getItem(PROJECT_SETTINGS_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw) as ProjectSettings;
+      if (saved?.version === 1 && Array.isArray(saved.projects)) {
+        return {
+          ...saved,
+          projects: saved.projects.map((project) => ({
+            ...project,
+            patch: {
+              ...project.patch,
+              outputDirectory: typeof project.patch.outputDirectory === "string" ? project.patch.outputDirectory : "",
+            },
+          })),
+        };
+      }
+      return empty;
+    }
+    const legacy = localStorage.getItem(LEGACY_SETTINGS_KEY);
+    if (!legacy) return empty;
+    const old = JSON.parse(legacy) as Partial<DevSettings> | null;
+    if (!old || typeof old !== "object" || !Object.keys(old).length) return empty;
+
+    const project = newProject("legacy", old.pkg?.trim() || "已迁移项目");
+    project.workbench = {
+      ...project.workbench,
+      ...old,
+      meta: { ...EMPTY_META, ...old.meta },
+    };
+    const settings: ProjectSettings = { version: 1, activeId: project.id, projects: [project] };
+    saveProjects(settings);
+    return settings;
   } catch {
-    return null;
+    return empty;
   }
 }
 
-export function saveSettings(settings: DevSettings): void {
+export function saveProjects(settings: ProjectSettings): boolean {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    localStorage.setItem(PROJECT_SETTINGS_KEY, JSON.stringify(settings));
+    return true;
   } catch {
-    // 隐私模式下存不了，当次有效就行
+    return false;
   }
 }

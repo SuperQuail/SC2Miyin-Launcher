@@ -5,6 +5,7 @@ import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
 import type { MapEntry, ModEntry, SlotView, Variant } from "../../../api/types";
 import { Button } from "../../ui";
+import { IncrementalPatchRollback } from "./IncrementalPatchRollback";
 import { PatchPanel } from "./slot-menu/PatchPanel";
 import { variantPath, type CampaignsHost } from "./host";
 import "./slot-menu.css";
@@ -69,7 +70,7 @@ export function VariantEditorView({
     };
     // host.notify 每次渲染都是新函数，不该进依赖
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slot.slug, currentId]);
+  }, [slot.slug, currentId, variant?.version]);
 
   if (!variant) return null;
 
@@ -137,6 +138,15 @@ export function VariantEditorView({
             </p>
           </div>
           <div className="ve-actions">
+            <IncrementalPatchRollback
+              key={variant.id}
+              slot={slot.slug}
+              variantId={variant.id}
+              disabled={host.busy}
+              active={enabled}
+              refresh={host.refresh}
+              notify={host.notify}
+            />
             {!enabled && (
               <Button variant="primary" disabled={host.busy} onClick={() => void enable()}>
                 启用此改版

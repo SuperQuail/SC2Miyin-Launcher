@@ -2,6 +2,11 @@
 //!
 //! 命令名与参数名是 IPC 契约（前端 `ui/src/api/`），不要改。
 
+use std::path::PathBuf;
+
+use miyin_core::dev::patch_workspace::{
+    self, AggregateManifest, HashMode, PatchManifest, PathEdit, WorkspaceSpec,
+};
 use tauri::{Emitter, State};
 
 use crate::{AppState, lock_error};
@@ -169,4 +174,222 @@ pub(crate) fn dev_cancel_export(state: State<'_, AppState>) {
     state
         .dev_cancel
         .store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// 工作区摘要。完整索引仅在核心层读写，不传输所有文件指纹。
+#[derive(serde::Serialize)]
+pub(crate) struct PatchWorkspaceSummary {
+    workspace: WorkspaceSpec,
+    version: String,
+    file_count: usize,
+}
+
+impl From<patch_workspace::PatchIndex> for PatchWorkspaceSummary {
+    fn from(index: patch_workspace::PatchIndex) -> Self {
+        Self {
+            workspace: index.workspace,
+            version: index.version,
+            file_count: index.files.len(),
+        }
+    }
+}
+
+/// 新建或打开作者索引。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_pick_index(create: bool) -> Option<String> {
+    let dialog = rfd::FileDialog::new().add_filter("工作区索引", &["json"]);
+    let path = if create {
+        dialog
+            .set_title("保存补丁工作区索引")
+            .set_file_name("patch-workspace.json")
+            .save_file()
+    } else {
+        dialog.set_title("打开补丁工作区索引").pick_file()
+    };
+    path.map(|path| path.to_string_lossy().into_owned())
+}
+
+/// 选择源目录或源目录内的跟踪项。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_pick_source(
+    root: Option<PathBuf>,
+    directory: bool,
+) -> Result<Option<String>, String> {
+    let dialog = rfd::FileDialog::new();
+    let dialog = match &root {
+        Some(root) => dialog.set_directory(root).set_title("选择跟踪路径"),
+        None => dialog.set_title("选择工作区源目录"),
+    };
+    let picked = if directory {
+        dialog.pick_folder()
+    } else {
+        dialog.pick_file()
+    };
+    picked
+        .map(|picked| match &root {
+            Some(root) => picked
+                .strip_prefix(root)
+                .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+                .map_err(|_| "跟踪路径必须位于源目录内".to_owned()),
+            None => Ok(picked.to_string_lossy().into_owned()),
+        })
+        .transpose()
+}
+
+/// 查询源目录树的一层直属条目。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_list_source_children(
+    root: PathBuf,
+    relative: String,
+) -> Result<Vec<patch_workspace::TrackedPath>, String> {
+    patch_workspace::list_source_children(&root, &relative).map_err(|error| error.to_string())
+}
+
+/// 读取项目源目录的忽略规则。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_read_ignore(root: PathBuf) -> Result<String, String> {
+    patch_workspace::read_ignore(&root).map_err(|error| error.to_string())
+}
+
+/// 保存项目源目录的忽略规则。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_write_ignore(root: PathBuf, contents: String) -> Result<(), String> {
+    patch_workspace::write_ignore(&root, &contents).map_err(|error| error.to_string())
+}
+
+/// 选择要聚合的增量补丁 ZIP。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_pick_inputs() -> Vec<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title("选择增量补丁 ZIP")
+        .add_filter("补丁 ZIP", &["zip"])
+        .pick_files()
+        .unwrap_or_default()
+}
+
+/// 创建基线索引。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_initialize(
+    index_path: PathBuf,
+    workspace: WorkspaceSpec,
+    version: String,
+) -> Result<PatchWorkspaceSummary, String> {
+    patch_workspace::initialize(&index_path, &workspace, &version)
+        .map(Into::into)
+        .map_err(|error| error.to_string())
+}
+
+/// 读取已有基线索引的摘要。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_load(index_path: PathBuf) -> Result<PatchWorkspaceSummary, String> {
+    patch_workspace::load_index(&index_path)
+        .map(Into::into)
+        .map_err(|error| error.to_string())
+}
+
+/// 预览目标版本的文件变化。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_preview(
+    index_path: PathBuf,
+    version: String,
+    mode: HashMode,
+    selected_paths: Option<Vec<String>>,
+    path_edits: Option<Vec<PathEdit>>,
+) -> Result<PatchManifest, String> {
+    patch_workspace::preview_with_path_edits(
+        &index_path,
+        &version,
+        mode,
+        selected_paths.as_deref(),
+        path_edits.as_deref().unwrap_or_default(),
+    )
+    .map_err(|error| error.to_string())
+}
+
+/// 导出增量补丁并推进基线索引。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_export(
+    index_path: PathBuf,
+    version: String,
+    mode: HashMode,
+    dest: PathBuf,
+    selected_paths: Option<Vec<String>>,
+    path_edits: Option<Vec<PathEdit>>,
+) -> Result<PatchManifest, String> {
+    patch_workspace::export_patch_with_path_edits(
+        &index_path,
+        &version,
+        mode,
+        &dest,
+        selected_paths.as_deref(),
+        path_edits.as_deref().unwrap_or_default(),
+    )
+    .map_err(|error| error.to_string())
+}
+
+/// 检查输入补丁的可达版本与应用顺序。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_plan_aggregate(
+    inputs: Vec<PathBuf>,
+    starts: Vec<String>,
+) -> Result<AggregateManifest, String> {
+    patch_workspace::plan_aggregate(&inputs, &starts).map_err(|error| error.to_string())
+}
+
+/// 按规划将原始补丁 ZIP 打入聚合包。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_export_aggregate(
+    inputs: Vec<PathBuf>,
+    starts: Vec<String>,
+    dest: PathBuf,
+) -> Result<AggregateManifest, String> {
+    patch_workspace::export_aggregate(&inputs, &starts, &dest).map_err(|error| error.to_string())
+}
+
+/// 选择项目的增量补丁输出目录。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_pick_output_directory(directory: Option<PathBuf>) -> Option<PathBuf> {
+    let dialog = rfd::FileDialog::new().set_title("选择增量补丁输出目录");
+    let dialog = match directory {
+        Some(directory) if directory.is_dir() => dialog.set_directory(directory),
+        _ => dialog,
+    };
+    dialog.pick_folder()
+}
+
+/// 识别输出目录直属文件中的增量补丁元数据。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_scan_output_directory(
+    directory: PathBuf,
+) -> Result<Vec<patch_workspace::PatchAsset>, String> {
+    patch_workspace::scan_output_directory(&directory).map_err(|error| error.to_string())
+}
+
+/// 输出目录导出的补丁清单与实际 ZIP 路径。
+#[derive(serde::Serialize)]
+pub(crate) struct DirectoryPatchExport {
+    manifest: PatchManifest,
+    path: PathBuf,
+}
+
+/// 在项目输出目录中导出增量补丁，避免覆盖同名文件。
+#[tauri::command(async)]
+pub(crate) fn dev_patch_export_to_directory(
+    index_path: PathBuf,
+    version: String,
+    mode: HashMode,
+    directory: PathBuf,
+    selected_paths: Option<Vec<String>>,
+    path_edits: Option<Vec<PathEdit>>,
+) -> Result<DirectoryPatchExport, String> {
+    patch_workspace::export_patch_to_directory_with_path_edits(
+        &index_path,
+        &version,
+        mode,
+        &directory,
+        selected_paths.as_deref(),
+        path_edits.as_deref().unwrap_or_default(),
+    )
+    .map(|(manifest, path)| DirectoryPatchExport { manifest, path })
+    .map_err(|error| error.to_string())
 }

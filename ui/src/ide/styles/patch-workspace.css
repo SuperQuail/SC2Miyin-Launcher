@@ -1,0 +1,713 @@
+/* 补丁工作区：顶部分步指示 + 三栏（上下文 / 主工作区 / 检查器）。
+   窄窗（≤1180px）自动重排为单列，任何一栏都不允许把页面撑出横向滚动。 */
+
+.patch-workspace .tb {
+  flex: none;
+}
+.patch-workspace h1,
+.patch-workspace h2,
+.patch-workspace p {
+  margin: 0;
+}
+.patch-workspace h1 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ---------- 分步指示 ---------- */
+.pw-steps {
+  flex: none;
+  padding: 6px 8px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line);
+}
+.pw-steps__list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pw-steps__item {
+  min-width: 0;
+}
+.pw-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-1);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pw-step:hover {
+  background: var(--accent-softer);
+}
+.pw-step:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.pw-step__badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--outline-strong, var(--line));
+  color: var(--on-surface-variant);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.pw-step__badge svg {
+  width: 12px;
+  height: 12px;
+}
+.pw-step__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+.pw-step__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pw-step__note {
+  font-size: 11.5px;
+  color: var(--on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 进行中：主色描边 + 实心序号；已完成：主色对勾；未开始：整体弱化 */
+.pw-step.is-active {
+  border-color: var(--accent);
+  background: var(--accent-softer);
+}
+.pw-step.is-active .pw-step__badge {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.pw-step.is-done .pw-step__badge {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pw-step.is-todo {
+  color: var(--on-surface-variant);
+}
+.pw-step.is-todo .pw-step__title {
+  font-weight: 500;
+}
+
+/* ---------- 三栏 ---------- */
+.pw-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+.pw-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px;
+  box-sizing: border-box;
+}
+.pw-col--context {
+  flex: none;
+  overflow: auto;
+  background: var(--surface-2);
+  border-right: 1px solid var(--line);
+}
+.pw-col--work {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.pw-col--inspect {
+  flex: none;
+  overflow: auto;
+  background: var(--surface-2);
+  border-left: 1px solid var(--line);
+}
+.pw-restoring {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+/* 分隔条：命中区 6px，视觉只有中间那条 1px 线 */
+.pw-splitter {
+  flex: none;
+  width: 6px;
+  margin: 0 -3px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+.pw-splitter::after {
+  content: "";
+  display: block;
+  width: 1px;
+  height: 100%;
+  margin: 0 auto;
+  background: transparent;
+}
+.pw-splitter:hover::after,
+.pw-splitter:focus-visible::after {
+  width: 3px;
+  background: var(--accent);
+}
+.pw-splitter:focus-visible {
+  outline: none;
+}
+
+/* ---------- 卡片 ---------- */
+.pw-card {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+}
+.pw-card--problem {
+  border-color: var(--danger);
+}
+.pw-card--muted {
+  background: var(--surface-2);
+}
+.pw-card__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 8px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+.pw-card__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pw-card__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.pw-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+}
+
+/* ---------- 表单 / 文本 ---------- */
+.pw-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-width: 0;
+}
+.pw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.pw-field--grow {
+  flex: 1 1 220px;
+}
+.pw-field label,
+.pw-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+}
+.pw-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.pw-inline .pw-path {
+  flex: 1 1 120px;
+}
+.pw-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pw-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 12.5px;
+}
+.pw-facts dt {
+  color: var(--on-surface-variant);
+}
+.pw-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pw-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+}
+.pw-muted,
+.pw-hint {
+  color: var(--on-surface-variant);
+  font-size: 11.5px;
+}
+.pw-hint {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pw-problem-text {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+}
+.pw-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12px;
+}
+.pw-note--warning {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+  color: var(--on-surface);
+}
+.pw-spacer {
+  flex: 1;
+}
+.pw-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  color: inherit;
+  font-family: inherit;
+  font-size: 12.5px;
+  resize: vertical;
+}
+
+/* 概览：几个中性标签 + 版本号 */
+.pw-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pw-stats__version {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--on-surface-variant);
+}
+
+/* ---------- 列表 ---------- */
+.pw-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.pw-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.pw-list li:first-child {
+  border-top: none;
+}
+.pw-list .pw-path {
+  flex: 1 1 auto;
+}
+
+/* ---------- 空 / 加载 / 错误 ---------- */
+.pw-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 16px;
+  text-align: center;
+  border: 1px dashed var(--line);
+  background: var(--surface-2);
+}
+.pw-empty__title {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.pw-empty__hint {
+  font-size: 11.5px;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+}
+.pw-empty__action {
+  display: flex;
+  justify-content: center;
+  margin-top: 2px;
+}
+.pw-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+.pw-spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: pw-spin 0.8s linear infinite;
+}
+@keyframes pw-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.pw-error {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--danger);
+  background: var(--danger-soft);
+}
+.pw-error__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--danger);
+}
+.pw-error__detail {
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 树（源目录 / 映射 / 最终包内路径共用） ---------- */
+.pw-tree,
+.pw-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+}
+.pw-tree__bar,
+.pw-pane__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.pw-tree__title,
+.pw-pane__title {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pw-pane__count {
+  font-size: 11.5px;
+  color: var(--on-surface-variant);
+}
+.pw-pane__note {
+  flex: none;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12px;
+}
+.pw-tree__body,
+.pw-pane__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0;
+}
+.pw-tree__body {
+  max-height: 240px;
+}
+.pw-tree__body:focus-visible,
+.pw-pane__body:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* 空状态在面板里垂直居中：别让一句提示孤零零吊在顶上 */
+.pw-pane__body--center {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 16px;
+}
+.pw-pane__body--center .pw-empty {
+  max-width: 520px;
+  margin: 0 auto;
+}
+.pw-tree__note {
+  padding: 4px 8px;
+}
+.pw-tree__more {
+  padding: 4px 8px;
+}
+.pw-nodes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* 行高固定 24px：所有树同一节奏，行内编辑框也压在同一高度里 */
+.pw-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding-right: 8px;
+  font-size: 12.5px;
+  user-select: none;
+  border-left: 2px solid transparent;
+}
+.pw-node:hover {
+  background: var(--accent-softer);
+}
+.pw-node.is-active {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+}
+.pw-node.is-problem {
+  background: var(--danger-soft);
+}
+.pw-node.is-problem.is-active {
+  border-left-color: var(--danger);
+}
+.pw-caret {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--on-surface-variant);
+}
+.pw-caret:hover {
+  background: var(--surface-3);
+  color: var(--on-surface);
+}
+.pw-caret--leaf {
+  display: inline-block;
+}
+.pw-check {
+  flex: none;
+}
+.pw-node__name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 行内文本按钮：外观当纯文本用（与工作台文件树同一处约定） */
+.pw-node__name--btn {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  justify-content: flex-start;
+}
+.pw-node__name--btn.is-active {
+  color: var(--accent);
+  font-weight: 600;
+}
+.pw-node__name--muted {
+  color: var(--on-surface-variant);
+}
+.pw-node__origin {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--on-surface-variant);
+}
+.pw-node__pick {
+  flex: none;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+.pw-editor {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.pw-editor input {
+  height: 22px;
+  min-width: 8rem;
+}
+
+/* ---------- 中部：路径树占满剩余高度 ---------- */
+.pw-pane-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+.pw-pane-wrap > .pw-pane {
+  flex: 1;
+}
+
+/* ---------- 左栏：路径映射 ---------- */
+.pw-remap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.pw-remap__col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pw-remap__col .pw-tree__body {
+  max-height: 180px;
+}
+.pw-remap__foot {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* ---------- 右栏：聚合版本链 ---------- */
+.pw-aggregate {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pw-chain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pw-chain li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pw-chain__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pw-chain__arrow {
+  color: var(--on-surface-variant);
+  font-size: 11.5px;
+}
+
+.patch-workspace__status {
+  flex: none;
+  min-height: 26px;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+.patch-workspace__status[role="alert"] {
+  color: var(--danger);
+}
+
+/* ---------- 窄窗：单列堆叠，分隔条收起，各面板自己滚 ---------- */
+@media (max-width: 1180px) {
+  .pw-steps__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pw-body {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .pw-col {
+    width: auto !important;
+    flex: none;
+    overflow: visible;
+    border: none;
+    background: var(--surface-1);
+  }
+  .pw-col--work {
+    overflow: visible;
+  }
+  .pw-splitter {
+    display: none;
+  }
+  .pw-pane-wrap {
+    flex: none;
+  }
+  .pw-pane-wrap > .pw-pane {
+    max-height: 460px;
+  }
+  .pw-remap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

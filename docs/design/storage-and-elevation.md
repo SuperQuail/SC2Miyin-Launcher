@@ -45,7 +45,9 @@
   2. 调 `privileged_op(op, args)` 把该操作交给助手执行；UI 状态不丢、不重启；
   3. 用户拒绝 UAC：操作失败，UI 弹说明（“需要管理员权限”，给“再次提权/保持现状”），其余功能继续可用。
 - 助手只代理**写游戏目录 / 库根**的操作：activate / deactivate_all / import_package /
-  update_variant / delete_variant / import_patch / mods（import/edit/remove/set_enabled/sync）/ merge_apply。
+  update_variant / update_variant_from_package / delete_variant / import_patch / delete_patch /
+  apply_incremental_patch / rollback_incremental_patch / delete_incremental_patch_backup /
+  mods（import/edit/remove/set_enabled/sync）/ merge_apply。
   **存档、导出、config/network 写**继续在 UI 进程内完成。
 - 游戏/编辑器始终由 UI（普通权限）启动，**不经过助手**。
 
