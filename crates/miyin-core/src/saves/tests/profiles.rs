@@ -476,3 +476,81 @@ fn missing_one_account_must_not_overwrite_the_previous_group() {
     assert_eq!(isolation(&data).unwrap().active, Some(group));
     assert_eq!(backups(&data).unwrap().len(), 1);
 }
+
+#[test]
+fn single_save_group_grows_without_merging_equal_timestamps_or_paths() {
+    let tmp = tempfile::tempdir().unwrap();
+    let docs = tmp.path().join("docs");
+    let data = tmp.path().join("data");
+    let roots = SavesRoots::discover(&docs);
+    set_isolation_paths(&data, &roots, true).unwrap();
+    let group = play(&data, &docs, "wol/a");
+    let paths = [
+        "Accounts/1/CN/Saves/Campaign",
+        "Accounts/1/CN/Saves/Unsaved/Campaign",
+        "Accounts/1/CN/Saves/Checkpoints",
+        "Accounts/1/EU/Saves/Campaign",
+        "Accounts/2/CN/Saves/Campaign",
+    ];
+    let name = "same.SC2Save";
+    write(&docs.join(paths[0]), name, "旧档");
+    play(&data, &docs, "wol/b");
+    assert_eq!(scan(&data.join("save-games").join(group)).saves.len(), 1);
+    write(&docs.join(paths[0]), name, "B");
+    play(&data, &docs, "wol/a");
+    let manual = docs.join(paths[0]).join(name);
+    assert_eq!(fs::read_to_string(&manual).unwrap(), "旧档");
+    let modified = fs::metadata(&manual).unwrap().modified().unwrap();
+    for path in &paths[1..] {
+        write(&docs.join(path), name, path);
+        fs::File::options()
+            .write(true)
+            .open(docs.join(path).join(name))
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+    }
+    for expected in ["旧档", "覆盖"] {
+        play(&data, &docs, "wol/b");
+        assert_eq!(scan(&docs).saves.len(), 1);
+        assert_eq!(fs::read(&manual).unwrap(), b"B");
+        play(&data, &docs, "wol/a");
+        assert_eq!(scan(&docs).saves.len(), paths.len());
+        assert_eq!(fs::read_to_string(&manual).unwrap(), expected);
+        for path in &paths[1..] {
+            let file = docs.join(path).join(name);
+            assert_eq!(fs::read_to_string(&file).unwrap(), *path);
+            assert_eq!(fs::metadata(file).unwrap().modified().unwrap(), modified);
+        }
+        fs::write(&manual, "覆盖").unwrap();
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn locked_older_save_stops_switch_without_losing_either_file() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let docs = tmp.path().join("docs");
+    let data = tmp.path().join("data");
+    let roots = SavesRoots::discover(&docs);
+    set_isolation_paths(&data, &roots, true).unwrap();
+    let first = play(&data, &docs, "wol/a");
+    let saves = docs.join("Saves");
+    save(&saves, 1);
+    save(&saves, 2);
+    let held = fs::File::options()
+        .read(true)
+        .share_mode(0)
+        .open(saves.join("1.sC2Save"))
+        .unwrap();
+    assert!(ensure_for_slot_paths(&data, &roots, "wol/b", "B").is_err());
+    drop(held);
+    assert_eq!(isolation(&data).unwrap().active, Some(first));
+    for i in 1..=2 {
+        assert_eq!(
+            fs::read_to_string(saves.join(format!("{i}.sC2Save"))).unwrap(),
+            "存档"
+        );
+    }
+}

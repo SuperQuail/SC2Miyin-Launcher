@@ -5,10 +5,12 @@ export function HotkeysHeader({
   onRefresh,
   onGame,
   loading,
+  saving,
 }: {
   onRefresh: () => void;
   onGame: () => void;
   loading: boolean;
+  saving: boolean;
 }) {
   return (
     <header className="hotkeys__head">
@@ -16,10 +18,10 @@ export function HotkeysHeader({
         <h1 className="hotkeys__title">快捷键设置</h1>
       </div>
       <div className="hotkeys__actions">
-        <Button variant="outline" loading={loading} onClick={onRefresh}>
+        <Button variant="outline" disabled={saving} loading={loading} onClick={onRefresh}>
           刷新
         </Button>
-        <Button variant="outline" onClick={onGame}>
+        <Button variant="outline" disabled={saving || loading} onClick={onGame}>
           游戏档案
         </Button>
       </div>

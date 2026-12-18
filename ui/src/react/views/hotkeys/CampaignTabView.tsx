@@ -4,7 +4,8 @@ import type { CampaignUnit } from "../../../api/types";
 import { Button } from "../../ui";
 import { KeyCaps } from "./KeyCaps";
 import { Recorder } from "./Recorder";
-import { fromSc2Combo, joinCombos, primaryCombo, replaceCombo, splitCombos } from "./format";
+import { binding, campaignChanges, commandId, overrideValue } from "./campaignBindings";
+import { type Conflict, joinCombos, primaryCombo, replaceCombo, splitCombos } from "./format";
 import { useKeyCapture } from "./useKeyCapture";
 import { glyphFor, iconForText } from "./commandArt";
 import { translateUnitName } from "./data";
@@ -18,93 +19,41 @@ export interface CampaignTab {
   units: CampaignUnit[];
   loading: boolean;
   error: string | null;
-  /** 未保存的键：单位id/按钮 -> 显示串。 */
+  /** 未保存的键，按实际热键档条目区分。 */
   draft: Record<string, string>;
 }
 
-const keyOf = (unit: string, button: string): string => unit + "/" + button;
-type EditTarget = { unitId: string; button: string; mode: "replace" | "append"; index?: number };
+type EditTarget = { profilePath?: string; unitId: string; button: string; mode: "replace" | "append"; index?: number };
 
 /** 一个战役选项卡：单位列表 / 中间命令编辑器 / 右侧命令卡。 */
 export function CampaignTabView({
   tab,
+  conflicts,
   onDraft,
   onSave,
   onRetry,
   quickCastKeys,
   onQuickCast,
   overrides,
+  ready,
+  profilePath,
 }: {
   tab: CampaignTab;
-  onDraft: (unitId: string, button: string, combo: string) => void;
+  conflicts: Conflict[];
+  onDraft: (id: string, combo: string) => void;
   onSave: () => Promise<boolean>;
   onRetry: () => void;
   quickCastKeys: string[];
   onQuickCast: (key: string) => void;
   overrides: Record<string, string>;
+  ready: boolean;
+  profilePath?: string;
 }) {
   const [unitId, setUnitId] = useState(() => tab.units[0]?.id ?? "");
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("全部");
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<EditTarget | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const unit = tab.units.find((item) => item.id === unitId) ?? tab.units[0] ?? null;
-  const selectedCommand = unit?.commands.find((command) => command.button === selected) ?? null;
-  const selectedKeyId = unit && selectedCommand ? keyOf(unit.id, selectedCommand.button) : "";
-  const selectedDisplay = selectedCommand && unit
-    ? tab.draft[selectedKeyId] ??
-      (overrides[selectedCommand.button + "/" + unit.id] ??
-        overrides[selectedCommand.button] ??
-        fromSc2Combo(selectedCommand.key))
-    : "";
-  const selectedCombos = splitCombos(selectedDisplay);
-  const quickKey = primaryCombo(selectedDisplay);
-  const inQuickCast = quickKey !== "" && quickCastKeys.includes(quickKey);
-
-  const capture = useKeyCapture(
-    (combo) => {
-      if (!editing) return;
-      const target = tab.units
-        .flatMap((item) => item.commands.map((command) => ({ unit: item, command })))
-        .find((item) => item.command.button === editing.button && item.unit.id === editing.unitId);
-      if (!target) {
-        setEditing(null);
-        return;
-      }
-      const id = keyOf(editing.unitId, editing.button);
-      const current = tab.draft[id] ?? fromSc2Combo(target.command.key);
-      const combos = splitCombos(current);
-      const next =
-        editing.mode === "append"
-          ? joinCombos([...combos, combo])
-          : editing.index !== undefined
-            ? joinCombos(replaceCombo(combos, editing.index, combo))
-            : combo;
-      onDraft(editing.unitId, editing.button, next);
-      setEditing(null);
-    },
-    () => setEditing(null),
-  );
-
-  useEffect(() => {
-    setGroup("全部");
-    setQuery("");
-    setSelected(null);
-    setEditing(null);
-    setUnitId(tab.units[0]?.id ?? "");
-  }, [tab.key]);
-
-  useEffect(() => {
-    if (!tab.units.some((item) => item.id === unitId)) setUnitId(tab.units[0]?.id ?? "");
-  }, [tab.units, unitId]);
-
-  useEffect(() => {
-    if (!unit?.commands.some((command) => command.button === selected)) {
-      setSelected(unit?.commands[0]?.button ?? null);
-    }
-  }, [unit, selected]);
 
   const groups = useMemo(
     () => ["全部", ...Array.from(new Set(tab.units.map((item) => item.group)))],
@@ -122,9 +71,57 @@ export function CampaignTabView({
     );
   }, [tab.units, query, group]);
 
+  const unit = filtered.find((item) => item.id === unitId) ?? filtered[0] ?? null;
+  const selectedCommand = unit?.commands.find((command) => command.button === selected) ?? null;
+  const markedUnits = useMemo(() => new Set(conflicts.map((c) => c.scope)), [conflicts]);
+  const localConflicts = conflicts.filter((c) => c.scope === unit?.id);
+  const marked = new Set(localConflicts.flatMap((c) => [c.a.id, c.b.id]));
+  const warnings = localConflicts
+    .filter((c) => c.a.id === selected || c.b.id === selected)
+    .map((c) => c.hotkey + " 与「" + (c.a.id === selected ? c.b.name : c.a.name) + "」冲突");
+  const unknownDefault = unit && selectedCommand?.missing_default &&
+    overrideValue(unit.id, selectedCommand, overrides, tab.draft) === undefined;
+  const selectedDisplay = selectedCommand && unit
+    ? binding(unit.id, selectedCommand, overrides, tab.draft)
+    : "";
+  const selectedCombos = splitCombos(selectedDisplay);
+  const quickKey = primaryCombo(selectedDisplay);
+  const inQuickCast = quickKey !== "" && quickCastKeys.includes(quickKey);
+
+  const capture = useKeyCapture(
+    (combo) => {
+      if (!ready || !editing || !unit || !selectedCommand || editing.profilePath !== profilePath ||
+          editing.unitId !== unit.id || editing.button !== selectedCommand.button) {
+        setEditing(null);
+        return;
+      }
+      const index = editing.mode === "append" ? selectedCombos.length : editing.index ?? 0;
+      const next = joinCombos(replaceCombo(selectedCombos, index, combo));
+      onDraft(commandId(unit.id, selectedCommand), next);
+      setEditing(null);
+    },
+    () => setEditing(null),
+  );
+
+  function cancelEdit(): void {
+    setEditing(null);
+    capture.cancel();
+  }
+
   useEffect(() => {
-    if (!filtered.some((item) => item.id === unitId)) setUnitId(filtered[0]?.id ?? "");
-  }, [filtered, unitId]);
+    if (editing && (!ready || editing.profilePath !== profilePath)) cancelEdit();
+  }, [editing, ready, profilePath]);
+
+  function selectCommand(button: string): void {
+    if (editing) cancelEdit();
+    setSelected(button);
+  }
+
+  useEffect(() => {
+    if (!unit?.commands.some((command) => command.button === selected)) {
+      setSelected(unit?.commands[0]?.button ?? null);
+    }
+  }, [unit, selected]);
 
   const slots = useMemo(() => {
     if (!unit) return Array.from({ length: 15 }, () => null);
@@ -134,31 +131,19 @@ export function CampaignTabView({
     );
   }, [unit]);
 
-  const dirty = useMemo(() => {
-    let count = 0;
-    for (const item of tab.units) {
-      for (const command of item.commands) {
-        const id = keyOf(item.id, command.button);
-        const base =
-          overrides[command.button + "/" + item.id] ??
-          overrides[command.button] ??
-          fromSc2Combo(command.key);
-        if (tab.draft[id] !== undefined && tab.draft[id] !== base) count += 1;
-      }
-    }
-    return count;
-  }, [tab.units, tab.draft, overrides]);
-
-  async function save(): Promise<void> {
-    if (dirty === 0) return;
-    setSaving(true);
-    await onSave();
-    setSaving(false);
-  }
+  const additional = unit?.commands.filter((command) => slots[command.slot] !== command) ?? [];
+  const total = useMemo(
+    () => tab.units.reduce((n, item) => n + item.commands.length, 0),
+    [tab.units],
+  );
+  const dirty = useMemo(
+    () => campaignChanges(tab.units, tab.draft, overrides).length,
+    [tab.units, tab.draft, overrides],
+  );
 
   function edit(mode: "replace" | "append", index?: number): void {
-    if (!selectedCommand || !unit) return;
-    setEditing({ unitId: unit.id, button: selectedCommand.button, mode, index });
+    if (!ready || !selectedCommand || !unit) return;
+    setEditing({ profilePath, unitId: unit.id, button: selectedCommand.button, mode, index });
     capture.begin();
   }
 
@@ -168,7 +153,7 @@ export function CampaignTabView({
         <div className="ct__title-group">
           <h2 className="ct__title">{tab.label}</h2>
           <span className="ct__sub">
-            {tab.loading ? "读取中" : tab.units.length + " 个单位"} · 选择命令后在中间编辑区修改按键
+            {tab.loading ? "读取中" : tab.units.length + " 个单位 · " + total + " 条命令"}{!profilePath ? " · 选择可用的热键档后即可改键" : ""}
           </span>
         </div>
         <input
@@ -176,13 +161,12 @@ export function CampaignTabView({
           type="search"
           value={query}
           placeholder="搜索单位"
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => { if (editing) cancelEdit(); setQuery(event.target.value); }}
         />
         <Button
           variant="primary"
-          loading={saving}
-          disabled={tab.loading || tab.error !== null || dirty === 0}
-          onClick={() => void save()}
+          disabled={!ready || !!editing || tab.loading || tab.error !== null || dirty === 0}
+          onClick={() => void onSave()}
         >
           保存{dirty > 0 ? "（" + dirty + "）" : ""}
         </Button>
@@ -191,10 +175,7 @@ export function CampaignTabView({
       {editing ? (
         <Recorder
           live={capture.live}
-          onCancel={() => {
-            setEditing(null);
-            capture.cancel();
-          }}
+          onCancel={cancelEdit}
         />
       ) : null}
 
@@ -217,7 +198,7 @@ export function CampaignTabView({
               <select
                 className="ct__group"
                 value={group}
-                onChange={(event) => setGroup(event.target.value)}
+                onChange={(event) => { if (editing) cancelEdit(); setGroup(event.target.value); }}
                 aria-label="按分组筛选单位"
               >
                 {groups.map((item) => (
@@ -236,9 +217,12 @@ export function CampaignTabView({
                     key={item.id}
                     type="button"
                     className={"ct__unit" + (item.id === unit?.id ? " ct__unit--on" : "")}
-                    onClick={() => setUnitId(item.id)}
+                    onClick={() => { if (editing) cancelEdit(); setUnitId(item.id); }}
                   >
                     <span className="ct__unit-name">{translateUnitName(item.name)}</span>
+                    {markedUnits.has(item.id) && (
+                      <span className="ct__unit-warning" title="该单位有按键冲突" aria-label="按键冲突">!</span>
+                    )}
                     <span className="ct__unit-meta">{item.commands.length}</span>
                   </button>
                 ))
@@ -253,15 +237,23 @@ export function CampaignTabView({
                 <div className="ct__editor-head">
                   <span className="ct__editor-name">{selectedCommand.name}</span>
                   <span className="ct__editor-id">{selectedCommand.button}</span>
+                  {selectedCommand.binding_id && (
+                    <span className="ct__binding-note">
+                      {selectedCommand.binding_id.includes("/") ? "按键别名" : "跨单位共用按键"}
+                      {" · " + selectedCommand.binding_id}
+                    </span>
+                  )}
                 </div>
+                {warnings.length > 0 && <div className="ct__conflict-hint" role="status">{warnings.join("，")}</div>}
                 <div className="ct__editor-keys">
                   {selectedCombos.length === 0 ? (
-                    <span className="ct__unbound">未绑定</span>
+                    <span className="ct__unbound">{unknownDefault ? "战役未提供默认键" : "未绑定"}</span>
                   ) : (
                     selectedCombos.map((combo, index) => (
                       <span className="ct__combo" key={combo}>
                         <button
                           className="ct__key-hit"
+                          disabled={!ready}
                           type="button"
                           title="重新设定此按键"
                           onClick={() => edit("replace", index)}
@@ -270,12 +262,13 @@ export function CampaignTabView({
                         </button>
                         <button
                           className="ct__key-remove"
+                          disabled={!ready || !!editing}
                           type="button"
                           title="删除此按键"
                           aria-label="删除此按键"
                           onClick={() => {
                             const remaining = selectedCombos.filter((item) => item !== combo);
-                            onDraft(unit.id, selectedCommand.button, joinCombos(remaining));
+                            onDraft(commandId(unit.id, selectedCommand), joinCombos(remaining));
                           }}
                         >
                           <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -290,22 +283,23 @@ export function CampaignTabView({
                   )}
                 </div>
                 <div className="ct__editor-actions">
-                  <Button variant="outline" onClick={() => edit("replace", 0)}>
+                  <Button variant="outline" disabled={!ready} onClick={() => edit("replace", 0)}>
                     修改按键
                   </Button>
-                  <Button variant="outline" onClick={() => edit("append")}>
+                  <Button variant="outline" disabled={!ready} onClick={() => edit("append")}>
                     添加按键
                   </Button>
                   <Button
                     variant={inQuickCast ? "text" : "outline"}
-                    disabled={quickKey === "" || quickKey.includes("+")}
+                    disabled={!ready || !!editing || quickKey === "" || quickKey.includes("+")}
                     onClick={() => onQuickCast(quickKey)}
                   >
                     {inQuickCast ? "取消快捷施法" : "设置快捷施法"}
                   </Button>
                   <Button
                     variant="text"
-                    onClick={() => onDraft(unit.id, selectedCommand.button, "")}
+                    disabled={!ready || !!editing}
+                    onClick={() => onDraft(commandId(unit.id, selectedCommand), "")}
                   >
                     清除按键
                   </Button>
@@ -313,7 +307,7 @@ export function CampaignTabView({
               </>
             ) : (
               <span className="ct__editor-empty">
-                选择一个命令后可修改按键、添加按键或设置快捷施法。
+                选择一个命令，在这里改键、添加按键或设置快捷施法。
               </span>
             )}
           </div>
@@ -336,19 +330,17 @@ export function CampaignTabView({
                         type="button"
                         className={
                           "ct__cell" +
+                          (marked.has(command.button) ? " ct__cell--conflict" : "") +
                           (command.button === selected ? " ct__cell--on" : "") +
                           (editing?.button === command.button && editing.unitId === unit.id
                             ? " ct__cell--editing"
                             : "")
                         }
                         title={command.name + " · " + command.button}
-                        onClick={() => setSelected(command.button)}
+                        onClick={() => selectCommand(command.button)}
                       >
                         <span className="ct__cell-key">
-                          {tab.draft[keyOf(unit.id, command.button)] ??
-                            overrides[command.button + "/" + unit.id] ??
-                            overrides[command.button] ??
-                            fromSc2Combo(command.key)}
+                          {binding(unit.id, command, overrides, tab.draft) || "—"}
                         </span>
                         {iconForText(command.button + " " + command.name) ? (
                           <img
@@ -360,12 +352,33 @@ export function CampaignTabView({
                           <span className="ct__cell-glyph">{glyphFor(command.name)}</span>
                         )}
                         <span className="ct__cell-name">{command.name}</span>
+                        {marked.has(command.button) && <span className="ct__cell-flag" title="按键冲突">!</span>}
                       </button>
                     ) : (
                       <div key={slot} className="ct__cell ct__cell--empty" aria-hidden="true" />
                     ),
                   )}
                 </div>
+                {additional.length > 0 && (
+                  <div className="ct__additional">
+                    <span>同格其他命令</span>
+                    {additional.map((command) => (
+                      <button
+                        key={command.button}
+                        type="button"
+                        className={"ct__cards-tab" + (selected === command.button ? " ct__cards-tab--on" : "")
+                          + (marked.has(command.button) ? " ct__cards-tab--conflict" : "")}
+                        title={command.name + " · " + command.button}
+                        onClick={() => selectCommand(command.button)}
+                      >
+                        {marked.has(command.button) && "! "}
+                        {command.name} · {binding(unit.id, command, overrides, tab.draft) ||
+                          (command.missing_default && overrideValue(unit.id, command, overrides, tab.draft) === undefined
+                            ? "默认键未知" : "未绑定")}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </section>
             ) : null}
           </div>

@@ -60,10 +60,13 @@ export const hotkeysDemo = {
     }
     return entries.map((entry) => ({ ...entry }));
   },
-  updateHotkeyProfile: async (path: string, changes: HotkeyEntry[]): Promise<HotkeyEntry[]> => {
+  updateHotkeyProfile: async (path: string, changes: HotkeyEntry[], expected: HotkeyEntry[]): Promise<HotkeyEntry[]> => {
     await delay(160);
     if (!profiles.some((profile) => profile.path === path)) {
       throw new Error("热键档不存在");
+    }
+    if (JSON.stringify(entries) !== JSON.stringify(expected)) {
+      throw new Error("热键档内容已变化，未写入。请刷新后重新编辑");
     }
     entries = entries.map((entry) => {
       const change = changes.find(

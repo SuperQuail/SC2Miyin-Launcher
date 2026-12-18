@@ -2,13 +2,20 @@
 //!
 //! 只读；写回仍走用户热键档。
 
-use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::Path;
 
+use quick_xml::events::BytesStart;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::hotkeys;
+
+mod buttons;
+mod layouts;
+mod mpq;
+pub(crate) mod sources;
+use layouts::Units;
+use sources::{Kind, Source};
 
 /// 一个战役单位及其命令卡上的按键。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,145 +34,61 @@ pub struct CampaignCommand {
     pub name: String,
     pub key: String,
     pub slot: u16,
+    /// 同一按钮可能参与多张命令卡。slot 保留首个显示位置。
+    #[serde(default)]
+    pub positions: Vec<CommandPosition>,
+    /// 按钮有专门的别名或通用绑定时使用的档案条目。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding_id: Option<String>,
+    /// 切换命令共用的热键组，与实际按键不同。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hotkey_set: Option<String>,
+    /// 包内没有提供可解析的默认键，与显式留空区分。
+    #[serde(default)]
+    pub missing_default: bool,
 }
 
-fn named_files(root: &Path, names: &[&str]) -> Result<Vec<PathBuf>> {
-    fn walk(dir: &Path, names: &[&str], out: &mut Vec<PathBuf>, depth: usize) -> Result<()> {
-        if depth > 12 {
-            return Ok(());
-        }
-        let entries = match std::fs::read_dir(dir) {
-            Ok(entries) => entries,
-            Err(_) => return Ok(()),
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let kind = match entry.file_type() {
-                Ok(kind) => kind,
-                Err(_) => continue,
-            };
-            if kind.is_dir() {
-                walk(&path, names, out, depth + 1)?;
-            } else if kind.is_file() {
-                let file = path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or_default();
-                if names.iter().any(|name| file.eq_ignore_ascii_case(name)) {
-                    out.push(path);
-                }
-            }
-        }
-        Ok(())
-    }
-
-    let mut files = Vec::new();
-    walk(root, names, &mut files, 0)?;
-    files.sort_by(|left, right| {
-        locale_rank(left)
-            .cmp(&locale_rank(right))
-            .then_with(|| left.cmp(right))
-    });
-    Ok(files)
+/// 作用域为当前单位，同一张命令卡的不同格位才比较快捷键。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommandPosition {
+    /// 卡页标识，未命名时使用页序号。
+    pub card: String,
+    /// 格位 0–14。
+    pub slot: u16,
 }
 
-fn locale_rank(path: &Path) -> u8 {
-    let text = path.to_string_lossy().to_ascii_lowercase();
-    if text.contains("zhcn") {
-        0
-    } else if text.contains("enus") {
-        1
-    } else {
-        2
-    }
+fn raw_attr(tag: &BytesStart<'_>, name: &[u8]) -> Option<String> {
+    let attr = tag.try_get_attribute(name).ok()??;
+    let value = attr.decode_and_unescape_value(tag.decoder()).ok()?;
+    Some(value.trim().to_string())
 }
 
-fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    let needle = format!("{name}=\"");
-    let start = tag.find(&needle)? + needle.len();
-    let end = tag[start..].find('"')?;
-    Some(&tag[start..start + end])
-}
-
-fn number(tag: &str, name: &str) -> Option<u16> {
-    attr(tag, name)?.trim().parse().ok()
-}
-
-fn opening_tag<'a>(text: &'a str, start: usize, name: &str) -> Option<(&'a str, usize, bool)> {
-    let needle = format!("<{name}");
-    let pos = text[start..].find(&needle)? + start;
-    let tag_start = pos + needle.len();
-    let end = text[tag_start..].find('>')? + tag_start;
-    let tag = &text[tag_start..end];
-    Some((tag, end + 1, tag.trim_end().ends_with('/')))
-}
-
-fn parse_units(
-    text: &str,
-    group: &str,
-    units: &mut BTreeMap<String, (String, BTreeMap<String, u16>)>,
-) {
-    let mut offset = 0;
-    while let Some((tag, body_start, closed)) = opening_tag(text, offset, "CUnit") {
-        let id = attr(tag, "id").unwrap_or_default().trim().to_string();
-        let body_end = if closed {
-            body_start
-        } else {
-            text[body_start..]
-                .find("</CUnit>")
-                .map(|pos| body_start + pos)
-                .unwrap_or(body_start)
-        };
-        if !id.is_empty() {
-            let mut cursor = body_start;
-            while let Some((tag, next, _)) = opening_tag(text, cursor, "LayoutButtons") {
-                if next > body_end {
-                    break;
-                }
-                if let Some(face) = attr(tag, "Face")
-                    .map(str::trim)
-                    .filter(|face| !face.is_empty())
-                {
-                    let row = number(tag, "Row").unwrap_or(0).min(2);
-                    let column = number(tag, "Column").unwrap_or(0).min(4);
-                    units
-                        .entry(id.clone())
-                        .or_insert_with(|| (group.to_string(), BTreeMap::new()))
-                        .1
-                        .entry(face.to_string())
-                        .or_insert(row * 5 + column);
-                }
-                cursor = next;
-            }
-        }
-        offset = body_end.saturating_add(if closed { 0 } else { 8 });
-        if offset >= text.len() {
-            break;
-        }
-    }
+fn attr(tag: &BytesStart<'_>, name: &[u8]) -> Option<String> {
+    raw_attr(tag, name).filter(|s| !s.is_empty())
 }
 
 fn group_of(path: &Path) -> String {
     for component in path.components().rev() {
         let name = component.as_os_str().to_string_lossy();
         let lower = name.to_ascii_lowercase();
-        if lower.ends_with(".sc2mod") || lower.ends_with(".sc2map") {
-            return name[..name.len() - 7].to_string();
+        if lower.ends_with(".sc2mod")
+            || lower.ends_with(".sc2map")
+            || lower.ends_with(".sc2campaign")
+        {
+            return name
+                .rsplit_once('.')
+                .map(|(stem, _)| stem.to_string())
+                .unwrap_or_default();
         }
     }
     "其他".to_string()
 }
 
-fn read_strings(root: &Path) -> Result<(HashMap<String, String>, HashMap<String, String>)> {
-    let files = named_files(
-        root,
-        &["GameStrings.txt", "gamestrings.txt", "ObjectStrings.txt"],
-    )?;
+fn read_strings(sources: &[Source]) -> (HashMap<String, String>, HashMap<String, String>) {
     let mut units = HashMap::new();
     let mut buttons = HashMap::new();
-    for file in files {
-        let (text, _) = hotkeys::read_with_bom(&file)?;
-        for line in text.lines() {
+    for source in sources.iter().filter(|s| s.kind == Kind::Strings) {
+        for line in source.body().lines() {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
@@ -184,41 +107,66 @@ fn read_strings(root: &Path) -> Result<(HashMap<String, String>, HashMap<String,
             }
         }
     }
-    Ok((units, buttons))
+    (units, buttons)
 }
 
-/// 解析战役单位与命令卡默认键。只返回至少有一个已定义按键的单位。
+/// 解析战役里可编辑的命令卡按钮。主动命令缺少默认键时仍允许绑定。
 pub fn campaign_units(root: &Path) -> Result<Vec<CampaignUnit>> {
     if !root.is_dir() {
         return Err(Error::Parse(format!("战役目录不存在：{}", root.display())));
     }
-    let entries = hotkeys::campaign_entries(root)?;
+    let sources = sources::scan(root, false)?;
+    let entries = sources::entries(&sources);
     let keys: HashMap<String, String> = entries
         .into_iter()
         .map(|entry| (entry.button, entry.key))
         .collect();
-    let (unit_names, button_names) = read_strings(root)?;
-
-    let mut grouped: BTreeMap<String, (String, BTreeMap<String, u16>)> = BTreeMap::new();
-    for file in named_files(root, &["unitdata.xml"])? {
-        let (text, _) = hotkeys::read_with_bom(&file)?;
-        parse_units(&text, &group_of(&file), &mut grouped);
+    let (unit_names, button_names) = read_strings(&sources);
+    let definitions = buttons::Buttons::read(&sources);
+    let mut grouped = Units::new();
+    let mut failure = None;
+    for source in sources.iter().filter(|s| s.kind == Kind::Units) {
+        // 一个地图的 XML 损坏时，跳过整份表，不把解析到一半的命令混入其他模组。
+        let part = match layouts::parse(source.body(), &group_of(&source.path)) {
+            Ok(part) => part,
+            Err(error) => {
+                failure.get_or_insert(error);
+                continue;
+            }
+        };
+        for (unit, (group, buttons)) in part {
+            let (_, dest) = grouped
+                .entry(unit)
+                .or_insert_with(|| (group, Default::default()));
+            for (button, layouts) in buttons {
+                dest.entry(button).or_default().merge(layouts);
+            }
+        }
     }
 
     let mut units = Vec::new();
     for (id, (group, buttons)) in grouped {
         let mut commands: Vec<CampaignCommand> = buttons
             .into_iter()
-            .filter_map(|(button, slot)| {
-                let key = keys.get(&button)?.clone();
+            .filter_map(|(button, layouts)| {
+                let binding = definitions.resolve(&keys, &id, &button);
+                let has_key = binding.key.is_some();
+                let declared =
+                    has_key || definitions.contains(&button) || button_names.contains_key(&button);
+                let positions = layouts.positions(has_key, declared, &button);
+                let slot = positions.first()?.slot;
                 Some(CampaignCommand {
                     name: button_names
                         .get(&button)
                         .cloned()
                         .unwrap_or_else(|| button.clone()),
                     button,
-                    key,
+                    key: binding.key.unwrap_or_default(),
                     slot,
+                    positions,
+                    binding_id: binding.binding_id,
+                    hotkey_set: binding.hotkey_set,
+                    missing_default: !has_key,
                 })
             })
             .collect();
@@ -236,6 +184,11 @@ pub fn campaign_units(root: &Path) -> Result<Vec<CampaignUnit>> {
             group,
             commands,
         });
+    }
+    if let Some(error) = failure
+        && units.is_empty()
+    {
+        return Err(error);
     }
     units.sort_by(|left, right| {
         left.group
@@ -286,7 +239,27 @@ mod tests {
     }
 
     #[test]
-    fn skips_buttons_without_default_keys() {
+    fn keeps_valid_mod_and_discards_a_broken_map_as_a_whole() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        write(&root.join("GameHotkeys.txt"), "Button/Hotkey/C=E\n");
+        write(
+            &root.join("Bad.SC2Map/UnitData.xml"),
+            "<CUnit id='Bad'><LayoutButtons Face='C'/></Type>",
+        );
+        assert!(campaign_units(root).is_err());
+        write(
+            &root.join("Good.SC2Mod/UnitData.xml"),
+            "<CUnit id='Good'><LayoutButtons Face='C'/></CUnit>",
+        );
+        std::fs::write(root.join("GameStrings.txt"), [0xff, 0xff]).unwrap();
+        let units = campaign_units(root).unwrap();
+        assert_eq!(units.len(), 1);
+        assert_eq!(units[0].name, "Good");
+    }
+
+    #[test]
+    fn skips_bare_faces_without_an_action_or_key() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         write(&root.join("GameHotkeys.txt"), "Button/Hotkey/Known=Q\r\n");

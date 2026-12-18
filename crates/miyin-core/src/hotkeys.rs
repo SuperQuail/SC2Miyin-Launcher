@@ -18,7 +18,9 @@
 //!
 //! 写回是**按行打补丁**：只改点名的那几行，注释、空行、顺序与其他条目一个字节不动。
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -273,8 +275,19 @@ pub fn backup(path: &Path, backup_root: &Path) -> Result<PathBuf> {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis())
         .unwrap_or(0);
-    let dir = backup_root.join(stamp.to_string());
-    std::fs::create_dir_all(&dir)?;
+    std::fs::create_dir_all(backup_root)?;
+    let mut dir = backup_root.join(stamp.to_string());
+    let mut suffix = 0;
+    loop {
+        match std::fs::create_dir(&dir) {
+            Ok(()) => break,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                suffix += 1;
+                dir = backup_root.join(format!("{stamp}-{suffix}"));
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
     let target = dir.join(
         path.file_name()
             .map(|name| name.to_os_string())
@@ -304,7 +317,7 @@ pub fn validate(documents: &Path, path: &Path) -> Result<()> {
         .into_iter()
         .filter_map(|root| root.canonicalize().ok())
         .any(|root| root == parent);
-    if !allowed {
+    if !allowed || path.is_symlink() || !parent.starts_with(documents.canonicalize()?) {
         return Err(Error::PathEscapesRoot {
             root: documents.to_path_buf(),
             target: path.to_path_buf(),
@@ -319,11 +332,78 @@ pub fn validate(documents: &Path, path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// 备份后整体写回（UTF-8、无 BOM）。
+/// 备份后整体写回。由调用方决定保留还是移除 BOM。
 pub fn write(path: &Path, text: &str, backup_root: &Path) -> Result<PathBuf> {
+    replace(path, text, backup_root, &std::fs::read(path)?)
+}
+
+fn replace(path: &Path, text: &str, backup_root: &Path, before: &[u8]) -> Result<PathBuf> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| Error::UnresolvablePath(path.to_owned()))?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    temporary.write_all(text.as_bytes())?;
+    temporary.as_file().sync_all()?;
     let backup = backup(path, backup_root)?;
-    std::fs::write(path, text.as_bytes())?;
+    // 编辑期间的冲突由条目快照检测。临时文件落盘和备份期间也可能有游戏外写入。
+    if std::fs::read(&backup)? != before || std::fs::read(path)? != before {
+        return Err(Error::Parse(
+            "备份期间热键档已变化，未写入。请刷新后重试".into(),
+        ));
+    }
+    temporary
+        .persist(path)
+        .map_err(|err| Error::Io(err.error))?;
     Ok(backup)
+}
+
+/// 以读取该档时的条目为基准。串行检查、备份和替换，拒绝过期列表或错档草稿。
+pub fn update(
+    documents: &Path,
+    path: &Path,
+    expected: &[Entry],
+    changes: &[Entry],
+    backup_root: &Path,
+) -> Result<(Vec<Entry>, PathBuf)> {
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _guard = WRITING
+        .lock()
+        .map_err(|_| Error::Parse("热键档写入中断，请重试".into()))?;
+    validate(documents, path)?;
+    let original = std::fs::read_to_string(path)?;
+    let text = original.strip_prefix('\u{feff}').unwrap_or(&original);
+    if parse(text) != expected {
+        return Err(Error::Parse(
+            "热键档内容已变化，未写入。请刷新后重新编辑".into(),
+        ));
+    }
+    for entry in changes {
+        if !matches!(entry.section.as_str(), "commands" | "hotkeys")
+            || entry.id.trim().is_empty()
+            || entry.id.starts_with(['[', ';', '#'])
+            || entry.id.contains(['=', '\r', '\n'])
+            || entry.value.contains(['\r', '\n'])
+        {
+            return Err(Error::Parse("非法的热键条目".into()));
+        }
+    }
+    let mut updated = apply(text, changes);
+    let entries = parse(&updated);
+    if changes.iter().any(|entry| {
+        let mut matching = entries
+            .iter()
+            .filter(|item| item.section == entry.section && item.id == entry.id);
+        matching.next() != Some(entry) || matching.next().is_some()
+    }) {
+        return Err(Error::Parse("热键档有重复或无法匹配的条目，未写入".into()));
+    }
+    if original.starts_with('\u{feff}') {
+        updated.insert(0, '\u{feff}');
+    }
+    Ok((
+        entries,
+        replace(path, &updated, backup_root, original.as_bytes())?,
+    ))
 }
 
 /// 战役自带的默认热键（`GameHotkeys.txt` 里的 `Button/Hotkey/<按钮ID>`）。
@@ -335,96 +415,9 @@ pub struct CampaignEntry {
     pub key: String,
 }
 
-const CAMPAIGN_FILE: &str = "gamehotkeys.txt";
-const MODE_SUFFIXES: [&str; 4] = ["_NRS", "_SC1", "_USD", "_USDL"];
-
-/// 战役目录下所有 `GameHotkeys.txt`：中文在前，英文其次，其余最后。
-fn campaign_files(root: &Path) -> Result<Vec<PathBuf>> {
-    fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) -> Result<()> {
-        if depth > 12 {
-            return Ok(());
-        }
-        let entries = match std::fs::read_dir(dir) {
-            Ok(entries) => entries,
-            Err(_) => return Ok(()),
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let kind = match entry.file_type() {
-                Ok(kind) => kind,
-                Err(_) => continue,
-            };
-            if kind.is_dir() {
-                walk(&path, out, depth + 1)?;
-            } else if kind.is_file()
-                && path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .is_some_and(|name| name.eq_ignore_ascii_case(CAMPAIGN_FILE))
-            {
-                out.push(path);
-            }
-        }
-        Ok(())
-    }
-
-    let mut files = Vec::new();
-    walk(root, &mut files, 0)?;
-    files.sort_by(|left, right| {
-        locale_rank(left)
-            .cmp(&locale_rank(right))
-            .then_with(|| left.cmp(right))
-    });
-    Ok(files)
-}
-
-fn locale_rank(path: &Path) -> u8 {
-    let text = path.to_string_lossy().to_ascii_lowercase();
-    if text.contains("zhcn") {
-        0
-    } else if text.contains("enus") {
-        1
-    } else {
-        2
-    }
-}
-
-fn campaign_line(line: &str) -> Option<(String, String)> {
-    let line = line.trim();
-    let rest = line.strip_prefix("Button/Hotkey/")?;
-    let (button, key) = rest.split_once('=')?;
-    let button = button.trim();
-    if button.is_empty() || MODE_SUFFIXES.iter().any(|suffix| button.ends_with(suffix)) {
-        return None;
-    }
-    Some((button.to_string(), key.trim().to_string()))
-}
-
-/// 解析一个战役目录下的默认热键；同一按钮只保留第一次出现（中文文件优先）。
+/// 读取战役默认键。MPQ 内部路径只作来源展示，修改只作用于已展开的键表。
 pub fn campaign_entries(root: &Path) -> Result<Vec<CampaignEntry>> {
-    let mut entries = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for file in campaign_files(root)? {
-        let (text, _) = read_with_bom(&file)?;
-        let relative = file
-            .strip_prefix(root)
-            .unwrap_or(&file)
-            .to_string_lossy()
-            .replace('\\', "/");
-        for line in text.lines() {
-            let Some((button, key)) = campaign_line(line) else {
-                continue;
-            };
-            if seen.insert(button.clone()) {
-                entries.push(CampaignEntry {
-                    file: relative.clone(),
-                    button,
-                    key,
-                });
-            }
-        }
-    }
-    Ok(entries)
+    crate::campaign_hotkeys::sources::campaign_entries(root)
 }
 
 /// 修改战役默认热键：只改 `Button/Hotkey/<按钮>=…` 这一行，其余行与 BOM 原样保留。
@@ -449,7 +442,7 @@ pub fn campaign_apply(
         wanted.insert(change.button.as_str(), change.key.as_str());
     }
     let mut changed_files = Vec::new();
-    for file in campaign_files(root)? {
+    for file in crate::campaign_hotkeys::sources::loose_hotkeys(root) {
         let (text, bom) = read_with_bom(&file)?;
         let Some(updated) = patch_campaign_text(&text, &wanted) else {
             continue;

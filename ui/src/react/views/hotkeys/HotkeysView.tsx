@@ -15,7 +15,8 @@ import { HotkeysToolbar } from "./HotkeysToolbar";
 
 import { QuickCastPanel } from "./QuickCastPanel";
 import { type RaceTab } from "./data";
-import { fromSc2Combo, joinCombos, normalizeCombo, primaryCombo, replaceCombo, splitCombos, toSc2Combo } from "./format";
+import { campaignChanges, campaignConflicts, newConflicts } from "./campaignBindings";
+import { joinCombos, normalizeCombo, primaryCombo, replaceCombo, splitCombos } from "./format";
 import { toggleQuickCastKey } from "./presets";
 import { useGameHotkeys } from "./useGameHotkeys";
 import { useKeyCapture } from "./useKeyCapture";
@@ -23,7 +24,7 @@ import "./hotkeys.css";
 import "./hotkeys-board.css";
 import "./hotkeys-presets.css";
 
-/** 快捷键设置。预设存 localStorage；导入 / 导出为 .SC2Hotkeys 文本。 */
+/** 快捷键设置。基础命令即时写回，战役命令由用户主动保存。 */
 export function HotkeysView() {
   const app = useAppState();
   const lib = useGameHotkeys(app.notify);
@@ -42,16 +43,18 @@ export function HotkeysView() {
   const [gameOpen, setGameOpen] = useState(false);
   const [campaignKey, setCampaignKey] = useState("");
   const [campaignEditor, setCampaignEditor] = useState<CampaignTab | null>(null);
+  const campaignRequest = useRef(0);
+  const ready = lib.ready && !gameOpen;
   const searchRef = useRef<HTMLInputElement>(null);
 
   function findCommand(id: string) {
-    return [...lib.units.flatMap((item) => item.commands), ...lib.globals].find(
-      (item) => item.id === id,
-    );
+    if (race === "global") return lib.globals.find((item) => item.id === id);
+    return lib.units.flatMap((item) => item.commands).find((item) => item.id === id);
   }
 
   function writeHotkey(id: string, value: string): void {
-    if (lib.globals.some((command) => command.id === id)) {
+    if (!ready) return;
+    if (race === "global") {
       void lib.setGlobalHotkey(id, value);
     } else {
       void lib.setHotkey(id, value);
@@ -112,14 +115,16 @@ export function HotkeysView() {
     }
   }, [lib.globals, selectedGlobalId]);
 
-  useEffect(() => {
-    setCampaignEditor((current) => (current ? { ...current, draft: {} } : current));
-  }, [lib.active?.path]);
   const scopeConflicts = useMemo(() => {
     if (race === "global") return lib.conflicts.filter((conflict) => conflict.scope === "全局");
-    if (race === "quickcast" || race === "parsed") return [];
+    if (race === "parsed") {
+      return campaignEditor
+        ? campaignConflicts(campaignEditor.units, lib.overrides, campaignEditor.draft)
+        : [];
+    }
+    if (race === "quickcast") return [];
     return unit ? lib.conflicts.filter((conflict) => conflict.scope === unit.name) : [];
-  }, [lib.conflicts, race, unit]);
+  }, [lib.conflicts, lib.overrides, race, unit, campaignEditor]);
   const conflictIds = useMemo(
     () => new Set(scopeConflicts.flatMap((conflict) => [conflict.a.id, conflict.b.id])),
     [scopeConflicts],
@@ -136,6 +141,7 @@ export function HotkeysView() {
   );
 
   function beginKeyEdit(id: string, index: number): void {
+    if (!ready) return;
     setEditingId(id);
     setEditIndex(index);
     setAppendMode(false);
@@ -143,6 +149,7 @@ export function HotkeysView() {
   }
 
   function appendKey(id: string): void {
+    if (!ready) return;
     setEditingId(id);
     setEditIndex(null);
     setAppendMode(true);
@@ -180,20 +187,26 @@ export function HotkeysView() {
     setSelectedId(next?.commands[0]?.id ?? null);
   }
 
-  function campaignDirty(tab: CampaignTab): boolean {
-    return tab.units.some((unit) =>
-      unit.commands.some((command) => {
-        const display = tab.draft[unit.id + "/" + command.button];
-        return display !== undefined && display !== fromSc2Combo(command.key);
-      }),
-    );
+  function allowDiscard(): boolean {
+    if (lib.saving) return false;
+    if (!campaignEditor) return true;
+    const { units, draft } = campaignEditor;
+    return !campaignChanges(units, draft, lib.overrides).length ||
+      window.confirm("当前战役有未保存的按键修改，确定放弃这些修改？");
+  }
+
+  function changeProfile(action: () => void): void {
+    if (!allowDiscard()) return;
+    cancelEdit();
+    setCampaignEditor((current) => current ? { ...current, draft: {} } : null);
+    action();
   }
 
   function pickCampaign(key: string): void {
-    if (key === campaignEditor?.key) return;
-    if (campaignEditor && campaignDirty(campaignEditor)) {
-      if (!window.confirm("当前战役有未保存的按键修改，切换后会丢失。继续？")) return;
-    }
+    if (key === campaignEditor?.key || !allowDiscard()) return;
+    cancelEdit();
+    campaignRequest.current++;
+    if (key) setRace("parsed");
     setCampaignKey(key);
     if (!key) {
       setCampaignEditor(null);
@@ -218,12 +231,15 @@ export function HotkeysView() {
   }
 
   async function loadCampaignUnits(editor: CampaignTab): Promise<void> {
+    const request = ++campaignRequest.current;
     try {
       const units = await api.listCampaignUnits(editor.slot, editor.variantId);
+      if (request !== campaignRequest.current) return;
       setCampaignEditor((current) =>
         current?.key === editor.key ? { ...current, units, loading: false, error: null } : current,
       );
     } catch (error) {
+      if (request !== campaignRequest.current) return;
       const message = errorText(error);
       setCampaignEditor((current) =>
         current?.key === editor.key ? { ...current, loading: false, error: message } : current,
@@ -239,52 +255,39 @@ export function HotkeysView() {
     void loadCampaignUnits(editor);
   }
 
-  function updateCampaignDraft(unitId: string, button: string, combo: string): void {
-    const id = unitId + "/" + button;
+  function updateCampaignDraft(id: string, combo: string): void {
+    if (!ready) return;
     setCampaignEditor((current) =>
-      current ? { ...current, draft: { ...current.draft, [id]: combo } } : current,
+      current && current.key === campaignEditor?.key
+        ? { ...current, draft: { ...current.draft, [id]: combo } } : current,
     );
   }
 
   async function saveCampaignTab(): Promise<boolean> {
     const editor = campaignEditor;
-    if (!editor) return false;
-    if (!lib.active) {
-      app.notify("error", "未找到游戏热键档，无法写入");
-      return false;
-    }
-    const changes = [];
-    for (const unit of editor.units) {
-      for (const command of unit.commands) {
-        const id = command.button + "/" + unit.id;
-        const base = lib.overrides[id] ?? lib.overrides[command.button] ?? fromSc2Combo(command.key);
-        const display = editor.draft[unit.id + "/" + command.button];
-        if (display === undefined || display === base) continue;
-        changes.push({ section: "commands" as const, id, value: toSc2Combo(display) });
+    if (!editor || !ready) return false;
+    const changes = campaignChanges(editor.units, editor.draft, lib.overrides);
+    if (scopeConflicts.length) {
+      const added = newConflicts(scopeConflicts, campaignConflicts(editor.units, lib.overrides));
+      if (added.length) {
+        const examples = added.slice(0, 3).map(({ scope, hotkey, a, b }) => {
+          const name = editor.units.find((row) => row.id === scope)?.name ?? scope;
+          return name + " · " + hotkey + " · " + a.name + " 与 " + b.name;
+        });
+        if (!window.confirm("本次修改新增 " + added.length + " 处按键冲突\n" +
+          examples.join("\n") + "\n仍要保存这些修改吗？")) return false;
       }
     }
-    if (changes.length === 0) {
-      setCampaignEditor((current) => (current ? { ...current, draft: {} } : current));
-      return true;
-    }
-    try {
-      await api.updateHotkeyProfile(lib.active.path, changes);
-      await lib.refresh();
-      setCampaignEditor((current) =>
-        current?.key === editor.key ? { ...current, draft: {}, error: null } : current,
-      );
-      app.notify("success", "已写回游戏热键档");
-      return true;
-    } catch (error) {
-      app.notify("error", errorText(error));
-      return false;
-    }
+    if (!await lib.writeChanges(changes)) return false;
+    setCampaignEditor((current) =>
+      current === editor ? { ...current, draft: {} } : current,
+    );
+    app.notify("success", "已写回游戏热键档");
+    return true;
   }
 
   function removeCommandKey(id: string, combo: string): void {
-    const command = [...lib.units.flatMap((item) => item.commands), ...lib.globals].find(
-      (item) => item.id === id,
-    );
+    const command = findCommand(id);
     const remaining = splitCombos(command?.hotkey ?? "").filter((item) => item !== combo);
     writeHotkey(id, joinCombos(remaining));
   }
@@ -293,16 +296,15 @@ export function HotkeysView() {
     const command = lib.units.flatMap((item) => item.commands).find((item) => item.id === id);
     const key = primaryCombo(command?.hotkey ?? "");
     if (!command || !key || key.includes("+")) return;
-    const removing = lib.quickCast.keys.includes(key);
-    void lib.setQuickCast(toggleQuickCastKey(lib.quickCast, key));
-    app.notify("success", removing ? "已取消快捷施法：" + key : "已加入快捷施法：" + key);
+    void toggleKeyQuickCast(key);
   }
 
-  function toggleKeyQuickCast(key: string): void {
-    if (!key || key.includes("+")) return;
+  async function toggleKeyQuickCast(key: string): Promise<void> {
+    if (!ready || !key || key.includes("+")) return;
     const removing = lib.quickCast.keys.includes(key);
-    void lib.setQuickCast(toggleQuickCastKey(lib.quickCast, key));
-    app.notify("success", removing ? "已取消快捷施法：" + key : "已加入快捷施法：" + key);
+    if (await lib.setQuickCast(toggleQuickCastKey(lib.quickCast, key))) {
+      app.notify("success", removing ? "已取消快捷施法：" + key : "已加入快捷施法：" + key);
+    }
   }
 
   function removeQuickCastKey(key: string): void {
@@ -326,24 +328,26 @@ export function HotkeysView() {
   useHotkeys(
     "f2",
     () => {
-      if (selectedId && !editingId) beginPrimaryEdit(selectedId);
+      if (ready && selectedCommand && !editingId) beginPrimaryEdit(selectedCommand.id);
     },
     { preventDefault: true },
-    [selectedId, editingId],
+    [selectedCommand, editingId, ready, lib.active?.path],
   );
 
   return (
     <div className="page hotkeys">
       <HotkeysHeader
-        onRefresh={() => void lib.refresh()}
-        onGame={() => setGameOpen(true)}
+        onRefresh={() => changeProfile(() => void lib.refresh())}
+        onGame={() => changeProfile(() => setGameOpen(true))}
         loading={lib.loading}
+        saving={lib.saving}
       />
 
       <div className="campaignbar">
         <span className="campaignbar__label">战役</span>
         <div className="campaignbar__field">
           <Select
+            disabled={lib.saving}
             value={campaignKey}
             options={[{ value: "", label: "未选择" }, ...campaigns]}
             placeholder="选择战役"
@@ -357,13 +361,16 @@ export function HotkeysView() {
         <span className="campaignbar__label">热键档</span>
         <div className="campaignbar__field">
           <Select
-            value={lib.active?.path ?? ""}
+            disabled={lib.saving}
+            value={lib.target?.path ?? ""}
             options={lib.profiles.map((profile) => ({
               value: profile.path,
               label: (profile.account ? profile.account + " · " : "") + profile.name,
             }))}
-            placeholder={lib.loading ? "读取中" : "未找到游戏热键档"}
-            onChange={lib.selectProfile}
+            placeholder={lib.loading ? "读取中" : lib.profiles.length ? "选择热键档" : "未找到游戏热键档"}
+            onChange={(path) => {
+              if (path !== lib.active?.path) changeProfile(() => lib.selectProfile(path));
+            }}
             ariaLabel="游戏热键档"
           />
         </div>
@@ -373,11 +380,12 @@ export function HotkeysView() {
         race={race}
         keyword={keyword}
         edited={lib.edited}
-        conflicts={scopeConflicts.length}
+        conflicts={race === "parsed" && (lib.loading || !campaignEditor?.units.length)
+          ? null : scopeConflicts.length}
         showSearch={race !== "global" && race !== "quickcast" && race !== "parsed"}
         searchRef={searchRef}
         onRace={pickRace}
-        onKeyword={setKeyword}
+        onKeyword={(value) => { if (editingId) cancelEdit(); setKeyword(value); }}
       />
 
       <>
@@ -401,6 +409,7 @@ export function HotkeysView() {
               quickCastKeys={lib.quickCast.keys}
               showQuickCast={false}
               showAppend={false}
+              disabled={!ready}
               editing={editingId !== null}
               live={capture.live}
               onEditKey={(index) => {
@@ -422,7 +431,7 @@ export function HotkeysView() {
                 commands={lib.globals}
                 selectedId={selectedGlobalId}
                 conflictIds={conflictIds}
-                onSelect={setSelectedGlobalId}
+                onSelect={(id) => { if (editingId) cancelEdit(); setSelectedGlobalId(id); }}
               />
             </div>
           </div>
@@ -444,7 +453,11 @@ export function HotkeysView() {
         <section className="hotkeys__stage">
           {campaignEditor ? (
             <CampaignTabView
+              key={campaignEditor.key}
               tab={campaignEditor}
+              conflicts={scopeConflicts}
+              ready={ready}
+              profilePath={lib.active?.path}
               onDraft={updateCampaignDraft}
               onSave={saveCampaignTab}
               onRetry={retryCampaign}
@@ -493,6 +506,7 @@ export function HotkeysView() {
                 combos={splitCombos(selectedCommand?.hotkey ?? "")}
                 quickCastKeys={lib.quickCast.keys}
                 showQuickCast
+                disabled={!ready}
                 editing={editingId !== null}
                 live={capture.live}
                 onEditKey={(index) => {

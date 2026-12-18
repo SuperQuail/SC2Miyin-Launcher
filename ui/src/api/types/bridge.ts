@@ -103,6 +103,12 @@ export interface CampaignUnitCommand {
   name: string;
   key: string;
   slot: number;
+  /** 同一命令可能在当前单位的多个卡页上出现。 */
+  positions?: { card: string; slot: number }[];
+  /** 有别名或通用键时，使用实际的 Commands 条目。 */
+  binding_id?: string;
+  hotkey_set?: string;
+  missing_default?: boolean;
 }
 
 /** 战役里的一个单位及其命令卡按键。 */
@@ -340,7 +346,7 @@ export interface LauncherApi {
   /** 读取并解析一个热键档。 */
   readHotkeyProfile(path: string): Promise<HotkeyEntry[]>;
   /** 只改点名的条目；写前备份。 */
-  updateHotkeyProfile(path: string, changes: HotkeyEntry[]): Promise<HotkeyEntry[]>;
+  updateHotkeyProfile(path: string, changes: HotkeyEntry[], expected: HotkeyEntry[]): Promise<HotkeyEntry[]>;
   /** 解析某个已安装战役自带的默认热键。 */
   listCampaignHotkeys(slot: string, variantId: string): Promise<CampaignHotkeyEntry[]>;
   /** 按单位归组解析战役命令卡与默认键。 */

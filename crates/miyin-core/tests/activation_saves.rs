@@ -387,6 +387,10 @@ fn save_failure_aborts_activation_before_replacing_maps() {
     let games = banks.with_file_name("Saves");
     std::fs::create_dir_all(&games).unwrap();
     std::fs::write(games.join("A.SC2Save"), "A").unwrap();
+    let checkpoint = games.join("Unsaved/Campaign");
+    std::fs::create_dir_all(&checkpoint).unwrap();
+    let second = checkpoint.join("A.SC2Save");
+    std::fs::write(&second, b"checkpoint").unwrap();
     std::fs::create_dir(data.join("saves/state.json.tmp")).unwrap();
     assert!(activate(&sandbox.library, &sandbox.installation, "wol", Some(&b.id)).is_err());
     assert_eq!(saves::isolation(data).unwrap().active, saved);
@@ -395,10 +399,13 @@ fn save_failure_aborts_activation_before_replacing_maps() {
         Some(&a.id)
     );
     assert!(games.join("A.SC2Save").exists());
+    assert_eq!(std::fs::read(&second).unwrap(), b"checkpoint");
     std::fs::remove_dir(data.join("saves/state.json.tmp")).unwrap();
     sandbox.activate("wol", &b.id);
     assert!(!games.join("A.SC2Save").exists());
+    assert!(!second.exists());
     sandbox.activate("wol", &a.id);
+    assert_eq!(std::fs::read(second).unwrap(), b"checkpoint");
     assert_eq!(
         std::fs::read_to_string(games.join("A.SC2Save")).unwrap(),
         "A"

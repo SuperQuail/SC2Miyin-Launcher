@@ -211,7 +211,7 @@ export function SettingsView(props: SettingsViewProps) {
           </label>
           <p className="hint">
             默认开启。战役页的「SC2绝迹最新视频」链接会在后台定时查询哔哩哔哩上 SC2绝迹 的公开投稿。
-            北京时间每日 18:01 至午夜显示「点它」。关闭后不再自动查询，点击按钮即打开投稿页。
+            北京时间每日 18:01 至次日 18:00 显示「点它」，点击后本轮不再提醒。关闭后不再自动查询，点击按钮即打开投稿页。
           </p>
         </div>
       </section>

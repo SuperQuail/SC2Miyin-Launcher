@@ -16,7 +16,7 @@ export function HotkeysToolbar({
   race: RaceTab;
   keyword: string;
   edited: number;
-  conflicts: number;
+  conflicts: number | null;
   showSearch: boolean;
   searchRef: RefObject<HTMLInputElement>;
   onRace: (race: RaceTab) => void;
@@ -59,9 +59,16 @@ export function HotkeysToolbar({
       )}
       <div className="hotkeys__meta">
         {edited > 0 && <span className="hotkeys__chip hotkeys__chip--muted">已改 {edited} 键</span>}
-        <span className={"hotkeys__conflict" + (conflicts ? " hotkeys__conflict--bad" : "")}>
-          {conflicts ? "冲突 " + conflicts : "无冲突"}
-        </span>
+        {conflicts !== null && (
+          <span
+            className={"hotkeys__conflict" + (conflicts ? " hotkeys__conflict--bad" : "")}
+            title={race === "parsed" ? "检查全战役各单位同一张命令卡上的已知按键，包括备用键" : undefined}
+            aria-live="polite"
+          >
+            {conflicts ? (race === "parsed" ? "战役冲突 " : "冲突 ") + conflicts
+              : race === "parsed" ? "已知按键无冲突" : "无冲突"}
+          </span>
+        )}
       </div>
     </div>
   );

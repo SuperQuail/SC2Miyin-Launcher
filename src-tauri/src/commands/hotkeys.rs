@@ -143,14 +143,13 @@ pub(crate) fn update_campaign_hotkeys(
 pub(crate) fn update_hotkey_profile(
     path: String,
     changes: Vec<hotkeys::Entry>,
+    expected: Vec<hotkeys::Entry>,
     state: State<'_, AppState>,
 ) -> Result<Vec<hotkeys::Entry>, String> {
     let documents = documents(&state)?;
     let path = PathBuf::from(path);
-    hotkeys::validate(&documents, &path).map_err(|error| error.to_string())?;
-    let text = hotkeys::read(&path).map_err(|error| error.to_string())?;
-    let updated = hotkeys::apply(&text, &changes);
     let backup_root = state.library.root().join("backup").join("hotkeys");
-    hotkeys::write(&path, &updated, &backup_root).map_err(|error| error.to_string())?;
-    Ok(hotkeys::parse(&updated))
+    hotkeys::update(&documents, &path, &expected, &changes, &backup_root)
+        .map(|(entries, _)| entries)
+        .map_err(|error| error.to_string())
 }

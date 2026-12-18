@@ -1,8 +1,8 @@
 import catalog from "./catalog.json";
 
 export type Entry = (typeof catalog)[number];
-export const categories = ["全部战役", "自由之翼", "虫群之心", "虚空之遗", "诺娃的隐秘行动", "自制战役", "跨战役与合集"];
-const shortNames = ["", "WoL 鸡翅", "HotS", "LotV", "NCO 诺娃隐秘行动 Nova", "自定义战役", "合集"];
+export const categories = ["全部战役", "自由之翼", "虫群之心", "虚空之遗", "诺娃的隐秘行动", "自制战役", "其它"];
+const shortNames = ["", "WoL 鸡翅", "HotS", "LotV", "NCO 诺娃隐秘行动 Nova", "自定义战役", "跨战役与合集 其他"];
 
 function normalize(text: string) {
   return text.normalize("NFKC").toLowerCase()
@@ -14,46 +14,48 @@ function normalize(text: string) {
     .replace(/amiths/g, "amith").replace(/roguelike|roguelite/g, "肉鸽");
 }
 
-type Filter = { label: string; accepts: (entry: Entry) => boolean };
+export type Filter = { label: string; accepts: (entry: Entry) => boolean };
 export const campaigns = categories.map((label, i) => ({
   label, accepts: (x: Entry) => !i || x.category === i,
 }));
 
-const bySeries: Filter[] = [];
-const seriesNames = new Set(catalog.map(x => x.series).filter(Boolean));
-for (const series of new Set(["换族", "真实比例", ...seriesNames])) {
-  const entries = catalog.filter(x => x.series === series);
-  if (!entries.length) continue;
-  const authors = [...new Set(entries.map(x => x.author).filter(Boolean))];
-  const label = authors.length === 1 ? authors[0] + " 的" + series : series;
-  bySeries.push({ label, accepts: x => x.series === series });
-  if (authors.length > 1) {
-    for (const author of authors) {
-      if (entries.filter(x => x.author === author).length < 2) continue;
-      bySeries.push({ label: author + " 的" + series, accepts: x => x.author === author && x.series === series });
-    }
-  }
+// 联合作品在每位署名作者下各出现一次，详情保留原始署名和汉化说明。
+export function authorsOf({ author }: Entry) {
+  return author.replace(/(?: 等| \(based on .+\)|（汉化整合）)$/, "").split(/、| & /).filter(Boolean);
 }
 
-const authors = [...new Set(catalog.map(x => x.author).filter(Boolean))];
-const byAuthor = authors.map(author => ({
-  label: author + " 的战役", accepts: (x: Entry) => x.author === author,
-})).filter(f => catalog.filter(f.accepts).length >= 2);
-const featured = ["梅莉 的战役", "Amith 的战役", "Kit 的战役"];
-const priority = (f: Filter) => featured.includes(f.label) ? featured.indexOf(f.label) : featured.length;
-byAuthor.sort((a, b) => priority(a) - priority(b) || a.label.localeCompare(b.label, "zh-CN"));
+// 同一作品可以兼具两种玩法，例如 AI 盟友版的起义狂潮。
+const familyTags: Record<string, string> = {
+  起义狂潮: "狂潮", 尤摩扬狂潮: "狂潮", 星际一复刻: "星际一复刻", 净化者纪元: "纪元",
+};
+function seriesOf({ series, family }: Entry) {
+  return [series, familyTags[family]].filter(Boolean);
+}
+
+function collectFilters(names: (item: Entry) => string[], featured: string[] = []): Filter[] {
+  const groups = new Map<string, Set<Entry>>();
+  for (const item of catalog) {
+    for (const label of names(item)) {
+      if (!groups.has(label)) groups.set(label, new Set());
+      groups.get(label)!.add(item);
+    }
+  }
+  const order = (label: string) => featured.includes(label) ? featured.indexOf(label) : featured.length;
+  return [...groups]
+    .sort(([a, x], [b, y]) => order(a) - order(b) || y.size - x.size || a.localeCompare(b, "zh-CN"))
+    .map(([label, items]) => ({ label, accepts: entry => items.has(entry) }));
+}
 
 export const filterSections = [
-  { name: "战役分类", filters: campaigns },
-  { name: "作者作品", filters: byAuthor.slice(0, featured.length) },
-  { name: "主题系列", filters: bySeries },
-  { name: "更多作者", filters: byAuthor.slice(featured.length) },
+  { name: "种族", filters: campaigns },
+  { name: "作者", filters: collectFilters(authorsOf, ["梅莉", "Amith", "Kit"]) },
+  { name: "系列", filters: collectFilters(seriesOf, ["肉鸽", "真实比例", "换族", "AI 盟友"]) },
 ];
 
 // 索引只建一次。描述和视频标题可以补充别名，但作品名、作者和系列优先。
 const index = catalog.map(item => {
   const { name, author, series, family, category, description, aliases, videoTitle } = item;
-  const fields = [name, author, series, family, categories[category], aliases, shortNames[category],
+  const fields = [name, author, ...seriesOf(item), family, categories[category], aliases, shortNames[category],
     author && author + "的战役", author && series && author + "的" + series, family && family + "及其改版"];
   const core = fields.flatMap(s => s ? [normalize(s)] : []);
   return { item, core, text: [...core, normalize(videoTitle || ""), normalize(description)].join(" ") };
@@ -85,12 +87,14 @@ export function searchLibrary(query: string): Entry[] {
   return results.sort((a, b) => a.rank - b.rank).map(x => x.item);
 }
 
-export function groupEntries(entries: Entry[]) {
+export function groupEntries(entries: Entry[], preferBase = false) {
   const groups = new Map<string, Entry[]>();
   for (const entry of entries) {
     const name = entry.family || entry.name;
     if (!groups.has(name)) groups.set(name, []);
-    groups.get(name)!.push(entry);
+    const group = groups.get(name)!;
+    if (preferBase && entry.name === name) group.unshift(entry);
+    else group.push(entry);
   }
   return [...groups];
 }
