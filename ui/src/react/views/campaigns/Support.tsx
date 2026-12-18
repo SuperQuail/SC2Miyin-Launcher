@@ -6,33 +6,15 @@ import { useSupportTimer } from "../../lib/supportTimer";
 import type { CampaignsHost } from "./host";
 import "./support.css";
 
-/** 弥音的星星袖扣与白手套。 */
+/** 项目图标库没有点赞图标；这里用 Material 的 thumb_up 路径。 */
 function ThumbUpIcon() {
   return (
-    <svg viewBox="0 0 64 64" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
-      <defs>
-        <linearGradient id="glove" x1="0" y1="0" x2=".4" y2="1">
-          <stop stopColor="#fff"/><stop offset=".63" stopColor="#fffafd"/><stop offset="1" stopColor="#d5defd"/>
-        </linearGradient>
-        <linearGradient id="cuff" x1="0" y1="0" x2="1" y2=".8">
-          <stop stopColor="#bddfff"/><stop offset=".55" stopColor="#839cf6"/><stop offset="1" stopColor="#8277cf"/>
-        </linearGradient>
-      </defs>
-      <g transform="rotate(-10 31 35)">
-        <path fill="url(#glove)" stroke="#505682" strokeWidth="2.4"
-          d="M14 29C22 27 26 22 29 14L30 9C31 3 39 4 41 11Q43 17 38 25L50 26C57 27 58 34 53 37C57 40 55 45 51 46C54 50 50 54 47 54C46 59 41 60 34 59Q24 58 14 53Z"/>
-        <path fill="#e3e8ff" d="M16 32Q29 28 33 16Q33 28 24 34L23 52Q34 58 46 54Q44 60 33 58L16 52Z"/>
-        <path fill="#ffd5e1" d="M33 9Q39 6 40 14Q37 11 33 12Z"/>
-        <path stroke="#8285af" strokeWidth="1.9" d="M53 37L44 36Q39 36 40 31M51 46L43 45Q39 44 40 40M47 54L41 53Q37 52 38 49M37 25Q35 28 31 30Q36 32 35 37"/>
-        <path stroke="#ffabc3" strokeWidth="2.5" d="M27 39L25 42M31 40L29 43"/>
-        <rect x="5" y="27" width="16" height="29" rx="5" fill="url(#cuff)" stroke="#4f588b" strokeWidth="2.5"/>
-        <path stroke="#e9f5ff" strokeWidth="2.4" d="M9 33Q9 31 12 31H17M9 50V48"/>
-        <path fill="#ff87a4" stroke="#fff4fc" strokeWidth="1.6" d="M13 34L15 38.5L20 39L16.3 42.5L17.4 47.6L13 45L8.6 47.6L9.7 42.5L6 39L11 38.5Z"/>
-      </g>
-      <path d="M52 4Q53 12 60 13Q53 15 52 22Q50 15 44 13Q51 11 52 4Z" fill="#ff92ab" stroke="#fff1fa" strokeWidth="1.7"/>
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z" />
     </svg>
   );
 }
+
 export function reminder(now: number) {
   const minutes = (Math.floor(now / 60000) + 8 * 60) % 1440;
   return minutes >= 18 * 60 + 1;
@@ -55,6 +37,7 @@ function latestVideo() {
   return request;
 }
 
+const NEOBOT_URL = "https://github.com/SuperQuail/NeoBot/";
 const SUBMISSIONS_URL = "https://space.bilibili.com/32724316/video";
 
 export function Support({ notify }: Pick<CampaignsHost, "notify">) {
@@ -99,10 +82,36 @@ export function Support({ notify }: Pick<CampaignsHost, "notify">) {
       setBusy(false);
     }
   }
-  return <button type="button" className="support-author" disabled={busy} onClick={visit}
-    onPointerEnter={enabled ? () => { void latestVideo(); } : undefined}
-    onFocus={enabled ? () => { void latestVideo(); } : undefined}
-    aria-label="观看 SC2绝迹 最新投稿" title="在哔哩哔哩观看 SC2绝迹 最新投稿">
-    <ThumbUpIcon />{busy ? "查询中…" : enabled && active && <span>点它</span>}
-  </button>;
+  return (
+    <div className="support-links">
+      <button
+        className="support-author"
+        type="button"
+        title="在 GitHub 上为 NeoBot 加星标"
+        onClick={() => {
+          void api.openUrl(NEOBOT_URL).catch((error) => notify("error", errorText(error)));
+        }}
+      >
+        <ThumbUpIcon />
+        添加星标支持作者
+      </button>
+      <button
+        className="support-latest"
+        type="button"
+        disabled={busy}
+        onClick={() => void visit()}
+        onPointerEnter={enabled ? () => { void latestVideo(); } : undefined}
+        onFocus={enabled ? () => { void latestVideo(); } : undefined}
+        aria-label="观看 SC2绝迹 最新视频"
+        title="在哔哩哔哩观看 SC2绝迹 最新视频"
+      >
+        {busy ? "查询中…" : (
+          <>
+            <span>SC2绝迹最新视频</span>
+            {enabled && active && <span className="support-latest__hint">点它</span>}
+          </>
+        )}
+      </button>
+    </div>
+  );
 }

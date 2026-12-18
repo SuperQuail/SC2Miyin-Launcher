@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 
-import { errorText } from "../../../api/errors";
 import { MIYIN } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import type {
@@ -211,7 +210,7 @@ export function SettingsView(props: SettingsViewProps) {
             <span>开启投稿提醒定时器</span>
           </label>
           <p className="hint">
-            默认开启。战役页的点赞按钮会在后台定时查询哔哩哔哩上 SC2绝迹 的公开投稿，只读取最新视频信息，不会点赞或登录；
+            默认开启。战役页的「SC2绝迹最新视频」链接会在后台定时查询哔哩哔哩上 SC2绝迹 的公开投稿，只读取最新视频信息，不会点赞或登录；
             北京时间每天 18:01 至午夜显示「点它」。关闭后不再自动查询，点击按钮直接打开投稿页。
             无法连接到目标服务器时只会按无结果处理，不会弹出错误，也不影响启动器的其他功能。
           </p>
@@ -516,11 +515,6 @@ export function SettingsView(props: SettingsViewProps) {
           <p className="hint">
             弥音启动器（MiYin Launcher）：星际争霸 II 战役与 Mod 管理器，使用 Rust 编写。
             界面风格参考 HMCL；包格式兼容 CCM 与弥音标准格式。
-          </p>
-          <p className="about__actions">
-            <Button variant="tonal" onClick={() => {
-              void api.openUrl("https://github.com/SuperQuail/NeoBot/").catch(error => props.notify("error", errorText(error)));
-            }}>为 NeoBot 添加星标支持作者</Button>
           </p>
           <p className="hint">
             当前运行模式：{props.isDesktop ? "桌面版" : "浏览器演示模式（数据为示例）"}。

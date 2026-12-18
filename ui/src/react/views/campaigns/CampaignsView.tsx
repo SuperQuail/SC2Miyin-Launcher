@@ -101,7 +101,7 @@ export function CampaignsView(host: CampaignsHost) {
         {!host.installation ? (
           <section className="empty card">
             <img className="empty__art" src={MIYIN.cry} alt="" />
-            <h2 className="empty__title">未检测到星际争霸 II</h2><Support notify={host.notify} />
+            <h2 className="empty__title">未检测到星际争霸 II</h2>
             <p className="empty__text">
               启动器会先尝试从注册表读取安装位置。如果未找到，请手动选择游戏根目录
               （含 <code>StarCraft II.exe</code> 的文件夹层级）。

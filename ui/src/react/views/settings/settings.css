@@ -342,8 +342,11 @@
 .release__notes {
   font-size: 12.5px;
   line-height: 1.7;
-  white-space: pre-wrap;
   color: var(--on-surface);
+}
+
+.release__notes > :last-child {
+  margin-bottom: 0;
 }
 
 .release__notes--folded {

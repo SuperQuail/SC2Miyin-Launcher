@@ -23,7 +23,6 @@ import { SettingsView, type SettingsViewProps } from "../views/settings/Settings
 import { UpdateNotice } from "../views/update/UpdateNotice";
 import { WheelView } from "../views/wheel/WheelView";
 import { Library } from "./Library";
-import { Guide } from "./Guide";
 import { reportMountWarnings } from "./boot";
 import { ContextMenu } from "./ContextMenu";
 import { Dialogs } from "./Dialogs";
@@ -340,9 +339,7 @@ export function AppShell() {
 
       <Dialogs preview={hasPreview} />
       {!hasPreview && !app.loading && (
-        <StartupAnnouncements paused={pauseStartup} notify={app.notify}>
-          <Guide paused={pauseStartup} view={view} go={app.nav.setView} />
-        </StartupAnnouncements>
+        <StartupAnnouncements paused={pauseStartup} notify={app.notify} />
       )}
     </div>
   );
