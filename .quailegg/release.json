@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "version": "1.0.2-alpha.1",
+  "created_at": "2026-12-18T09:27:19.685127825Z",
+  "mode": "pr",
+  "channel": "alpha",
+  "fingerprint": "sha256:bdfef2c23a1ae50552c0d8283455a5b2a354259e841866a6127b6b18c23c6b4e",
+  "repo": {
+    "host": "github.com",
+    "owner": "SuperQuail",
+    "name": "SC2Miyin-Launcher",
+    "url": "https://github.com/SuperQuail/SC2Miyin-Launcher"
+  },
+  "verified": {
+    "commands": [
+      "cargo test -p miyin-core"
+    ],
+    "skipped": false,
+    "at": "2026-12-18T09:27:19.685128436Z"
+  },
+  "packages": [
+    {
+      "name": "npm@miyin-launcher-ui",
+      "path": "ui",
+      "resolver": "npm",
+      "current": "1.0.1",
+      "next": "1.0.2-alpha.1",
+      "bump": "patch",
+      "tag": "v1.0.2-alpha.1",
+      "publish": false
+    },
+    {
+      "name": "rust@miyin-core",
+      "path": "crates/miyin-core",
+      "resolver": "rust",
+      "current": "1.0.1",
+      "next": "1.0.2-alpha.1",
+      "bump": "patch",
+      "tag": "v1.0.2-alpha.1",
+      "publish": false
+    },
+    {
+      "name": "rust@miyin-cli",
+      "path": "crates/miyin-cli",
+      "resolver": "rust",
+      "current": "1.0.1",
+      "next": "1.0.2-alpha.1",
+      "bump": "patch",
+      "tag": "v1.0.2-alpha.1",
+      "publish": false
+    },
+    {
+      "name": "rust@miyin-launcher",
+      "path": "src-tauri",
+      "resolver": "rust",
+      "current": "1.0.1",
+      "next": "1.0.2-alpha.1",
+      "bump": "patch",
+      "tag": "v1.0.2-alpha.1",
+      "publish": false
+    }
+  ],
+  "releases": [
+    {
+      "version": "1.0.2-alpha.1",
+      "tag": "v1.0.2-alpha.1",
+      "previous_tag": "v1.0.1",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-cli",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "prerelease": "alpha"
+    }
+  ],
+  "changes": [
+    {
+      "file": ".changes/add-a-settings.md",
+      "type": "feat",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core"
+      ],
+      "body": "Let users disable the background video reminder timer from settings while keeping the launcher usable offline.",
+      "commit": "a6ba78aedd5365aa32628c2444d6a68799fc2157",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a6ba78aedd5365aa32628c2444d6a68799fc2157",
+      "pull_number": 74,
+      "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/74",
+      "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/import-community-campaign.md",
+      "type": "feat",
+      "scope": "community",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-cli",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "Add the campaign library, save isolation, first-run guide and faster campaign import.",
+      "commit": "a6ba78aedd5365aa32628c2444d6a68799fc2157",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a6ba78aedd5365aa32628c2444d6a68799fc2157",
+      "pull_number": 74,
+      "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/74",
+      "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/keep-every-save.md",
+      "type": "fix",
+      "scope": "saves",
+      "bump": "patch",
+      "packages": [
+        "rust@miyin-core"
+      ],
+      "body": "Keep every save file across accounts when switching save groups instead of the latest one.",
+      "commit": "a6ba78aedd5365aa32628c2444d6a68799fc2157",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a6ba78aedd5365aa32628c2444d6a68799fc2157",
+      "pull_number": 74,
+      "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/74",
+      "author": "Tang-Tian-dev"
+    }
+  ],
+  "qegg": {
+    "version": "0.12.0"
+  }
+}
