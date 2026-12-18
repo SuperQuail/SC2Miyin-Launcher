@@ -25,6 +25,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   document.body.innerHTML = "";
+  localStorage.clear();
   vi.useRealTimers();
   vi.clearAllMocks();
 });
@@ -144,6 +145,32 @@ describe("战役库界面", () => {
     expect(vi.mocked(api.openUrl).mock.calls).toEqual([[item.shareUrl], [item.videoUrl]]);
     input("UPL进入虚空");
     expect(document.querySelector("article")?.textContent).toContain("Deep Dark Fantasies UPL.SC2Mod");
+  });
+
+  it("关闭定时器后不自动查询、不显示提醒，点击仍打开投稿页", async () => {
+    localStorage.setItem("miyin.supportTimer", "0");
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-17T10:05:00Z"));
+    act(() => root.render(<Support notify={notify} />));
+    const icon = document.querySelector("button")!;
+    expect(icon.textContent).toBe("");
+    expect(api.latestSc2Video).not.toHaveBeenCalled();
+    act(() => icon.focus());
+    act(() => { vi.advanceTimersByTime(120000); });
+    expect(api.latestSc2Video).not.toHaveBeenCalled();
+    await act(async () => icon.click());
+    expect(api.openUrl).toHaveBeenCalledWith("https://space.bilibili.com/32724316/video");
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("投稿查询被拒绝时不影响使用，点击回退到投稿页", async () => {
+    vi.mocked(api.latestSc2Video).mockRejectedValue(new Error("offline"));
+    act(() => root.render(<Support notify={notify} />));
+    const icon = document.querySelector("button")!;
+    expect(api.latestSc2Video).toHaveBeenCalledTimes(1);
+    await act(async () => icon.click());
+    expect(notify).toHaveBeenCalledWith("info", expect.stringContaining("无法获取最新视频"));
+    expect(api.openUrl).toHaveBeenLastCalledWith("https://space.bilibili.com/32724316/video");
   });
 
   it("日间可直接打开最新视频，跨过 18:01 和午夜正确更新，断网时明确提示", async () => {

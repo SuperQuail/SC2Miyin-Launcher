@@ -15,6 +15,7 @@ import type {
   UpdateProgress,
 } from "../../../api/types";
 import { useDevMode } from "../../lib/devMode";
+import { useSupportTimer } from "../../lib/supportTimer";
 import { usePermissionGate } from "../../state/usePermission";
 import { useStyleMode } from "../../state/useStyle";
 import { Button, Sheet } from "../../ui";
@@ -81,6 +82,7 @@ export function SettingsView(props: SettingsViewProps) {
   const { installation, saves, saveIsolation, saveBackups, busy, actions } = props;
   const [styleMode, setStyleMode] = useStyleMode();
   const [devMode, setDevMode] = useDevMode();
+  const [supportTimer, setSupportTimer] = useSupportTimer();
   /** 提权闸门：「全部停用」也是写盘动作。 */
   const permission = usePermissionGate();
   /** 开启隔离要二次确认：它会按战役整套替换 Banks。 */
@@ -194,6 +196,27 @@ export function SettingsView(props: SettingsViewProps) {
       </section>
 
       <IncrementalPatchBackups busy={busy} notify={props.notify} />
+
+      <section className="card panel">
+        <header className="panel__head">
+          <h3 className="panel__title">首页投稿提醒</h3>
+        </header>
+        <div className="isolation">
+          <label className="isolation__switch">
+            <input
+              type="checkbox"
+              checked={supportTimer}
+              onChange={(event) => setSupportTimer(event.target.checked)}
+            />
+            <span>开启投稿提醒定时器</span>
+          </label>
+          <p className="hint">
+            默认开启。战役页的点赞按钮会在后台定时查询哔哩哔哩上 SC2绝迹 的公开投稿，只读取最新视频信息，不会点赞或登录；
+            北京时间每天 18:01 至午夜显示「点它」。关闭后不再自动查询，点击按钮直接打开投稿页。
+            无法连接到目标服务器时只会按无结果处理，不会弹出错误，也不影响启动器的其他功能。
+          </p>
+        </div>
+      </section>
 
       <section className="card panel">
         <header className="panel__head">

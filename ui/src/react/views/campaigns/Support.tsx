@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
+import { useSupportTimer } from "../../lib/supportTimer";
 import type { CampaignsHost } from "./host";
 import "./support.css";
 
@@ -54,10 +55,17 @@ function latestVideo() {
   return request;
 }
 
+const SUBMISSIONS_URL = "https://space.bilibili.com/32724316/video";
+
 export function Support({ notify }: Pick<CampaignsHost, "notify">) {
-  const [active, setActive] = useState(() => reminder(Date.now()));
+  const [enabled] = useSupportTimer();
+  const [active, setActive] = useState(() => enabled && reminder(Date.now()));
   const [busy, setBusy] = useState(false);
   useEffect(() => {
+    if (!enabled) {
+      setActive(false);
+      return;
+    }
     let timer: number;
     const tick = () => {
       window.clearTimeout(timer);
@@ -74,13 +82,17 @@ export function Support({ notify }: Pick<CampaignsHost, "notify">) {
       window.removeEventListener("focus", tick);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, []);
+  }, [enabled]);
   async function visit() {
     setBusy(true);
     try {
+      if (!enabled) {
+        await api.openUrl(SUBMISSIONS_URL);
+        return;
+      }
       const url = await latestVideo();
       if (!url) notify("info", "无法获取最新视频，请在 SC2绝迹 的投稿页查看最新发布，离线时请联网后再试。");
-      await api.openUrl(url ?? "https://space.bilibili.com/32724316/video");
+      await api.openUrl(url ?? SUBMISSIONS_URL);
     } catch (error) {
       notify("error", errorText(error));
     } finally {
@@ -88,8 +100,9 @@ export function Support({ notify }: Pick<CampaignsHost, "notify">) {
     }
   }
   return <button type="button" className="support-author" disabled={busy} onClick={visit}
-    onPointerEnter={latestVideo} onFocus={latestVideo}
+    onPointerEnter={enabled ? () => { void latestVideo(); } : undefined}
+    onFocus={enabled ? () => { void latestVideo(); } : undefined}
     aria-label="观看 SC2绝迹 最新投稿" title="在哔哩哔哩观看 SC2绝迹 最新投稿">
-    <ThumbUpIcon />{busy ? "查询中…" : active && <span>点它</span>}
+    <ThumbUpIcon />{busy ? "查询中…" : enabled && active && <span>点它</span>}
   </button>;
 }

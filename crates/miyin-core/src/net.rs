@@ -2,7 +2,7 @@
 //!
 //! 投稿查询沿用启动器的网络设置，只读取公开页面和动态。
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::update::net::{self, DetectedProxy, NetworkSettings, ProxyMode};
 
@@ -56,27 +56,35 @@ fn latest_archive(feed: &serde_json::Value) -> Option<String> {
         .map(|(_, url)| url)
 }
 
+/// 一次查询（含回退代理）的总时限，避免目标服务器不可达时长时间占用后台线程。
+const VIDEO_LOOKUP_TIMEOUT: Duration = Duration::from_secs(4);
+
 /// 读取公开作者卡，失败时查动态。国内站点在自动模式下优先直连。
 pub fn latest_sc2_video(settings: &NetworkSettings) -> Option<String> {
+    let deadline = Instant::now() + VIDEO_LOOKUP_TIMEOUT;
     match settings.proxy_mode {
-        ProxyMode::Off => fetch_sc2_video(None),
-        ProxyMode::Manual => fetch_sc2_video(Some(&net::detect_proxy(settings)?)),
-        ProxyMode::Auto => {
-            fetch_sc2_video(None).or_else(|| fetch_sc2_video(Some(&net::detect_proxy(settings)?)))
-        }
+        ProxyMode::Off => fetch_sc2_video(None, deadline),
+        ProxyMode::Manual => fetch_sc2_video(Some(&net::detect_proxy(settings)?), deadline),
+        ProxyMode::Auto => fetch_sc2_video(None, deadline)
+            .or_else(|| fetch_sc2_video(Some(&net::detect_proxy(settings)?), deadline)),
     }
 }
 
-fn fetch_sc2_video(proxy: Option<&DetectedProxy>) -> Option<String> {
+fn remaining(deadline: Instant) -> Option<Duration> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .filter(|left| !left.is_zero())
+}
+
+fn fetch_sc2_video(proxy: Option<&DetectedProxy>, deadline: Instant) -> Option<String> {
     let client = net::build_client(
         proxy,
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     ).ok()?;
-    let timeout = Duration::from_secs(3);
     // 搜索页的作者卡按投稿时间排列，只读指定 UID 卡片内的第一条。
     if let Some(url) = client
         .get("https://search.bilibili.com/all?keyword=SC2绝迹")
-        .timeout(timeout)
+        .timeout(remaining(deadline)?)
         .send()
         .ok()
         .and_then(|r| r.error_for_status().ok())
@@ -87,7 +95,7 @@ fn fetch_sc2_video(proxy: Option<&DetectedProxy>) -> Option<String> {
     }
     let feed = client
         .get("https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space?host_mid=32724316")
-        .timeout(timeout)
+        .timeout(remaining(deadline)?)
         .header("Referer", "https://space.bilibili.com/32724316/")
         .send()
         .ok()?
