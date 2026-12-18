@@ -39,7 +39,7 @@ pub fn isolation(root: &Path) -> Result<Isolation> {
         Ok(state) => Ok(state),
         Err(error) => Ok(Isolation {
             warning: Some(format!(
-                "存档隔离的状态文件读不出来（{error}），现在按「关着」处理：原来的分组与归属暂时显示不出来。请先在存档页把当前进度另存一份备份，再重新打开隔离。"
+                "存档隔离的状态文件无法读取（{error}），当前按「已关闭」处理：原有分组与归属暂时无法显示。请在存档页备份当前进度，之后重新开启存档隔离。"
             )),
             ..Isolation::default()
         }),
@@ -201,7 +201,7 @@ pub fn save_into_paths(root: &Path, roots: &SavesRoots, name: &str) -> Result<Is
     let mut state = isolation(root)?;
     if state.manage_saves && state.active.as_deref() != Some(name) {
         return Err(crate::error::Error::PackageRejected(
-            "请先切换到目标存档组，避免覆盖其他战役的进度".into(),
+            "请切换到目标存档组，避免覆盖其他战役的进度".into(),
         ));
     }
     state.active = Some(name.to_string());

@@ -317,7 +317,7 @@ fn resolve_installation(configured: Option<&Path>) -> Option<Installation> {
                         concat!(
                             "{} 中未找到 StarCraft II.exe。\n\n",
                             "请选择《星际争霸 II》的安装根目录：",
-                            "打开该目录即可直接看到 StarCraft II.exe 文件。"
+                            "该目录中应能直接看到 StarCraft II.exe。"
                         ),
                         folder.display()
                     ))
@@ -374,8 +374,8 @@ pub fn run() {
     if platform::is_low_integrity() {
         let text = "启动器正在以低完整性（Low integrity）运行。\n\n".to_string()
             + "通常是因为程序被解压在受限制的目录（安全软件保护的项目目录、某些沙箱工作区等），"
-            + "这种权限下 WebView2 无法创建缓存。\n\n请把压缩包解压到普通文件夹（桌面、D:\\Games 等）"
-            + "再运行；不要直接放在受保护的工作目录里。";
+            + "该权限下 WebView2 无法创建缓存。\n\n请将程序解压到普通文件夹（桌面、D:\\Games 等）"
+            + "后运行，不要放在受保护的工作目录中。";
         eprintln!("[miyin] {text}");
         platform::fatal_dialog(&text);
         std::process::exit(1);
@@ -471,9 +471,9 @@ pub fn run() {
                 .any(|window| window.hwnd().is_ok());
             if !window_visible {
                 return Err(std::io::Error::other(
-                    "窗口没有创建成功：WebView2 无法启动。\n\n"                     .to_string()
-                        + "常见原因：启动器被放在受限制的目录（例如被安全软件保护的项目目录），"
-                        + "WebView2 建不了缓存。请解压到普通文件夹（桌面、Games 目录等）再试；"
+                    "窗口未能创建：WebView2 无法启动。\n\n"                     .to_string()
+                        + "常见原因：启动器位于受限制的目录（例如被安全软件保护的项目目录），"
+                        + "WebView2 无法创建缓存。请将程序解压到普通文件夹（桌面、Games 目录等）后重试；"
                         + "或确认系统已安装 WebView2 运行时。",
                 )
                 .into());
@@ -683,10 +683,10 @@ pub fn run() {
         Err(error) => {
             let text = format!(
                 "弥音启动器启动失败：{error}\n\n常见原因：\n\
-                 1. 启动器放在受限制的目录（例如被安全软件保护的项目目录），WebView2 建不了缓存；\n\
-                    请解压到普通文件夹（桌面、Games 目录等）再试。\n\
-                 2. 缺少 WebView2 运行时 —— 正常情况下启动器会自动安装，装完重开即可。\n\n\
-                 日志：程序旁边的 {CRASH_LOG}（如果存在）"
+                 1. 启动器位于受限制的目录（例如被安全软件保护的项目目录），WebView2 无法创建缓存；\n\
+                    请将程序解压到普通文件夹（桌面、Games 目录等）后重试。\n\
+                 2. 缺少 WebView2 运行时：正常情况下启动器会自动安装，安装完成后重新启动即可。\n\n\
+                 日志：程序同目录下的 {CRASH_LOG}（若存在）"
             );
             eprintln!("[miyin] {text}");
             platform::fatal_dialog(&text);

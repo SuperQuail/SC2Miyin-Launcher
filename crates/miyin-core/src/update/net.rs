@@ -356,14 +356,14 @@ fn download_one(
         let total = response.content_length();
 
         let mut file = std::fs::File::create(&part)
-            .map_err(|error| format!("{url} -> 建文件失败: {error}"))?;
+            .map_err(|error| format!("{url} -> 创建文件失败: {error}"))?;
         let mut buffer = vec![0u8; CHUNK];
         let mut written: u64 = 0;
 
         loop {
             // 别人已经下完了，别浪费带宽
             if finished.load(Ordering::Relaxed) {
-                return Err(format!("{url} -> 慢了一步"));
+                return Err(format!("{url} -> 已被其他地址先完成"));
             }
 
             let read = response
@@ -379,7 +379,7 @@ fn download_one(
         }
 
         file.flush()
-            .map_err(|error| format!("{url} -> 落盘失败: {error}"))?;
+            .map_err(|error| format!("{url} -> 写入磁盘失败: {error}"))?;
         drop(file);
 
         if written == 0 {
@@ -389,7 +389,7 @@ fn download_one(
         verify_candidate(&part, expected).map_err(|error| format!("{url} -> {error}"))?;
         // 声明自己赢了；如果别人抢先，我们就退场
         if finished.swap(true, Ordering::SeqCst) {
-            return Err(format!("{url} -> 慢了一步"));
+            return Err(format!("{url} -> 已被其他地址先完成"));
         }
 
         std::fs::rename(&part, destination)

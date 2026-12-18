@@ -58,7 +58,7 @@ export function IncrementalPatchOptions({ selection, disabled, targetEnabled, er
           onChange={onVersion}
         />
       </Field>
-      {targetEnabled && <p className="install__row-bad" role="status">请先停用此战役，再应用增量补丁。</p>}
+      {targetEnabled && <p className="install__row-bad" role="status">应用增量补丁前需停用此战役。</p>}
       {preview ? (
         <>
           <Field label="文件变更" row>写入 {preview.write_count} 项，删除 {preview.delete_count} 项</Field>

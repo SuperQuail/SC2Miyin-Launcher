@@ -112,7 +112,7 @@ export function ExportSheet({
         </>
       }
     >
-      <p className="sheet__text">选择导出格式。两种格式均可重新导入启动器，区别在于保真程度。</p>
+      <p className="sheet__text">选择导出格式。两种格式均可重新导入启动器，差别在于保留内容的完整程度。</p>
 
       <div className="export-formats">
         <button
@@ -159,7 +159,7 @@ export function ExportSheet({
         />
         <span>
           包含补丁
-          <em>勾选后将已启用的补丁合并至导出包。</em>
+          <em>勾选后会将已启用的补丁合并至导出包。</em>
         </span>
       </label>
 

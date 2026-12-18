@@ -190,7 +190,7 @@ describe("战役库界面", () => {
     expect(api.openUrl).toHaveBeenCalledTimes(2);
     expect(api.openUrl).toHaveBeenCalledWith("https://www.bilibili.com/video/BV1234567890/");
     act(() => { vi.advanceTimersByTime(1000); });
-    expect(icon.textContent).toBe("点它");
+    expect(icon.textContent).toBe("观看投稿");
     expect(api.latestSc2Video).toHaveBeenCalledTimes(2);
     await act(async () => icon.click());
     expect(notify).toHaveBeenCalledWith("info", expect.stringContaining("无法获取最新视频"));

@@ -76,7 +76,7 @@ pub(crate) fn data_root_path(state: State<'_, AppState>) -> String {
 #[tauri::command(async)]
 pub(crate) fn pick_data_root() -> Option<String> {
     rfd::FileDialog::new()
-        .set_title("选择数据目录（战役库、工具与日志都会放在这里）")
+        .set_title("选择数据目录（战役库、工具与日志均存放于此）")
         .pick_folder()
         .map(|path| path.to_string_lossy().into_owned())
 }
@@ -84,7 +84,7 @@ pub(crate) fn pick_data_root() -> Option<String> {
 /// 记住用户选的数据目录；**重启后生效**（库在启动时打开，运行中不搬家）。
 #[tauri::command(async)]
 pub(crate) fn set_data_root(path: Option<String>) -> Result<(), String> {
-    let dir = crate::config_dir().ok_or_else(|| "找不到配置目录（%APPDATA%）".to_string())?;
+    let dir = crate::config_dir().ok_or_else(|| "未找到配置目录（%APPDATA%）".to_string())?;
     std::fs::create_dir_all(&dir).map_err(|error| format!("无法创建配置目录：{error}"))?;
     let file = dir.join("config.json");
     let mut config = crate::load_config(&file);
@@ -320,7 +320,7 @@ pub(crate) async fn download_update(
             .ok_or_else(|| format!("未找到版本 {version}，请重新检查更新。"))?;
         let asset = release
             .platform_asset()
-            .ok_or_else(|| "这个发行版没有适合 Windows 的包".to_string())?
+            .ok_or_else(|| "该发行版没有适用于 Windows 的包".to_string())?
             .clone();
 
         // 日志与进度都实时发给界面：日志渲染成内嵌终端，进度画进度条

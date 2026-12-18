@@ -213,8 +213,8 @@ export function AppShell() {
           <div className="dropzone__card">
             <div className="dropzone__title">松开即可导入</div>
             <div className="dropzone__text">
-              支持 zip / 7z / rar / tar。启动器会尝试自动判断所属战役；
-              无法识别时将提示选择。
+              支持 zip / 7z / rar / tar。启动器将自动判断所属战役，
+              无法识别时提示选择。
             </div>
           </div>
         </div>

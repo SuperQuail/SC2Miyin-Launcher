@@ -36,9 +36,8 @@ pub(super) fn inspect(
             extension.version,
             companion::MIYIN_COMPANION_VERSION
         );
-        let issue = HealthIssue::warning("COMPANION_VERSION_UNSUPPORTED", message).with_hint(
-            "战役内容仍可安装；请让包作者改用受支持的 companion v1 清单后再使用控制面板",
-        );
+        let issue = HealthIssue::warning("COMPANION_VERSION_UNSUPPORTED", message)
+            .with_hint("战役内容仍可安装；使用控制面板需由包作者改用受支持的 companion v1 清单");
         extension.error = Some(issue.message.clone());
         issues.push(issue.clone());
         // 未来版本无法解释 content.root；回退到普通包布局，不猜着安装。
@@ -69,7 +68,7 @@ pub(super) fn inspect(
             "COMPANION_UNAVAILABLE",
             format!("找不到控制面板清单：{}", extension.manifest_path()),
         )
-        .with_hint("战役内容仍可安装；请让包作者补齐清单后再使用控制面板");
+        .with_hint("战役内容仍可安装；使用控制面板需由包作者补齐清单");
         return unavailable(extension, issue, None, issues);
     };
     let Some(bytes) = read_entry(archive, entry.index) else {
@@ -137,7 +136,7 @@ pub(super) fn inspect(
                 "COMPANION_CONTENT_ROOT",
                 format!("控制面板清单不是有效 JSON，无法确定 content.root：{error}"),
             )
-            .with_hint("请按 companion v1 文档修正 package.json 后再导入");
+            .with_hint("请按 companion v1 文档修正 package.json 后导入");
             extension.error = Some(issue.message.clone());
             issues.push(issue.clone());
             return CompanionLayout {
@@ -156,7 +155,7 @@ pub(super) fn inspect(
                 format!("控制面板不可用：{error}"),
             )
             .with_hint(
-                "战役内容仍按 content.root 安装；请按 companion v1 文档修正清单后再使用控制面板",
+                "战役内容仍按 content.root 安装；使用控制面板需按 companion v1 文档修正清单",
             );
             return unavailable(extension, issue, Some(content_root), issues);
         }
@@ -177,7 +176,7 @@ pub(super) fn inspect(
     if let Err(error) = companion::validate_manifest(&manifest, package_prefix, &listing) {
         let issue =
             HealthIssue::warning("COMPANION_UNAVAILABLE", format!("控制面板不可用：{error}"))
-                .with_hint("战役内容仍可安装；修复清单、运行时或系统要求后再使用控制面板");
+                .with_hint("战役内容仍可安装；修复清单、运行时或系统要求后方可使用控制面板");
         return unavailable(extension, issue, Some(content_root), issues);
     }
 

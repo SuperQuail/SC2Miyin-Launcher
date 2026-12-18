@@ -14,7 +14,7 @@ export function PermissionDialog({ gate }: { gate: PermissionApi }) {
 
   return (
     <Sheet
-      title="需要管理员权限才能写入游戏目录或数据根"
+      title="需要管理员权限才能写入游戏目录或数据目录"
       dismissOnBackdrop={false}
       actions={
         <>
@@ -25,15 +25,15 @@ export function PermissionDialog({ gate }: { gate: PermissionApi }) {
         </>
       }
     >
-      <p className="sheet__text">系统拒绝了这次写入：{permissionReason(ask.reason)}</p>
+      <p className="sheet__text">系统拒绝了本次写入：{permissionReason(ask.reason)}</p>
       <p className="sheet__text">
-        可以让启动器临时拉起一个管理员助手进程来完成（Windows 会弹一次 UAC）。
-        同意后启动器会立刻重放刚才那一步；本次运行里再被拒的写操作都直接交给它。
+        启动器可临时拉起管理员助手进程完成该操作（Windows 将弹出一次 UAC 提示）。
+        同意后启动器会立即重放该操作；本次运行中后续被拒的写操作均交由该助手执行。
       </p>
       {ask.failure && (
         <>
           <p className="sheet__text permission__failure">提权失败：{ask.failure}</p>
-          <p className="sheet__note">可以再点一次「再次提权并同意」，或者先保持现状，其余功能不受影响。</p>
+          <p className="sheet__note">可再次点击「再次提权并同意」，或选择「保持现状」。</p>
         </>
       )}
     </Sheet>

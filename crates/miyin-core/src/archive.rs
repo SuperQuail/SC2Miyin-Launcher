@@ -33,7 +33,7 @@ pub(crate) use parallel::extract_campaign;
 pub use staging::Staging;
 
 /// 缺密码时给用户看的那句话（各处提示保持一致）。
-const NEED_PASSWORD: &str = "这个压缩包有密码，请输入密码后再导入";
+const NEED_PASSWORD: &str = "压缩包已加密，请输入密码后导入";
 
 /// 进程内注册的内置 7z.exe（见 [`register_program`]）。
 static PROGRAM: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
@@ -63,7 +63,7 @@ pub fn program() -> Result<PathBuf> {
     let path = registered
         .or_else(|| std::env::var_os("MIYIN_7Z").map(PathBuf::from))
         .or_else(debug_asset)
-        .ok_or_else(|| Error::SevenZip("未取得内置 7-Zip 的路径（启动器未能释放）".to_string()))?;
+        .ok_or_else(|| Error::SevenZip("未取得内置 7-Zip 路径（启动器未能释放）".to_string()))?;
     checked(path)
 }
 
@@ -75,7 +75,7 @@ fn checked(path: PathBuf) -> Result<PathBuf> {
     let bare = path.components().count() == 1 && !path.is_absolute();
     if !bare && !path.is_file() {
         return Err(Error::SevenZip(format!(
-            "内置 7-Zip 的路径不存在：{}（重启启动器将重新释放；若仍失败，需将启动器加入安全软件白名单，日志位于数据根下的 logs/sevenzip.log）",
+            "内置 7-Zip 路径不存在：{}（重启启动器会重新释放；若仍失败，请将启动器加入安全软件白名单，日志位于数据根下的 logs/sevenzip.log）",
             path.display()
         )));
     }
@@ -252,7 +252,7 @@ pub fn extract_entry(
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let unpacked = temp.path().join(base);
     if !unpacked.is_file() {
-        return Err(Error::PackageRejected(format!("读不出包里的 {name}")));
+        return Err(Error::PackageRejected(format!("无法读取包内 {name}")));
     }
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
@@ -546,7 +546,7 @@ fn classify(text: &str, password: Option<&str>) -> Error {
         })
         .unwrap_or("原因不明")
         .to_string();
-    Error::PackageRejected(format!("压缩包读不出来：{detail}"))
+    Error::PackageRejected(format!("压缩包无法读取：{detail}"))
 }
 
 /// 条目名能不能安全落到盘上：不许绝对路径、盘符，也不许 ..

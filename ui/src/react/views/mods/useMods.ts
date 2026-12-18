@@ -257,7 +257,7 @@ export function useModImport(
   const report = useCallback(
     (result: ModImport) => {
       host.notify(result.action === "duplicate" ? "info" : "success", result.message);
-      if (result.action === "added") host.notify("info", "在列表中勾选后，启动器会把它写入游戏目录");
+      if (result.action === "added") host.notify("info", "在列表中勾选后，启动器会将其写入游戏目录");
     },
     [host],
   );

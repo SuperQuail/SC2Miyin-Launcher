@@ -59,7 +59,7 @@ export function CheatsView({ notify, onClose }: CheatsHandlers) {
             <span className="cheats__close">关闭</span>
           </Button>
           <p className="cheats__hint">
-            在战役里按 <kbd>Enter</kbd> 打开聊天框，粘贴后回车。
+            在战役中按 <kbd>Enter</kbd> 打开聊天框，粘贴后回车。
             <strong>单人战役有效，对战时无效。</strong>
           </p>
         </header>
@@ -88,7 +88,7 @@ export function CheatsView({ notify, onClose }: CheatsHandlers) {
         </div>
 
         {list.length === 0 ? (
-          <p className="cheats__empty">没有匹配的作弊码。可更换关键词，或点「全部」查看所有作弊码。</p>
+          <p className="cheats__empty">没有匹配的作弊码。可更换关键词，或选择「全部」查看所有作弊码。</p>
         ) : (
           <ul className="cheats__list">
             {list.map((cheat) => (

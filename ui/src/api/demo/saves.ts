@@ -249,14 +249,14 @@ function demoTargets(): SaveTarget[] {
 
 /** 演示模式：把一份存档从一个组挪到另一个组（同名不覆盖、目标不存在就建）。 */
 function demoMoveFile(from: string, file: string, to: string): void {
-  if (from === to) throw new Error("源组和目标组是同一个");
+  if (from === to) throw new Error("源组与目标组相同");
   const source = demoSaveGroups.find((item) => item.name === from);
-  if (!source) throw new Error("没有这个存档组：" + from);
+  if (!source) throw new Error("未找到该存档组：" + from);
   const names = demoFilesOf(from);
-  if (!names.includes(file)) throw new Error("找不到这份存档：" + file);
+  if (!names.includes(file)) throw new Error("未找到该存档：" + file);
   const target = demoSaveGroups.find((item) => item.name === to);
   if (target && demoFilesOf(to).includes(file)) {
-    throw new Error("「" + to + "」里已经有同名存档 " + file + "，没有覆盖");
+    throw new Error("「" + to + "」中已存在同名存档 " + file + "，未作覆盖");
   }
   names.splice(names.indexOf(file), 1);
   source.files = names.length;
@@ -306,7 +306,7 @@ export const savesDemo = {
   savesTargets: async () => demoTargets(),
   saveGroupFiles: async (name) => {
     const group = demoSaveGroups.find((item) => item.name === name);
-    if (!group) throw new Error("没有这个存档组：" + name);
+    if (!group) throw new Error("未找到该存档组：" + name);
     const names = demoFilesOf(name);
     const each = names.length > 0 ? Math.round(group.bytes / names.length) : 0;
     return names.map((file) => ({ name: file, bytes: each }));

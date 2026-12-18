@@ -66,7 +66,7 @@ pub(crate) fn analyze(entries: &[Entry], metadata_dir: Option<&str>) -> Layout {
                         issues.push(HealthIssue::warning(
                             "CONTENT_OUTSIDE_METADATA",
                             format!(
-                                "包内的游戏目录（{}）不在元数据所在目录「{dir}」下面，已按元数据目录当内容根；包里的地图/模组可能找不全",
+                                "包内的游戏目录（{}）不在元数据所在目录「{dir}」下，已以元数据目录作为内容根；包内地图与模组可能无法全部识别",
                                 describe_roots(&roots)
                             ),
                         ));
@@ -166,7 +166,7 @@ fn shallowest(roots: &[String], issues: &mut Vec<HealthIssue>) -> String {
         issues.push(HealthIssue::warning(
             "MULTI_ROOT",
             format!(
-                "包内有多个并列的游戏目录根（{}），已把包根当内容根（不剥任何一层）—— 包里是一份合集，请确认要装的是哪一份",
+                "包内存在多个并列的游戏目录根（{}），已将包根作为内容根（不剥离任何层级）。该包为合集，请确认需要安装的内容",
                 describe_roots(roots)
             ),
         ));
@@ -337,7 +337,7 @@ mod tests {
         );
         assert_eq!(
             found.content_root, "",
-            "并列时不能挑一个剥 —— 另一份内容会整段丢"
+            "存在并列目录根时不能只剥离其中一个，否则另一份内容会整段丢失"
         );
         assert!(!found.game_root_mirror);
         assert!(

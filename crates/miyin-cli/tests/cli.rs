@@ -192,7 +192,7 @@ fn identify_unknown_campaign_says_so() {
     assert!(report["evidence"].is_null());
     assert!(report["is_exact"].is_null());
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains("认不出"),
+        String::from_utf8_lossy(&output.stderr).contains("无法识别"),
         "人话走 stderr"
     );
 }
@@ -434,7 +434,7 @@ fn compat_official_revision_differs_but_both_recognized() {
     assert_eq!(map["nexus"]["recognized"], true);
     assert_eq!(
         map["ours"]["why"],
-        "两套约定的落点不同，但都在游戏扫描的目录里"
+        "两套约定的落点不同，但均位于游戏扫描的目录中"
     );
 
     let module = files
@@ -452,7 +452,7 @@ fn compat_official_revision_differs_but_both_recognized() {
             .any(|warning| warning
                 .as_str()
                 .expect("warning 是字符串")
-                .contains("枢纽那套不看声明")),
+                .contains("星际枢纽约定忽略声明")),
         "官方改版被枢纽当自制战役，必须提一句：{}",
         report["summary"]["warnings"]
     );
@@ -489,7 +489,7 @@ fn compat_stray_path_is_missed_and_exits_one() {
         file["ours"]["why"]
             .as_str()
             .expect("why 是字符串")
-            .contains("不在游戏扫描的目录里"),
+            .contains("不在游戏扫描的目录中"),
         "不认时要给一句 why：{}",
         file["ours"]["why"]
     );
@@ -517,7 +517,7 @@ fn compat_unknown_campaign_reports_null_slot() {
             .as_array()
             .expect("warnings")
             .iter()
-            .any(|warning| warning.as_str().expect("字符串").contains("认不出")),
+            .any(|warning| warning.as_str().expect("字符串").contains("无法识别")),
         "要如实提醒认不出：{}",
         report["summary"]["warnings"]
     );

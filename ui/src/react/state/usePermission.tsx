@@ -23,7 +23,7 @@ export interface PrivilegedRequest {
 /** 用户在对话框里选了「保持现状」：这次写入没有执行，界面照常可用。 */
 export class PermissionDeclined extends Error {
   constructor() {
-    super("需要管理员权限才能写入游戏目录或数据根：这次操作没有执行");
+    super("需要管理员权限才能写入游戏目录或数据目录：本次操作没有执行");
     this.name = "PermissionDeclined";
   }
 }

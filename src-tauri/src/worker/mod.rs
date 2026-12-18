@@ -87,7 +87,7 @@ pub(crate) fn request_privileged_worker() -> Result<bool, String> {
     }
     #[cfg(not(windows))]
     {
-        Err("提权助手只在 Windows 上有".to_string())
+        Err("提权助手仅在 Windows 上支持".to_string())
     }
 }
 
@@ -108,7 +108,7 @@ pub(crate) fn privileged_op(
     #[cfg(not(windows))]
     {
         let _ = (op, args, state);
-        Err("提权助手只在 Windows 上有".to_string())
+        Err("提权助手仅在 Windows 上支持".to_string())
     }
 }
 

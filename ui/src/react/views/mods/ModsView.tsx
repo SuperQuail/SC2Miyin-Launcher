@@ -75,8 +75,7 @@ export function ModsView(host: ModsHost) {
           </p>
           <h2 className="hero__title">模组</h2>
           <p className="hero__text">
-            地图可能需要模组才能正常打开 —— 原版战役的改版包也一样。
-            这里可以查看模组来源、勾选或取消勾选模组，也可以单独导入、导出和编辑信息。
+            地图可能需要模组才能正常打开；此处可查看模组来源、勾选或取消勾选，也可单独导入、导出与编辑信息。
           </p>
         </div>
         <div className="hero__actions">
@@ -112,10 +111,7 @@ export function ModsView(host: ModsHost) {
         <div className="mods-warn__body">
           <p className="mods-warn__title">模组由启动器管理</p>
           <p className="mods-warn__text">
-            启动器会在启动时自动同步已勾选的模组；请勿手动改动游戏目录中的模组文件，否则可能导致资源缺失或战役无法启动。
-          </p>
-          <p className="mods-warn__foot">
-            确有需要时，可在下方列表勾选或取消勾选；开关仅表示勾选状态，已生效状态以游戏目录同步结果为准。
+            启动器在启动时自动同步已勾选的模组；手动改动游戏目录中的模组文件可能导致资源缺失或战役无法启动。
           </p>
         </div>
       </div>
@@ -137,7 +133,7 @@ export function ModsView(host: ModsHost) {
         <p className="hint">正在读取…</p>
       ) : mods.mods.length === 0 ? (
         <p className="hint">
-          暂无模组。可导入包含 .SC2Mod 的战役包，或使用上方按钮单独导入模组。
+          暂无模组。可导入包含 .SC2Mod 的战役包，或单独导入模组。
         </p>
       ) : mods.filtered.length === 0 ? (
         <p className="hint">没有匹配的模组。</p>
@@ -175,7 +171,7 @@ export function ModsView(host: ModsHost) {
                     <input
                       className="mod__pick"
                       type="checkbox"
-                      title="勾上：导出时带上这个版本"
+                      title="勾选后，导出时包含此版本"
                       checked={mods.picked.has(mod.standalone_id)}
                       onChange={() => mods.togglePick(mod.standalone_id as string)}
                     />
@@ -184,7 +180,7 @@ export function ModsView(host: ModsHost) {
                   {/* 勾选 ≠ 已生效：in_game 才是真的铺进了 <游戏>/Mods/ */}
                   {mod.mounted && (
                     <span className={"badge " + (mod.in_game ? "badge--live" : "badge--pending")}>
-                      {mod.in_game ? "已生效" : "待生效"}
+                      {mod.in_game ? "已生效" : "未生效"}
                     </span>
                   )}
                   {mod.required && (
@@ -246,7 +242,7 @@ export function ModsView(host: ModsHost) {
                     className={"switch" + (mod.mounted ? " switch--on" : "")}
                     type="button"
                     disabled={busy}
-                    title={mod.mounted ? "点击取消勾选" : "点击勾选"}
+                    title={mod.mounted ? "取消勾选" : "勾选"}
                     onClick={() => void mods.toggle(mod)}
                   >
                     <span className="switch__knob" />

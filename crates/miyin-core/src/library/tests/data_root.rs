@@ -223,7 +223,7 @@ fn half_copied_root_is_not_trusted() {
     );
     assert!(!legacy.exists(), "旧数据搬走了");
     assert!(
-        plan.note.contains("没完成"),
+        plan.note.contains("未完成"),
         "要说清上次没搬完：{}",
         plan.note
     );
@@ -268,7 +268,7 @@ fn a_file_blocking_the_new_root_is_parked() {
     assert!(plan.root.is_dir(), "现在是个目录了");
     assert!(plan.root.join("library.json").is_file(), "旧数据搬进来了");
     assert!(
-        plan.note.contains("没完成"),
+        plan.note.contains("未完成"),
         "要说清发生了什么事：{}",
         plan.note
     );

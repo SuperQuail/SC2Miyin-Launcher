@@ -63,7 +63,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .identification
             .as_ref()
             .map(|found| format!("{:?}", found.evidence))
-            .unwrap_or_else(|| "无（包里没有线索）".to_string())
+            .unwrap_or_else(|| "无（包内无线索）".to_string())
     );
     println!("         suggested_slot={:?}", inspection.suggested_slot);
     println!(

@@ -62,10 +62,10 @@ pub fn version_error(value: &str) -> Option<String> {
         return Some("版本号不能为空".to_string());
     }
     if trimmed.chars().count() > 32 {
-        return Some("版本号太长了（最多 32 个字符）".to_string());
+        return Some("版本号过长（最多 32 个字符）".to_string());
     }
     if trimmed.chars().any(char::is_whitespace) {
-        return Some("版本号里不能有空格".to_string());
+        return Some("版本号不能包含空格".to_string());
     }
 
     // 允许一个 v 前缀，之后必须是数字开头
@@ -81,7 +81,7 @@ pub fn version_error(value: &str) -> Option<String> {
     // 每段要么是纯数字，要么是 -xxx 这种后缀
     for part in body.split(['.', '-']) {
         if part.is_empty() {
-            return Some("版本号里不能有连续的分隔符".to_string());
+            return Some("版本号不能包含连续分隔符".to_string());
         }
         if !part.chars().all(|ch| ch.is_ascii_alphanumeric()) {
             return Some("版本号只能用字母、数字、. 和 -".to_string());

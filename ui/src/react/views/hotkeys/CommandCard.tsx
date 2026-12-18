@@ -83,7 +83,7 @@ export function CommandCard({
                 <span className="ct__cell-more">+{splitCombos(command.hotkey).length - 1}</span>
               )}
               {conflictIds.has(command.id) && (
-                <span className="ct__cell-flag" title="同一张命令卡里的重复键">!</span>
+                <span className="ct__cell-flag" title="同一张命令卡内的重复键">!</span>
               )}
             </button>
           ) : (

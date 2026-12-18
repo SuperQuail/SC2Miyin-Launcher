@@ -91,7 +91,7 @@ export function Support({ notify }: Pick<CampaignsHost, "notify">) {
         return;
       }
       const url = await latestVideo();
-      if (!url) notify("info", "无法获取最新视频，请在 SC2绝迹 的投稿页查看最新发布，离线时请联网后再试。");
+      if (!url) notify("info", "无法获取最新视频，请在 SC2绝迹 的投稿页查看最新发布；离线时需联网后重试。");
       await api.openUrl(url ?? SUBMISSIONS_URL);
     } catch (error) {
       notify("error", errorText(error));
@@ -103,6 +103,6 @@ export function Support({ notify }: Pick<CampaignsHost, "notify">) {
     onPointerEnter={enabled ? () => { void latestVideo(); } : undefined}
     onFocus={enabled ? () => { void latestVideo(); } : undefined}
     aria-label="观看 SC2绝迹 最新投稿" title="在哔哩哔哩观看 SC2绝迹 最新投稿">
-    <ThumbUpIcon />{busy ? "查询中…" : enabled && active && <span>点它</span>}
+    <ThumbUpIcon />{busy ? "查询中…" : enabled && active && <span>观看投稿</span>}
   </button>;
 }

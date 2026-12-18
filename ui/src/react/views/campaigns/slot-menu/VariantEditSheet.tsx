@@ -90,8 +90,7 @@ export function VariantEditSheet({
       }
     >
       <p className="sheet__note">
-        此处仅修改启动器记录的战役信息，包内原始文件保持不变，后续仍可编辑。
-        修改战役名称不会影响战役库中的目录或已绑定的补丁。
+        此处仅修改启动器记录的战役信息，包内原始文件保持不变。
       </p>
 
       <Field label="战役名">
@@ -133,7 +132,7 @@ export function VariantEditSheet({
           </span>
           <p className="field__hint">
             已勾选的模组是<strong>地图正常打开所必需的依赖项</strong>。
-            导出战役包时将一并包含这些模组，模组管理页会将其标记为「依赖」。
+            导出战役包时会一并包含，模组页会将其标记为「依赖」。
           </p>
           <ul className="reqmods">
             {mods.map((mod) => (

@@ -28,7 +28,7 @@ export const CHEATS: Cheat[] = [
   { code: "hanshotfirst", effect: "取消技能冷却时间", scope: "通用" },
   { code: "imadoctornotaroachjim", effect: "开启单位快速治愈", scope: "通用" },
   { code: "catfoodforprawnguns", effect: "开启快速建造和升级", scope: "通用" },
-  { code: "tyuhasleftthegame", effect: "取消胜利条件，可以无限玩下去", scope: "通用" },
+  { code: "tyuhasleftthegame", effect: "取消胜利条件，游戏可无限进行", scope: "通用" },
   { code: "nevergiveupneversurrender", effect: "允许战败后继续游戏", scope: "通用" },
 
   // ---- 资源与人口 ----
