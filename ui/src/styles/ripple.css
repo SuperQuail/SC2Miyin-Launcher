@@ -2,16 +2,17 @@
 /* ---------- 点击波纹 ----------
  *
  * 由用户侧外壳（react/app/useShellEffects.ts）的全局 mousedown 监听插入 <span class="ripple">，
- * 位置和尺寸由 JS 按落点算；宿主元素由 JS 打上 .ripple-host。
+ * 位置和尺寸由 JS 按落点算；波纹放在独立的 .ripple-layer 里按目标矩形裁剪，
+ * 避免目标重新渲染时丢失定位祖先。
  *
  * overflow: hidden —— 波纹要裁在元素圆角里，否则会溢出成方块。
- * 这里不再列一遍选择器：JS 和 CSS 各写一份必然对不上
- * （之前 CSS 写的是 .slot-card，而战役卡片实际的类是 .slot）。
  */
 
-.ripple-host {
-  position: relative;
+.ripple-layer {
+  position: fixed;
   overflow: hidden;
+  pointer-events: none;
+  z-index: 9998;
 }
 
 .ripple {

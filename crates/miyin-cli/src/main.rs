@@ -30,11 +30,11 @@ const USAGE: &str = "\
 
 用法：
   miyin-cli inspect <包路径>...        输出 PackageInspection（与界面同源）
-  miyin-cli identify <包路径>          输出归属判定（认不出来就如实说不知道）
+  miyin-cli identify <包路径>          输出归属判定（无法判定时如实标注）
   miyin-cli placements <包路径> [--slot <slug>]
                                        输出每个载荷在游戏目录内的相对路径
-  miyin-cli compat <包路径>            对比「按我们的约定装」与「按枢纽（CCM）装」
-                                       各自有哪些文件会被游戏认出来
+  miyin-cli compat <包路径>            对比「按本启动器约定安装」与「按星际枢纽（CCM）安装」
+                                       各自会被游戏识别的文件
   miyin-cli patch <init|preview|export> ...
                                        创建基线、预览或导出增量补丁（patch --help）
 
@@ -45,7 +45,7 @@ const USAGE: &str = "\
 
 退出码：
   0  全部可安装
-  1  存在 broken 级问题（包坏了、下载不完整、越界条目……）
+  1  存在 broken 级问题（包损坏、下载不完整、越界条目等）
   2  参数错 / 路径不存在
 
 slug 取值：wol / hots / hotsevolution / lotv / lotvprologue / nova / custom
@@ -100,7 +100,7 @@ fn run(args: &[String]) -> CliResult<u8> {
             }
             "--slot" => {
                 let value = args.get(index).ok_or_else(|| {
-                    CliError("--slot 后面要跟一个 slug，例如 --slot lotv".to_string())
+                    CliError("--slot 需要指定 slug，例如 --slot lotv".to_string())
                 })?;
                 index += 1;
                 slot = Some(value.clone());
@@ -116,7 +116,7 @@ fn run(args: &[String]) -> CliResult<u8> {
 
     let Some(command) = command else {
         return Err(CliError(
-            "没有给命令（inspect / identify / placements / compat）".to_string(),
+            "未指定命令（inspect / identify / placements / compat）".to_string(),
         ));
     };
 
@@ -150,7 +150,7 @@ fn require_file(path: &Path) -> CliResult<()> {
     // shortcut: 只给提示，不自己去打包目录；需要检查未打包的版本就用界面，或先压成 zip。
     if path.is_dir() {
         return Err(CliError(format!(
-            "这是一个目录，不是打包好的文件：{}\n库里的版本目录请先打包成 zip/7z/rar 再检查。",
+            "该路径是目录，不是打包后的文件：{}\n请将版本目录打包为 zip/7z/rar 后重新检查。",
             path.display()
         )));
     }
@@ -251,7 +251,7 @@ fn placements_command(paths: &[PathBuf], slot: Option<&str>, pretty: bool) -> Cl
             Some(found) => found.clone(),
             None => {
                 return Err(CliError(format!(
-                    "认不出这个包属于哪个槽位（{}），请用 --slot <slug> 指定",
+                    "无法识别该包所属槽位（{}），请用 --slot <slug> 指定",
                     path.display()
                 )));
             }
@@ -273,7 +273,7 @@ fn placements_command(paths: &[PathBuf], slot: Option<&str>, pretty: bool) -> Cl
     let outside = payloads.iter().filter(|item| item.target.is_none()).count();
     for item in payloads.iter().filter(|item| item.target.is_none()) {
         eprintln!(
-            "{}: 载荷「{}」不进游戏目录（包内落点 {}）",
+            "{}：载荷「{}」不会装入游戏目录（包内落点 {}）",
             path.display(),
             item.source,
             item.raw_target
@@ -313,7 +313,7 @@ fn compat_command(paths: &[PathBuf], pretty: bool) -> CliResult<u8> {
     // broken 的包连载荷都没有，算兼容性是空谈 —— 沿用 inspect 的退出码 1，别报"两套全认"
     if inspection.has_blocking_issue() {
         eprintln!(
-            "{}：这个包有无法运行的问题，先看 inspect 的 issues",
+            "{}：该包存在无法运行的问题，请查看 inspect 输出的 issues",
             path.display()
         );
         return Ok(EXIT_BROKEN);
@@ -326,7 +326,7 @@ fn compat_command(paths: &[PathBuf], pretty: bool) -> CliResult<u8> {
         eprintln!("{}: {warning}", path.display());
     }
     eprintln!(
-        "按我们的约定：{}/{} 可识别；按枢纽：{}/{}",
+        "按本启动器约定：{}/{} 可识别；按星际枢纽约定：{}/{}",
         report.summary.ours.recognized,
         report.summary.total,
         report.summary.nexus.recognized,
@@ -351,17 +351,17 @@ fn variant_folder(path: &Path, inspection: &PackageInspection) -> String {
 
 /// 预检一个包。核心对读不了的包返回一条 broken 结论，这里只兜住真正的 IO 失败。
 fn inspect_package(path: &Path) -> CliResult<PackageInspection> {
-    inspect(path).map_err(|error| CliError(format!("读不了 {}：{error}", path.display())))
+    inspect(path).map_err(|error| CliError(format!("无法读取 {}：{error}", path.display())))
 }
 
 /// 认不出来时给一句人话（走 stderr），stdout 只留 JSON。
 fn identify_failure(path: &Path, inspection: &PackageInspection) -> String {
     let hint = if inspection.kind == PackageKind::Patch {
-        "补丁没有归属 —— 目标由挂到哪个战役身上决定"
+        "补丁没有归属：目标战役由挂载关系决定"
     } else {
-        "四层证据都没命中，请手动指定目标战役"
+        "四种依据均未命中，请手动指定目标战役"
     };
-    format!("认不出 {} 属于哪部战役：{hint}", path.display())
+    format!("无法识别 {} 所属战役：{hint}", path.display())
 }
 
 /// 这条证据的具体内容。

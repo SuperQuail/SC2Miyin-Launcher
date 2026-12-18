@@ -152,8 +152,8 @@ describe("战役库界面", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-17T10:05:00Z"));
     act(() => root.render(<Support notify={notify} />));
-    const icon = document.querySelector("button")!;
-    expect(icon.textContent).toBe("");
+    const icon = document.querySelector<HTMLButtonElement>(".support-latest")!;
+    expect(icon.textContent).toContain("SC2绝迹最新视频");
     expect(api.latestSc2Video).not.toHaveBeenCalled();
     act(() => icon.focus());
     act(() => { vi.advanceTimersByTime(120000); });
@@ -166,7 +166,7 @@ describe("战役库界面", () => {
   it("投稿查询被拒绝时不影响使用，点击回退到投稿页", async () => {
     vi.mocked(api.latestSc2Video).mockRejectedValue(new Error("offline"));
     act(() => root.render(<Support notify={notify} />));
-    const icon = document.querySelector("button")!;
+    const icon = document.querySelector<HTMLButtonElement>(".support-latest")!;
     expect(api.latestSc2Video).toHaveBeenCalledTimes(1);
     await act(async () => icon.click());
     expect(notify).toHaveBeenCalledWith("info", expect.stringContaining("无法获取最新视频"));
@@ -179,8 +179,9 @@ describe("战役库界面", () => {
     vi.mocked(api.latestSc2Video).mockResolvedValue(null)
       .mockResolvedValueOnce("https://www.bilibili.com/video/BV1234567890/");
     act(() => root.render(<Support notify={notify} />));
-    const icon = document.querySelector("button")!;
-    expect(icon.textContent).toBe("");
+    const icon = document.querySelector<HTMLButtonElement>(".support-latest")!;
+    expect(icon.textContent).toContain("SC2绝迹最新视频");
+    expect(icon.textContent).not.toContain("点它");
     expect(api.latestSc2Video).toHaveBeenCalledTimes(1);
     expect(api.openUrl).not.toHaveBeenCalled();
     act(() => icon.focus());
@@ -190,13 +191,21 @@ describe("战役库界面", () => {
     expect(api.openUrl).toHaveBeenCalledTimes(2);
     expect(api.openUrl).toHaveBeenCalledWith("https://www.bilibili.com/video/BV1234567890/");
     act(() => { vi.advanceTimersByTime(1000); });
-    expect(icon.textContent).toBe("点它");
+    expect(icon.textContent).toContain("点它");
     expect(api.latestSc2Video).toHaveBeenCalledTimes(2);
     await act(async () => icon.click());
     expect(notify).toHaveBeenCalledWith("info", expect.stringContaining("无法获取最新视频"));
     expect(api.openUrl).toHaveBeenLastCalledWith("https://space.bilibili.com/32724316/video");
     vi.setSystemTime(new Date("2026-12-17T16:00:00Z"));
     act(() => { document.dispatchEvent(new Event("visibilitychange")); });
-    expect(icon.textContent).toBe("");
+    expect(icon.textContent).not.toContain("点它");
+  });
+
+  it("星标按钮仍指向 NeoBot 仓库", async () => {
+    act(() => root.render(<Support notify={notify} />));
+    const star = document.querySelector<HTMLButtonElement>(".support-author")!;
+    expect(star.textContent).toContain("添加星标支持作者");
+    await act(async () => star.click());
+    expect(api.openUrl).toHaveBeenCalledWith("https://github.com/SuperQuail/NeoBot/");
   });
 });

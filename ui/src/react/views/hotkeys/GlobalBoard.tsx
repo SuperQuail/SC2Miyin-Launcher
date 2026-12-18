@@ -45,7 +45,7 @@ export function GlobalBoard({
                 <span className="ct__cell-more">+{splitCombos(command.hotkey).length - 1}</span>
               )}
               {conflictIds.has(command.id) && (
-                <span className="ct__cell-flag" title="另一条全局热键用了同一个键">!</span>
+                <span className="ct__cell-flag" title="与另一条全局热键使用同一按键">!</span>
               )}
             </button>
           ) : (

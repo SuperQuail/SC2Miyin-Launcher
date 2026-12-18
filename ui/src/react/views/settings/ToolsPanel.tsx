@@ -142,7 +142,7 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
           </div>
         </div>
         <p className="tool__about">
-          启动器在后台使用 7-Zip 命令行处理压缩包。为避免影响 Windows 文件关联，已移除内置 7-Zip 文件管理器入口。
+          启动器在后台使用 7-Zip 命令行处理压缩包。
         </p>
       </article>
 
@@ -181,7 +181,7 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
           {tool.auto_failed && (
             <p className="tool__failed">
               上次自动安装失败{tool.auto_error ? "：" + tool.auto_error : ""}。
-              <strong>后续启动不会再自动尝试</strong>；如需安装，请点上方「安装」。
+              <strong>后续启动不再自动尝试</strong>；如需安装，请点击上方「安装」按钮。
             </p>
           )}
           {tool.installed && tool.path && (
@@ -232,7 +232,7 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
             {zip.ok
               ? "内置 7-Zip 当前可用，导入 7z / rar 压缩包不受影响。"
               : "内置 7-Zip 当前不可用：导入压缩包将在第一步失败。选择「修复」将重新释放一次。"}
-            以下为各存放位置的实际状态；反馈问题时附上整段内容即可。
+            以下为各存放位置的实际状态，反馈问题时请附上完整内容。
           </p>
           {zip.checks.map((line, index) => (
             <p key={index} className="sheet__text">

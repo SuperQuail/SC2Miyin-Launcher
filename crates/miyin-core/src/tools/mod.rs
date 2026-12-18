@@ -166,7 +166,7 @@ pub fn ensure(paths: &DataPaths, spec: &ToolSpec, settings: &NetworkSettings) ->
                 false,
                 Some(error.clone()),
                 Some(format!(
-                    "{} 安装失败，模组差异相关的功能暂时不可用（之后不再自动重试，可在「设置 → 可选工具」里手动重装）：{error}",
+                    "{} 安装失败，模组差异相关的功能暂时不可用（不再自动重试，可在「设置 → 可选工具」中手动重装）：{error}",
                     spec.name
                 )),
             );
@@ -194,7 +194,7 @@ pub fn ensure(paths: &DataPaths, spec: &ToolSpec, settings: &NetworkSettings) ->
                 false,
                 Some(text.clone()),
                 Some(format!(
-                    "{} 安装失败，模组差异相关的功能暂时不可用（之后不再自动重试，可在「设置 → 可选工具」里手动重装）：{text}",
+                    "{} 安装失败，模组差异相关的功能暂时不可用（不再自动重试，可在「设置 → 可选工具」中手动重装）：{text}",
                     spec.name
                 )),
             )
@@ -354,7 +354,7 @@ pub fn install(
     if !looks_like_pe(&staging) {
         let _ = std::fs::remove_file(&staging);
         return Err(Error::PackageRejected(
-            "下载到的不是可执行文件，可能被镜像或代理拦截了".to_string(),
+            "下载到的不是可执行文件，可能被镜像或代理拦截".to_string(),
         ));
     }
 

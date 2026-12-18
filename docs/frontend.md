@@ -16,7 +16,7 @@ ui/ide.html   → src/ide/main.tsx  开发者页（IDE 工作台 + #gallery 控�
 ui/src/
   api/        框架无关：bridge / types / markdown / art / format —— 不许 import react
   react/
-    app/      外壳、战役库、新手引导：AppShell / TopBar / Library / Guide / Dialogs / ContextMenu
+    app/      外壳、战役库：AppShell / TopBar / Library / Dialogs / ContextMenu
     state/    领域状态：useInstallation / useLibrary / useSaves / useUpdate / useTheme / …
     ui/       控件层（Button / Field / Sheet）—— 用户侧唯一的控件来源
     views/    页面：campaigns / custom / mods / settings / cheats / room
@@ -25,7 +25,7 @@ ui/src/
   styles/     tokens.css（设计令牌）+ base.css
 ```
 
-## 战役库与首次引导
+## 战役库
 
 顶栏的「战役库」使用 `?view=catalog`，转盘保留 `?view=wheel`。它只浏览随程序分发的作品目录。
 本地导入和启用仍由「战役」「自制战役」负责，玩家的安装清单由 `useLibrary` 管理。
@@ -38,9 +38,7 @@ ui/src/
   另有机翻版时保留 `translationUrl`。只在用户点击时复制对应的公开资源提取码。
 - `librarySearch.ts` 在本地建立索引。输入搜索词会重新查全库，再点左栏可缩小范围。
   搜索框监听 `input`，以兼容启动器右键粘贴时直接更新输入值的方式。
-- `StartupAnnouncements` 在用户关闭版本公告时才记录已读。自动更新弹窗优先，公告结束后再显示引导。
-  `Guide.tsx` 以实际控件为目标。完成后将 `miyin.guide.complete` 存入当前应用的本地存储，
-  「稍后再学」只关闭本次引导。本地存储不可用时仍能完成本次引导。
+- `StartupAnnouncements` 在用户关闭版本公告时才记录已读。自动更新弹窗优先。
 - `views/campaigns/Support.tsx` 按北京时间显示晚间提醒。点击时调用 `latest_sc2_video`，
   仅查询 UID 32724316 的公开投稿。无法查询时提示用户并转到该用户的投稿列表。
 

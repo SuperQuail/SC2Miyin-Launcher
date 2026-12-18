@@ -4,6 +4,7 @@ import { repository } from "../../../../package.json";
 import { formatBytes } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
+import { renderMarkdown } from "../../../api/markdown";
 import type { NetworkSettings, Staged, UpdateCheck, UpdateProgress } from "../../../api/types";
 import { Button } from "../../ui";
 
@@ -67,6 +68,7 @@ export function UpdatePanel(props: UpdatePanelProps) {
 
   const latest = check?.latest ?? null;
   const notes = latest?.notes?.trim() ?? "";
+  const notesHtml = renderMarkdown(notes);
   const percent = progress?.percent ?? 0;
   const hasPercent = progress?.percent != null;
 
@@ -97,6 +99,16 @@ export function UpdatePanel(props: UpdatePanelProps) {
     void api.openUrl(url).catch((error) => notify("error", errorText(error)));
   }
 
+  /** 更新说明里的链接交给系统浏览器打开，避免 WebView 自己跳走。 */
+  function onNotesClick(event: React.MouseEvent<HTMLDivElement>): void {
+    const anchor = (event.target as HTMLElement | null)?.closest("a");
+    if (!anchor) return;
+    event.preventDefault();
+    const href = anchor.getAttribute("href") ?? "";
+    if (!/^https?:\/\//i.test(href)) return;
+    void api.openUrl(href).catch((error) => notify("error", errorText(error)));
+  }
+
   return (
     <section ref={panelBox} className="panel">
       <header className="panel__head">
@@ -105,8 +117,8 @@ export function UpdatePanel(props: UpdatePanelProps) {
       </header>
 
       <p className="panel__note">
-        启动时会<strong>自动检查</strong>一次启动器更新。发现新版后，右上角会显示下载标记。
-        自动模式下，代理连接失败时会再尝试一次直连。
+        启动时<strong>自动检查</strong>一次启动器更新。发现新版本后，右上角显示下载标记。
+        自动模式下，代理连接失败时会尝试直连。
       </p>
 
       <div className="row">
@@ -125,8 +137,12 @@ export function UpdatePanel(props: UpdatePanelProps) {
             <span className="release__date">{latest.published_at.slice(0, 10)}</span>
           </div>
 
-          {notes && (
-            <div className={"release__notes" + (showNotes ? "" : " release__notes--folded")}>{notes}</div>
+          {notesHtml && (
+            <div
+              className={"markdown release__notes" + (showNotes ? "" : " release__notes--folded")}
+              onClick={onNotesClick}
+              dangerouslySetInnerHTML={{ __html: notesHtml }}
+            />
           )}
           {notes.length > 160 && (
             <Button onClick={() => setShowNotes((value) => !value)}>

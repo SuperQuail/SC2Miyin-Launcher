@@ -105,7 +105,7 @@ pub(super) fn read_declarations(
         issues.push(HealthIssue::warning(
             "MULTIPLE_METADATA",
             format!(
-                "包内有 {} 份元数据，已按最浅的那份（{}）解析",
+                "包内存在 {} 份元数据，已按最浅的一份（{}）解析",
                 ccm_candidates.len(),
                 ccm_candidates[0].relative.display()
             ),
@@ -192,7 +192,7 @@ pub(super) fn read_declarations(
                                 "该包使用了更新的扩展格式（v{format}），当前启动器只支持到 v{MIYIN_FORMAT_VERSION}"
                             ),
                         )
-                        .with_hint("请升级弥音启动器后再导入"),
+                        .with_hint("请升级弥音启动器后导入"),
                     );
                     }
 
@@ -210,7 +210,7 @@ pub(super) fn read_declarations(
                         "BAD_METADATA_JSON",
                         format!("metadata.json 解析失败：{error}"),
                     )
-                    .with_hint("将退回使用压缩包文件名作为战役名"),
+                    .with_hint("将改用压缩包文件名作为战役名"),
                 ),
             }
         }
@@ -245,7 +245,7 @@ pub(super) fn read_declarations(
                 "NO_METADATA",
                 "包内没有 metadata.txt / metadata.json，将按无元数据包安装",
             )
-            .with_hint("仍然可以安装，但启动器无法显示作者与版本信息"),
+            .with_hint("仍可安装，但启动器无法显示作者与版本信息"),
         );
     }
 

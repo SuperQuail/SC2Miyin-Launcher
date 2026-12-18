@@ -81,8 +81,8 @@ describe("首页投稿提醒定时器开关", () => {
     expect(input.checked).toBe(true);
     const section = input.closest("section")?.textContent ?? "";
     expect(section).toContain("18:01");
-    expect(section).toContain("不会点赞");
-    expect(section).toContain("无法连接到目标服务器");
+    expect(section).toContain("后台定时查询");
+    expect(section).toContain("关闭后不再自动查询");
     await act(async () => input.click());
     expect(input.checked).toBe(false);
     expect(localStorage.getItem("miyin.supportTimer")).toBe("0");

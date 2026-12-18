@@ -155,7 +155,7 @@ fn place(target: &PayloadTarget, placement: &Placement) -> ConventionPlacement {
         None => ConventionPlacement {
             target: None,
             recognized: false,
-            why: "这套约定下它不进游戏目录".to_string(),
+            why: "该约定下不会装入游戏目录".to_string(),
         },
     }
 }
@@ -166,20 +166,18 @@ fn summarize(files: &[CompatFile], slot: Option<&str>, campaign: &CampaignType) 
 
     let mut warnings = Vec::new();
     match slot {
-        None => {
-            warnings.push("认不出这个包属于哪部战役：两套落点都只是按默认规则算出来的".to_string())
-        }
+        None => warnings.push("无法识别该包所属战役：两套落点均按默认规则推导".to_string()),
         // 这正是两套结果的差别所在：官方改版被枢纽当成自制战役
         Some(found) if !campaign.is_custom() => warnings.push(format!(
-            "这个包声明成 {found}：枢纽那套不看声明，会把它当自制战役装进 Maps/CustomCampaigns/"
+            "该包声明为 {found}：星际枢纽约定忽略声明，会将其作为自制战役装入 Maps/CustomCampaigns/"
         )),
         Some(_) => {}
     }
     if count(|file| !file.ours.recognized) > 0 {
-        warnings.push("按我们的约定有文件落在游戏扫描不到的目录里".to_string());
+        warnings.push("按本启动器约定，有文件落在游戏无法扫描的目录中".to_string());
     }
     if count(|file| !file.nexus.recognized) > 0 {
-        warnings.push("按枢纽的约定有文件落在游戏扫描不到的目录里".to_string());
+        warnings.push("按星际枢纽约定，有文件落在游戏无法扫描的目录中".to_string());
     }
 
     CompatSummary {
@@ -225,20 +223,20 @@ fn why(
     if !recognized {
         return match target {
             Some(path) => {
-                format!("{path} 不在游戏扫描的目录里（Maps/Campaign、Maps/CustomCampaigns、Mods）")
+                format!("{path} 不在游戏扫描的目录中（Maps/Campaign、Maps/CustomCampaigns、Mods）")
             }
-            None => "这套约定下它不进游戏目录".to_string(),
+            None => "该约定下不会装入游戏目录".to_string(),
         };
     }
     if recognized != other_recognized {
         return if other_recognized {
-            "我们的约定认它，枢纽那套不认".to_string()
+            "本启动器约定可识别，星际枢纽约定不可识别".to_string()
         } else {
-            "枢纽那套认它，我们的约定不认".to_string()
+            "星际枢纽约定可识别，本启动器约定不可识别".to_string()
         };
     }
     if target != other {
-        return "两套约定的落点不同，但都在游戏扫描的目录里".to_string();
+        return "两套约定的落点不同，但均位于游戏扫描的目录中".to_string();
     }
     String::new()
 }
@@ -357,7 +355,7 @@ mod tests {
             Some("Maps/CustomCampaigns/示例/paiur01.SC2Map")
         );
         assert!(map.ours.recognized && map.nexus.recognized);
-        assert_eq!(map.ours.why, "两套约定的落点不同，但都在游戏扫描的目录里");
+        assert_eq!(map.ours.why, "两套约定的落点不同，但均位于游戏扫描的目录中");
 
         let module = &report.files[1];
         assert_eq!(module.ours.target.as_deref(), Some("Mods/X.SC2Mod"));
@@ -369,7 +367,7 @@ mod tests {
                 .summary
                 .warnings
                 .iter()
-                .any(|warning| warning.contains("枢纽那套不看声明")),
+                .any(|warning| warning.contains("星际枢纽约定忽略声明")),
             "官方改版被枢纽当自制战役，必须提一句：{:?}",
             report.summary.warnings
         );
@@ -408,7 +406,7 @@ mod tests {
         assert_eq!(file.ours.target, file.nexus.target, "镜像载荷两套落点相同");
         assert!(!file.ours.recognized && !file.nexus.recognized);
         assert!(
-            file.ours.why.contains("不在游戏扫描的目录里"),
+            file.ours.why.contains("不在游戏扫描的目录中"),
             "{}",
             file.ours.why
         );
@@ -427,7 +425,7 @@ mod tests {
         assert_eq!(report.slot, None);
         assert_eq!(report.files.len(), 1);
         assert!(
-            report.summary.warnings[0].contains("认不出"),
+            report.summary.warnings[0].contains("无法识别"),
             "{:?}",
             report.summary.warnings
         );
@@ -460,7 +458,7 @@ mod tests {
             &inspection(CampaignType::Wol, vec![mirror("Maps/maps/x.SC2Map")]),
             "示例",
         );
-        assert!(stray.files[0].ours.why.contains("不在游戏扫描的目录里"));
+        assert!(stray.files[0].ours.why.contains("不在游戏扫描的目录中"));
 
         let same = analyze(
             &inspection(CampaignType::Custom, vec![map("a.SC2Map")]),

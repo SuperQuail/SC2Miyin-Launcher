@@ -81,7 +81,7 @@ pub fn sync_with(
         if let ModSource::Campaign { slot, variant, .. } = &record.source
             && active.get(slot) != Some(variant)
         {
-            return Some(format!("它跟着的战役「{slot}」这一版没启用"));
+            return Some(format!("其所属战役「{slot}」的该版本未启用"));
         }
         None
     }
@@ -127,7 +127,7 @@ pub fn sync_with(
 
         if let Some(previous) = taken.insert(name.clone(), record.name.clone()) {
             warnings.push(format!(
-                "「{previous}」和「{}」都要铺成 Mods/{name}，后者会盖掉前者 —— 建议停用其中一个",
+                "「{previous}」与「{}」均需写入 Mods/{name}，后者会覆盖前者，建议停用其中一个",
                 record.name
             ));
         }
@@ -168,7 +168,7 @@ pub fn sync_with(
             && record.enabled
             && reason != "停用"
         {
-            warnings.push(format!("「{}」这次没铺：{reason}", record.name));
+            warnings.push(format!("「{}」本次未写入：{reason}", record.name));
         }
     }
 

@@ -93,7 +93,7 @@ pub fn export(
     mut on_progress: impl FnMut(usize, usize),
 ) -> Result<ExportReport> {
     if files.is_empty() {
-        return Err(Error::PackageRejected("一个都没勾".to_string()));
+        return Err(Error::PackageRejected("未选择任何内容".to_string()));
     }
 
     // 先铺进暂存目录，最后交给 7-Zip 压一次（见 crate::archive）。

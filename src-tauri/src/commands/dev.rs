@@ -48,7 +48,7 @@ pub(crate) fn list_installed_campaigns(
 #[tauri::command(async)]
 pub(crate) fn dev_pick_export_path(default_name: String) -> Option<String> {
     rfd::FileDialog::new()
-        .set_title("导出到哪里")
+        .set_title("选择导出位置")
         .set_file_name(&default_name)
         .add_filter("压缩包", &["zip"])
         .save_file()
@@ -59,8 +59,8 @@ pub(crate) fn dev_pick_export_path(default_name: String) -> Option<String> {
 #[tauri::command(async)]
 pub(crate) fn dev_pick_doc(kind: String) -> Option<String> {
     let (title, extensions): (&str, &[&str]) = match kind.as_str() {
-        "cover" => ("选一张封面图", &["png", "jpg", "jpeg", "webp", "gif"]),
-        _ => ("选一份说明书（PDF）", &["pdf"]),
+        "cover" => ("选择封面图", &["png", "jpg", "jpeg", "webp", "gif"]),
+        _ => ("选择说明书（PDF）", &["pdf"]),
     };
     rfd::FileDialog::new()
         .set_title(title)

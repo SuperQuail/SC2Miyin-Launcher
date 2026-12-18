@@ -158,7 +158,7 @@ export function SavesView({
         {shown.length === 0 ? (
           <p className="rounded-lg border border-[color-mix(in_srgb,var(--outline)_45%,transparent)] bg-surface p-5 text-[13px] text-muted">
             {saves.length === 0
-              ? "未找到存档。请先在游戏中保存一次，或确认当前 Windows 账户的「文档」目录位置。"
+              ? "未找到存档。请在游戏中保存一次，或确认当前 Windows 账户的「文档」目录位置。"
               : "当前筛选下没有存档。"}
           </p>
         ) : (
@@ -189,8 +189,8 @@ export function SavesView({
 
 
       <p className="saves__foot">
-        按战役分组依据存档文件名识别（如「虚空之遗 …」「LotV …」）。无法识别的归入「未归类」。
-        存档组管理（备份 / 切换 / 修改归属）在设置页的「存档」卡片里。
+        分组依据存档文件名识别（如「虚空之遗 …」「LotV …」），无法识别的归入「未归类」。
+        存档组管理（备份 / 切换 / 修改归属）位于设置页的「存档」卡片。
       </p>
     </div>
   );

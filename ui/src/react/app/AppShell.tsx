@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, type ComponentType } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, type ComponentType } from "react";
 
 import { BACKDROP } from "../../api/art";
 import { api } from "../../api/bridge";
@@ -23,7 +23,6 @@ import { SettingsView, type SettingsViewProps } from "../views/settings/Settings
 import { UpdateNotice } from "../views/update/UpdateNotice";
 import { WheelView } from "../views/wheel/WheelView";
 import { Library } from "./Library";
-import { Guide } from "./Guide";
 import { reportMountWarnings } from "./boot";
 import { ContextMenu } from "./ContextMenu";
 import { Dialogs } from "./Dialogs";
@@ -194,6 +193,10 @@ export function AppShell() {
   };
 
   const view = app.nav.view;
+  const content = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (content.current) content.current.scrollTop = 0;
+  }, [view]);
   const pauseStartup = Boolean(
     app.merge.status || app.library.pendingConflict || app.nav.cheatsOpen ||
     app.update.updateNoticeVisible || app.update.showRestartPrompt ||
@@ -213,14 +216,14 @@ export function AppShell() {
           <div className="dropzone__card">
             <div className="dropzone__title">松开即可导入</div>
             <div className="dropzone__text">
-              支持 zip / 7z / rar / tar。启动器会尝试自动判断所属战役；
-              无法识别时将提示选择。
+              支持 zip / 7z / rar / tar。启动器将自动判断所属战役，
+              无法识别时提示选择。
             </div>
           </div>
         </div>
       )}
 
-      <main className="content">
+      <main className="content" ref={content}>
         {PreviewView ? (
           <Suspense fallback={null}>
             <PreviewView />
@@ -340,9 +343,7 @@ export function AppShell() {
 
       <Dialogs preview={hasPreview} />
       {!hasPreview && !app.loading && (
-        <StartupAnnouncements paused={pauseStartup} notify={app.notify}>
-          <Guide paused={pauseStartup} view={view} go={app.nav.setView} />
-        </StartupAnnouncements>
+        <StartupAnnouncements paused={pauseStartup} notify={app.notify} />
       )}
     </div>
   );

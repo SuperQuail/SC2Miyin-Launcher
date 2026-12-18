@@ -169,7 +169,7 @@ pub fn apply(
 fn build_script(staged: &Staged, current_exe: &Path) -> Result<String> {
     let install_dir = current_exe
         .parent()
-        .ok_or_else(|| Error::PackageRejected("拿不到程序所在目录".to_string()))?;
+        .ok_or_else(|| Error::PackageRejected("无法获取程序所在目录".to_string()))?;
 
     let mut lines = vec![
         "@echo off".to_string(),

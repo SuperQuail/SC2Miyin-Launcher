@@ -42,7 +42,7 @@ export function CommandEditor({
     return (
       <div className="ct__editor-panel">
         <span className="ct__editor-title">命令编辑</span>
-        <span className="ct__editor-empty">选择一个命令，在这里修改按键、添加按键或设置快捷施法。</span>
+        <span className="ct__editor-empty">选择一个命令后可修改按键、添加按键或设置快捷施法。</span>
       </div>
     );
   }
@@ -64,7 +64,7 @@ export function CommandEditor({
               <button
                 className="ct__key-hit"
                 type="button"
-                title="点击重新设定这个按键"
+                title="重新设定此按键"
                 onClick={() => onEditKey(index)}
               >
                 <KeyCaps combo={combo} />
@@ -72,8 +72,8 @@ export function CommandEditor({
               <button
                 className="ct__key-remove"
                 type="button"
-                title="删除这个按键"
-                aria-label="删除这个按键"
+                title="删除此按键"
+                aria-label="删除此按键"
                 onClick={() => onRemove(combo)}
               >
                 <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

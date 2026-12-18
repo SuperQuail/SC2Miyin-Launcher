@@ -44,7 +44,7 @@ export const modDemo = {
       identical: false,
       files: [],
       semantic: [],
-      semantic_note: "演示模式不做对比",
+      semantic_note: "演示模式不提供对比内容",
     } as ModComparison),
   setModEnabled: () => delay([] as string[]),
 } satisfies Partial<LauncherApi>;

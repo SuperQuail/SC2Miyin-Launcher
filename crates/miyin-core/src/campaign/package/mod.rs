@@ -105,8 +105,8 @@ fn inspect_source_with(
             return Ok(unusable(
                 path,
                 "NOT_AN_ARCHIVE",
-                format!("读不了这个压缩包：{error}"),
-                "请确认文件完整；实在读不了就解压后重新打成 zip",
+                format!("无法读取该压缩包：{error}"),
+                "请确认文件完整；若仍无法读取，请解压后重新打包为 zip",
             ));
         }
     };
@@ -261,13 +261,13 @@ fn password_needed(path: &Path, error: &Error) -> PackageInspection {
             path,
             "PASSWORD_REQUIRED",
             message.clone(),
-            "请输入包作者提供的密码；忘了密码只能请作者重新打包",
+            "请输入包作者提供的密码；密码遗失需由包作者重新打包",
         ),
         _ => unusable(
             path,
             "PASSWORD_WRONG",
-            "压缩包密码不对，请重新输入".to_string(),
-            "确认密码是否抄错（注意大小写）；多次失败也可能是包已损坏",
+            "压缩包密码不正确，请重新输入".to_string(),
+            "请确认密码是否输入有误（注意大小写）；多次失败也可能是包已损坏",
         ),
     };
     result.needs_password = true;
@@ -466,9 +466,7 @@ fn scan_entries(archive: &contents::Contents) -> (Vec<Entry>, u64, Vec<HealthIss
                 "TOO_MANY_ENTRIES",
                 format!("压缩包条目很多（{} 个），仍会照常安装", entries.len()),
             )
-            .with_hint(
-                "导入与启用会比较慢；如果这不是有意的整包，检查包里是否混进了缓存或临时文件",
-            ),
+            .with_hint("导入与启用会较慢；若并非有意整包导入，请检查包内是否混入缓存或临时文件"),
         );
     }
 
@@ -602,7 +600,7 @@ fn check_duplicate_targets(payloads: &[Payload], issues: &mut Vec<HealthIssue>) 
                         first, payload.source
                     ),
                 )
-                .with_hint("请让包作者确认这两个文件是否重名；或手动删除其中一个后重新导入"),
+                .with_hint("请由包作者确认这两个文件是否重名，或手动删除其中一个后重新导入"),
             ),
             None => {
                 seen.insert(key, payload.source.as_str());
@@ -691,7 +689,7 @@ fn resolve_declared_mods(
                     "MOD_MISSING",
                     format!("元数据声明依赖模组「{key}」，但包里没有它"),
                 )
-                .with_hint("请确认模组打在包里，或者改掉元数据里的 mods"),
+                .with_hint("请确认模组已包含在包内，或修改元数据中的 mods"),
             );
         }
     }
@@ -745,7 +743,7 @@ fn resolve_dir_name(
                 "UNUSABLE_TITLE",
                 format!("元数据中的名称无法用作目录名（{raw_name}），已改用压缩包文件名"),
             )
-            .with_hint("请确认这个包是否被损坏或被恶意构造"),
+            .with_hint("请确认该包是否损坏或被恶意构造"),
         );
     }
 

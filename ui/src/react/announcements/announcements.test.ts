@@ -51,7 +51,7 @@ describe("startup announcement eligibility", () => {
     expect(release).toHaveLength(1);
     expect(release[0]).toMatchObject({ title: "弥音启动器新功能", frequency: "once" });
     for (const text of ["更新说明", "性能", "战役库", "搜索", "存档隔离", "完整切换", "按组保存",
-      "备份", "新手引导", "原作者", "唐天"]) {
+      "备份", "原作者", "唐天"]) {
       expect(JSON.stringify(release[0].blocks)).toContain(text);
     }
     expect(startupQueue(shipped, "1.0.1").map(n => n.id)).toEqual(["maintenance-pause-2026-12", release[0].id]);

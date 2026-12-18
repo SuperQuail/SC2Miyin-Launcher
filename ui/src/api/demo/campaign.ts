@@ -88,8 +88,8 @@ const lockedInspection: PackageInspection = {
     {
       code: "PASSWORD_REQUIRED",
       level: "broken",
-      message: "这个压缩包有密码，请输入密码后再导入",
-      hint: "请输入包作者提供的密码；忘了密码只能请作者重新打包",
+      message: "该压缩包已加密，输入密码后可导入",
+      hint: "请输入包作者提供的密码；密码遗失时需联系作者重新打包",
     },
   ],
 };
@@ -145,19 +145,19 @@ function demoLibraryMods(): LibraryMod[] {
     slot_name: "独立模组",
     variant_id: "",
     variant_name: "",
-    path: "手搓单位包",
-    name: "手搓单位包",
+    path: "自建单位包",
+    name: "自建单位包",
     mounted: false,
     in_game: false,
     parts: 3,
     origin: "standalone",
     required: false,
-    standalone_id: "手搓单位包",
-    modid: "手搓单位包",
+    standalone_id: "自建单位包",
+    modid: "自建单位包",
     version: "1.0",
-    folder: "手搓单位包",
+    folder: "自建单位包",
     kind: "folder",
-    mod_record_id: "手搓单位包",
+    mod_record_id: "自建单位包",
     source_kind: "library",
   });
   return rows;
@@ -279,7 +279,7 @@ const demoScnexus: ScnexusCampaign[] = [
     name: "自由之翼：星际复刻",
     author: "星际枢纽社区",
     version: "1.3.0",
-    description: "在星际枢纽里安装的标准战役包。",
+    description: "在星际枢纽中安装的标准战役包。",
     campaign: "wol",
     source: "library",
     path: "D:\\Game\\BLZ\\StarCraft II\\SCNexusCampaign\\自由之翼：星际复刻",
@@ -324,9 +324,9 @@ function demoExportLosses(slot: string, mergePatches: boolean): ExportLoss[] {
     {
       kind: "mounted_mods",
       label: "模组的勾选配置",
-      detail: "星际枢纽按它自己的规则挂载模组，不保存这份配置。",
+      detail: "星际枢纽按其自身规则挂载模组，不保存该配置。",
     },
-    { kind: "cover", label: "包内封面图", detail: "星际枢纽的元数据没有封面字段。" },
+    { kind: "cover", label: "包内封面图", detail: "星际枢纽的元数据不含封面字段。" },
   ];
   if (slot === "custom") {
     losses.unshift({
@@ -339,7 +339,7 @@ function demoExportLosses(slot: string, mergePatches: boolean): ExportLoss[] {
     losses.push({
       kind: "patch",
       label: "已启用的补丁",
-      detail: "没有勾选「包含补丁」，补丁不会合并进导出包。",
+      detail: "未勾选「包含补丁」，补丁不会合并进导出包。",
     });
   }
   return losses;
@@ -520,7 +520,7 @@ export const campaignDemo = {
     delay(
       (() => {
         const index = demoScnexus.findIndex((item) => item.id === id);
-        if (index < 0) throw new Error("这个星际枢纽战役已经不在列表里了");
+        if (index < 0) throw new Error("该星际枢纽战役已不在列表中");
         const [found] = demoScnexus.splice(index, 1);
         // 和后端一致：落点按 campaign 字段定，CCM 条目也归到对应官方资料片
         const slot = found.campaign;
@@ -585,7 +585,7 @@ export const campaignDemo = {
             return found;
           }
         }
-        throw new Error("找不到这个版本");
+        throw new Error("未找到该版本");
       })(),
     ),
   variantMaps: (_slot, _variantId) => delay(demoMaps()),
@@ -622,7 +622,7 @@ export const campaignDemo = {
     ),
   launchGameWithMap: async (_slot, _variantId, map) => ({
     map,
-    guidance: "（演示模式）已经交给星际争霸，正在加载这张地图。",
+    guidance: "（演示模式）已交给星际争霸，正在加载该地图。",
   }),
   openCompanion: (campaignId, variantId) => {
     const key = companionKey(campaignId, variantId);
@@ -656,7 +656,7 @@ export const campaignDemo = {
     delay({
       editor: "D:\\Game\\BLZ\\StarCraft II\\Support64\\SC2Editor_x64.exe",
       map,
-      guidance: "编辑器已打开这张地图，按 Ctrl+F9（菜单「测试文档」）就能进入游戏。",
+      guidance: "编辑器已打开该地图；按 Ctrl+F9（菜单「测试文档」）可进入游戏。",
     }),
   variantDoc: () => delay(null),
   listLibraryMods: () => delay(demoLibraryMods()),

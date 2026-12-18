@@ -11,15 +11,15 @@
 }
 .content:has(.atlas) { padding-bottom: 24px; }
 [data-theme=dark] .atlas { --atlas-ink: #bed6ff; }
-.atlas > .card, .tour.card {
+.atlas > .card {
   background: var(--surface-1);
   overflow: auto;
   overflow-wrap: anywhere;
   min-width: 0;
 }
 .atlas aside { padding: var(--atlas-pad) 10px; }
-.atlas h3, .atlas h2, .tour h3 { margin: 0; }
-.atlas h3, .atlas small, .tour small {
+.atlas h3, .atlas h2 { margin: 0; }
+.atlas h3, .atlas small {
   color: var(--on-surface-variant);
   font-size: 13px;
 }
@@ -131,7 +131,7 @@
 .atlas-cover h2 { font-size: clamp(19px, 1.9vw, 27px); line-height: 1.4; margin: 6px 0; }
 .atlas-info { padding: clamp(18px, 2vw, 30px); user-select: text; }
 .atlas-info h3 { font-size: 15px; color: var(--on-surface); margin-bottom: 11px; }
-.atlas-info p, .tour p { margin: 0 0 13px; font-size: 14px; line-height: 1.85; white-space: pre-line; }
+.atlas-info p { margin: 0 0 13px; font-size: 14px; line-height: 1.85; white-space: pre-line; }
 .atlas-info .atlas-note {
   padding: 9px 12px;
   border-radius: var(--radius-sm);
@@ -155,19 +155,8 @@
   text-align: center; padding: 36px 12px; color: var(--on-surface-variant);
 }
 .atlas-empty img { width: min(150px, 65%); margin-bottom: 16px; }
-.atlas button:focus-visible, .tour button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.atlas button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-.tour.card {
-  position: fixed; bottom: 20px; right: 20px; z-index: 9; width: min(345px, 85vw);
-  padding: 18px; box-shadow: 0 8px 36px #10245140; border-top: 4px solid var(--accent);
-}
-.tour h3 { margin: 8px 0; }
-.tour div { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
-.tour-target { outline: 3px solid #ffb329 !important; outline-offset: 3px; scroll-margin: 10px; }
-.tour-start.card { top: 70px; bottom: auto; }
-.app:has(.atlas) .tour.card { left: 20px; right: auto; }
-.atlas-search:has(.tour-target) { outline: 3px solid #ffb329; outline-offset: 3px; }
-.atlas-search input.tour-target { outline: 0 !important; }
 @media (max-width: 1070px) {
   .atlas kbd { display: none; }
 }

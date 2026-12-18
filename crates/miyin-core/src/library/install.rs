@@ -229,7 +229,7 @@ impl Manifest {
         };
         broken.map(|why| {
             format!(
-                "安装记录损坏，已按空清单处理：游戏目录里由启动器放的文件可能暂时没人认领（{why}）。原文件：{}",
+                "安装记录损坏，已按空清单处理：游戏目录中由启动器放置的文件可能暂时无人认领（{why}）。原文件：{}",
                 path.display()
             )
         })
@@ -531,7 +531,7 @@ impl Manifest {
         match resolve(installation, &item.target) {
             Ok(path) if path.exists() => Ok(Some(path)),
             _ => Err(Error::ManifestMismatch(format!(
-                "记着「{}」装进了游戏目录，可那里没有它（被删了？或被别的启动器改过）",
+                "安装记录中「{}」已装入游戏目录，但该目录中没有对应文件（可能已被删除或被其他启动器修改）",
                 item.target
             ))),
         }

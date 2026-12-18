@@ -423,7 +423,7 @@ pub(crate) fn open_map_in_editor(
     let mut guidance = match stale {
         // 账实对不上：库里那份在游戏目录之外，得说清楚为什么可能打不开
         Some(reason) => format!(
-            "{reason}。已改用战役库中的副本打开。该副本位于游戏目录之外，可能无法打开；请到战役页重新启用此版本以修复。"
+            "{reason}。已改用战役库中的副本打开。该副本位于游戏目录之外，可能无法打开；请在战役页重新启用该版本以修复。"
         ),
         None if switched => "编辑器已打开此地图。按 Ctrl+F9（菜单「测试文档」）开始游戏。注意：该地图此前不在游戏目录中，因此已安装其所属版本；当前启用的战役已随之变更。".to_string(),
         None => "编辑器已打开此地图。按 Ctrl+F9（菜单「测试文档」）开始游戏。".to_string(),
@@ -606,7 +606,7 @@ pub(crate) fn launch_game(slot: Option<String>, state: State<'_, AppState>) -> R
         miyin_core::library::activation::incomplete_installation(&state.library, &installation);
     if !missing.is_empty() {
         return Err(format!(
-            "游戏目录里的战役文件不完整，请到对应战役页重新启用：\n{}",
+            "游戏目录中的战役文件不完整，请在对应战役页重新启用：\n{}",
             missing.join("\n")
         ));
     }
@@ -674,7 +674,7 @@ pub(crate) fn launch_game_with_map(
     let mut guidance = match stale {
         // 账实对不上：库里那份在游戏目录之外，星际争霸多半加载不了
         Some(reason) => format!(
-            "{reason}。已改用战役库中的副本启动。该副本位于游戏目录之外，星际争霸 II 可能无法加载；请到战役页重新启用此版本以修复。"
+            "{reason}。已改用战役库中的副本启动。该副本位于游戏目录之外，星际争霸 II 可能无法加载；请在战役页重新启用该版本以修复。"
         ),
         None => "已交给星际争霸 II，正在加载地图。".to_string(),
     };

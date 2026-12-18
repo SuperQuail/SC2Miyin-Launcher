@@ -150,7 +150,7 @@ pub(crate) fn edit_mod(
     let id = match record_id {
         Some(id) => id,
         None => {
-            let identity = identity.ok_or_else(|| "不知道该改哪个模组".to_string())?;
+            let identity = identity.ok_or_else(|| "未指定要修改的模组".to_string())?;
             let kind = if identity.kind == "file" {
                 mods::ModKind::File
             } else {

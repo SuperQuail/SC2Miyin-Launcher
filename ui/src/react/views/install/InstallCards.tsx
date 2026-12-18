@@ -134,7 +134,7 @@ export function SingleCard({
             <Field
               label={inspection.kind === "patch" ? "补丁名称" : "战役名称"}
               row
-              hint="导入后显示的名字，可修改"
+              hint="导入后显示的名称，可修改"
             >
               <input
                 type="text"
@@ -294,7 +294,7 @@ export function BatchRow({
         )}
 
         {inspection?.needs_password && (
-          <span className="install__row-bad">✗ 该包已加密，请先输入密码</span>
+          <span className="install__row-bad">✗ 该包已加密，需输入密码</span>
         )}
 
         {row.state === "ok" && <span className="install__row-good">✓ 已导入</span>}

@@ -118,7 +118,7 @@ export function useSaves(options: SavesOptions): SavesApi {
           );
           await refreshLibrary();
           await refreshInstalled();
-          notify("success", "已加入战役库，原目录未改动；可在战役列表中查看");
+          notify("success", "已加入战役库，可在战役列表中查看");
         } catch (error) {
           notify("error", errorText(error));
         }
@@ -154,11 +154,11 @@ export function useSaves(options: SavesOptions): SavesApi {
           // 还没有存档时后端不会收「原版」（没东西可收），别顺着话术说已经收好了。
           // 走助手重放时拿不到 state，就退回一句不带结论的话
           const message = !enabled
-            ? "存档隔离已关闭，已有分组保留"
+            ? "存档隔离已关闭，已有存档组保留"
             : state === undefined
               ? "存档隔离已开启。"
               : state.active
-                ? "存档隔离已开启。当前进度已保存为「原版」分组。"
+                ? "存档隔离已开启。当前进度已保存为「原版」存档组。"
                 : "存档隔离已开启。暂无存档，请从战役页启动游戏。";
           notify("success", message);
         } catch (error) {

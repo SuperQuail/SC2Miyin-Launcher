@@ -168,7 +168,7 @@ export function CampaignTabView({
         <div className="ct__title-group">
           <h2 className="ct__title">{tab.label}</h2>
           <span className="ct__sub">
-            {tab.loading ? "读取中" : tab.units.length + " 个单位"} · 选择命令后在中间修改按键
+            {tab.loading ? "读取中" : tab.units.length + " 个单位"} · 选择命令后在中间编辑区修改按键
           </span>
         </div>
         <input
@@ -263,7 +263,7 @@ export function CampaignTabView({
                         <button
                           className="ct__key-hit"
                           type="button"
-                          title="点击重新设定这个按键"
+                          title="重新设定此按键"
                           onClick={() => edit("replace", index)}
                         >
                           <KeyCaps combo={combo} />
@@ -271,8 +271,8 @@ export function CampaignTabView({
                         <button
                           className="ct__key-remove"
                           type="button"
-                          title="删除这个按键"
-                          aria-label="删除这个按键"
+                          title="删除此按键"
+                          aria-label="删除此按键"
                           onClick={() => {
                             const remaining = selectedCombos.filter((item) => item !== combo);
                             onDraft(unit.id, selectedCommand.button, joinCombos(remaining));
@@ -313,7 +313,7 @@ export function CampaignTabView({
               </>
             ) : (
               <span className="ct__editor-empty">
-                选择一个命令，在这里改键、添加按键或设置快捷施法。
+                选择一个命令后可修改按键、添加按键或设置快捷施法。
               </span>
             )}
           </div>

@@ -46,7 +46,9 @@ pub fn export_many(data: &Path, ids: &[String], target: &Path) -> Result<usize> 
     let records: Vec<StandaloneMod> = ids.iter().filter_map(|id| get(data, id)).collect();
 
     if records.is_empty() {
-        return Err(Error::PackageRejected("选中的模组都不在库里".to_string()));
+        return Err(Error::PackageRejected(
+            "选中的模组均不在模组库中".to_string(),
+        ));
     }
 
     // 用第一个的名字当顶层目录 —— 同 modid 的多个版本本来就是一家人
@@ -56,7 +58,7 @@ pub fn export_many(data: &Path, ids: &[String], target: &Path) -> Result<usize> 
     let staging = Staging::new()?;
 
     // 索引
-    let mut index = String::from("# 这个模组包里带了以下版本\n");
+    let mut index = String::from("# 该模组包包含以下版本\n");
     if let Some(modid) = records[0].modid.as_deref() {
         index.push_str(&format!("modid={modid}\n"));
     }
@@ -92,7 +94,7 @@ pub fn export_many(data: &Path, ids: &[String], target: &Path) -> Result<usize> 
 
     if written == 0 {
         let _ = std::fs::remove_file(target);
-        return Err(Error::PackageRejected("选中的版本目录都是空的".to_string()));
+        return Err(Error::PackageRejected("选中的版本目录均为空".to_string()));
     }
 
     Ok(written)

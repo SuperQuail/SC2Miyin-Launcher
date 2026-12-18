@@ -53,7 +53,7 @@ fn launcher_of(
         .find(|variant| variant.id == variant_id)
         .ok_or_else(|| "未找到此版本".to_string())?;
     if slot.active.as_deref() != Some(variant_id) {
-        return Err("请先启用该版本，再打开自定义启动器".to_string());
+        return Err("请先启用该版本后再打开自定义启动器".to_string());
     }
     let root = state.library.slot_dir(campaign_id).join(variant_id);
     // 版本目录里的 metadata.json 只有指针（version / manifest），exe 与 title 是**导入时**
@@ -61,7 +61,7 @@ fn launcher_of(
     let mut extension = miyin_core::companion::read_extension(&root)
         .map_err(|error| error.to_string())?
         .or_else(|| variant.companion.clone())
-        .ok_or_else(|| "这个版本没有自带自定义启动器".to_string())?;
+        .ok_or_else(|| "该版本没有自带自定义启动器".to_string())?;
     if let Some(indexed) = &variant.companion {
         if extension.exe.is_none() {
             extension.exe = indexed.exe.clone();
@@ -76,11 +76,11 @@ fn launcher_of(
     let relative = extension
         .exe
         .as_deref()
-        .ok_or_else(|| "这个版本没有自带 exe 式自定义启动器".to_string())?;
+        .ok_or_else(|| "该版本没有自带 exe 式自定义启动器".to_string())?;
     let path = miyin_core::safety::ensure_within(&root, &root.join(relative))
         .map_err(|error| format!("启动器路径无效：{error}"))?;
     if !path.is_file() {
-        return Err(format!("找不到启动器：{}", path.display()));
+        return Err(format!("未找到启动器：{}", path.display()));
     }
     let title = extension
         .title
@@ -199,8 +199,8 @@ fn open_native_panel(
     // 窗口是异步建出来的：句柄要等一会儿，立刻取会报 the underlying handle is not available
     std::thread::spawn(move || {
         let Some(host) = wait_handle(&window) else {
-            eprintln!("[miyin] 托管窗口：等不到窗口句柄");
-            let _ = app.emit_to(LABEL, "native://failed", "托管窗口没有建出来".to_string());
+            eprintln!("[miyin] 托管窗口：未取得窗口句柄");
+            let _ = app.emit_to(LABEL, "native://failed", "托管窗口未能创建".to_string());
             return;
         };
         eprintln!("[miyin] 托管窗口：句柄 {host:x}");
@@ -270,7 +270,7 @@ fn prepare_launch(
         let path = root.join(&config.file);
         match miyin_core::safety::ensure_within(root, &path) {
             Ok(path) => write_ini_keys(&path, &set),
-            Err(error) => eprintln!("[miyin] 清单里的配置文件路径无效：{error}"),
+            Err(error) => eprintln!("[miyin] 清单中的配置文件路径无效：{error}"),
         }
     }
     envs
@@ -360,7 +360,7 @@ fn embed(app: AppHandle, host: isize, top: i32, exe: PathBuf, envs: Vec<(String,
     eprintln!("[miyin] 托管窗口：子进程 pid={}", child.id());
 
     let Some(window) = wait_for_window(child.id(), 60) else {
-        eprintln!("[miyin] 托管窗口：没找到它的窗口");
+        eprintln!("[miyin] 托管窗口：未找到对应窗口");
         let _ = child.kill();
         return;
     };

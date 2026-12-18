@@ -71,7 +71,7 @@ fn main() {
         mods::set_enabled(&data, &record.id, true).expect("启用");
     }
     let placed = mods::sync(&data, &installation).expect("铺盘");
-    println!("=== 铺进 <游戏>/Mods/ 的东西 ===");
+    println!("=== 写入 <游戏>/Mods/ 的内容 ===");
     for name in &placed.placed {
         println!("  {name}");
     }
@@ -85,7 +85,7 @@ fn main() {
     print_tree(&installation.mods_root, 3);
 
     println!();
-    println!("=== 库里的样子 ===");
+    println!("=== 战役库中的内容 ===");
     for record in &result.records {
         let dir = data.join("mods").join(&record.id);
         println!("  data/mods/{}/", record.id);
@@ -93,7 +93,7 @@ fn main() {
     }
 
     println!();
-    println!("完整路径（要看细节自己进去翻）: {}", work.display());
+    println!("完整路径（查看细节请进入该目录）：{}", work.display());
     println!();
 
     // ================= 战役那条路 =================
@@ -102,7 +102,7 @@ fn main() {
     // 载荷落点由 payload_target() 决定 —— 和独立模组那条路完全独立，
     // 得单独验。
     println!("======================================================");
-    println!("第二条路：当**战役**导入");
+    println!("第二条路径：按**战役**导入");
     println!("======================================================");
 
     let library = miyin_core::library::Library::new(work.join("campaign-data"));
@@ -120,7 +120,7 @@ fn main() {
         imported.name, imported.map_count, imported.mod_count
     );
     println!();
-    println!("=== 载荷落点（这就是会铺进游戏目录的清单）===");
+    println!("=== 载荷落点（写入游戏目录的清单）===");
     for payload in &imported.payloads {
         let dest = miyin_core::library::compose::payload_target_path(
             &payload.target,
@@ -130,7 +130,7 @@ fn main() {
     }
 
     println!();
-    println!("=== 铺盘后 <游戏>/Mods/ 的样子 ===");
+    println!("=== 写入后的 <游戏>/Mods/ ===");
     let game2 = work.join("game2");
     std::fs::create_dir_all(&game2).expect("建游戏目录 2");
     std::fs::write(game2.join("StarCraft II.exe"), b"stub").expect("marker");

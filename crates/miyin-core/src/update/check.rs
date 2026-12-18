@@ -291,14 +291,14 @@ fn parse_and_pick(
                     asset.name,
                     human_size(asset.size)
                 )),
-                None => reporter.say("这个发行版没有适合 Windows 的包"),
+                None => reporter.say("该发行版没有适用于 Windows 的包"),
             }
         }
         Some(release) => reporter.say(format!(
-            "已经是最新版本（仓库里最新是 {}）",
+            "当前已是最新版本（仓库最新为 {}）",
             release.version
         )),
-        None => reporter.say("没有找到任何可用的发行版本"),
+        None => reporter.say("未找到任何可用的发行版本"),
     }
 
     UpdateCheck {
@@ -390,7 +390,7 @@ pub fn download(
             urls.len()
         ));
     } else {
-        reporter.say("未提供摘要，只使用 GitHub 原始下载地址");
+        reporter.say("未提供摘要，仅使用 GitHub 原始下载地址");
     }
 
     let outcome = match net::race_download(&client, &urls, destination, reporter, expected) {

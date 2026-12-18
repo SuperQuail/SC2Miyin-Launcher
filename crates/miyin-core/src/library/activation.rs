@@ -250,7 +250,7 @@ fn activate_inner(
                 let suffix = match rollback {
                     Ok(_) => String::new(),
                     Err(again) => {
-                        format!("（回滚时又出错：{again}；游戏目录里可能有个别文件没清干净）")
+                        format!("（回滚时再次出错：{again}；游戏目录中可能仍有个别文件未清理）")
                     }
                 };
                 return Err(activation_failure(&name, &error, &suffix));
@@ -406,7 +406,7 @@ pub fn incomplete_installation(library: &Library, installation: &Installation) -
             continue;
         }
         out.push(format!(
-            "「{}」在游戏目录里的文件不完整（缺 {missing} 个），请到战役页重新启用",
+            "「{}」在游戏目录中的文件不完整（缺少 {missing} 个），请在战役页重新启用",
             variant.name
         ));
     }
@@ -476,7 +476,7 @@ pub fn sync_mods_with(
         let blocked = plan.items.iter().find_map(|item| {
             match owners.get(item.target.as_str()).copied() {
                 Some(owner) if *owner != plan.owner => Some(format!(
-                    "「{}」的模组 {} 现在归{}，自动挂载已跳过",
+                    "「{}」的模组 {} 现归属{}，已跳过自动挂载",
                     variant.name,
                     item.target,
                     owner.label()
@@ -493,7 +493,7 @@ pub fn sync_mods_with(
                     let exists = target.exists() || mod_root.is_some_and(|path| path.exists());
                     exists.then(|| {
                         format!(
-                            "「{}」的模组 {} 在游戏目录里已有一份不是启动器放的，自动挂载已跳过",
+                            "「{}」的模组 {} 在游戏目录中已有非启动器安装的副本，已跳过自动挂载",
                             variant.name, item.target
                         )
                     })
@@ -556,7 +556,7 @@ pub(super) fn plan_for(
     let plan = composed_plan(library, index, slot_slug, variant, kind, "");
     if plan.is_empty() {
         return Err(Error::PackageRejected(
-            "该版本里没有可用的地图或模组".to_string(),
+            "该版本中没有可用的地图或模组".to_string(),
         ));
     }
 

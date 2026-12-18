@@ -118,7 +118,7 @@ export function TopBar({ preview }: { preview: boolean }) {
         <nav className="tabs" data-tauri-drag-region>
           {TABS.map((tab) => (
             <button
-              key={tab.id} data-view={tab.id}
+              key={tab.id}
               className={"tab" + (app.nav.view === tab.id ? " tab--active" : "")}
               type="button"
               onClick={() => app.nav.setView(tab.id)}
