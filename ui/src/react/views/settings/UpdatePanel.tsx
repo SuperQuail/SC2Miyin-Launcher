@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { repository } from "../../../../package.json";
 
 import { formatBytes } from "../../../api/art";
 import { api } from "../../../api/bridge";
@@ -69,7 +70,7 @@ export function UpdatePanel(props: UpdatePanelProps) {
   const percent = progress?.percent ?? 0;
   const hasPercent = progress?.percent != null;
 
-  const networkLabel = check?.via ?? (proxy ? proxy.url + "（" + proxy.source + "）" : "直连");
+  const networkLabel = check?.via ?? proxy?.source ?? "直连";
 
   /** 进度文本；总长度未知时只说已下载多少。 */
   const progressText = progress
@@ -92,7 +93,7 @@ export function UpdatePanel(props: UpdatePanelProps) {
   }, [network, notify]);
 
   function openRelease(): void {
-    const url = latest?.html_url || "https://github.com/SuperQuail/SC2Miyin-Launcher/releases";
+    const url = latest?.html_url || repository + "/releases";
     void api.openUrl(url).catch((error) => notify("error", errorText(error)));
   }
 
@@ -104,8 +105,8 @@ export function UpdatePanel(props: UpdatePanelProps) {
       </header>
 
       <p className="panel__note">
-        启动时会<strong>自动检查</strong>一次更新；有新版本时右上角会显示下载标记。
-        直连较慢时会并发尝试多个镜像；代理被限流时会自动改用直连重试。
+        启动时会<strong>自动检查</strong>一次启动器更新。发现新版后，右上角会显示下载标记。
+        自动模式下，代理连接失败时会再尝试一次直连。
       </p>
 
       <div className="row">

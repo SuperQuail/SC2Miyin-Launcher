@@ -86,6 +86,9 @@ pub struct ToolRelease {
     pub size: u64,
     /// 有没有提供我们要的那个附件。
     pub has_asset: bool,
+    // 仅后端使用。保留 GitHub 返回的 SHA-256 与备用下载地址。
+    #[serde(skip)]
+    asset: Option<check::ReleaseAsset>,
 }
 
 /// 自动安装「别再试了」的标记。
@@ -302,6 +305,7 @@ pub fn releases(
                     .unwrap_or_default(),
                 size: asset.map(|asset| asset.size).unwrap_or(0),
                 has_asset: asset.is_some(),
+                asset: asset.cloned(),
             }
         })
         .collect();
@@ -323,29 +327,22 @@ pub fn install(
     settings: &NetworkSettings,
     reporter: Reporter<'_>,
 ) -> Result<ToolStatus> {
-    if !release.has_asset {
+    let Some(asset) = release.asset.as_ref() else {
         return Err(Error::PackageRejected(format!(
             "此版本（{}）中没有 {}，请更换版本后重试",
             release.tag, spec.asset
         )));
-    }
+    };
 
     let dir = tool_dir(&paths.root, spec);
     std::fs::create_dir_all(&dir)?;
     std::fs::create_dir_all(&paths.tool_downloads)?;
 
-    let asset = check::ReleaseAsset {
-        name: spec.asset.to_string(),
-        size: release.size,
-        download_url: release.download_url.clone(),
-        sha256: None,
-    };
-
     let staging = safety::ensure_within(
         &paths.tool_downloads,
         &paths.tool_downloads.join(format!("{}.download", spec.id)),
     )?;
-    let outcome = match check::download(&asset, settings, &staging, reporter) {
+    let outcome = match check::download(asset, settings, &staging, reporter) {
         Ok(outcome) => outcome,
         Err(error) => {
             let _ = std::fs::remove_file(&staging);

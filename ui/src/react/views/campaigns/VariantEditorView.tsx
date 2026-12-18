@@ -46,7 +46,7 @@ export function VariantEditorView({
       }
       return;
     }
-    host.launch();
+    host.launch(slot.slug);
   }
 
   useEffect(() => {

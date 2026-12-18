@@ -211,6 +211,23 @@ fn rejects_tampered_payload_and_restores_files_when_index_write_fails() {
 }
 
 #[test]
+fn regular_zip_provides_the_listing_for_campaign_inspection() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("战役.zip");
+    let mut zip = zip::ZipWriter::new(File::create(&file).unwrap());
+    zip.start_file("地图.SC2Map", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"map").unwrap();
+    zip.finish().unwrap();
+    let entries = full_import_listing(&file).unwrap().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, "地图.SC2Map");
+    assert_eq!(entries[0].size, 3);
+    assert!(inspect(&file).unwrap().is_none());
+    assert!(full_import_listing(temp.path()).unwrap().is_none());
+}
+
+#[test]
 fn complete_package_update_rejects_incremental_zip_before_removing_existing_version() {
     use crate::sc2::{DiscoverySource, Installation};
 

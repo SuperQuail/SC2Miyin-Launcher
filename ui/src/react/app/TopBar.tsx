@@ -12,7 +12,7 @@ const TABS: { id: ViewId; label: string }[] = [
   { id: "custom", label: "自制战役" },
   // 快捷键设置：演示页，档位只存前端（见 views/hotkeys）。
   { id: "hotkeys", label: "快捷键设置" },
-  // 转盘：抽一部来玩。现在是技术验证页，只有示例数据（见 views/wheel）。
+  { id: "catalog", label: "战役库" },
   { id: "wheel", label: "转盘" },
   { id: "mods", label: "模组" },
   // 存档单独一页：各组存档的归属 / 切换 / 存回，和"按战役隔离"的开关分开放
@@ -118,7 +118,7 @@ export function TopBar({ preview }: { preview: boolean }) {
         <nav className="tabs" data-tauri-drag-region>
           {TABS.map((tab) => (
             <button
-              key={tab.id}
+              key={tab.id} data-view={tab.id}
               className={"tab" + (app.nav.view === tab.id ? " tab--active" : "")}
               type="button"
               onClick={() => app.nav.setView(tab.id)}

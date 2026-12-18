@@ -25,7 +25,7 @@ use serde::Serialize;
 
 use crate::campaign::metadata::CampaignType;
 use crate::campaign::package::{Payload, PayloadTarget, known_campaign_prefix};
-use crate::library::{Binding, Library, Patch, Variant, binding_key};
+use crate::library::{Binding, Library, LibraryIndex, Patch, Variant, binding_key};
 
 /// 一层内容的出处。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -226,9 +226,9 @@ fn override_target(source: &str, overrides: &[OverrideRule]) -> Option<String> {
 }
 
 /// 把一层内容叠进清单；同目标路径由后叠的（优先级高的）胜出。
-fn stack_layer(
+fn stack_layer<'a>(
     root: &Path,
-    payloads: &[Payload],
+    payloads: impl IntoIterator<Item = &'a Payload>,
     placement: &Placement,
     overrides: &[OverrideRule],
     layer: &Layer,
@@ -241,7 +241,6 @@ fn stack_layer(
         // 出游戏目录的目标会被拒）。
         let target = match override_target(&payload.source, overrides) {
             Some(target) => Some(target),
-            // 自制战役的地图不进游戏目录 —— 它们留在库里等着被编辑器打开
             None => payload_target_path(&payload.target, placement),
         };
         let Some(target) = target else {
@@ -271,6 +270,17 @@ pub fn compose(
     variant: &Variant,
     sub: Option<&str>,
 ) -> Composition {
+    compose_with_index(library, &library.index(), slot_slug, variant, sub)
+}
+
+/// 同一次操作中，版本、挂载选择和补丁绑定取自同一份索引。
+pub(super) fn compose_with_index(
+    library: &Library,
+    index: &LibraryIndex,
+    slot_slug: &str,
+    variant: &Variant,
+    sub: Option<&str>,
+) -> Composition {
     let mut placed: BTreeMap<String, ComposedFile> = BTreeMap::new();
     let mut overridden: Vec<ComposedFile> = Vec::new();
 
@@ -281,22 +291,18 @@ pub fn compose(
     // 模组**只铺挂载了的那些** —— 官方战役的改版包一样可能带模组，
     // 而不同战役的模组之间会互相打架，所以一律让用户自己选挂哪几个
     // （见 Variant::mounted_mods 与 ModsView）。地图不受影响。
-    let mounted = crate::library::effective_mounted_mods(variant);
-    let payloads: Vec<Payload> = variant
-        .payloads
-        .iter()
-        .filter(|payload| match crate::library::mod_identity(payload) {
-            Some(found) => mounted.contains(&found.key),
-            None => true,
+    let payloads = variant.payloads.iter().filter(|payload| {
+        // 未配置时默认全挂，不必先列出所有键再逐项查找。
+        variant.mounted_mods.as_ref().is_none_or(|mounted| {
+            crate::library::mod_identity(payload).is_none_or(|found| mounted.contains(&found.key))
         })
-        .cloned()
-        .collect();
+    });
 
     // 第 0 层：战役本体
     let variant_dir = library.slot_dir(slot_slug).join(&variant.id);
     stack_layer(
         &variant_dir,
-        &payloads,
+        payloads,
         &placement,
         &variant.overrides,
         &Layer::Campaign,
@@ -305,18 +311,14 @@ pub fn compose(
     );
 
     // 第 1..N 层：这个战役上启用的补丁，按优先级从低到高
-    let index = library.index();
     let key = binding_key(slot_slug, &variant.id);
-    let mut bindings: Vec<Binding> = index
+    let mut bindings: Vec<_> = index
         .bindings
         .get(&key)
-        .map(|list| {
-            list.iter()
-                .filter(|binding| binding.enabled)
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default();
+        .into_iter()
+        .flatten()
+        .filter(|binding| binding.enabled)
+        .collect();
     // 优先级相同时按补丁 id 排，保证结果稳定可复现
     bindings.sort_by(|left, right| {
         left.priority

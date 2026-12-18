@@ -5,6 +5,86 @@ use crate::library::{ImportMode, activate, conflicts, import, remove_variant};
 use std::path::PathBuf;
 
 #[test]
+fn map_launch_reuses_intact_files_but_repairs_changed_or_missing_payloads() {
+    use crate::library::{activation::prepare_map_launch, install::AbortOnBusy};
+    use std::fs;
+
+    let f = fixture();
+    let pack = build_zip(
+        f.work.path(),
+        "custom.zip",
+        &[
+            ("maps/one.SC2Map", "one"),
+            ("maps/two.SC2Map", "two"),
+            ("Mods/Test.SC2Mod/Base.SC2Data/x", "mod"),
+        ],
+    );
+    let v = import(&f.library, &pack, "custom", ImportMode::Rename).unwrap();
+    let launch = || {
+        prepare_map_launch(
+            &f.library,
+            &f.installation,
+            "custom",
+            &v.id,
+            &mut AbortOnBusy,
+        )
+        .expect("打开关卡")
+    };
+    launch();
+    let component = f.installation.mods_root.join("Test.SC2Mod/Base.SC2Data/x");
+    let link = f.work.path().join("original");
+    fs::hard_link(&component, &link).unwrap();
+    launch();
+    // 写入旧文件的硬链接，只有未撤装时游戏目录中的文件才会同步变化。
+    fs::write(&link, "bad").unwrap();
+    assert_eq!(fs::read(&component).unwrap(), b"bad");
+    launch();
+    assert_eq!(fs::read(&component).unwrap(), b"mod");
+    fs::remove_file(&component).unwrap();
+    launch();
+    assert_eq!(fs::read(&component).unwrap(), b"mod");
+    f.library.set_mounted_mods("custom", &v.id, &[]).unwrap();
+    launch();
+    assert!(!component.exists(), "取消挂载后不能复用旧计划");
+}
+
+#[test]
+fn map_launch_restores_the_campaign_group_even_when_already_installed() {
+    use crate::library::{activation::prepare_map_launch, install::AbortOnBusy};
+    use crate::saves;
+    use std::fs;
+
+    let mut f = fixture();
+    let docs = f.work.path().join("documents");
+    let banks = docs.join("Banks");
+    f.installation.documents_root = Some(docs);
+    fs::create_dir_all(&banks).unwrap();
+    let progress = banks.join("progress.SC2Bank");
+    fs::write(&progress, b"original").unwrap();
+    let root = f.library.root();
+    let original = saves::set_isolation(root, &banks, true)
+        .unwrap()
+        .active
+        .unwrap();
+    let pack = package(&f, "custom.zip", "剧情", &["story.SC2Map"]);
+    let v = import(&f.library, &pack, "custom", ImportMode::Rename).unwrap();
+    activate(&f.library, &f.installation, "custom", Some(&v.id)).unwrap();
+    fs::create_dir_all(&banks).unwrap();
+    fs::write(&progress, b"story").unwrap();
+    saves::switch(root, &banks, &original).unwrap();
+    assert_eq!(fs::read(&progress).unwrap(), b"original");
+    prepare_map_launch(
+        &f.library,
+        &f.installation,
+        "custom",
+        &v.id,
+        &mut AbortOnBusy,
+    )
+    .unwrap();
+    assert_eq!(fs::read(&progress).unwrap(), b"story");
+}
+
+#[test]
 fn activate_then_deactivate_restores_vanilla() {
     let fixture = fixture();
     let variant = import(

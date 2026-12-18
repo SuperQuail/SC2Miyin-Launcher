@@ -55,6 +55,8 @@ export interface SaveSet {
 
 /** 存档隔离状态。默认关着 —— 不开的时候启动器不碰 Banks。 */
 export interface SaveIsolation {
+  /** 旧版仅隔离进度，须重新确认才能自动淘汰游戏存档。 */
+  manage_saves?: boolean;
   enabled: boolean;
   /** 现在游戏里这份存档属于哪个组 */
   active: string | null;

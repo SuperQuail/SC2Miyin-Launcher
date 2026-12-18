@@ -6,8 +6,8 @@ use serde::Serialize;
 
 use crate::sc2::Installation;
 
-use super::install::{AbortOnBusy, BusyDecision, Manifest, Owner};
-use super::{ImportMode, Library, Variant, import_named_with_password};
+use super::install::{AbortOnBusy, BusyDecision};
+use super::{ImportMode, Library, Variant, store};
 
 /// 一次导入及其安装结果；覆盖已启用版本时会重新铺盘。
 #[derive(Debug, Clone, Serialize)]
@@ -35,30 +35,25 @@ pub fn import_for_installation_with(
     name: Option<&str>,
     decision: &mut dyn BusyDecision,
 ) -> crate::Result<ImportedVariant> {
-    let installed_before: Vec<String> = Manifest::load_migrating(library.root(), installation)
-        .files
-        .iter()
-        .filter_map(|item| match &item.owner {
-            Owner::Campaign { slot, variant } if slot == slot_slug => Some(variant.clone()),
-            _ => None,
-        })
-        .collect();
-
-    let variant = import_named_with_password(library, package, slot_slug, mode, password, name)?;
-    let warnings = if installed_before.contains(&variant.id) {
-        super::activation::activate_with(
-            library,
+    let result = store::import_package(
+        library,
+        package,
+        slot_slug,
+        mode,
+        password,
+        name,
+        Some(store::Update {
             installation,
-            slot_slug,
-            Some(&variant.id),
             decision,
-        )?
-    } else {
-        Vec::new()
-    };
+            explicit_id: None,
+        }),
+    )?;
     // 库里写完、原来装着的也重新铺好了，才是真正可用 —— 100% 在这里报。
     crate::progress::finish();
-    Ok(ImportedVariant { variant, warnings })
+    Ok(ImportedVariant {
+        variant: result.variant,
+        warnings: result.warnings,
+    })
 }
 
 /// 使用默认的占用文件策略执行导入。

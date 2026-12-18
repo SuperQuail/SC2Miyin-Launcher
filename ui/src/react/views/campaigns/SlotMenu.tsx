@@ -110,7 +110,7 @@ export function SlotMenu({
   /** 启用并立刻启动游戏。 */
   async function applyAndPlay(): Promise<void> {
     const ok = await host.activate(slot.slug, selected);
-    if (ok) host.launch();
+    if (ok) host.launch(slot.slug);
   }
 
   /** 用户在确认框里点了「删除」。 */
@@ -212,7 +212,7 @@ export function SlotMenu({
           <div className="banner__body">
             <h2 className="banner__title">{slot.display_name}</h2>
           </div>
-          <button className="btn btn-primary banner__play" type="button" onClick={() => host.launch()}>
+          <button className="btn btn-primary banner__play" type="button" onClick={() => host.launch(slot.slug)}>
             开始游戏
           </button>
         </header>
@@ -354,7 +354,7 @@ export function SlotMenu({
             disabled={host.busy || exporting || updateBusy}
             onClick={() => {
               if (dirty) void applyAndPlay();
-              else host.launch();
+              else host.launch(slot.slug);
             }}
           >
             {dirty ? "启用并开始游戏" : "开始游戏"}

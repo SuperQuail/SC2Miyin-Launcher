@@ -3,6 +3,7 @@
 mod backup_restore;
 mod fixture;
 mod keys;
+mod profiles;
 mod roots;
 mod scan;
 mod switch;

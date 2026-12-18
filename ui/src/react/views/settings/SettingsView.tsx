@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { errorText } from "../../../api/errors";
 import { MIYIN } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import type {
@@ -82,7 +83,7 @@ export function SettingsView(props: SettingsViewProps) {
   const [devMode, setDevMode] = useDevMode();
   /** 提权闸门：「全部停用」也是写盘动作。 */
   const permission = usePermissionGate();
-  /** 开启隔离要二次确认：它会按战役整套替换 Banks，而这块仍是 WIP。 */
+  /** 开启隔离要二次确认：它会按战役整套替换 Banks。 */
   const [confirmIsolation, setConfirmIsolation] = useState(false);
   /** 「全部停用」是不可逆的写盘动作，先问一句。 */
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
@@ -268,34 +269,16 @@ export function SettingsView(props: SettingsViewProps) {
           <span className="version">我的文档 / StarCraft II / Accounts/&lt;账号&gt;/&lt;地域&gt;/Banks</span>
         </header>
         {saves?.missing ? (
-          <p className="hint">暂无存档。完成一关后此处将显示存档。</p>
+          <p className="hint">尚无 Banks 进度。可加载的游戏存档请在存档页查看。</p>
         ) : saves ? (
           <p className="hint">
-            当前有 {saves.files.length} 个存档文件，共 {(saves.bytes / 1024).toFixed(0)} KB。
-            {saveIsolation.enabled && saveIsolation.active && <> 正在使用「{saveIsolation.active}」分组。</>}
+            当前有 {saves.files.length} 个 Banks 进度文件，共 {(saves.bytes / 1024).toFixed(0)} KB。
           </p>
         ) : null}
+        {saveIsolation.enabled && saveIsolation.active && (
+          <p className="hint">正在使用「{saveIsolation.active}」分组。</p>
+        )}
 
-        {/* WIP：这块还没修好（组与战役的对应关系不对）。警示就摆在开关上方 */}
-        <div
-          className="flex items-start gap-3 rounded-[var(--radius-md)] border border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-[var(--warning-soft)] p-4 shadow-sm"
-          role="note"
-        >
-          <svg
-            className="mt-0.5 h-[22px] w-[22px] flex-none fill-none stroke-[var(--warning)] [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.8]"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path d="M12 9v5M12 17.5v.5" />
-            <path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
-          </svg>
-          <div className="min-w-0">
-            <p className="m-0 mb-1.5 text-[13.5px] font-bold text-[var(--warning)]">存档管理（WIP）</p>
-            <p className="m-0 text-[12.5px] leading-relaxed text-on-surface">
-              此功能仍在开发中：启用存档隔离可能导致存档损坏，暂时无法正常工作。在修好之前，请不要依赖它保存进度。
-            </p>
-          </div>
-        </div>
 
         {/* 状态文件坏了：后端不再静默当「关着」，这里把它原样摆出来（别让用户以为分组凭空没了） */}
         {props.saveIsolationWarning && (
@@ -316,7 +299,7 @@ export function SettingsView(props: SettingsViewProps) {
               checked={saveIsolation.enabled}
               disabled={busy}
               onChange={(event) => {
-                // 开启会按战役整套替换 Banks，先弹确认；关闭不写盘，直接执行
+                // 开启会按战役整套替换 Banks，先弹确认；关闭会保存当前组
                 if (event.target.checked) setConfirmIsolation(true);
                 else actions.toggleSaveIsolation(false);
               }}
@@ -324,26 +307,29 @@ export function SettingsView(props: SettingsViewProps) {
             <span>按战役隔离存档</span>
           </label>
           <p className="hint">
-            <strong>默认关闭，且暂不可靠</strong>：开启后会尝试为每个战役准备独立的一套存档，切换战役不再覆盖上一部；
-            开启时会将当前存档保存为「原版」分组。关闭后启动器不再修改 Banks，已有分组保留。
-            分组管理（修改归属 / 切换 / 还原）就在下面的已保存列表里。
+            {saveIsolation.enabled && saveIsolation.manage_saves === false && (
+              <strong>旧版仅隔离 Banks。请先关闭，再重新开启以确认游戏存档淘汰规则。</strong>
+            )}
+            默认关闭。开启时将已有存档归入「原版」。请从战役页开始游戏，切换改版或自制战役时，进度和可加载存档一起切换。
+            仅在切换存档组时，每个 Mod 跨账号只保留修改时间最新的 1 个 .SC2Save，其余永久删除，不留副本。
+            Banks 进度整套保留，原版存档不清理。游玩期间不自动清理，关闭隔离会保存当前组。
           </p>
         </div>
 
         <p className="about__actions">
           <Button variant="tonal" disabled={!saves || saves.missing} onClick={actions.saveCurrentSaves}>
-            保存当前存档
+            保存当前 Banks
           </Button>
           <Button disabled={!saves || saves.missing} onClick={actions.backupSaves}>
-            另存为备份
+            备份 Banks
           </Button>
         </p>
 
         {saveBackups.length > 0 && (
           <>
             <p className="hint">
-              已保存 {saveBackups.length} 份存档。可切换使用，或将某份存档归属到其他战役；切换时会先保存当前存档。
-              <strong>这些操作与上面是同一块 WIP 功能，结果可能不正确，请先自行备份。</strong>
+              共 {saveBackups.length} 组。文件数、备份和还原仅统计或处理 Banks。开启隔离后，「切换使用」同时切换可加载存档。
+              <strong>切换前请退出游戏并备份存档。</strong>
             </p>
             <ul className="plist">
               {saveBackups.map((item) => (
@@ -358,6 +344,9 @@ export function SettingsView(props: SettingsViewProps) {
                     onChange={(event) => actions.assignSaveProfile(item.name, event.target.value || null)}
                   >
                     <option value="">不归属任何战役</option>
+                    {saveIsolation.assignments[item.name]?.includes("/") && (
+                      <option value={saveIsolation.assignments[item.name]}>{item.label}</option>
+                    )}
                     {props.slots.map((slot) => (
                       <option key={slot.slug} value={slot.slug}>
                         {slot.display_name}
@@ -374,7 +363,7 @@ export function SettingsView(props: SettingsViewProps) {
                     disabled={busy || saveIsolation.active === item.name}
                     onClick={() => actions.restoreSaves(item.name)}
                   >
-                    还原
+                    还原 Banks
                   </Button>
                 </li>
               ))}
@@ -403,7 +392,7 @@ export function SettingsView(props: SettingsViewProps) {
         </Sheet>
       )}
 
-      {/* 开隔离前问一句：它会改写用户存档，而这块仍是 WIP */}
+      {/* 开隔离前问一句：它会改写用户存档 */}
       {confirmIsolation && (
         <Sheet
           title="开启「按战役隔离存档」？"
@@ -425,9 +414,10 @@ export function SettingsView(props: SettingsViewProps) {
           }
         >
           <p className="sheet__text">
-            <strong>该功能仍在开发中，可能导致存档损坏。</strong>
-            开启后启动器会按战役整套替换游戏目录里的 Banks（先清空再铺）：先把当前存档保存为「原版」分组，
-            之后切换战役时换成对应分组。在修好之前，请不要依赖它保存进度；如需开启，请先自行备份存档。
+            <strong>开启隔离会改变存档的保留方式。</strong>
+            开启前请退出游戏并自行备份。当前存档归入「原版」，之后 Banks 和 .SC2Save 随战役切换。
+            切换存档组时，每个 Mod 在本机所有账号中只保留修改时间最新的 1 个 .SC2Save，其余永久删除，不留副本。
+            Banks 进度整套保留，原版存档不清理。
           </p>
         </Sheet>
       )}
@@ -503,6 +493,11 @@ export function SettingsView(props: SettingsViewProps) {
           <p className="hint">
             弥音启动器（MiYin Launcher）：星际争霸 II 战役与 Mod 管理器，使用 Rust 编写。
             界面风格参考 HMCL；包格式兼容 CCM 与弥音标准格式。
+          </p>
+          <p className="about__actions">
+            <Button variant="tonal" onClick={() => {
+              void api.openUrl("https://github.com/SuperQuail/NeoBot/").catch(error => props.notify("error", errorText(error)));
+            }}>为 NeoBot 添加星标支持作者</Button>
           </p>
           <p className="hint">
             当前运行模式：{props.isDesktop ? "桌面版" : "浏览器演示模式（数据为示例）"}。

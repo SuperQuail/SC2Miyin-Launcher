@@ -2,6 +2,7 @@
   "name": "miyin-launcher-ui",
   "private": true,
   "version": "1.0.1",
+  "repository": "https://github.com/SuperQuail/SC2Miyin-Launcher",
   "type": "module",
   "scripts": {
     "dev": "vite",

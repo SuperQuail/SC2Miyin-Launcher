@@ -49,6 +49,14 @@ pub fn sync_with(
     // 用迁移版：老格式的 mods-active.json 也要认
     let mut manifest = crate::library::install::Manifest::load_migrating(data, installation);
     let all = list(data);
+    if all.is_empty()
+        && !manifest
+            .files
+            .iter()
+            .any(|file| matches!(file.owner, crate::library::Owner::Mod { .. }))
+    {
+        return Ok(SyncReport::default());
+    }
 
     // **跟着战役包来的模组，战役没启用就不铺。**
     //

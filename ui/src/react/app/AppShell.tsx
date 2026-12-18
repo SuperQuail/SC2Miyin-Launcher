@@ -22,6 +22,8 @@ import { SavesView } from "../views/saves/SavesView";
 import { SettingsView, type SettingsViewProps } from "../views/settings/SettingsView";
 import { UpdateNotice } from "../views/update/UpdateNotice";
 import { WheelView } from "../views/wheel/WheelView";
+import { Library } from "./Library";
+import { Guide } from "./Guide";
 import { reportMountWarnings } from "./boot";
 import { ContextMenu } from "./ContextMenu";
 import { Dialogs } from "./Dialogs";
@@ -99,7 +101,7 @@ export function AppShell() {
     companionOpenInBrowser: (campaignId, variantId) =>
       void app.companion.openInBrowser(campaignId, variantId),
     companionStop: app.companion.stop,
-    launch: () => void app.library.launch(),
+    launch: (slot) => void app.library.launch(slot),
     activate: app.library.requestActivation,
     removeVariant: app.library.removeVariant,
     refresh: () => void app.library.refresh(),
@@ -192,6 +194,11 @@ export function AppShell() {
   };
 
   const view = app.nav.view;
+  const pauseStartup = Boolean(
+    app.merge.status || app.library.pendingConflict || app.nav.cheatsOpen ||
+    app.update.updateNoticeVisible || app.update.showRestartPrompt ||
+    app.sites.sitePending || app.companion.quitPrompt
+  );
 
   return (
     <div className="app">
@@ -261,6 +268,9 @@ export function AppShell() {
                 cancelActivation={app.library.cancelActivation}
               />
             )}
+            {view === "catalog" && (
+              <Library notify={app.notify} />
+            )}
             {view === "settings" && <SettingsView {...settingsProps} />}
             {view === "room" && <RoomView onBack={() => app.nav.setView("settings")} />}
           </div>
@@ -329,15 +339,10 @@ export function AppShell() {
       )}
 
       <Dialogs preview={hasPreview} />
-      {!hasPreview && (
-        <StartupAnnouncements
-          paused={Boolean(
-            app.merge.status || app.library.pendingConflict || app.nav.cheatsOpen ||
-            app.update.updateNoticeVisible || app.update.showRestartPrompt ||
-            app.sites.sitePending || app.companion.quitPrompt
-          )}
-          notify={app.notify}
-        />
+      {!hasPreview && !app.loading && (
+        <StartupAnnouncements paused={pauseStartup} notify={app.notify}>
+          <Guide paused={pauseStartup} view={view} go={app.nav.setView} />
+        </StartupAnnouncements>
       )}
     </div>
   );
