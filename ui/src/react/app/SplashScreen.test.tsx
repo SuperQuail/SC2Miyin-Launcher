@@ -10,6 +10,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -19,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -29,6 +31,8 @@ describe("开屏动画", () => {
     const video = splash.querySelector<HTMLVideoElement>("video")!;
     expect(video.getAttribute("src")).toBe("/开屏动画.mp4");
     act(() => splash.click());
+    expect(container.querySelector(".splash--leaving")).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(400); });
     expect(container.querySelector(".splash")).toBeNull();
   });
 
@@ -37,6 +41,8 @@ describe("开屏动画", () => {
     act(() => {
       container.querySelector("video")!.dispatchEvent(new Event("ended"));
     });
+    expect(container.querySelector(".splash--leaving")).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(400); });
     expect(container.querySelector(".splash")).toBeNull();
   });
 
@@ -45,6 +51,8 @@ describe("开屏动画", () => {
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
+    expect(container.querySelector(".splash--leaving")).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(400); });
     expect(container.querySelector(".splash")).toBeNull();
   });
 });

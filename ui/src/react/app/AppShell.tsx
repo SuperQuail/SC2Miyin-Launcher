@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, type ComponentType } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, type ComponentType } from "react";
 
 import { BACKDROP } from "../../api/art";
 import { api } from "../../api/bridge";
@@ -193,6 +193,10 @@ export function AppShell() {
   };
 
   const view = app.nav.view;
+  const content = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (content.current) content.current.scrollTop = 0;
+  }, [view]);
   const pauseStartup = Boolean(
     app.merge.status || app.library.pendingConflict || app.nav.cheatsOpen ||
     app.update.updateNoticeVisible || app.update.showRestartPrompt ||
@@ -219,7 +223,7 @@ export function AppShell() {
         </div>
       )}
 
-      <main className="content">
+      <main className="content" ref={content}>
         {PreviewView ? (
           <Suspense fallback={null}>
             <PreviewView />
