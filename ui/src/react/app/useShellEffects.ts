@@ -20,10 +20,20 @@ function spawnRipple(event: MouseEvent): void {
   const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(RIPPLE_TARGETS);
   if (!target || target.hasAttribute("disabled")) return;
 
-  // 宿主样式（定位 + 裁剪）在这里打类，免得 CSS 再抄一份选择器
-  target.classList.add("ripple-host");
-
   const rect = target.getBoundingClientRect();
+  const style = getComputedStyle(target);
+
+  // 放在独立的固定定位层里按目标矩形裁剪：目标重新渲染会重写 className，
+  // 挂在目标内部的波纹会丢失定位祖先并跑到视口左上角。
+  const layer = document.createElement("span");
+  layer.className = "ripple-layer";
+  layer.style.left = rect.left + "px";
+  layer.style.top = rect.top + "px";
+  layer.style.width = rect.width + "px";
+  layer.style.height = rect.height + "px";
+  layer.style.borderRadius = style.borderRadius;
+  layer.style.color = style.color;
+
   // 直径取长边两倍，保证从任何角落点都能铺满
   const size = Math.max(rect.width, rect.height) * 2;
   const dot = document.createElement("span");
@@ -31,8 +41,9 @@ function spawnRipple(event: MouseEvent): void {
   dot.style.width = dot.style.height = size + "px";
   dot.style.left = event.clientX - rect.left - size / 2 + "px";
   dot.style.top = event.clientY - rect.top - size / 2 + "px";
-  target.appendChild(dot);
-  window.setTimeout(() => dot.remove(), 620);
+  layer.appendChild(dot);
+  document.body.appendChild(layer);
+  window.setTimeout(() => layer.remove(), 620);
 }
 
 /** 输入框里的剪切 / 复制 / 粘贴 / 全选。 */
