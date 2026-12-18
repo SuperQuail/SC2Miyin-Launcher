@@ -30,8 +30,7 @@ export function Dialogs({ preview }: { preview: boolean }) {
             <p className="sheet__text">
               需要重启启动器才能完成安装：Windows 无法替换正在运行的程序文件。
               <br />
-              重启后版本将变为 <strong>{app.update.updateStaged?.version}</strong>；
-              导入的战役、补丁和设置不受影响。
+              重启后版本将变为 <strong>{app.update.updateStaged?.version}</strong>。
             </p>
             <div className="sheet__actions">
               <Button onClick={() => app.update.setShowRestartPrompt(false)}>稍后</Button>
@@ -54,12 +53,12 @@ export function Dialogs({ preview }: { preview: boolean }) {
           <div className="sheet__card">
             <h3 className="sheet__title">在浏览器中打开「{site.name}」？</h3>
             <p className="sheet__text">
-              会离开启动器，用系统默认浏览器打开 <strong>{site.host}</strong>。
+              将使用系统默认浏览器打开 <strong>{site.host}</strong>。
               {app.sites.siteProbing ? (
                 "（正在检测 HTTPS 可用性…）"
               ) : (
                 <>
-                  （走{" "}
+                  （使用{" "}
                   <strong>{app.sites.siteResolved.startsWith("https") ? "HTTPS" : "HTTP"}</strong>）
                 </>
               )}
@@ -81,7 +80,7 @@ export function Dialogs({ preview }: { preview: boolean }) {
             <h3 className="sheet__title">退出启动器？</h3>
             <p className="sheet__text">
               还有 {app.companion.quitPrompt.length} 个战役控制面板在后台运行。
-              退出启动器会一并结束这些面板进程，面板里的临时状态不会保留。
+              退出启动器将一并结束这些面板进程，面板中的临时状态不会保留。
             </p>
             <ul className="run-list">
               {app.companion.quitPrompt.map((running) => (
@@ -95,8 +94,8 @@ export function Dialogs({ preview }: { preview: boolean }) {
               ))}
             </ul>
             <p className="sheet__note">
-              需要继续使用这些面板时，选择「最小化到托盘」：启动器留在后台，面板保持运行，
-              之后从托盘图标回到启动器。
+              如需继续使用这些面板，请选择「最小化到托盘」：启动器保留在后台，面板保持运行，
+              可从托盘图标返回启动器。
             </p>
             <div className="sheet__actions">
               <Button onClick={app.companion.cancelQuit}>取消</Button>

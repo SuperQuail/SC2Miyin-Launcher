@@ -74,7 +74,7 @@ export function Support({ notify }: Pick<CampaignsHost, "notify">) {
         return;
       }
       const url = await latestVideo();
-      if (!url) notify("info", "无法获取最新视频，请在 SC2绝迹 的投稿页查看最新发布，离线时请联网后再试。");
+      if (!url) notify("info", "无法获取最新视频，请在 SC2绝迹 的投稿页查看最新发布；离线时需联网后重试。");
       await api.openUrl(url ?? SUBMISSIONS_URL);
     } catch (error) {
       notify("error", errorText(error));

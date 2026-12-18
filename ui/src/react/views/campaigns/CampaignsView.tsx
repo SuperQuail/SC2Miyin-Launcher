@@ -103,8 +103,8 @@ export function CampaignsView(host: CampaignsHost) {
             <img className="empty__art" src={MIYIN.cry} alt="" />
             <h2 className="empty__title">未检测到星际争霸 II</h2>
             <p className="empty__text">
-              启动器会先尝试从注册表读取安装位置。如果未找到，请手动选择游戏根目录
-              （含 <code>StarCraft II.exe</code> 的文件夹层级）。
+              启动器会尝试从注册表读取安装位置。若未检测到，需手动选择游戏根目录
+              （包含 <code>StarCraft II.exe</code> 的目录）。
             </p>
             <div className="empty__actions">
               <button className="btn btn-primary btn-lg" type="button" onClick={host.chooseGameDirectory}>
@@ -204,7 +204,7 @@ export function CampaignsView(host: CampaignsHost) {
 
             <p className="section-hint">
               导入时启动器会读取包内信息并归入对应战役。每部战役默认使用原版；
-              在战役详情页可导入并切换玩家制作的改版。多个改版可以并存，互不覆盖。
+              可在战役详情页导入并切换玩家制作的改版，多个改版可并存。
             </p>
 
             <div className="grid">

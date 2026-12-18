@@ -221,7 +221,7 @@ pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
                     let identity: ModIdentity = serde_json::from_value(
                         args.get("identity").cloned().unwrap_or(Value::Null),
                     )
-                    .map_err(|_| "不知道该改哪个模组：recordId 与 identity 都没给".to_string())?;
+                    .map_err(|_| "未指定要修改的模组：recordId 与 identity 均未提供".to_string())?;
                     let kind = if identity.kind == "file" {
                         mods::ModKind::File
                     } else {
@@ -446,7 +446,7 @@ fn source(args: &Value, key: &str) -> Result<PathBuf, String> {
         .find(|root| within(&resolved, root))
     {
         return Err(format!(
-            "{key} 不能在系统目录里（{}）：{}",
+            "{key} 不能位于系统目录（{}）：{}",
             root.display(),
             resolved.display()
         ));

@@ -73,7 +73,7 @@ fn validate_launcher_prep(launcher: &crate::companion::CompanionLauncher) -> Res
         let rest = value.replace("{sc2}", "");
         if rest.contains('{') || rest.contains('}') {
             return Err(Error::Companion(format!(
-                "{field} 里有未知占位符（只支持 {{sc2}}）：{value}"
+                "{field} 含未知占位符（仅支持 {{sc2}}）：{value}"
             )));
         }
         Ok(())

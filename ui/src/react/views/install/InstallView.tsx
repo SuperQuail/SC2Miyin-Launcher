@@ -244,7 +244,7 @@ export function InstallView({
   async function install(): Promise<void> {
     const queue = rows.filter((row) => row.state !== "ok" && (!row.incremental || keepBackupFor(row) !== null));
     if (queue.length === 0) {
-      notify("warning", "请先添加要导入的战役包");
+      notify("warning", "尚未添加要导入的战役包");
       return;
     }
 
@@ -292,7 +292,7 @@ export function InstallView({
           continue;
         }
         if (row.preview.inspection.needs_password) {
-          const why = "该包已加密，请先输入密码";
+          const why = "该包已加密，需输入密码";
           failures.push(name + "：" + why);
           patch(row.id, { state: "failed", failure: why });
           continue;
@@ -370,7 +370,6 @@ export function InstallView({
             <span className="install__drop-title">将战役包拖放到此处</span>
             <span className="install__drop-hint">
               可一次拖放多个包批量导入，也可点击选择文件（支持 zip / 7z / rar；加密包会提示输入密码）。
-              此步骤仅进行校验，不会写入任何文件。
             </span>
           </button>
           <div className="install__drop-more">

@@ -117,8 +117,8 @@ export function UpdatePanel(props: UpdatePanelProps) {
       </header>
 
       <p className="panel__note">
-        启动时会<strong>自动检查</strong>一次启动器更新。发现新版后，右上角会显示下载标记。
-        自动模式下，代理连接失败时会再尝试一次直连。
+        启动时<strong>自动检查</strong>一次启动器更新。发现新版本后，右上角显示下载标记。
+        自动模式下，代理连接失败时会尝试直连。
       </p>
 
       <div className="row">

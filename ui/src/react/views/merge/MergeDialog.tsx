@@ -4,9 +4,9 @@ import { Button, Choice, Sheet } from "../../ui";
 import "./merge.css";
 
 const OPTIONS: { value: MergeChoice; label: string; hint: string }[] = [
-  { value: "target", label: "保留游戏目录中的数据", hint: "本地数据不修改" },
-  { value: "local", label: "使用本地数据", hint: "覆盖游戏目录数据" },
-  { value: "both", label: "两份都保留", hint: "两份并存" },
+  { value: "target", label: "保留游戏目录中的数据", hint: "以游戏目录中的版本为准" },
+  { value: "local", label: "使用本地数据", hint: "以本地版本覆盖游戏目录数据" },
+  { value: "both", label: "两份都保留", hint: "两个版本并存" },
 ];
 
 export interface MergeDialogProps {
@@ -44,9 +44,9 @@ export function MergeDialog({ status, choices, applying, onChoose, onApply, onLa
       }
     >
       <p className="sheet__text">
-        程序旁的旧数据（<code className="merge__path">{status.local}</code>）与游戏目录旁的战役库
-        （<code className="merge__path">{status.target}</code>）都希望作为战役库。无冲突的部分会合并，
-        以下版本两端都存在，请选择保留哪一份。
+        程序旁存在一份旧数据（<code className="merge__path">{status.local}</code>），游戏目录旁存在一份战役库
+        （<code className="merge__path">{status.target}</code>），两份都需作为战役库使用。无冲突的部分会自动合并，
+        以下版本两端都存在，需选择保留哪一份。
       </p>
 
       <section className="merge__section">

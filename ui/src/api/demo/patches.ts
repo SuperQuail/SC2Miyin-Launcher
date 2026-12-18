@@ -25,7 +25,7 @@ const demopatches: DemoPatch[] = [
     name: "肉鸽之心 幼儿园补丁 V3",
     author: "小白的心之所念",
     version: "3.0",
-    description: "给大部分单位加了幼儿园标签以进行强化",
+    description: "为大部分单位添加幼儿园标签以进行强化",
     registration_id: "xiaoBai.kindergarten-v3",
     priority: 100,
     requires: ["KerriganRogue"],
@@ -157,7 +157,7 @@ export const patchesDemo = {
   updatePatch: (patchId, changes) =>
     delay(
       ((found) => {
-        if (!found) throw new Error("找不到这个补丁");
+        if (!found) throw new Error("未找到该补丁");
         if (changes.name !== undefined) found.name = changes.name;
         if (changes.author !== undefined) found.author = changes.author;
         if (changes.description !== undefined) found.description = changes.description;

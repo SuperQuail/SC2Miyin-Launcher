@@ -58,7 +58,7 @@ fn main() {
                         println!("   - {url}");
                     }
                 }
-                None => println!("可下载    : （没有适合 Windows 的包）"),
+                None => println!("可下载    : （没有适用于 Windows 的包）"),
             }
         }
         (None, None) => println!("没有任何发行版"),

@@ -134,7 +134,7 @@ pub(crate) fn claim_single_instance() -> bool {
             }
             Err(error) => {
                 // 连内核对象都建不出来：宁可放过（否则用户永远打不开），只记一笔
-                eprintln!("[miyin] 单实例锁拿不到：{error}");
+                eprintln!("[miyin] 无法获取单实例锁：{error}");
                 true
             }
         }
@@ -295,7 +295,7 @@ pub(crate) fn tame_webview(webview: &tauri::webview::PlatformWebview) {
                     eprintln!("[miyin] 关 WebView2 浏览器加速键失败：{error}");
                 }
             }
-            Err(error) => eprintln!("[miyin] WebView2 太旧，拿不到 Settings3：{error}"),
+            Err(error) => eprintln!("[miyin] WebView2 版本过旧，无法获取 Settings3：{error}"),
         }
     }
 }
@@ -371,7 +371,7 @@ pub(crate) fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     } else if let Some(text) = payload.downcast_ref::<String>() {
         text.clone()
     } else {
-        "（panic 没有文本信息）".to_string()
+        "（panic 无文本信息）".to_string()
     }
 }
 

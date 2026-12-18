@@ -239,7 +239,7 @@ fn convert_removes_source_only_when_asked_and_not_active() {
     let kept = convert(&library, &campaign, false).expect("转换");
     assert!(source.is_dir());
     assert!(
-        !kept.warnings.iter().any(|line| line.contains("没有删")),
+        !kept.warnings.iter().any(|line| line.contains("未删除")),
         "{:?}",
         kept.warnings
     );

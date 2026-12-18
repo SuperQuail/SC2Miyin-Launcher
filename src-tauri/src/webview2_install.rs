@@ -86,7 +86,7 @@ pub(crate) fn ensure_runtime(temp_root: &Path) -> Result<(), String> {
     let result = Arc::new(Mutex::new(None));
 
     let Ok(window) = create_window(progress.clone(), cancel.clone(), result.clone()) else {
-        eprintln!("[miyin] 原生进度窗没能建出来，退回消息框");
+        eprintln!("[miyin] 原生进度窗创建失败，退回消息框");
         return headless(progress, cancel, temp_root);
     };
 
@@ -135,7 +135,7 @@ pub(crate) fn ensure_runtime(temp_root: &Path) -> Result<(), String> {
     match result.lock().ok().and_then(|slot| slot.clone()) {
         Some(Ok(())) => Ok(()),
         Some(Err(reason)) => Err(reason),
-        None => Err("下载 / 安装线程意外结束，没能判断结果".to_string()),
+        None => Err("下载 / 安装线程意外结束，无法判断结果".to_string()),
     }
 }
 
@@ -258,11 +258,11 @@ fn setup_file(temp_root: &Path) -> Result<(PathBuf, std::fs::File), String> {
         }
         match std::fs::File::create(&path) {
             Ok(file) => return Ok((path, file)),
-            Err(error) => eprintln!("[miyin] 安装包写不进去 {}：{error}", path.display()),
+            Err(error) => eprintln!("[miyin] 安装包无法写入 {}：{error}", path.display()),
         }
     }
     Err(format!(
-        "临时目录和程序目录都写不进去，没法保存安装包（{}）。可以手动下载安装：{SOURCE_URL}",
+        "临时目录与程序目录均无法写入，无法保存安装包（{}）。可手动下载安装：{SOURCE_URL}",
         in_temp.display()
     ))
 }
@@ -280,7 +280,7 @@ fn install(setup: &Path) -> Result<(), String> {
         }
     }
 
-    eprintln!("[miyin] 静默安装没直接成功（{last}），改用 UAC 提权");
+    eprintln!("[miyin] 静默安装未直接成功（{last}），改用 UAC 提权");
     elevate(setup)
 }
 
@@ -396,7 +396,7 @@ fn describe(progress: &Progress) -> (String, Option<u16>) {
                 (
                     format!(
                         "正在下载 WebView2 安装包（{percent}%，{:.1} MB / {:.1} MB）\n\n\
-                         安装包来自微软官方，下载完成后将自动安装，无需另行确认。",
+                         下载完成后将自动安装。",
                         mb(progress.done),
                         mb(total)
                     ),
@@ -446,7 +446,7 @@ fn create_window(
     unsafe {
         // SAFETY: 建窗口与子控件都在当前线程；宽字符串在本作用域内一直活着。
         let instance =
-            GetModuleHandleW(None).map_err(|error| format!("拿不到模块句柄：{error}"))?;
+            GetModuleHandleW(None).map_err(|error| format!("无法获取模块句柄：{error}"))?;
         let instance = HINSTANCE(instance.0);
 
         let _ = InitCommonControlsEx(&INITCOMMONCONTROLSEX {
@@ -696,7 +696,7 @@ fn settle(state: &WindowState) {
         Some(Err(reason)) => set_caption(state, &failure_text(&reason)),
         None => set_caption(
             state,
-            &failure_text("下载 / 安装线程意外结束，没能判断结果"),
+            &failure_text("下载 / 安装线程意外结束，无法判断结果"),
         ),
     }
 }

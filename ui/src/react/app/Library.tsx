@@ -165,7 +165,7 @@ export function Library({ notify }: { notify: Notify }) {
           <div className="atlas-search">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
               strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
-            <input ref={input} type="search" placeholder="搜名称、作者、玩法或版本" aria-label="搜索战役" value={query}
+            <input ref={input} type="search" placeholder="搜索名称、作者、玩法或版本" aria-label="搜索战役" value={query}
               onInput={e => update(e.currentTarget.value)}
               onKeyDown={e => {
                 if (e.nativeEvent.isComposing) return;
@@ -188,7 +188,7 @@ export function Library({ notify }: { notify: Notify }) {
         }}>
           {!current && <div className="atlas-empty">
             <b>没有找到匹配的战役</b>
-            <p>可以试试「肉鸽」「Kit」或「虫心 真实比例」。</p>
+            <p>可尝试「肉鸽」「Kit」或「虫心 真实比例」。</p>
             <button className="btn btn-outline" onClick={clear}>清空搜索</button>
           </div>}
           {searching ? matches.map(row) : groupEntries(matches).map(([name, items]) => {

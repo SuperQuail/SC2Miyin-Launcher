@@ -351,7 +351,7 @@ pub(crate) fn companion_open(
         .find(|variant| variant.id == variant_id)
         .ok_or_else(|| "未找到此版本".to_string())?;
     if slot.active.as_deref() != Some(variant_id.as_str()) {
-        return Err("请先启用该版本，再打开控制面板".to_string());
+        return Err("请先启用该版本后再打开控制面板".to_string());
     }
 
     let key = panel_key(&campaign_id, &variant_id);
@@ -374,13 +374,13 @@ pub(crate) fn companion_open(
             let extension = companion::read_extension(&root)
                 .map_err(|error| error.to_string())?
                 .or_else(|| variant.companion.clone())
-                .ok_or_else(|| "这个版本没有自带控制面板".to_string())?;
+                .ok_or_else(|| "该版本没有自带控制面板".to_string())?;
             if let Some(error) = extension.error.as_deref() {
                 return Err(format!("「{name}」控制面板不可用：{error}"));
             }
             if !extension.supported_version() {
                 return Err(format!(
-                    "「{name}」不支持的面板契约版本 {}（当前支持 v{}）",
+                    "「{name}」的面板契约版本 {} 不受支持（当前支持 v{}）",
                     extension.version,
                     companion::MIYIN_COMPANION_VERSION
                 ));
@@ -493,7 +493,7 @@ pub(crate) fn companion_show(
     let (generation, name, backend) = state
         .companion
         .get(&campaign_id, &variant_id)
-        .ok_or_else(|| "控制面板还没有启动".to_string())?;
+        .ok_or_else(|| "控制面板尚未启动".to_string())?;
 
     let (sender, receiver) = std::sync::mpsc::channel();
     let main_app = app.clone();

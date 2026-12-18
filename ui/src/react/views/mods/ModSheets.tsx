@@ -87,7 +87,7 @@ export function RemoveSheet({
     >
       <p className="sheet__text">
         文件将从战役库移除。若该模组已写入游戏 <code>Mods/</code> 目录，
-        <strong>也会一并移除</strong>；手动放入的模组不受影响。
+        <strong>也会一并移除</strong>。
       </p>
     </Sheet>
   );
@@ -123,9 +123,6 @@ export function EditModSheet({
         </>
       }
     >
-      <p className="sheet__text">
-        只改启动器记录的信息，<strong>不动模组文件</strong>，随时可以改回来。
-      </p>
       <div className="fields">
         <Field label="名称">
           <input value={form.name} type="text" onChange={(e) => onChange({ ...form, name: e.target.value })} />
@@ -219,8 +216,7 @@ export function GameModsSection({ entries }: { entries: { name: string; display:
         <span className="game__count">{entries.length} 个</span>
       </header>
       <p className="game__hint">
-        此处显示 <code>Mods/</code> 目录中实际存在的文件，包括手动放入和其他工具留下的文件。
-        启动器会在启动时同步已勾选的模组。
+        此处显示 <code>Mods/</code> 目录中实际存在的文件，含手动放入与其他工具留下的文件。
       </p>
       {entries.length === 0 ? (
         <p className="game__empty">游戏目录中暂无模组。</p>

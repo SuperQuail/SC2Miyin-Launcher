@@ -49,7 +49,7 @@ export const SEED_PRESETS: Preset[] = [
   {
     id: "standard",
     name: "标准改版",
-    note: "原版键位 + 一处手动改动",
+    note: "原版键位，含一处手动改动",
     overrides: {},
     raw: {},
     quickCast: { enabled: false, keys: [] },
@@ -57,7 +57,7 @@ export const SEED_PRESETS: Preset[] = [
   {
     id: "grid",
     name: "网格 QWER",
-    note: "生产键收进 QWER，开快捷施法",
+    note: "生产键位集中到 QWER，启用快捷施法",
     overrides: GRID_OVERRIDES,
     raw: {},
     quickCast: { enabled: true, keys: ["Q", "W", "E", "R"] },
@@ -65,7 +65,7 @@ export const SEED_PRESETS: Preset[] = [
   {
     id: "coop",
     name: "合作 · 英雄键",
-    note: "自定义英雄单独一套键位",
+    note: "自定义英雄单独使用一套键位",
     overrides: COOP_OVERRIDES,
     raw: {},
     quickCast: { enabled: true, keys: ["Q", "W", "E"] },

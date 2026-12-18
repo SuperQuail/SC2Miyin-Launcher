@@ -107,7 +107,7 @@ pub(super) fn plan(
                     losses.push(loss(
                         "main_map",
                         "主地图",
-                        format!("声明的主地图「{declared}」不在导出内容里，导入后需要重新指定"),
+                        format!("声明的主地图「{declared}」不在导出内容中，导入后需重新指定"),
                     ));
                 }
                 None
@@ -141,7 +141,7 @@ fn extra_file(
         losses.push(loss(
             kind,
             label,
-            format!("「{declared}」在库里的文件已经不在了，不会随包导出"),
+            format!("「{declared}」在战役库中的文件已不存在，不会随包导出"),
         ));
         return None;
     }

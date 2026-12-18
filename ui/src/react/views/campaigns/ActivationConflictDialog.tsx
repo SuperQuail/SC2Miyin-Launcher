@@ -52,7 +52,7 @@ export function ActivationConflictDialog({
       }
     >
       <p className="sheet__text">
-        两者都需要向游戏目录写入同一批文件（{conflicts.length} 个）。同一时间只能启用一个，请选择要启用的战役。
+        两者都需要向游戏目录写入同一批文件（{conflicts.length} 个）。同一时间只能启用一个，需选择要启用的战役。
       </p>
 
       <section className="conflict__section">
@@ -73,7 +73,7 @@ export function ActivationConflictDialog({
       </section>
 
       <p className="conflict__foot">
-        选择 {otherCampaign}：不修改任何文件。选择 {newCampaign}：它的文件会覆盖对方，对方将有一部分内容失效。
+        选择 {otherCampaign}：保持当前启用状态。选择 {newCampaign}：其文件将覆盖对方，对方部分内容会失效。
       </p>
     </Sheet>
   );
