@@ -6,6 +6,48 @@ use super::*;
 use std::io::Write;
 use std::path::PathBuf;
 
+#[test]
+fn independent_map_reads_preserve_declaration_order_and_scan_limit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut payloads = Vec::new();
+    let mut expected = Vec::new();
+    for i in 0..MAX_SCANNED_MAPS + 2 {
+        let name = format!("{i}.SC2Map");
+        let path = tmp.path().join(&name);
+        std::fs::create_dir(&path).unwrap();
+        let story = if i % 2 == 0 {
+            "Void Story"
+        } else {
+            "Swarm Story"
+        };
+        std::fs::write(
+            path.join("DocumentHeader"),
+            format!("bnet:{story} (Campaign)/0.0/999,\0"),
+        )
+        .unwrap();
+        if i < MAX_SCANNED_MAPS {
+            expected.push(story.to_string());
+        }
+        payloads.push(Payload {
+            target: PayloadTarget::GamePath {
+                path: format!("Maps/{name}"),
+            },
+            source: name,
+            expanded: true,
+            is_mod: false,
+        });
+    }
+    let mut archive = contents::Contents::open_dir(tmp.path()).unwrap();
+    let (entries, _, _) = scan_entries(&archive);
+    for parallel in [false, true] {
+        archive.independent_maps = parallel;
+        assert_eq!(
+            collect_map_declarations(&archive, &entries, "", &payloads),
+            expected
+        );
+    }
+}
+
 /// issue #36 的复现：声明侧不带 `.SC2Mod`、实际侧带，两边必须认定为同一个模组。
 #[test]
 fn declared_mod_without_suffix_matches_payload_with_suffix() {

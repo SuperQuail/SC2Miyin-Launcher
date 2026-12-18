@@ -82,7 +82,12 @@ describe("设置页开启隔离：先确认", () => {
       isolationCheckbox().click();
     });
     expect(document.querySelector(".sheet"), "要弹二次确认").not.toBeNull();
-    expect(document.body.textContent).toContain("可能导致存档损坏");
+    expect(document.body.textContent).toContain("开启隔离会按战役切换存档");
+    const warning = document.querySelector(".sheet")?.textContent;
+    expect(warning).toContain("切换存档组时");
+    expect(warning).toContain("全部 .SC2Save 都完整保留");
+    expect(warning).not.toContain("永久删除");
+    expect(warning).toContain("Banks 进度整套保留");
     expect(toggleSaveIsolation).not.toHaveBeenCalled();
   });
 
@@ -116,19 +121,12 @@ describe("设置页开启隔离：先确认", () => {
     expect(document.querySelector(".sheet")).toBeNull();
   });
 
-  it("设置页也有同样的 WIP 警示", async () => {
-    await mount();
-    const note = document.querySelector('[role="note"]');
-    expect(note).not.toBeNull();
-    expect(note?.textContent).toContain("存档管理（WIP）");
-  });
+
 
   it("状态文件读不出来时把提示摆出来（不静默当关闭）", async () => {
     await mount("存档隔离的状态文件读不出来");
     const alert = document.querySelector('[role="alert"]');
     expect(alert, "要给一条警示，别让用户以为分组凭空没了").not.toBeNull();
     expect(alert?.textContent).toContain("状态文件读不出来");
-    // WIP 警示照旧在（只增不减）
-    expect(document.querySelector('[role="note"]')?.textContent).toContain("存档管理（WIP）");
   });
 });

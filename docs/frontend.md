@@ -10,13 +10,13 @@
 ## 结构
 
 ```text
-ui/index.html → src/main.tsx      用户侧（战役 / 模组 / 设置 / 开发者房间）
+ui/index.html → src/main.tsx      用户侧（战役 / 自制战役 / 快捷键设置 / 战役库 / 转盘 / 模组 / 存档 / 设置）
 ui/ide.html   → src/ide/main.tsx  开发者页（IDE 工作台 + #gallery 控件展台）
 
 ui/src/
   api/        框架无关：bridge / types / markdown / art / format —— 不许 import react
   react/
-    app/      外壳：AppShell / TopBar / Dialogs / ContextMenu
+    app/      外壳、战役库、新手引导：AppShell / TopBar / Library / Guide / Dialogs / ContextMenu
     state/    领域状态：useInstallation / useLibrary / useSaves / useUpdate / useTheme / …
     ui/       控件层（Button / Field / Sheet）—— 用户侧唯一的控件来源
     views/    页面：campaigns / custom / mods / settings / cheats / room
@@ -24,6 +24,25 @@ ui/src/
   ide/        workbench / gallery / lib（Ring UI）
   styles/     tokens.css（设计令牌）+ base.css
 ```
+
+## 战役库与首次引导
+
+顶栏的「战役库」使用 `?view=catalog`，转盘保留 `?view=wheel`。它只浏览随程序分发的作品目录。
+本地导入和启用仍由「战役」「自制战役」负责，玩家的安装清单由 `useLibrary` 管理。
+
+- `react/app/catalog.json` 每个版本一条，`id` 唯一，`family` 关联同一作品的改版。
+  `series` 和 `author` 用于筛选。只把公开作品名写进 `aliases`，不要放入原始路径或解压口令。
+- 每个条目的 `shareUrl` 提供资源，`linkLabel` 标明对应版本。SC2绝迹的实况与下载入口并列，
+  核对视频的作者 UID、标题和版本后填写 `videoTitle` 与 `videoUrl`。
+- 用 `extraUrl` 和 `extraLabel` 单列配套模组、其他难度或原作，`shareNote` 写明版本差异和合集内的选择方式。
+  另有机翻版时保留 `translationUrl`。只在用户点击时复制对应的公开资源提取码。
+- `librarySearch.ts` 在本地建立索引。输入搜索词会重新查全库，再点左栏可缩小范围。
+  搜索框监听 `input`，以兼容启动器右键粘贴时直接更新输入值的方式。
+- `StartupAnnouncements` 在用户关闭版本公告时才记录已读。自动更新弹窗优先，公告结束后再显示引导。
+  `Guide.tsx` 以实际控件为目标。完成后将 `miyin.guide.complete` 存入当前应用的本地存储，
+  「稍后再学」只关闭本次引导。本地存储不可用时仍能完成本次引导。
+- `views/campaigns/Support.tsx` 按北京时间显示晚间提醒。点击时调用 `latest_sc2_video`，
+  仅查询 UID 32724316 的公开投稿。无法查询时提示用户并转到该用户的投稿列表。
 
 ## 两条边界（越了必出事）
 

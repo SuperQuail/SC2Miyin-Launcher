@@ -11,8 +11,10 @@ use crate::safety;
 use crate::sc2::Installation;
 use walkdir::WalkDir;
 
+mod transaction;
+
 use super::install::{AbortOnBusy, BusyDecision, Manifest, Owner};
-use super::{ImportMode, Library, Variant, binding_key, now_seconds, require_slot, unique_suffix};
+use super::{ImportMode, Library, Variant, binding_key, now_seconds, require_slot};
 
 /// 导入时补依赖：**作者没声明任何模组**时，默认把包里带的模组全算依赖。
 ///
@@ -76,8 +78,26 @@ pub fn import_named_with_password(
     password: Option<&str>,
     name: Option<&str>,
 ) -> Result<Variant> {
-    let slot_kind = require_slot(slot_slug)?;
+    let result = import_package(library, package, slot_slug, mode, password, name, None)?;
+    Ok(result.variant)
+}
 
+pub(super) struct Update<'a> {
+    pub installation: &'a Installation,
+    pub decision: &'a mut dyn BusyDecision,
+    pub explicit_id: Option<&'a str>,
+}
+
+pub(super) fn import_package(
+    library: &Library,
+    package: &Path,
+    slot_slug: &str,
+    mode: ImportMode,
+    password: Option<&str>,
+    name: Option<&str>,
+    update: Option<Update<'_>>,
+) -> Result<Replaced> {
+    let slot_kind = require_slot(slot_slug)?;
     let inspection = package::inspect_with_password(package, password)?;
     if inspection.has_blocking_issue() {
         let reason = inspection
@@ -106,93 +126,59 @@ pub fn import_named_with_password(
     let slot_dir = library.slot_dir(slot_slug);
     std::fs::create_dir_all(&slot_dir)?;
 
-    let mut index = library.index();
-    let existing = index.slots.get(slot_slug).cloned().unwrap_or_default();
-
-    // 覆盖更新时沿用已有版本的目录名 —— 这样挂在它身上的补丁绑定不受影响
-    let overwrite_target = if mode == ImportMode::Overwrite {
-        find_existing(&existing.variants, inspection.id.as_deref(), &display_name).cloned()
-    } else {
-        None
+    let mut index = library.read_index()?;
+    let slot = index.slots.entry(slot_slug.to_owned()).or_default();
+    let explicit_id = update.as_ref().and_then(|context| context.explicit_id);
+    // 标题可以变，目录名仍是补丁、备份、模组和安装清单共同使用的标识。
+    let old = match explicit_id {
+        Some(id) => Some(
+            slot.variants
+                .iter()
+                .find(|v| v.id == id)
+                .ok_or_else(|| Error::CampaignNotFound(id.to_string()))?,
+        ),
+        None if mode == ImportMode::Overwrite => {
+            find_existing(&slot.variants, inspection.id.as_deref(), &display_name)
+        }
+        None => None,
     };
-
-    let id = match &overwrite_target {
+    let id = match old {
         Some(variant) => variant.id.clone(),
-        None => unique_variant_id(&slot_dir, &existing.variants, &display_name)?,
+        None => unique_variant_id(&slot_dir, &slot.variants, &display_name)?,
     };
-
     let target = safety::ensure_within(&slot_dir, &slot_dir.join(&id))?;
+    if target.parent() != Some(safety::resolve(&slot_dir)?.as_path())
+        || target.file_name() != Some(id.as_ref())
+    {
+        return Err(Error::PackageRejected(
+            "版本目录无效，请检查战役库索引".into(),
+        ));
+    }
+    if old.is_none() && target.try_exists()? {
+        return Err(Error::AlreadyExists(target));
+    }
 
-    // 先解压到暂存目录，成功后再整体改名 —— 中途失败不会留下半个版本
-    let staging = safety::ensure_within(
-        &slot_dir,
-        &slot_dir.join(format!(".staging-{}", unique_suffix())),
-    )?;
-    std::fs::create_dir_all(&staging)?;
-
-    let stats = match package::extract_companion_to(
+    let work = tempfile::Builder::new()
+        .prefix(".staging-")
+        .tempdir_in(&slot_dir)?;
+    let staged = work.path().join("new");
+    std::fs::create_dir(&staged)?;
+    let stats = package::extract_companion_to(
         package,
         &inspection.version_root,
         &inspection.content_root,
-        &staging,
+        &staged,
         password,
-    ) {
-        Ok(stats) => stats,
-        Err(error) => {
-            let _ = std::fs::remove_dir_all(&staging);
-            return Err(error);
-        }
-    };
-
+    )?;
     if stats.files == 0 {
-        let _ = std::fs::remove_dir_all(&staging);
         return Err(Error::PackageRejected("压缩包为空".to_string()));
     }
-
     if inspection.version_root != inspection.content_root {
-        if let Err(error) =
-            package::normalize_companion_manifest(&staging, inspection.companion.as_ref())
-        {
-            let _ = std::fs::remove_dir_all(&staging);
-            return Err(error);
-        }
+        package::normalize_companion_manifest(&staged, inspection.companion.as_ref())?;
     }
-    // 体积与文件数量都不再拦安装：启动器是搬运工，不是守门员。
-    // 磁盘不够时复制本身会报错，那才是真正该告诉用户的原因。
     if stats.files > MAX_ENTRIES {
         eprintln!("[miyin] 这个包文件很多（{} 个），导入会比较慢", stats.files);
     }
-
-    // 覆盖已有版本时先把旧的挪到一边，切换成功后再删 ——
-    // 中途失败还能把旧的改回来，不会两头落空
-    let mut replaced: Option<PathBuf> = None;
-    if target.exists() {
-        let parked = safety::ensure_within(
-            &slot_dir,
-            &slot_dir.join(format!(".replaced-{}", unique_suffix())),
-        )?;
-        std::fs::rename(&target, &parked)?;
-        replaced = Some(parked);
-    }
-
-    if let Err(error) = std::fs::rename(&staging, &target) {
-        if let Some(parked) = &replaced {
-            let _ = std::fs::rename(parked, &target);
-        }
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(error.into());
-    }
-
-    if let Some(parked) = replaced {
-        // 面板数据不在包里：从旧目录搬进新目录；搬不动就把旧目录留着，
-        // 宁可多一份目录，也不能把用户写的东西删掉
-        if keep_panel_data(&parked, &target) {
-            let _ = std::fs::remove_dir_all(parked);
-        }
-    }
-
-    // 面板数据目录由启动器建好：清单里的 `--data-dir .miyin-data` 要靠它过静态校验
-    let _ = std::fs::create_dir_all(target.join(super::PANEL_DATA_DIR));
 
     // 启用时地图该落到哪个子目录：以包内声明的资料片为准（进化包 -> swarm/evolution），
     // 声明与所选槽位对不上时退回槽位自己的子目录。
@@ -204,9 +190,9 @@ pub fn import_named_with_password(
     };
 
     // 封面：包自报的优先，其次按文件名特征找，都没有就用官方美术
-    let cover = resolve_cover(&target, inspection.cover.as_deref());
+    let cover = resolve_cover(&staged, inspection.cover.as_deref());
 
-    let variant = Variant {
+    let mut variant = Variant {
         id: id.clone(),
         name: display_name,
         author: inspection.author.clone(),
@@ -227,85 +213,53 @@ pub fn import_named_with_password(
         // 不写清单 = 还没配过 = 全挂（见 Variant::mounted_mods）
         mounted_mods: None,
         declared_mods: declared_mods_of(&inspection),
-        doc: resolve_doc(&target, inspection.doc.as_deref()),
+        doc: resolve_doc(&staged, inspection.doc.as_deref()),
         target_sub,
         cover,
         tags: inspection.tags.clone(),
         registration_id: inspection.id.clone(),
+        save_identity: old.map(crate::saves::identity_of),
         kind: inspection.kind,
         payloads: inspection.payloads.clone(),
         overrides: inspection.overrides.clone(),
         companion: inspection.companion.clone(),
     };
 
-    // 最新的排在最前面；覆盖更新时先摘掉旧记录
-    {
-        let slot = index.slots.entry(slot_slug.to_string()).or_default();
-        if let Some(replaced) = &overwrite_target {
-            slot.variants.retain(|variant| variant.id != replaced.id);
+    let replacing = old.is_some();
+    let mut added_mods = Vec::new();
+    if let Some(old) = old {
+        if explicit_id.is_some() {
+            let mut mounted = super::effective_mounted_mods(old);
+            for key in super::effective_mounted_mods(&variant) {
+                if !mounted.contains(&key) {
+                    mounted.push(key.clone());
+                    added_mods.push(key);
+                }
+            }
+            variant.mounted_mods = Some(mounted);
+            if variant.main_map.is_none() {
+                variant.main_map.clone_from(&old.main_map);
+            }
         }
-        slot.variants.insert(0, variant.clone());
+        slot.variants.retain(|v| v.id != id);
+    }
+    slot.variants.insert(0, variant.clone());
+    if !replacing {
+        super::patch::attach_all_patches_to_variant(&mut index, slot_slug, &id);
     }
 
-    // 补丁是全局库：新改版默认拿到全部现有补丁，逐个启用 / 调优先级。
-    super::patch::attach_all_patches_to_variant(&mut index, slot_slug, &variant.id);
-    library.save_index(&index)?;
-
-    Ok(variant)
-}
-
-/// 把面板数据从被换下的旧版本目录搬进新目录；没有数据时返回 `true`（旧目录可以放心删）。
-///
-/// 返回 `false` = 搬不动：调用方必须留着旧目录，用户的东西还在里面。
-fn keep_panel_data(old: &Path, new: &Path) -> bool {
-    let from = old.join(super::PANEL_DATA_DIR);
-    if !from.is_dir() {
-        return true;
-    }
-    // 包不得自带这个目录；真带了也以用户数据为准（见 PANEL_DATA_DIR）
-    let to = new.join(super::PANEL_DATA_DIR);
-    let _ = std::fs::remove_dir_all(&to);
-    crate::platform::move_path(&from, &to).is_ok()
-}
-
-/// 删旧版本目录之前，把它的面板数据挪到槽位目录下暂存；返回落脚点（没有数据返回 `None`）。
-fn park_panel_data(library: &Library, slot_slug: &str, variant_id: &str) -> Option<PathBuf> {
-    let slot_dir = library.slot_dir(slot_slug);
-    let from = slot_dir.join(variant_id).join(super::PANEL_DATA_DIR);
-    if !from.is_dir() {
-        return None;
-    }
-    let parked = safety::ensure_within(
-        &slot_dir,
-        &slot_dir.join(format!(".panel-data-{}", unique_suffix())),
-    )
-    .ok()?;
-    crate::platform::move_path(&from, &parked)
-        .ok()
-        .map(|()| parked)
-}
-
-/// 把暂存的面板数据放进新版本目录；搬不动就给一句提示，数据原样留在暂存处。
-fn unpark_panel_data(
-    library: &Library,
-    slot_slug: &str,
-    parked: Option<PathBuf>,
-    variant_id: &str,
-) -> Vec<String> {
-    let Some(parked) = parked else {
-        return Vec::new();
-    };
-    let to = library
-        .slot_dir(slot_slug)
-        .join(variant_id)
-        .join(super::PANEL_DATA_DIR);
-    match crate::platform::move_path(&parked, &to) {
-        Ok(()) => Vec::new(),
-        Err(error) => vec![format!(
-            "面板数据没能跟着搬进新版本目录（{error}），原样留在 {}",
-            parked.display()
-        )],
-    }
+    let warnings = transaction::publish(work, &target, &staged, || {
+        if replacing && let Some(context) = update {
+            return transaction::reinstall(library, &index, slot_slug, &variant, context);
+        }
+        library.save_index(&index)?;
+        Ok(Vec::new())
+    })?;
+    Ok(Replaced {
+        variant,
+        added_mods,
+        warnings,
+    })
 }
 
 /// 删除库中的一个版本。若它正在启用，会先切回原版战役。
@@ -665,8 +619,7 @@ fn is_free(root: &Path, existing: &[Variant], id: &str) -> bool {
     !existing.iter().any(|variant| variant.id == id) && !root.join(id).exists()
 }
 
-// ---------- 来自 React 重构那条分支 ----------
-
+/// 替换指定改版的完整包，沿用原目录名、补丁绑定和启用状态。
 pub fn replace_variant(
     library: &Library,
     installation: &Installation,
@@ -707,115 +660,24 @@ pub fn replace_variant_with(
     password: Option<&str>,
     decision: &mut dyn BusyDecision,
 ) -> Result<Replaced> {
-    require_slot(slot_slug)?;
-
-    let index = library.index();
-    let slot = index.slots.get(slot_slug).cloned().unwrap_or_default();
-    let old = slot
-        .variants
-        .iter()
-        .find(|item| item.id == old_id)
-        .cloned()
-        .ok_or_else(|| Error::CampaignNotFound(old_id.to_string()))?;
-
-    // 「原来装着」同样按清单算：`slot.active` 只记最后选中的那一个（R4）。
-    let was_installed = !Manifest::load_migrating(library.root(), installation)
-        .of(&Owner::Campaign {
-            slot: slot_slug.to_string(),
-            variant: old_id.to_string(),
-        })
-        .is_empty();
-    let keep_mods = old.mounted_mods.clone();
-    let keep_main = old.main_map.clone();
-
-    super::incremental_patch::reject_full_import(package)?;
-
-    // 面板数据不在包里：删旧目录之前先挪出来，导完再放进新版本目录
-    let parked_data = park_panel_data(library, slot_slug, old_id);
-
-    // 旧的先走：会先切回原版（把游戏目录擦干净）、删目录、摘索引
-    let mut warnings = remove_variant_with(library, installation, slot_slug, old_id, decision)?;
-
-    // 新的进来 —— 用 Rename，id 由内容重新生成
-    let mut variant = import_named_with_password(
+    let result = import_package(
         library,
         package,
         slot_slug,
-        ImportMode::Rename,
+        ImportMode::Overwrite,
         password,
         None,
-    )?;
-    warnings.extend(unpark_panel_data(
-        library,
-        slot_slug,
-        parked_data,
-        &variant.id,
-    ));
-
-    // 挂载清单**只是一份记录**：谁在名单里、谁就能铺；名单里有但包里没有的，铺的时候自然被忽略
-    // （落盘只按包里的载荷走）。所以名单可以放心地"老 ∪ 新"。
-    let old_keys = match &keep_mods {
-        Some(list) => list.clone(),
-        // 老记录没配过 = 全挂：那就拿旧包实际带的那些当"老名单"
-        None => super::effective_mounted_mods(&old),
-    };
-    let new_keys = super::effective_mounted_mods(&variant);
-    let added_mods: Vec<String> = new_keys
-        .iter()
-        .filter(|key| !old_keys.contains(key))
-        .cloned()
-        .collect();
-    let mut merged = old_keys.clone();
-    for key in &added_mods {
-        if !merged.contains(key) {
-            merged.push(key.clone());
-        }
-    }
-
-    // 把记下的那几样贴回新版本身上（新包自己声明了的就不覆盖）
-    let mut index = library.index();
-    let mut updated = None;
-    if let Some(entry) = index
-        .slots
-        .get_mut(slot_slug)
-        .and_then(|item| item.variants.iter_mut().find(|item| item.id == variant.id))
-    {
-        entry.mounted_mods = Some(merged.clone());
-        if entry.main_map.is_none() {
-            entry.main_map = keep_main;
-        }
-        updated = Some(entry.clone());
-    }
-    if let Some(entry) = updated {
-        variant = entry;
-        library.save_index(&index)?;
-    }
-
-    // **跟着这一版来的模组记录要跟着改指**：它们只存元数据，内容就在版本目录里，
-    // 记录不跟着改就会指向一个已经没了的目录（列表里还在，铺下去却没东西）。
-    super::mods::repoint_campaign(library.root(), slot_slug, old_id, &variant.id)?;
-
-    // 原来是装着的，装完再把新版本铺回去
-    if was_installed {
-        warnings.extend(super::activation::activate_with(
-            library,
+        Some(Update {
             installation,
-            slot_slug,
-            Some(&variant.id),
             decision,
-        )?);
-    }
-
-    // 到这里新版才真的可用（库里写完 + 原来装着的也重新铺好），100% 放在这里。
+            explicit_id: Some(old_id),
+        }),
+    )?;
     crate::progress::finish();
-    variant.mounted_mods = Some(merged);
-    Ok(Replaced {
-        variant,
-        added_mods,
-        warnings,
-    })
+    Ok(result)
 }
 
+/// 按包内标识或标题查找已有版本。
 pub fn find_target_for_package(
     library: &Library,
     slot_slug: &str,

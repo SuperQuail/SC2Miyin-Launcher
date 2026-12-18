@@ -40,6 +40,8 @@ pub struct Contents {
     entries: Vec<ContentEntry>,
     /// 读加密条目用的密码。
     password: Option<String>,
+    /// 普通单卷 RAR 可以独立读取各张地图。
+    pub(super) independent_maps: bool,
 }
 
 impl Contents {
@@ -69,7 +71,17 @@ impl Contents {
             )));
         }
 
-        let listing = archive::list(path, password)?;
+        let (listing, independent_maps) = archive::list_for_inspection(path, password)?;
+        let mut contents = Self::from_listing(path, password, listing);
+        contents.independent_maps = independent_maps;
+        Ok(contents)
+    }
+
+    pub(super) fn from_listing(
+        path: &Path,
+        password: Option<&str>,
+        listing: Vec<archive::RawEntry>,
+    ) -> Self {
         let mut entries = Vec::with_capacity(listing.len());
         for item in listing {
             entries.push(ContentEntry {
@@ -79,12 +91,13 @@ impl Contents {
             });
         }
 
-        Ok(Self {
+        Self {
             archive: Some(path.to_path_buf()),
             files: Vec::new(),
             entries,
             password: password.map(str::to_string),
-        })
+            independent_maps: false,
+        }
     }
 
     /// 直接把一个**目录**当成包读：只列清单，不复制、不落盘。
@@ -116,6 +129,7 @@ impl Contents {
             files,
             entries,
             password: None,
+            independent_maps: false,
         })
     }
 
@@ -126,6 +140,10 @@ impl Contents {
 
     /// 读出一个条目的全部字节。
     pub fn read(&mut self, index: usize) -> Option<Vec<u8>> {
+        self.read_at(index)
+    }
+
+    pub(super) fn read_at(&self, index: usize) -> Option<Vec<u8>> {
         let entry = self.entries.get(index)?;
         match &self.archive {
             Some(archive) => {
@@ -173,9 +191,20 @@ impl Contents {
             return Ok(false);
         };
 
+        *self = Self::unpack_archive(archive, content_root, destination, self.password.as_deref())?;
+        Ok(true)
+    }
+
+    /// 用本次解压前校验过的清单统计文件，避免额外列包和验证密码。
+    pub(super) fn unpack_archive(
+        archive: &Path,
+        content_root: &str,
+        destination: &Path,
+        password: Option<&str>,
+    ) -> Result<Self> {
         // 7-Zip 不认「剥掉前缀」，所以先整包解到暂存目录，再按内容根搬过去。
         let temp = archive::TempDir::new("unpack")?;
-        archive::extract(archive, temp.path(), self.password.as_deref())?;
+        let listing = archive::extract_campaign(archive, &temp, password)?;
 
         let strip = content_root
             .replace('\\', "/")
@@ -187,7 +216,7 @@ impl Contents {
         if !promote(temp.path(), content_root, destination)? {
             copy_stripped(temp.path(), destination, strip)?;
         }
-        Ok(true)
+        Ok(Self::from_listing(archive, password, listing))
     }
 }
 

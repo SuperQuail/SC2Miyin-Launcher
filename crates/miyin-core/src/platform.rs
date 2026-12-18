@@ -2,7 +2,7 @@
 //!
 //! 两件事：让子进程**不弹控制台窗口**，以及**跨卷地移动文件**。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::error::{Error, Result};
@@ -73,29 +73,9 @@ pub fn move_path(from: &Path, to: &Path) -> Result<()> {
 }
 
 /// 拷一个文件或一棵目录树。`fs::copy` 不认目录，目录得自己往下走。
-fn copy_path(from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn copy_path(from: &Path, to: &Path) -> Result<()> {
     if from.is_dir() {
-        std::fs::create_dir_all(to)?;
-        for entry in walkdir::WalkDir::new(from)
-            .into_iter()
-            .filter_map(std::result::Result::ok)
-        {
-            let relative = entry
-                .path()
-                .strip_prefix(from)
-                .map_err(|_| Error::PackageRejected("路径越界".to_string()))?;
-            let dest = to.join(relative);
-
-            if entry.file_type().is_dir() {
-                std::fs::create_dir_all(&dest)?;
-            } else {
-                if let Some(parent) = dest.parent() {
-                    std::fs::create_dir_all(parent)?;
-                }
-                std::fs::copy(entry.path(), &dest)?;
-            }
-        }
-        return Ok(());
+        return copy_tree(from, to, |_| {});
     }
 
     if let Some(parent) = to.parent() {
@@ -103,6 +83,86 @@ fn copy_path(from: &Path, to: &Path) -> Result<()> {
     }
     std::fs::copy(from, to)?;
     Ok(())
+}
+
+/// 复制目录时同时报告子目录的相对路径，避免安装清单再次扫描源目录。
+pub(crate) fn copy_tree(from: &Path, to: &Path, mut created: impl FnMut(&Path)) -> Result<()> {
+    std::fs::create_dir_all(to)?;
+    // WalkDir 先给出父目录。只在遇到目录时建一次，分批复制文件以限制队列大小。
+    let mut files = Vec::new();
+    for entry in walkdir::WalkDir::new(from).min_depth(1) {
+        let entry = entry.map_err(std::io::Error::from)?;
+        let relative = entry
+            .path()
+            .strip_prefix(from)
+            .map_err(|_| Error::PackageRejected("路径越界".to_string()))?;
+        let dest = to.join(relative);
+
+        if entry.file_type().is_dir() {
+            std::fs::create_dir_all(&dest)?;
+            created(relative);
+        } else {
+            files.push((entry.into_path(), dest));
+            if files.len() == 512 {
+                copy_batch(&files)?;
+                files.clear();
+            }
+        }
+    }
+    copy_batch(&files)
+}
+
+// 小目录不启动线程。即使某批失败，也要等其它写入全部结束后才能回滚或清理暂存区。
+pub(crate) fn copy_batch(files: &[(PathBuf, PathBuf)]) -> Result<()> {
+    let copy = |batch: &[(PathBuf, PathBuf)]| -> std::io::Result<()> {
+        for (from, to) in batch {
+            std::fs::copy(from, to)?;
+        }
+        Ok(())
+    };
+    if files.len() < 8 {
+        return Ok(copy(files)?);
+    }
+    let threads = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(8);
+    std::thread::scope(|scope| {
+        let mut workers = Vec::new();
+        for batch in files.chunks(files.len().div_ceil(threads)) {
+            workers.push(std::thread::Builder::new().spawn_scoped(scope, move || copy(batch))?);
+        }
+        for worker in workers {
+            worker
+                .join()
+                .map_err(|_| std::io::Error::other("组件文件复制线程异常退出"))??;
+        }
+        Ok(())
+    })
+}
+
+/// 逐块核对两个文件的内容，避免仅凭大小和时间判断进度是否变化。
+pub(crate) fn same_file_contents(left: &Path, right: &Path) -> std::io::Result<bool> {
+    use std::io::Read;
+
+    let mut left = std::fs::File::open(left)?;
+    let mut right = std::fs::File::open(right)?;
+    let mut a = [0; 64 * 1024];
+    let mut b = [0; 64 * 1024];
+    loop {
+        let n = left.read(&mut a)?;
+        if n == 0 {
+            return Ok(right.read(&mut b[..1])? == 0);
+        }
+        if let Err(err) = right.read_exact(&mut b[..n]) {
+            if err.kind() == std::io::ErrorKind::UnexpectedEof {
+                return Ok(false);
+            }
+            return Err(err);
+        }
+        if a[..n] != b[..n] {
+            return Ok(false);
+        }
+    }
 }
 
 /// 清掉一个文件或一棵目录树；不存在、清不掉都当没这回事。
@@ -147,6 +207,24 @@ mod tests {
 
         assert!(!from.exists(), "源应当被删掉");
         assert_moved(&to);
+    }
+
+    #[test]
+    fn copies_nested_files_across_batches_and_keeps_empty_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("模组.SC2Mod");
+        let to = dir.path().join("new");
+        std::fs::create_dir_all(from.join("Base.SC2Data/empty")).unwrap();
+        for i in 0..515u16 {
+            std::fs::write(from.join(format!("Base.SC2Data/{i}")), i.to_le_bytes()).unwrap();
+        }
+
+        copy_path(&from, &to).unwrap();
+        assert!(to.join("Base.SC2Data/empty").is_dir());
+        for i in 0..515u16 {
+            let contents = std::fs::read(to.join(format!("Base.SC2Data/{i}"))).unwrap();
+            assert_eq!(contents, i.to_le_bytes());
+        }
     }
 
     #[test]

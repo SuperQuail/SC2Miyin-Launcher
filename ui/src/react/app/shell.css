@@ -44,6 +44,8 @@
 
 .brand {
   display: flex;
+  flex-shrink: 0;
+  white-space: nowrap;
   align-items: center;
   gap: 10px;
   min-width: 176px;
@@ -119,7 +121,7 @@
   background: rgba(255, 255, 255, 0.14);
 }
 
-.tab--active {
+.tab--active, .tab--active:hover {
   background: #fff;
   color: #2b57c4;
 }
@@ -323,6 +325,10 @@
 
 /* 徽标只留下载图标（文字进 title，鼠标悬停还能看到版本号） */
 @media (max-width: 1140px) {
+  .brand {
+    min-width: 120px;
+  }
+
   .update-badge span {
     display: none;
   }
@@ -351,6 +357,18 @@
   .tab {
     padding: 0 12px;
   }
+}
+
+/* 小屏与高缩放下优先保留每个页签和完整的窗口按钮。 */
+@media (max-width: 920px) {
+  .topbar { gap: 7px; padding-left: 10px; }
+  .tab { padding-inline: 7px; }
+  .tab--dev { margin-left: 2px; }
+  .tab__badge { display: none; }
+}
+
+@media (max-width: 780px) {
+  .brand__text { display: none; }
 }
 
 /* 权限对话框里那行"提权失败"：与正文分开看 */

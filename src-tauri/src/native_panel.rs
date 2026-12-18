@@ -86,6 +86,20 @@ fn launcher_of(
         .title
         .clone()
         .unwrap_or_else(|| variant.name.clone());
+    if let Some(installation) = state
+        .installation
+        .lock()
+        .map_err(crate::lock_error)?
+        .as_ref()
+    {
+        miyin_core::library::activation::switch_saves(
+            &state.library,
+            installation,
+            campaign_id,
+            Some(variant_id),
+        )
+        .map_err(|e| e.to_string())?;
+    }
     Ok((path, title, root, extension))
 }
 

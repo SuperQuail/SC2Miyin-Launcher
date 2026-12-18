@@ -76,7 +76,6 @@ pub fn inspect(path: &Path) -> Result<PackageInspection> {
 /// 和一条稳定的 issue（`PASSWORD_REQUIRED` / `PASSWORD_WRONG`），界面据此弹密码框，
 /// 用户填完带着密码再预检一次。
 pub fn inspect_with_password(path: &Path, password: Option<&str>) -> Result<PackageInspection> {
-    crate::library::incremental_patch::reject_full_import(path)?;
     let inspection = inspect_source(path, password)?;
     let inspection = fallback_single_subdir(path, inspection)?;
     fallback_single_top_dir(path, password, inspection)
@@ -93,8 +92,11 @@ fn inspect_source_with(
     password: Option<&str>,
     strip: &str,
 ) -> Result<PackageInspection> {
-    // 任意打包形式：zip / 目录原生读，其它交给系统解压器（见 contents 模块）
-    let mut archive = match contents::Contents::open_source(path, password) {
+    let opened = match crate::library::incremental_patch::full_import_listing(path)? {
+        Some(entries) => Ok(contents::Contents::from_listing(path, password, entries)),
+        None => contents::Contents::open_source(path, password),
+    };
+    let mut archive = match opened {
         Ok(archive) => archive,
         Err(error @ (Error::PasswordRequired(_) | Error::WrongPassword)) => {
             return Ok(password_needed(path, &error));
@@ -489,20 +491,13 @@ fn entry_path(entry: &Entry) -> String {
 /// 只扫前 [`MAX_SCANNED_MAPS`] 张地图 —— 同一个包里的地图几乎不会有不同归属，
 /// 扫太多张既慢又没用。
 fn collect_map_declarations(
-    archive: &mut contents::Contents,
+    archive: &contents::Contents,
     entries: &[Entry],
     content_root: &str,
     payloads: &[Payload],
 ) -> Vec<String> {
-    let mut declarations = Vec::new();
-    let mut scanned = 0usize;
-
-    for payload in payloads {
-        if payload.is_mod || scanned >= MAX_SCANNED_MAPS {
-            continue;
-        }
-        scanned += 1;
-
+    let mut maps = Vec::new();
+    for payload in payloads.iter().filter(|p| !p.is_mod).take(MAX_SCANNED_MAPS) {
         let relative = if content_root.is_empty() {
             payload.source.clone()
         } else {
@@ -517,23 +512,44 @@ fn collect_map_declarations(
         let Some(entry) = entries.iter().find(|entry| entry_path(entry) == wanted) else {
             continue;
         };
-        if entry.size > MAX_MAP_BYTES {
-            continue;
-        }
-        let Some(blob) = read_entry(archive, entry.index) else {
-            continue;
-        };
-
-        if payload.expanded {
-            declarations.extend(identify::extract_campaign_declarations(&blob));
-        } else {
-            for stream in identify::inflate_streams(&blob) {
-                declarations.extend(identify::extract_campaign_declarations(&stream));
-            }
+        if entry.size <= MAX_MAP_BYTES {
+            maps.push((entry.index, payload.expanded));
         }
     }
 
-    declarations
+    let scan = |items: &[(usize, bool)]| {
+        let mut declarations = Vec::new();
+        for &(index, expanded) in items {
+            let Some(blob) = archive.read_at(index) else {
+                continue;
+            };
+            if expanded {
+                declarations.extend(identify::extract_campaign_declarations(&blob));
+            } else {
+                for stream in identify::inflate_streams(&blob) {
+                    declarations.extend(identify::extract_campaign_declarations(&stream));
+                }
+            }
+        }
+        declarations
+    };
+    if !archive.independent_maps
+        || maps.len() < 2
+        || std::thread::available_parallelism().map_or(1, usize::from) < 2
+    {
+        return scan(&maps);
+    }
+
+    // 一次至多两张，并按包内原顺序归并，避免同票时改变归属。
+    let (first, second) = maps.split_at(maps.len().div_ceil(2));
+    std::thread::scope(|scope| {
+        let Ok(other) = std::thread::Builder::new().spawn_scoped(scope, || scan(second)) else {
+            return scan(&maps);
+        };
+        let mut result = scan(first);
+        result.extend(other.join().unwrap_or_else(|_| scan(second)));
+        result
+    })
 }
 
 /// 阶段 4：载荷（地图与模组，单文件或解开的目录树）。
@@ -623,10 +639,11 @@ fn resolve_identification(
         .filter(|payload| !payload.is_mod)
         .map(|payload| payload.target_name())
         .collect();
-    let declarations = collect_map_declarations(archive, entries, content_root, payloads);
-
     let identification = identify::from_mirror_paths(&mirror_paths)
-        .or_else(|| identify::from_dependencies(&declarations))
+        .or_else(|| {
+            let declarations = collect_map_declarations(archive, entries, content_root, payloads);
+            identify::from_dependencies(&declarations)
+        })
         .or_else(|| identify::from_map_names(&map_names));
 
     match &identification {

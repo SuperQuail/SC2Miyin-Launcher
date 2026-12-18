@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { repository } from "../../../package.json";
 
 import { api } from "../../api/bridge";
 import { contextMenuHandledRecently, showContextMenu } from "../lib/contextMenu";
@@ -129,7 +130,7 @@ export function useShellEffects(): { dragging: boolean } {
         (id) => {
           if (id === "refresh") void latest.current.installation.bootstrap();
           if (id === "settings") latest.current.nav.setView("settings");
-          if (id === "repo") void api.openUrl("https://github.com/SuperQuail/SC2Miyin-Launcher");
+          if (id === "repo") void api.openUrl(repository);
         },
       );
     };

@@ -17,9 +17,13 @@
 //! 白名单校验、备份还原、记账、回滚加起来只有这一份实现。
 
 mod decision;
+mod fresh;
 mod fsops;
+mod transaction;
 mod uninstall;
+use transaction::Changes;
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -247,12 +251,14 @@ impl Manifest {
         crate::library::write_atomic(&Self::path(data), &serde_json::to_string_pretty(self)?)
     }
 
-    /// 记下这次**由我们新建**的目录，撤装时才能把空的收掉。
-    ///
-    /// 用户自己建的目录不记账：撤装时只对账上的目录试 `remove_dir`（非空必失败），
-    /// 所以不会误删用户放进去的东西。
-    fn record_dirs(&mut self, installation: &Installation, item: &Item) -> Result<()> {
-        let target = item.target.replace('\\', "/");
+    /// 用户原有的目录不记账。若子目录已随复制登记，这里只补父目录。
+    fn record_dirs(
+        &mut self,
+        installation: &Installation,
+        target: &str,
+        tree: Option<&Path>,
+    ) -> Result<()> {
+        let target = target.replace('\\', "/");
         let mut needed: Vec<String> = Vec::new();
 
         // 目标自己的父目录链（从浅到深）
@@ -267,15 +273,16 @@ impl Manifest {
             }
         }
 
+        let parent_count = needed.len();
         // 目录载荷：拷贝时会把整棵子树一起建出来
-        if item.source.is_dir() {
+        if let Some(source) = tree.filter(|source| source.is_dir()) {
             needed.push(target.clone());
-            for entry in walkdir::WalkDir::new(&item.source)
+            for entry in walkdir::WalkDir::new(source)
                 .into_iter()
                 .filter_map(std::result::Result::ok)
             {
-                if entry.file_type().is_dir() && entry.path() != item.source {
-                    if let Ok(relative) = entry.path().strip_prefix(&item.source) {
+                if entry.file_type().is_dir() && entry.path() != source {
+                    if let Ok(relative) = entry.path().strip_prefix(source) {
                         let relative = relative.to_string_lossy().replace('\\', "/");
                         needed.push(format!("{target}/{relative}"));
                     }
@@ -283,7 +290,7 @@ impl Manifest {
             }
         }
 
-        for relative in needed {
+        for (i, relative) in needed.into_iter().enumerate() {
             if self.dirs.iter().any(|known| known == &relative) {
                 continue;
             }
@@ -291,7 +298,9 @@ impl Manifest {
             if path.is_dir() {
                 continue;
             }
-            std::fs::create_dir_all(&path)?;
+            if i < parent_count {
+                std::fs::create_dir_all(&path)?;
+            }
             self.dirs.push(relative);
         }
         Ok(())
@@ -528,10 +537,7 @@ impl Manifest {
         }
     }
 
-    /// 清单里这个 owner 在 `scope` 下的记录与计划完全一致、且文件都还在盘上。
-    ///
-    /// **启动时的自动挂载用它跳过「已经一致」的情况** —— 否则每次启动都把模组
-    /// 重拷一遍（`apply` 是先全撤再铺）。
+    /// 自动挂载只在归属、目标清单与计划一致，且文件仍在时跳过重装。
     pub fn settled(&self, installation: &Installation, plan: &Plan, scope: &str) -> bool {
         let mut have: Vec<&str> = self
             .files
@@ -540,8 +546,8 @@ impl Manifest {
             .map(|item| item.target.as_str())
             .collect();
         let mut want: Vec<&str> = plan.items.iter().map(|item| item.target.as_str()).collect();
-        have.sort();
-        want.sort();
+        have.sort_unstable();
+        want.sort_unstable();
         have == want
             && plan.items.iter().all(|item| {
                 installation
@@ -549,6 +555,33 @@ impl Manifest {
                     .join(item.target.replace('/', std::path::MAIN_SEPARATOR_STR))
                     .exists()
             })
+    }
+
+    /// 启动地图前检查整部战役。仅比较目标路径会漏掉同名补丁和原地修改。
+    pub(super) fn matches_installation(
+        &self,
+        data: &Path,
+        installation: &Installation,
+        plan: &Plan,
+    ) -> Result<bool> {
+        let mut installed: Vec<_> = self
+            .files
+            .iter()
+            .filter(|f| f.owner == plan.owner)
+            .collect();
+        if installed.len() != plan.items.len() {
+            return Ok(false);
+        }
+        // 合成计划按目标排序，清单可能因单独挂载模组而改变顺序。
+        installed.sort_unstable_by_key(|f| &f.target);
+        for (record, item) in installed.into_iter().zip(&plan.items) {
+            if record.target != item.target
+                || record.source.as_deref() != Some(source_key(data, &item.source).as_str())
+            {
+                return Ok(false);
+            }
+        }
+        fsops::matches_payloads(installation, &plan.items)
     }
 
     /// 游戏目录里这个位置是谁装的。
@@ -559,29 +592,36 @@ impl Manifest {
             .map(|item| &item.owner)
     }
 
-    /// 算一遍"这份计划会把游戏目录改成什么样"，**不写盘**。
-    ///
-    /// 和 `apply` 走同一个 `resolve`，所以两边的判断不会分叉 ——
-    /// 预演说不行的地方，`apply` 一样会拒绝。
+    /// 批量查询只借用当前清单，重复项取第一条，与 `owner_of` 一致。
+    pub(super) fn owners_by_target(&self) -> HashMap<&str, &Owner> {
+        let mut owners = HashMap::with_capacity(self.files.len());
+        for file in &self.files {
+            owners.entry(file.target.as_str()).or_insert(&file.owner);
+        }
+        owners
+    }
+
+    /// 预演改动，与写盘共用路径校验。
     pub fn preview(&self, installation: &Installation, plan: &Plan) -> Result<Preview> {
         let mut preview = Preview::default();
+        let owners = self.owners_by_target();
 
         for item in &plan.items {
             let target = resolve(installation, &item.target)?;
-            let existing_owner = self.owner_of(&item.target).cloned();
+            let existing = owners.get(item.target.as_str()).copied();
             let entry = PreviewEntry {
                 target: item.target.clone(),
                 existing_bytes: path_bytes(&target),
                 incoming_bytes: path_bytes(&item.source),
                 // 自己占着的位置不算"接管"，只是重铺一遍
-                owner: existing_owner.clone().filter(|other| other != &plan.owner),
+                owner: existing.filter(|other| **other != plan.owner).cloned(),
             };
 
             preview.bytes += entry.incoming_bytes;
 
             if !target.exists() {
                 preview.add.push(entry);
-            } else if existing_owner.is_none() || existing_owner.as_ref() == Some(&plan.owner) {
+            } else if entry.owner.is_none() {
                 preview.overwrite.push(entry);
             } else {
                 preview.takeover.push(entry);
@@ -589,9 +629,9 @@ impl Manifest {
         }
 
         // 本次计划里没有、但我们上次装过的：会被撤掉
-        let planned: Vec<&str> = plan.items.iter().map(|item| item.target.as_str()).collect();
-        for installed in self.of(&plan.owner) {
-            if !planned.contains(&installed.target.as_str()) {
+        let planned: HashSet<_> = plan.items.iter().map(|item| item.target.as_str()).collect();
+        for installed in &self.files {
+            if installed.owner == plan.owner && !planned.contains(installed.target.as_str()) {
                 preview.delete.push(installed.target.clone());
             }
         }
@@ -638,27 +678,55 @@ impl Manifest {
         scope: &str,
         decision: &mut dyn BusyDecision,
     ) -> Result<Vec<String>> {
+        self.apply_inner(
+            data,
+            installation,
+            plan,
+            scope,
+            decision,
+            &mut Changes::default(),
+        )
+    }
+
+    fn apply_inner(
+        &mut self,
+        data: &Path,
+        installation: &Installation,
+        plan: &Plan,
+        scope: &str,
+        decision: &mut dyn BusyDecision,
+        changes: &mut Changes<'_>,
+    ) -> Result<Vec<String>> {
         // 1) 这个 owner 在 scope 内之前装的先全撤掉 —— 保证「计划就是当前状态」
         let mut warnings =
-            self.remove_scoped_with(data, installation, &plan.owner, scope, decision)?;
+            self.remove_scoped_with(data, installation, &plan.owner, scope, decision, changes)?;
 
+        if scope.is_empty()
+            && !changes.recording()
+            && warnings.is_empty()
+            && self.install_fresh(data, installation, plan)?
+        {
+            return Ok(warnings);
+        }
         for (done, item) in plan.items.iter().enumerate() {
-            // 铺盘进度：一个版本几千个文件，这段就是「界面已经 100% 了却还不」的来源。
-            crate::progress::report(crate::progress::Snapshot {
-                percent: None,
-                files: done as u64,
-                total_files: plan.items.len() as u64,
-                bytes: 0,
-                stage: crate::progress::Stage::InstallToGame,
-            });
+            fresh::progress(done, plan.items.len());
             let target = resolve(installation, &item.target)?;
 
             // 2) 目标被**别人**占着：先撤别人的（连同它的账），并如实提示
-            if let Some(other) = self.owner_of(&item.target).cloned()
-                && other != plan.owner
-            {
+            if let Some(other) = self.owner_of(&item.target).cloned() {
+                // 已选择跳过的旧文件仍有原记录和备份，不可再次接管。
+                if other == plan.owner {
+                    continue;
+                }
                 // 让不出来（文件被占用）时保留对方的记录，这一项本次不写
-                if !self.release_with(data, installation, &other, &item.target, decision)? {
+                if !self.release_with(
+                    data,
+                    installation,
+                    &other,
+                    &item.target,
+                    decision,
+                    changes,
+                )? {
                     warnings.push(skipped("写入", &item.target));
                     continue;
                 }
@@ -672,10 +740,10 @@ impl Manifest {
             }
 
             // 3) 记下这次要新建的目录 —— 撤装时靠它把空文件夹一起收掉
-            self.record_dirs(installation, item)?;
+            self.record_dirs(installation, &item.target, Some(&item.source))?;
 
             // 4) 目标已存在（多半是原版文件，或用户自己放的）：先挪进备份区
-            let backup = if target.exists() {
+            let backup = if target.try_exists()? {
                 let relative = format!("{}/{}", plan.owner.key(), item.target);
                 let backup = safety::ensure_within(
                     &Self::backup_root(data),
@@ -684,11 +752,11 @@ impl Manifest {
                 if let Some(parent) = backup.parent() {
                     std::fs::create_dir_all(parent)?;
                 }
-                if backup.exists() {
+                if !changes.recording() && backup.exists() {
                     let _ = std::fs::remove_dir_all(&backup);
                     let _ = std::fs::remove_file(&backup);
                 }
-                match crate::platform::move_path(&target, &backup) {
+                match changes.transfer(&target, &backup) {
                     Ok(()) => Some(relative),
                     Err(error) if is_busy(&error) => {
                         if decision.on_busy(&target, &busy_reason(&error)) {
@@ -705,193 +773,21 @@ impl Manifest {
 
             // 5) **先记账再落地**：官方文件已经从原位挪走，这一步万一失败，
             //    账上必须留着备份路径 —— 否则它就永远躺在备份区没人认领
-            self.files.push(Installed {
-                target: item.target.clone(),
-                owner: plan.owner.clone(),
-                backup: backup.clone(),
-                source: Some(source_key(data, &item.source)),
-            });
+            self.files
+                .push(item.installed(data, &plan.owner, backup.clone()));
             self.save(data)?;
 
             // 6) 铺进去；失败就把备份还回去、把这条账撤掉
+            changes.before_copy(&target);
             if let Err(error) = copy_entry(&item.source, &target) {
+                if changes.recording() {
+                    return Err(error);
+                }
                 self.files
                     .retain(|entry| !(entry.owner == plan.owner && entry.target == item.target));
-                restore_backup(data, &target, backup.as_deref())?;
+                restore_backup(data, &target, backup.as_deref(), changes)?;
                 self.save(data)?;
                 return Err(error);
-            }
-        }
-
-        Ok(warnings)
-    }
-
-    /// 让出**一个**目标路径：删掉我们放的，还原被挪走的官方文件。
-    ///
-    /// 与 remove 的区别：只动这一条，其余仍然归原 owner —— 目标撞车时
-    /// 把别人的整套文件都撤掉，会留下「库里写着启用中、游戏目录已经空了」。
-    ///
-    /// `Ok(true)` = 已经让出；`Ok(false)` = 文件被占用且 `decision` 选择跳过
-    /// （记录保留、文件未动）；`Err` = 停下。
-    fn release_with(
-        &mut self,
-        data: &Path,
-        installation: &Installation,
-        owner: &Owner,
-        target: &str,
-        decision: &mut dyn BusyDecision,
-    ) -> Result<bool> {
-        let Some(entry) = self
-            .files
-            .iter()
-            .find(|item| &item.owner == owner && item.target == target)
-            .cloned()
-        else {
-            return Ok(true);
-        };
-
-        // 先销账再动磁盘，理由同 remove
-        self.files
-            .retain(|item| !(&item.owner == owner && item.target == target));
-        self.save(data)?;
-
-        let path = match resolve(installation, target) {
-            Ok(path) => path,
-            Err(error) => {
-                self.files.push(entry);
-                self.save(data)?;
-                return Err(error);
-            }
-        };
-        let done = remove_installed(&path)
-            .and_then(|()| restore_backup(data, &path, entry.backup.as_deref()));
-        match done {
-            Ok(()) => {
-                // 让出后父目录可能空了；只收我们建过且确实空了的
-                if self.prune_dirs(installation, "") {
-                    self.save(data)?;
-                }
-                Ok(true)
-            }
-            Err(error @ Error::FileBusy { .. }) => {
-                // 文件仍在盘上：记录放回去。选「继续」时本次不写这个位置；
-                // 选「取消」时把错误原样交回去（命令层据此说明是用户取消的）。
-                self.files.push(entry);
-                self.save(data)?;
-                if decision.on_busy(&path, &busy_reason(&error)) {
-                    Ok(false)
-                } else {
-                    Err(error)
-                }
-            }
-            Err(error) => {
-                // 没让成：这条账放回去，否则盘上那份会变成没人认领的孤儿
-                self.files.push(entry);
-                self.save(data)?;
-                Err(error)
-            }
-        }
-    }
-
-    /// **撤掉某个 owner 装的东西**：删掉我们放的，还原被挪走的官方文件。
-    ///
-    /// 只动清单里记过的文件 —— 绝不递归删官方目录。
-    ///
-    /// 删不掉的文件一律停下（[`AbortOnBusy`]）；要询问用户请走
-    /// [`remove_with`](Self::remove_with)。
-    pub fn remove(
-        &mut self,
-        data: &Path,
-        installation: &Installation,
-        owner: &Owner,
-    ) -> Result<Vec<String>> {
-        self.remove_with(data, installation, owner, &mut AbortOnBusy)
-    }
-
-    /// 同 [`remove`](Self::remove)，但把「删不掉的文件怎么办」交给 `decision`。
-    ///
-    /// 返回的提示包含「因被占用而跳过」的文件。
-    pub fn remove_with(
-        &mut self,
-        data: &Path,
-        installation: &Installation,
-        owner: &Owner,
-        decision: &mut dyn BusyDecision,
-    ) -> Result<Vec<String>> {
-        self.remove_scoped_with(data, installation, owner, "", decision)
-    }
-
-    /// 撤掉某个 owner 在 `scope` 前缀内的东西；scope 之外原样留着。
-    fn remove_scoped_with(
-        &mut self,
-        data: &Path,
-        installation: &Installation,
-        owner: &Owner,
-        scope: &str,
-        decision: &mut dyn BusyDecision,
-    ) -> Result<Vec<String>> {
-        let leaving: Vec<Installed> = self
-            .files
-            .iter()
-            .filter(|item| &item.owner == owner && item.target.starts_with(scope))
-            .cloned()
-            .collect();
-        if leaving.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        // **先销账再动磁盘**：失败时把没做完的那几条放回清单（见下），账面在成功前
-        // 不会比磁盘空；反过来（先动磁盘后销账）失败一次，重试会把刚还原的官方文件删掉
-        self.files
-            .retain(|item| !(&item.owner == owner && item.target.starts_with(scope)));
-        self.save(data)?;
-
-        let mut warnings = Vec::new();
-        for (position, item) in leaving.iter().enumerate() {
-            let target = match resolve(installation, &item.target) {
-                Ok(target) => target,
-                Err(error) => {
-                    self.files.extend(leaving[position..].iter().cloned());
-                    self.save(data)?;
-                    return Err(error);
-                }
-            };
-            let done = remove_installed(&target)
-                .and_then(|()| restore_backup(data, &target, item.backup.as_deref()));
-
-            match done {
-                Ok(()) => {}
-                Err(error @ Error::FileBusy { .. }) => {
-                    if decision.on_busy(&target, &busy_reason(&error)) {
-                        // 文件仍在盘上，记录也留着 —— 下次重试还能认领它
-                        warnings.push(skipped("删除", &item.target));
-                        self.files.push(item.clone());
-                    } else {
-                        // 没做完的这几条还在盘上：把账放回去；已收掉的不放回，
-                        // 否则下一次重试会删掉刚还原好的官方文件。
-                        self.files.extend(leaving[position..].iter().cloned());
-                        self.save(data)?;
-                        return Err(error);
-                    }
-                }
-                Err(error) => {
-                    self.files.extend(leaving[position..].iter().cloned());
-                    self.save(data)?;
-                    return Err(error);
-                }
-            }
-        }
-        // 我们建的目录现在空了就收掉：游戏会把空模组目录当成坏包
-        let pruned = self.prune_dirs(installation, scope);
-        if pruned || !warnings.is_empty() {
-            self.save(data)?;
-        }
-
-        // 备份区里这个 owner 的目录空了就收掉（scope 外 / 被跳过的记录还在时不能收）
-        if self.of(owner).is_empty() {
-            let dir = Self::backup_root(data).join(owner.key());
-            if dir.is_dir() {
-                let _ = std::fs::remove_dir_all(&dir);
             }
         }
 

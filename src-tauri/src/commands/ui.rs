@@ -9,6 +9,15 @@ use tauri::State;
 use crate::AppState;
 use crate::platform::{open_in_browser, reveal_in_file_manager};
 
+/// 只查询 SC2绝迹 的公开投稿。
+#[tauri::command(async)]
+pub(crate) async fn latest_sc2_video(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    let settings = state.network.lock().map_err(|e| e.to_string())?.clone();
+    tauri::async_runtime::spawn_blocking(move || miyin_core::net::latest_sc2_video(&settings))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// 用系统默认浏览器打开一个链接。
 #[tauri::command(async)]
 pub(crate) fn open_url(url: String) -> Result<(), String> {

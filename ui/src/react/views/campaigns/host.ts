@@ -28,7 +28,7 @@ export interface CampaignPendingActivation {
 /** 菜单里点出来的动作 —— 交给外壳的 `useLauncher`（它还要用预演弹窗等外壳的东西）。 */
 export interface CampaignActions {
   /** 启动游戏。 */
-  launch: () => void;
+  launch: (slot?: string) => void;
   /** 启用某个版本；variantId 为 null 表示切回原版。返回是否成功。 */
   activate: (slot: string, variantId: string | null) => Promise<boolean>;
   /** 从库里删掉一个版本。返回是否成功。 */

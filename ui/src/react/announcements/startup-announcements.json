@@ -18,5 +18,31 @@
       { "type": "paragraph", "spans": [{ "text": "人生有梦，各自精彩，诸位有缘再见。" }] },
       { "type": "paragraph", "align": "end", "spans": [{ "text": "—— 唐天" }] }
     ]
+  },
+  {
+    "id": "campaign-library-and-saves",
+    "title": "弥音启动器新功能",
+    "frequency": "once",
+    "minVersion": "1.0.1",
+    "blocks": [
+      {
+        "type": "heading",
+        "spans": [{ "text": "更新说明" }]
+      },
+      {
+        "type": "list",
+        "items": [
+          [{ "text": "性能优化　", "bold": true }, { "text": "减少解压和安装时的重复读写，加快战役包的导入和启用。" }],
+          [{ "text": "战役库重构　", "bold": true }, { "text": "按战役、系列或作者浏览 260 个条目。展开同名作品可比较版本，右侧可查看玩法、资源链接和 SC2绝迹 的实况。" }],
+          [{ "text": "全库搜索　", "bold": true }, { "text": "在战役库按 Ctrl + F，输入名称、作者、版本或玩法。试试「真实比例虫心」或「Kit」。" }],
+          [{ "text": "存档隔离　", "bold": true }, { "text": "开启后，切换存档分组时，Banks 与可加载存档随组完整切换，所有 .SC2Save 都按组保存。" }, { "text": "启用前请备份。", "bold": true }],
+          [{ "text": "新手引导　", "bold": true }, { "text": "用 8 步熟悉导入、切换和管理战役的操作。完成后不再自动出现。" }]
+        ]
+      },
+      {
+        "type": "paragraph",
+        "spans": [{ "text": "感谢原作者" }, { "text": "唐天", "bold": true }, { "text": "开发弥音启动器，也感谢每一位战役制作者和玩家。" }]
+      }
+    ]
   }
 ]

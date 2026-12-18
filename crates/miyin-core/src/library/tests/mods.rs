@@ -4,6 +4,61 @@ use super::fixture::*;
 use crate::library::{ImportMode, activate, import};
 
 #[test]
+fn empty_mod_library_still_releases_unlisted_installations() {
+    use crate::library::{Manifest, Owner, Plan, mods};
+
+    let f = fixture();
+    let data = f.library.root();
+    let source = f.work.path().join("test.SC2Mod");
+    let target = f.installation.mods_root.join("test.SC2Mod");
+    std::fs::create_dir_all(&f.installation.mods_root).unwrap();
+    std::fs::write(&target, "原件").unwrap();
+    std::fs::write(&source, "部署").unwrap();
+    let mut plan = Plan::new(Owner::Mod { id: "old".into() });
+    plan.push(&source, "Mods/test.SC2Mod");
+    Manifest::default()
+        .apply(data, &f.installation, &plan)
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "部署");
+
+    mods::sync(data, &f.installation).unwrap();
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "原件");
+    assert!(Manifest::load(data).files.is_empty());
+}
+
+#[test]
+fn preview_uses_first_record_for_duplicate_targets_and_only_removes_owned_files() {
+    use crate::library::{Installed, Manifest, Owner, Plan};
+
+    let f = fixture();
+    let old = Owner::Mod { id: "old".into() };
+    let new = Owner::Mod { id: "new".into() };
+    let mut manifest = Manifest::default();
+    for (target, owner) in [
+        ("Mods/one.SC2Mod", &old),
+        ("Mods/one.SC2Mod", &new),
+        ("Mods/two.SC2Mod", &new),
+        ("Mods/three.SC2Mod", &old),
+    ] {
+        manifest.files.push(Installed {
+            target: target.into(),
+            owner: owner.clone(),
+            source: None,
+            backup: None,
+        });
+    }
+    let path = f.installation.mods_root.join("one.SC2Mod");
+    std::fs::create_dir_all(&f.installation.mods_root).unwrap();
+    std::fs::write(&path, "old").unwrap();
+    let mut plan = Plan::new(new);
+    plan.push(path, "Mods/one.SC2Mod");
+    let preview = manifest.preview(&f.installation, &plan).unwrap();
+    assert_eq!(preview.takeover.len(), 1);
+    assert_eq!(preview.takeover[0].owner, Some(old));
+    assert_eq!(preview.delete, ["Mods/two.SC2Mod"]);
+}
+
+#[test]
 fn unconfigured_variants_mount_every_mod() {
     use crate::campaign::package::{Payload, PayloadTarget};
     use crate::library::{Variant, effective_mounted_mods};

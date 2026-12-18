@@ -105,7 +105,7 @@ const desktop: LauncherApi = {
     invoke<string[]>("activate_variant", { slot, variantId }),
   deactivateAll: () => invoke<string[]>("deactivate_all_campaigns"),
   deleteVariant: (slot, variantId) => invoke<string[]>("delete_variant", { slot, variantId }),
-  launchGame: () => invoke<void>("launch_game"),
+  launchGame: (slot) => invoke<void>("launch_game", { slot: slot ?? null }),
   revealPath: (path) => invoke<void>("reveal_path", { path }),
   pickPackage: () => invoke<string | null>("pick_package"),
   pickPackageFolder: () => invoke<string | null>("pick_package_folder"),
@@ -262,6 +262,7 @@ const desktop: LauncherApi = {
   checkUpdate: () => invoke<UpdateCheck>("check_update"),
   downloadUpdate: (version) => invoke<Staged>("download_update", { version }),
   applyUpdate: () => invoke<void>("apply_update"),
+  latestSc2Video: () => invoke<string | null>("latest_sc2_video"),
   openUrl: (url) => invoke<void>("open_url", { url }),
   onUpdateProgress: async (handler) =>
     listen<UpdateProgress>("update://progress", (event) => handler(event.payload)),
