@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "version": "1.0.2-alpha.1",
-  "created_at": "2026-12-18T09:27:19.685127825Z",
+  "version": "1.0.2-alpha.2",
+  "created_at": "2026-12-18T11:08:53.560072603Z",
   "mode": "pr",
   "channel": "alpha",
-  "fingerprint": "sha256:bdfef2c23a1ae50552c0d8283455a5b2a354259e841866a6127b6b18c23c6b4e",
+  "fingerprint": "sha256:59d4e7d9b9e962c3d2624e103a43ccb7892ef529fbd140b8e33fff27c53c8d01",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -16,55 +16,55 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2026-12-18T09:27:19.685128436Z"
+    "at": "2026-12-18T11:08:53.560073435Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.1",
-      "next": "1.0.2-alpha.1",
+      "current": "1.0.2-alpha.1",
+      "next": "1.0.2-alpha.2",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.1",
+      "tag": "v1.0.2-alpha.2",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.1",
-      "next": "1.0.2-alpha.1",
+      "current": "1.0.2-alpha.1",
+      "next": "1.0.2-alpha.2",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.1",
+      "tag": "v1.0.2-alpha.2",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.1",
-      "next": "1.0.2-alpha.1",
+      "current": "1.0.2-alpha.1",
+      "next": "1.0.2-alpha.2",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.1",
+      "tag": "v1.0.2-alpha.2",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.1",
-      "next": "1.0.2-alpha.1",
+      "current": "1.0.2-alpha.1",
+      "next": "1.0.2-alpha.2",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.1",
+      "tag": "v1.0.2-alpha.2",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.2-alpha.1",
-      "tag": "v1.0.2-alpha.1",
-      "previous_tag": "v1.0.1",
+      "version": "1.0.2-alpha.2",
+      "tag": "v1.0.2-alpha.2",
+      "previous_tag": "v1.0.2-alpha.1",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
@@ -89,6 +89,24 @@
       "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a6ba78aedd5365aa32628c2444d6a68799fc2157",
       "pull_number": 74,
       "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/74",
+      "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/formalize-copy.md",
+      "type": "refactor",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-cli",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "Rewrite user-facing copy in written Chinese and remove defensive filler text.",
+      "commit": "efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
+      "pull_number": 76,
+      "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76",
       "author": "Tang-Tian-dev"
     },
     {
@@ -123,7 +141,87 @@
       "pull_number": 74,
       "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/74",
       "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/remove-guide-tour.md",
+      "type": "fix",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "Remove the first-run guide overlay and the gold highlight on the selected tab.",
+      "commit": "efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
+      "pull_number": 76,
+      "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76",
+      "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/splash-screen.md",
+      "type": "feat",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "Show a click-to-skip opening video with a white background and fade-out on launch.",
+      "commit": "efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
+      "pull_number": 76,
+      "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76",
+      "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/support-links.md",
+      "type": "feat",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "Restore the NeoBot star link from 1.0.1 and add a separate latest video link.",
+      "commit": "efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
+      "pull_number": 76,
+      "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76",
+      "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/ui-interaction-fixes.md",
+      "type": "fix",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "Keep the tab ripple inside its control and reset content scroll on tab switches.",
+      "commit": "efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
+      "pull_number": 76,
+      "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76",
+      "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/update-notes-markdown.md",
+      "type": "fix",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "Render update release notes as Markdown in the settings update panel.",
+      "commit": "efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
+      "pull_number": 76,
+      "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76",
+      "author": "Tang-Tian-dev"
     }
+  ],
+  "previous_changes": [
+    ".changes/add-a-settings.md",
+    ".changes/import-community-campaign.md",
+    ".changes/keep-every-save.md"
   ],
   "qegg": {
     "version": "0.12.0"
