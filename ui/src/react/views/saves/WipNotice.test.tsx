@@ -82,11 +82,11 @@ describe("设置页开启隔离：先确认", () => {
       isolationCheckbox().click();
     });
     expect(document.querySelector(".sheet"), "要弹二次确认").not.toBeNull();
-    expect(document.body.textContent).toContain("开启隔离会改变存档的保留方式");
+    expect(document.body.textContent).toContain("开启隔离会按战役切换存档");
     const warning = document.querySelector(".sheet")?.textContent;
     expect(warning).toContain("切换存档组时");
-    expect(warning).toContain("只保留修改时间最新的 1 个 .SC2Save");
-    expect(warning).toContain("永久删除");
+    expect(warning).toContain("全部 .SC2Save 都完整保留");
+    expect(warning).not.toContain("永久删除");
     expect(warning).toContain("Banks 进度整套保留");
     expect(toggleSaveIsolation).not.toHaveBeenCalled();
   });

@@ -308,10 +308,10 @@ export function SettingsView(props: SettingsViewProps) {
           </label>
           <p className="hint">
             {saveIsolation.enabled && saveIsolation.manage_saves === false && (
-              <strong>旧版仅隔离 Banks。请先关闭，再重新开启以确认游戏存档淘汰规则。</strong>
+              <strong>旧版仅隔离 Banks。请先关闭，再重新开启以纳入游戏存档。</strong>
             )}
             默认关闭。开启时将已有存档归入「原版」。请从战役页开始游戏，切换改版或自制战役时，进度和可加载存档一起切换。
-            仅在切换存档组时，每个 Mod 跨账号只保留修改时间最新的 1 个 .SC2Save，其余永久删除，不留副本。
+            切换存档组时，所有账号的全部 .SC2Save 都随组完整保存与恢复，不会自动删除。
             Banks 进度整套保留，原版存档不清理。游玩期间不自动清理，关闭隔离会保存当前组。
           </p>
         </div>
@@ -414,9 +414,9 @@ export function SettingsView(props: SettingsViewProps) {
           }
         >
           <p className="sheet__text">
-            <strong>开启隔离会改变存档的保留方式。</strong>
+            <strong>开启隔离会按战役切换存档。</strong>
             开启前请退出游戏并自行备份。当前存档归入「原版」，之后 Banks 和 .SC2Save 随战役切换。
-            切换存档组时，每个 Mod 在本机所有账号中只保留修改时间最新的 1 个 .SC2Save，其余永久删除，不留副本。
+            切换存档组时，所有账号的全部 .SC2Save 都完整保留，不会自动删除。
             Banks 进度整套保留，原版存档不清理。
           </p>
         </Sheet>

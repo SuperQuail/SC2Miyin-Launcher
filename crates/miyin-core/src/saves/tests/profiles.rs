@@ -175,7 +175,7 @@ fn switching_refreshes_accounts_and_restores_banks_to_an_empty_region() {
 }
 
 #[test]
-fn switching_keeps_one_latest_save_across_accounts_and_all_banks() {
+fn switching_keeps_every_save_across_accounts_and_all_banks() {
     let tmp = tempfile::tempdir().unwrap();
     let docs = tmp.path().join("docs");
     let data = tmp.path().join("data");
@@ -202,28 +202,37 @@ fn switching_keeps_one_latest_save_across_accounts_and_all_banks() {
     assert!(scan(&docs).banks.is_empty());
     assert!(a.join("note.txt").is_file());
     let stored = data.join("save-games").join(&first);
-    assert_eq!(scan(&stored).saves.len(), 1);
+    // 切走时所有账号的全部存档都随组保存，不只留一份。
+    assert_eq!(scan(&stored).saves.len(), 12);
     assert!(stored.join("Accounts/2/EU/Saves/11.sC2Save").is_file());
+    assert!(
+        stored
+            .join("Accounts/1/CN/Saves/Campaign/10.sC2Save")
+            .is_file()
+    );
 
     write(&b, "11.sC2Save", "B");
     write(&banks, "2.SC2Bank", "B");
     assert_eq!(play(&data, &docs, "wol/a"), first);
-    assert_eq!(scan(&docs).saves.len(), 1);
+    assert_eq!(scan(&docs).saves.len(), 12);
     assert_eq!(scan(&docs).banks.len(), 12);
     assert_eq!(fs::read_to_string(b.join("11.sC2Save")).unwrap(), "存档");
     assert_eq!(fs::read_to_string(banks.join("2.SC2Bank")).unwrap(), "A");
     save(&a, 13);
     play(&data, &docs, "custom/b");
+    assert_eq!(scan(&docs).saves.len(), 1);
     assert_eq!(fs::read_to_string(b.join("11.sC2Save")).unwrap(), "B");
     assert_eq!(fs::read_to_string(banks.join("2.SC2Bank")).unwrap(), "B");
     play(&data, &docs, "wol/a");
-    assert_eq!(scan(&docs).saves.len(), 1);
+    assert_eq!(scan(&docs).saves.len(), 13);
     assert!(a.join("13.sC2Save").is_file());
     play(&data, &docs, "wol");
     assert_eq!(scan(&docs).saves.len(), 12);
     assert!(banks.join("original.SC2Bank").is_file());
+    // 旧存档没有被淘汰，仍在原版组里；新存的那份也留在改版组里。
+    assert_eq!(scan(&data.join("save-games").join(&first)).saves.len(), 13);
     assert!(
-        !walkdir::WalkDir::new(&data)
+        walkdir::WalkDir::new(&data)
             .into_iter()
             .any(|entry| entry.unwrap().file_name() == "1.sC2Save")
     );
@@ -263,7 +272,7 @@ fn failed_state_commit_rolls_back_both_kinds_and_bindings() {
 }
 
 #[test]
-fn only_switching_profiles_trims_saves_even_without_banks() {
+fn switching_profiles_preserves_all_saves_even_without_banks() {
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().join("data");
     let docs = tmp.path().join("docs");
@@ -278,34 +287,34 @@ fn only_switching_profiles_trims_saves_even_without_banks() {
     save(&saves, 4);
     leave_custom(&data, &roots).unwrap();
     assert_eq!(scan(&docs).saves.len(), 2);
-    assert!(!saves.join("4.sC2Save").exists());
-
-    // 旧版离线组可能有多份，切入时按修改时间取最新一份。
+    // 切走时 3、4 都归档在自定义组里，不会只剩一份。
     let stored = data
         .join("save-games")
-        .join(group)
+        .join(&group)
         .join("Accounts/1/CN/Saves");
-    assert!(!stored.join("3.sC2Save").exists());
+    assert!(stored.join("3.sC2Save").is_file());
     assert!(stored.join("4.sC2Save").is_file());
     save(&stored, 5);
     play(&data, &docs, "custom/b");
-    assert_eq!(scan(&docs).saves.len(), 1);
+    assert_eq!(scan(&docs).saves.len(), 3);
+    assert!(saves.join("3.sC2Save").is_file());
+    assert!(saves.join("4.sC2Save").is_file());
     assert!(saves.join("5.sC2Save").is_file());
-    assert!(!stored.join("4.sC2Save").exists());
+    assert!(!stored.join("3.sC2Save").exists());
 
     save(&saves, 6);
     set_isolation_paths(&data, &roots, false).unwrap();
-    assert_eq!(scan(&docs).saves.len(), 2);
+    assert_eq!(scan(&docs).saves.len(), 4);
     save(&saves, 7);
     set_isolation_paths(&data, &roots, true).unwrap();
-    assert_eq!(scan(&docs).saves.len(), 3);
+    assert_eq!(scan(&docs).saves.len(), 5);
     play(&data, &docs, "custom/b");
-    assert_eq!(scan(&docs).saves.len(), 1);
+    assert_eq!(scan(&docs).saves.len(), 4);
     assert!(saves.join("6.sC2Save").is_file());
 }
 
 #[test]
-fn empty_latest_save_cannot_displace_previous_progress() {
+fn empty_save_is_kept_like_any_other_save() {
     let tmp = tempfile::tempdir().unwrap();
     let docs = tmp.path().join("docs");
     let data = tmp.path().join("data");
@@ -315,10 +324,12 @@ fn empty_latest_save_cannot_displace_previous_progress() {
     let first = play(&data, &docs, "wol/a");
     save(&saves, 1);
     write(&saves, "writing.SC2Save", "");
-    assert!(ensure_for_slot_paths(&data, &roots, "wol/b", "B").is_err());
-    assert_eq!(isolation(&data).unwrap().active, Some(first));
-    assert!(saves.join("1.sC2Save").is_file());
-    assert!(saves.join("writing.SC2Save").is_file());
+    ensure_for_slot_paths(&data, &roots, "wol/b", "B").unwrap();
+    assert_ne!(isolation(&data).unwrap().active, Some(first.clone()));
+    let stored = data.join("save-games").join(&first).join("Saves");
+    assert!(stored.join("1.sC2Save").is_file());
+    assert!(stored.join("writing.SC2Save").is_file());
+    assert_eq!(fs::read(stored.join("writing.SC2Save")).unwrap(), b"");
 }
 
 #[test]
@@ -365,7 +376,7 @@ fn update_by_registered_id_keeps_live_save_and_separate_mod_starts_empty() {
     activate("b");
     assert!(!saves.join("1.sC2Save").exists());
     activate("v2");
-    assert!(!saves.join("1.sC2Save").exists());
+    assert!(saves.join("1.sC2Save").is_file());
     assert!(saves.join("2.sC2Save").is_file());
 }
 
