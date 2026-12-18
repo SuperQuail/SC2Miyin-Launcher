@@ -9,10 +9,18 @@
 
 use std::path::{Path, PathBuf};
 
+use super::transaction::{entry_metadata, metadata};
 use crate::error::{Error, Result};
 
 /// 一个存档文件：相对 `documents` 的路径（`/` 分隔，组里就按它存）、绝对路径、字节数。
 pub(super) type FileRef = (String, PathBuf, u64);
+
+/// 只在一次操作内复用。尚未生成 Banks 的地域仍可能有游戏存档或待还原的进度。
+#[derive(Default, PartialEq, Eq)]
+pub(super) struct BankLayout {
+    pub regions: Vec<PathBuf>,
+    pub banks: Vec<PathBuf>,
+}
 
 /// 一台机器上的全部真实存档根，外加它们的共同上级 `documents`
 /// （`Documents/StarCraft II`，组里的相对路径都相对它）。
@@ -44,35 +52,71 @@ impl SavesRoots {
     /// 那是「没地方可动」，不是「退回旧目录」。
     pub fn discover(documents: &Path) -> Self {
         let accounts = documents.join("Accounts");
-        let mut banks = Vec::new();
-        if accounts.is_dir() {
-            for account in std::fs::read_dir(&accounts).into_iter().flatten().flatten() {
-                if !account.file_type().is_ok_and(|kind| kind.is_dir()) {
-                    continue;
-                }
-                for region in std::fs::read_dir(account.path())
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                {
-                    if !region.file_type().is_ok_and(|kind| kind.is_dir()) {
-                        continue;
-                    }
-                    let dir = region.path().join("Banks");
-                    if dir.is_dir() {
-                        banks.push(dir);
-                    }
-                }
-            }
-        }
-        if banks.is_empty() && !accounts.is_dir() {
+        if !accounts.is_dir() {
             return Self::single(&documents.join("Banks"));
         }
-        banks.sort();
-        Self {
-            documents: documents.to_path_buf(),
-            banks,
+        let mut roots = Self {
+            documents: documents.to_owned(),
+            banks: Vec::new(),
+        };
+        roots.banks = roots.layout().unwrap_or_default().banks;
+        roots
+    }
+
+    // 读界面容许目录暂不可用，写盘前必须完整枚举，不能把权限错误当成空账号。
+    fn regions(&self) -> Result<Vec<PathBuf>> {
+        if self
+            .banks
+            .first()
+            .is_some_and(|path| path == &self.documents)
+        {
+            return Ok(Vec::new());
         }
+        let accounts = self.documents.join("Accounts");
+        let mut regions = Vec::new();
+        for item in walkdir::WalkDir::new(accounts)
+            .follow_root_links(false)
+            .max_depth(2)
+        {
+            let entry = item.map_err(std::io::Error::from)?;
+            let meta = entry_metadata(&entry)?;
+            if entry.depth() == 2 && meta.is_dir() {
+                regions.push(entry.into_path());
+            }
+        }
+        regions.sort();
+        Ok(regions)
+    }
+
+    pub(super) fn layout(&self) -> Result<BankLayout> {
+        if self
+            .banks
+            .first()
+            .is_some_and(|path| path == &self.documents)
+        {
+            return Ok(BankLayout {
+                regions: Vec::new(),
+                banks: self.banks.clone(),
+            });
+        }
+        let regions = self.regions()?;
+        let mut banks = Vec::new();
+        for region in &regions {
+            let dir = region.join("Banks");
+            if metadata(&dir)?.is_some() {
+                banks.push(dir);
+            }
+        }
+        Ok(BankLayout { regions, banks })
+    }
+
+    pub(super) fn verify_layout(&self, layout: &BankLayout) -> Result<()> {
+        if self.layout()? != *layout {
+            return Err(Error::PackageRejected(
+                "账号或 Banks 目录已变化，已停止切换".into(),
+            ));
+        }
+        Ok(())
     }
 
     /// 调用方手上只有老的 `Banks` 路径时用：旁边有 `Accounts/` 就按真实的多根来。
@@ -106,69 +150,55 @@ impl SavesRoots {
     ///
     /// 目录不存在不算错误（第一次玩之前它就是不存在的）。
     pub(super) fn files(&self) -> Result<(bool, Vec<FileRef>)> {
+        self.files_in(&self.layout()?.banks)
+    }
+
+    pub(super) fn files_in(&self, dirs: &[PathBuf]) -> Result<(bool, Vec<FileRef>)> {
         let mut out: Vec<FileRef> = Vec::new();
         let mut found = false;
-        for root in &self.banks {
-            if !root.is_dir() {
+        for root in dirs {
+            let Some(meta) = metadata(root)? else {
                 continue;
+            };
+            if !meta.is_dir() {
+                return Err(Error::PackageRejected(format!(
+                    "不是存档目录：{}",
+                    root.display()
+                )));
             }
             found = true;
             let prefix = self.prefix_of(root);
             for entry in walkdir::WalkDir::new(root)
+                .follow_root_links(false)
                 .into_iter()
                 .map(|item| item.map_err(std::io::Error::from))
             {
                 let entry = entry?;
-                if !entry.file_type().is_file() {
+                let meta = entry_metadata(&entry)?;
+                if !meta.is_file() {
                     continue;
                 }
                 let inside = entry
                     .path()
                     .strip_prefix(root)
                     .map_err(|_| Error::PackageRejected("路径越界".to_string()))?
-                    .to_string_lossy()
+                    .to_str()
+                    .ok_or_else(|| Error::PackageRejected("无法识别存档文件名".into()))?
                     .replace('\\', "/");
                 let rel = if prefix.is_empty() {
                     inside
                 } else {
                     format!("{prefix}/{inside}")
                 };
-                let bytes = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
-                out.push((rel, entry.path().to_path_buf(), bytes));
+                out.push((rel, entry.into_path(), meta.len()));
             }
         }
         out.sort_by(|a, b| a.0.cmp(&b.0));
         Ok((!found, out))
     }
 
-    /// 组里的相对路径落到盘上的哪个位置：按根的前缀还原回原来的账号 / 地域。
-    ///
-    /// 认不出根（那个账号删掉了 / 组是别的机器带来的）就按 `documents` 的镜像铺；
-    /// 老格式的组是**平铺文件名**，放回旧的 `documents/Banks`，别撒进文档根。
-    pub(super) fn place(&self, rel: &str) -> PathBuf {
-        for root in &self.banks {
-            let prefix = self.prefix_of(root);
-            if prefix.is_empty() {
-                // 老 API：组里就是相对这个目录的路径
-                return root.join(rel);
-            }
-            if let Some(rest) = rel
-                .strip_prefix(prefix.as_str())
-                .and_then(|rest| rest.strip_prefix('/'))
-            {
-                return root.join(rest);
-            }
-        }
-        let rel = rel.replace('/', std::path::MAIN_SEPARATOR_STR);
-        if rel.contains(std::path::MAIN_SEPARATOR) {
-            self.documents.join(rel)
-        } else {
-            self.documents.join("Banks").join(rel)
-        }
-    }
-
     /// 一个根相对 `documents` 的层级（`Accounts/A/CN/Banks`）；单目录模式是空串。
-    fn prefix_of(&self, root: &Path) -> String {
+    pub(super) fn prefix_of(&self, root: &Path) -> String {
         root.strip_prefix(&self.documents)
             .map(|rest| rest.to_string_lossy().replace('\\', "/"))
             .unwrap_or_default()

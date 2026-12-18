@@ -237,7 +237,7 @@ companion://changed: CompanionRunning[]
 
 - 面板窗口由 Rust 创建，顶层页面是启动器本地 `panel.html`：上方是启动器顶栏，下方 iframe 加载 `panel.url`。
 - Rust 的 `on_navigation` 同时放行两类目标：①主窗口外壳 Origin（scheme、host、port 全等）且 path 精确为 `/panel.html`，允许 query/fragment；②本次已校验的 backend Origin（`http://127.0.0.1:<本次端口>`），供 iframe 加载与同源重定向。其它导航一律拒绝且不自动调用 `open_url`。
-- Wry 0.55 的导航回调不区分顶层与 iframe，因此 backend Origin 放行也意味着顶层可导航到该 Origin；**防止面板逃离外壳由 iframe sandbox 保证**，不是依靠导航回调识别顶层。
+- Wry 0.57 的导航回调只向调用方传入 URL，无法据此区分顶层与 iframe。放行后端 Origin 时，需要由 iframe sandbox 阻止面板改写顶层页面。
 - `panel.html` 的 iframe sandbox 不含 `allow-top-navigation`；包含 `allow-scripts`、`allow-same-origin`、`allow-forms`、`allow-downloads`、`allow-modals`、`allow-pointer-lock`、`allow-popups` 与 `allow-clipboard`。
 - `on_new_window` 一律拒绝。系统浏览器只通过 `panel.html` 顶栏的显式「在浏览器打开」按钮触发 `open_url`；脚本导航、弹窗和普通链接不会被静默转交。
 - iframe 是跨源的回环页面，不获得 Tauri IPC；也没有 `postMessage` Origin 白名单。启动器 CSP 的 `frame-src` 只放行回环 HTTP，面板自己的响应 CSP 与 `frame-ancestors` 必须允许可信外壳 Origin 嵌入。

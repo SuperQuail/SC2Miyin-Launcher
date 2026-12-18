@@ -5,7 +5,8 @@
 //! **先给人看**（[`SaveSet`] 就是给人看的那一份）。
 //!
 //! **存档隔离**：**默认关着**，用户主动打开才生效；打开之后每个战役用自己的那份
-//! Banks，切换战役时自动换档。官方战役的**原版**按槽位一组、**每个改版**各一组
+//! Banks 与可加载存档。切组时每个改版或自制战役跨账号只保留最新一份 .SC2Save，Banks 整套保留。
+//! 官方战役的**原版**按槽位一组、**每个改版**各一组
 //! （同一部改版的各个版本按注册 ID 同组）；自制战役**每部一组**（键是
 //! `custom/<身份>`，见 [`isolation_key`]）。
 //! 关着的时候启动器一律不碰 Banks；关掉之后已经存下的组都留着。
@@ -18,9 +19,12 @@
 //! （给的 `banks` 旁边有 `Accounts/` 时自动按全部真实根来）。
 
 mod backup;
+mod games;
 mod groups;
+pub(crate) use groups::{identity_of, leave_custom};
 mod roots;
 mod scan;
+mod transaction;
 
 #[cfg(test)]
 mod tests;
@@ -100,6 +104,9 @@ pub struct BackupEntry {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Isolation {
     pub enabled: bool,
+    /// 仅在用户确认新版自动淘汰规则后启用，旧版只切换 Banks。
+    #[serde(default)]
+    pub manage_saves: bool,
     /// 现在游戏里这份 Banks 属于哪个组。没有组名表示还没归过档。
     pub active: Option<String>,
     /// 组 -> 战役槽位。**反查**得到"这个战役用哪份存档"。

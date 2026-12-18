@@ -174,8 +174,8 @@ export function SingleCard({
             <Field label="包含内容" row>
               <span className="install__value">
                 {inspection.map_count} 张地图 · {inspection.mod_count} 个模组
-                {inspection.mod_count > 0 && (
-                  <span className="install__hint">（模组为地图依赖项，导入时一并启用）</span>
+                {inspection.kind !== "patch" && inspection.mod_count > 0 && (
+                  <span className="install__hint">（模组随战役一起导入，启用战役时写入游戏目录）</span>
                 )}
               </span>
             </Field>

@@ -26,6 +26,8 @@ mod platform;
 mod sevenzip;
 // 托管战役自带的原生启动器：独立窗口，顶栏是我们的，下面是它原本的界面
 mod native_panel;
+#[cfg(test)]
+mod startup_tests;
 // 提权助手（同 exe 的 --privileged-worker 模式）
 mod worker;
 // 缺 WebView2 运行时时的自动补全（原生进度窗 + 下载安装），只有 Windows 有这回事
@@ -119,17 +121,16 @@ impl AppState {
         let mut mount_warnings: Vec<String> = Vec::new();
         {
             let installation = &installation;
+            // 自动挂载读取清单时会将损坏的原件改名为 .corrupt，必须先收集提示。
+            if let Some(message) = miyin_core::library::Manifest::health(library.root()) {
+                mount_warnings.push(message);
+            }
             match miyin_core::library::activation::sync_mods(&library, installation) {
                 Ok(warnings) => mount_warnings.extend(warnings),
                 Err(error) => mount_warnings.push(format!("模组自动挂载失败：{error}")),
             }
             if let Err(error) = miyin_core::library::mods::sync(library.root(), installation) {
                 mount_warnings.push(format!("独立模组同步失败：{error}"));
-            }
-            // 安装清单坏了要让人知道：否则它会以「空清单」的样子出现，
-            // 用户看到的是界面说「没装」、游戏目录里却躺着一堆我们放的文件。
-            if let Some(message) = miyin_core::library::Manifest::health(library.root()) {
-                mount_warnings.push(message);
             }
             // 已启用的版本文件不全（重装过游戏 / 用户手清过目录）：只提示，不自动铺地图
             mount_warnings.extend(miyin_core::library::activation::incomplete_installation(
@@ -280,21 +281,12 @@ fn config_dir() -> Option<PathBuf> {
 }
 
 /// 解析安装：`%APPDATA%` 里的配置 → 注册表 → 用户手选。
-fn resolve_installation() -> Option<Installation> {
-    let mut hints: Vec<(PathBuf, DiscoverySource)> = Vec::new();
-    if let Some(dir) = config_dir() {
-        if let Some(root) = load_config(&dir.join("config.json")).game_root {
-            hints.push((root, DiscoverySource::Manual));
-        }
-    }
-    if let Ok(found) = Installation::discover() {
-        hints.push((found.root, DiscoverySource::Registry));
-    }
-
-    for (root, source) in hints {
-        if let Ok(installation) = Installation::from_root(&root, source) {
-            return Some(installation);
-        }
+fn resolve_installation(configured: Option<&Path>) -> Option<Installation> {
+    if let Some(installation) = configured
+        .and_then(|root| Installation::from_root(root, DiscoverySource::Manual).ok())
+        .or_else(|| Installation::discover().ok())
+    {
+        return Some(installation);
     }
 
     // 注册表里没有、配置也没记：请用户选一次。没有它数据根无处安放。
@@ -338,14 +330,14 @@ fn resolve_installation() -> Option<Installation> {
 
 /// 安装 + 数据根。exe 旁边若还留着旧 `data/`，core 会在这里整个搬过去。
 fn resolve_installation_and_root(executable: &Path) -> Option<(Installation, PathBuf)> {
-    let configured = config_dir()
-        .map(|dir| load_config(&dir.join("config.json")).data_root)
+    let config = config_dir()
+        .map(|dir| load_config(&dir.join("config.json")))
         .unwrap_or_default();
-    let installation = resolve_installation()?;
+    let installation = resolve_installation(config.game_root.as_deref())?;
     let plan = miyin_core::library::resolve_data_root(
         &installation.root,
         executable,
-        configured.as_deref(),
+        config.data_root.as_deref(),
     );
     if plan.migrated || plan.legacy.is_some() {
         eprintln!("[miyin] {}", plan.note);
@@ -362,9 +354,8 @@ fn resolve_installation_and_root(executable: &Path) -> Option<(Installation, Pat
 /// `CalculateNativeWinOcclusion`（关掉 Chromium 的原生窗口遮挡计算 —— 窗口被别的窗口盖住 /
 /// 最小化 / 被系统判成「不可见」时，Chromium 会停掉渲染，再回来可能是一片白）。
 ///
-/// **依据**：wry 的默认参数是 `--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`
-/// （wry 0.55.1 src/webview2/mod.rs:297），一旦自己传这个参数，那三个默认项就丢了 ——
-/// 所以四项必须一起写（见 tauri-utils 2.9.3 config.rs:2081 的字段说明）。
+/// 自定义浏览器参数会替换 Wry 的默认值。保留默认的三个选项，再追加遮挡计算选项
+/// （见 Wry 的 `with_additional_browser_args` 和 Tauri 的 `additional_browser_args`）。
 /// 窗口由 `tauri.conf.json` 按普通配置创建（不写 `create: false`、不手动指定 WebView2
 /// profile 目录）；数据根写不进去也不拦启动，写操作出错时界面再按需提权。
 pub fn run() {
@@ -454,11 +445,11 @@ pub fn run() {
             }
         }
         // 调试开关：这台机器已经装了运行时，用 MIYIN_WEBVIEW2_DEMO=1 强制再走一遍安装界面
-        if webview2_install::demo_mode() {
-            if let Err(reason) = webview2_install::ensure_runtime(&paths.temp) {
-                eprintln!("[miyin] WebView2 演示流程没走完：{reason}");
-                return;
-            }
+        if webview2_install::demo_mode()
+            && let Err(reason) = webview2_install::ensure_runtime(&paths.temp)
+        {
+            eprintln!("[miyin] WebView2 演示流程没走完：{reason}");
+            return;
         }
     }
 
@@ -503,17 +494,7 @@ pub fn run() {
                 }
             }
 
-            // **数据准备不能压在主线程上。**
-            //
-            // setup 跑在主线程的事件循环里（tauri 2.11 src/app.rs:1425）。bootstrap 会做
-            // 旧数据迁移（跨盘时是「复制 + 删源」，GB 级）—— 主线程一卡，WebView2
-            // 连第一帧都画不出来，用户看到的就是「启动后白屏」，白多久取决于库有多大。
-            //
-            // 所以这里只起线程，状态等它准备好再 manage；前端用 `boot_ready` 等它。
-            //
-            // 失败（磁盘满、权限不足、目录解析炸了）时不能就这么算了 —— 那时 AppState
-            // 永远不会就绪，前端会一直停在「正在准备数据」。catch_unwind 接住原因，
-            // 交给先 manage 上的 BootStatus，boot_ready 把文本还给界面。
+            // 迁移数据可能跨盘，在后台准备并通过 boot_ready 通知界面。
             app.manage(BootStatus::default());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -609,6 +590,7 @@ pub fn run() {
             settings::download_update,
             settings::apply_update,
             ui::open_url,
+            ui::latest_sc2_video,
             patch::list_patches,
             patch::list_bindings,
             patch::list_available_patches,

@@ -1,15 +1,13 @@
-import { type MouseEvent as ReactMouseEvent } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { MIYIN } from "../../../api/art";
-import { api } from "../../../api/bridge";
-import { errorText } from "../../../api/errors";
+import { Support } from "./Support";
 import { SlotMenu } from "./SlotMenu";
 import { VariantEditorView } from "./VariantEditorView";
 import { SlotCard } from "../../components/SlotCard";
 import { findSlot, officialSlots, useCampaigns } from "./useCampaigns";
 import { regionLabel, type CampaignsHost } from "./host";
 import "./campaigns.css";
-import "./support.css";
 
 /**
  * 战役列表页（React 版，从 `views/CampaignsView.vue` 整块迁过来）。
@@ -103,7 +101,7 @@ export function CampaignsView(host: CampaignsHost) {
         {!host.installation ? (
           <section className="empty card">
             <img className="empty__art" src={MIYIN.cry} alt="" />
-            <h2 className="empty__title">未检测到星际争霸 II</h2>
+            <h2 className="empty__title">未检测到星际争霸 II</h2><Support notify={host.notify} />
             <p className="empty__text">
               启动器会先尝试从注册表读取安装位置。如果未找到，请手动选择游戏根目录
               （含 <code>StarCraft II.exe</code> 的文件夹层级）。
@@ -128,22 +126,10 @@ export function CampaignsView(host: CampaignsHost) {
                   {host.installation.root}
                 </p>
 
-                <button
-                  className="support-author"
-                  type="button"
-                  title="在 GitHub 上为 NeoBot 加星标"
-                  onClick={() => {
-                    void api.openUrl("https://github.com/SuperQuail/NeoBot/").catch((error) => {
-                      host.notify("error", errorText(error));
-                    });
-                  }}
-                >
-                  <ThumbUpIcon />
-                  添加星标支持作者
-                </button>
+                <Support notify={host.notify} />
 
                 <div className="hero__actions">
-                  <button className="btn btn-primary btn-lg" type="button" onClick={host.launch}>
+                  <button className="btn btn-primary btn-lg" type="button" onClick={() => host.launch()}>
                     开始游戏
                   </button>
                   <button
@@ -221,7 +207,6 @@ export function CampaignsView(host: CampaignsHost) {
               在战役详情页可导入并切换玩家制作的改版。多个改版可以并存，互不覆盖。
             </p>
 
-
             <div className="grid">
               {official.map((slot) => (
                 <SlotCard key={slot.slug} slot={slot} onOpen={view.setOpened} />
@@ -231,14 +216,5 @@ export function CampaignsView(host: CampaignsHost) {
         )}
       </div>
     </div>
-  );
-}
-
-/** 项目图标库没有点赞图标；这里用 Material 的 thumb_up 路径。 */
-function ThumbUpIcon() {
-  return (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z" />
-    </svg>
   );
 }

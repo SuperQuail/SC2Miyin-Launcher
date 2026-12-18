@@ -1,5 +1,6 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { MIYIN } from "../../api/art";
 import { api } from "../../api/bridge";
 import { errorText } from "../../api/errors";
 import type { Notify } from "../state/useNotify";
@@ -11,16 +12,24 @@ import "./startup-announcements.css";
 
 const announcements = parseStartupAnnouncements(config);
 
-export function StartupAnnouncements({ paused, notify }: { paused: boolean; notify: Notify }) {
+export function StartupAnnouncements({ paused, notify, children }: {
+  paused: boolean;
+  notify: Notify;
+  children?: ReactNode;
+}) {
   const [queue, setQueue] = useState(() => startupQueue(announcements, version));
   const announcement = queue[0];
-  if (paused || !announcement) return null;
+  if (!announcement) return children;
+  if (paused) return null;
   return (
     <AnnouncementDialog
       key={announcement.id}
       announcement={announcement}
       notify={notify}
-      onClose={() => setQueue((current) => current[0] === announcement ? current.slice(1) : current)}
+      onClose={() => {
+        recordShown(announcement);
+        setQueue((current) => current[0] === announcement ? current.slice(1) : current);
+      }}
     />
   );
 }
@@ -39,7 +48,6 @@ export function AnnouncementDialog({ announcement, notify, onClose }: {
     if (!element) return;
     element.showModal();
     close.current?.focus();
-    recordShown(announcement);
     return () => element.close();
   }, [announcement]);
 
@@ -54,6 +62,7 @@ export function AnnouncementDialog({ announcement, notify, onClose }: {
       }}
     >
       <header className="startup-announcement__head">
+        <img src={MIYIN.chibi} width="52" height="52" alt="" />
         <h2 className="sheet__title" id={heading} style={{ color: announcement.titleColor }}>{announcement.title}</h2>
         <button
           className="btn btn-text startup-announcement__close"
@@ -81,6 +90,9 @@ export function AnnouncementDialog({ announcement, notify, onClose }: {
           return <Block key={index} className={block.align === "end" ? "startup-announcement__signature" : undefined}><Spans spans={block.spans} notify={notify} /></Block>;
         })}
       </div>
+      <footer className="startup-announcement__foot">
+        <button type="button" className="btn btn-primary" onClick={onClose}>我知道了</button>
+      </footer>
     </dialog>
   );
 }

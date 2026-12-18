@@ -20,7 +20,10 @@ fn main() {
     println!("代理模式 : {:?}", settings.proxy_mode);
     println!("镜像加速 : {}", settings.use_mirrors);
     println!("含预发行 : {}", settings.receive_prerelease_updates);
-    println!("探测代理 : {:?}", net::detect_proxy(&settings));
+    println!(
+        "探测代理 : {:?}",
+        net::detect_proxy(&settings).map(|p| p.source)
+    );
     println!("--------------------------------------------");
 
     let say = |message: &str| println!("  [日志] {message}");

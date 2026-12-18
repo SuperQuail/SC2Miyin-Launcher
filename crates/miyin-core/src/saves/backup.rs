@@ -7,7 +7,8 @@
 use std::path::{Path, PathBuf};
 
 use super::groups::{assign, fresh_group, group_label, isolation, profile_for, targets};
-use super::roots::{FileRef, SavesRoots};
+use super::roots::{BankLayout, FileRef, SavesRoots};
+use super::transaction::{self, Transaction};
 use super::{AUTO_BACKUP, BackupEntry, ORIGINAL, SaveFile, SaveSet};
 use crate::error::{Error, Result};
 use crate::library::Library;
@@ -35,64 +36,6 @@ pub(super) fn stamp() -> String {
             Err(actual) => last = actual,
         }
     }
-}
-
-/// 一个目录树里的所有文件：相对它的路径（`/` 分隔）、绝对路径、字节数。
-fn files_of(dir: &Path) -> Result<Vec<FileRef>> {
-    let mut out: Vec<FileRef> = Vec::new();
-    for entry in walkdir::WalkDir::new(dir)
-        .into_iter()
-        .map(|item| item.map_err(std::io::Error::from))
-    {
-        let entry = entry?;
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        let rel = entry
-            .path()
-            .strip_prefix(dir)
-            .map_err(|_| Error::PackageRejected("路径越界".to_string()))?
-            .to_string_lossy()
-            .replace('\\', "/");
-        let bytes = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
-        out.push((rel, entry.path().to_path_buf(), bytes));
-    }
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(out)
-}
-
-/// 把一组文件按相对路径铺到 `target` 下（需要时建目录）。
-pub(super) fn copy_into(files: &[FileRef], target: &Path) -> Result<()> {
-    for (rel, source, _) in files {
-        let dest = target.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
-        if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::copy(source, &dest)?;
-    }
-    Ok(())
-}
-
-/// 清空一个目录里的东西（文件与随后的空目录），目录本身留着。
-///
-/// 不用 `remove_dir_all`：存档目录里可能有 junction / 符号链接，
-/// 逐条删更可控（链接本身不动，也就碰不到它指向的地方）。
-pub(super) fn clear(dir: &Path) -> Result<()> {
-    if !dir.is_dir() {
-        return Ok(());
-    }
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            clear(&path)?;
-            std::fs::remove_dir(&path)?;
-        } else if kind.is_file() {
-            std::fs::remove_file(&path)?;
-        }
-    }
-    Ok(())
 }
 
 /// 列一份 Banks 里有什么（`banks` 旁边有 `Accounts/` 就是全部真实根，见
@@ -159,14 +102,25 @@ pub fn backup(banks: &Path, library_root: &Path, label: &str) -> Result<String> 
 
 /// 把**所有真实存档根**整体备份成一组（组里保留账号 / 地域层级）。返回组名。
 pub fn backup_paths(roots: &SavesRoots, library_root: &Path, label: &str) -> Result<String> {
-    let (missing, files) = roots.files()?;
-    if missing || files.is_empty() {
+    backup_files(&roots.files()?.1, library_root, label)
+}
+
+pub(super) fn backup_files(files: &[FileRef], library_root: &Path, label: &str) -> Result<String> {
+    if files.is_empty() {
         // 没有存档就别建空目录 —— 还原一个空备份只会让人以为"存档回来了"
         return Err(Error::PackageRejected("尚无可备份的存档".to_string()));
     }
 
-    let name = dir_name(label);
-    copy_into(&files, &root(library_root).join(&name))?;
+    let name = fresh_group(library_root, label)?;
+    let dir = group_dir(library_root, &name)?;
+    let mut tx = Transaction::default();
+    if let Err(error) = tx
+        .directory(&dir, files)
+        .and_then(|()| tx.commit(|| Ok(())))
+    {
+        let _ = std::fs::remove_dir(dir);
+        return Err(error);
+    }
     Ok(name)
 }
 
@@ -185,7 +139,10 @@ pub fn backups(library_root: &Path) -> Result<Vec<BackupEntry>> {
         if !entry.file_type()?.is_dir() {
             continue;
         }
-        let set = snapshot(&entry.path())?;
+        if entry.file_name().to_string_lossy().starts_with(".miyin-") {
+            continue;
+        }
+        let set = snapshot_paths(&SavesRoots::single(&entry.path()))?;
         let name = entry.file_name().to_string_lossy().into_owned();
         // 目录名是 `<标签>-<时间戳>`，标签可能自带连字符，从右边切
         let label = name
@@ -219,30 +176,85 @@ pub fn restore(banks: &Path, library_root: &Path, name: &str) -> Result<String> 
 
 /// 把所有真实存档根一起换成某个组的内容（先把现在这份另存为安全备份）。
 ///
-/// 先清空**每个**根再铺 —— 否则备份里没有的旧文件会留下来，两份混在一起。
+/// 所有账号都准备好且安全备份成功后，才替换现有进度。
 pub fn restore_paths(roots: &SavesRoots, library_root: &Path, name: &str) -> Result<String> {
-    let source = root(library_root).join(name);
-    if !source.is_dir() {
-        return Err(Error::PackageRejected(format!("未找到存档备份：{name}")));
-    }
+    let _lock = transaction::lock(library_root)?;
+    let mut tx = Transaction::default();
+    let layout = roots.layout()?;
+    stage_banks(
+        &mut tx,
+        roots,
+        &layout,
+        &group_dir(library_root, name)?,
+        None,
+    )?;
+    let files = roots.files_in(&layout.banks)?.1;
+    let safety = if files.is_empty() {
+        String::new()
+    } else {
+        backup_files(&files, library_root, AUTO_BACKUP)?
+    };
+    roots.verify_layout(&layout)?;
+    tx.commit(|| Ok(()))?;
+    Ok(safety)
+}
 
-    // 先给现在这份留个后路。没有存档（第一次玩）就跳过。
-    let safety = backup_paths(roots, library_root, AUTO_BACKUP).ok();
-
-    // 每个根都建出来再清空：切到一个空组 = 这个战役从头开始，Banks 空着等游戏写
-    for banks in roots.banks() {
-        std::fs::create_dir_all(banks)?;
-        clear(banks)?;
-    }
-    for (rel, source, _) in files_of(&source)? {
-        let dest = roots.place(&rel);
-        if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent)?;
+// 取出一个账号的文件，去掉共同前缀后仍按相对路径排序。旧的单目录备份不能接收别的账号。
+fn take_banks(files: &mut Vec<FileRef>, prefix: &str) -> Vec<FileRef> {
+    let mut group = Vec::new();
+    for (mut name, path, size) in std::mem::take(files) {
+        if name.starts_with(prefix) && !(prefix.is_empty() && name.starts_with("Accounts/")) {
+            name.drain(..prefix.len());
+            group.push((name, path, size));
+        } else {
+            files.push((name, path, size));
         }
-        std::fs::copy(&source, &dest)?;
     }
+    group
+}
 
-    Ok(safety.unwrap_or_default())
+pub(super) fn stage_banks(
+    tx: &mut Transaction,
+    roots: &SavesRoots,
+    layout: &BankLayout,
+    source: &Path,
+    mut live: Option<Vec<FileRef>>,
+) -> Result<()> {
+    if !source.is_dir() {
+        return Err(Error::PackageRejected(format!(
+            "未找到存档备份：{}",
+            source.display()
+        )));
+    }
+    let (_, mut files) = SavesRoots::single(source).files()?;
+    let mut dirs = layout.banks.clone();
+    for region in &layout.regions {
+        let dir = region.join("Banks");
+        let prefix = format!("{}/", roots.prefix_of(&dir));
+        if !dirs.contains(&dir) && files.iter().any(|f| f.0.starts_with(&prefix)) {
+            dirs.push(dir);
+        }
+    }
+    for dir in dirs {
+        let mut prefix = roots.prefix_of(&dir);
+        if !prefix.is_empty() {
+            prefix.push('/');
+        }
+        let group = take_banks(&mut files, &prefix);
+        // 仅切组时复用刚归档的现场清单。手动还原、首次切组仍按整目录处理。
+        if let Some(live) = &mut live {
+            let previous = take_banks(live, &prefix);
+            tx.update_banks(&dir, &group, &previous)?;
+        } else {
+            tx.directory(&dir, &group)?;
+        }
+    }
+    if !files.is_empty() || live.is_some_and(|files| !files.is_empty()) {
+        return Err(Error::PackageRejected(
+            "找不到备份对应的账号或 Banks 目录，已停止切换".into(),
+        ));
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -251,7 +263,16 @@ pub fn restore_paths(roots: &SavesRoots, library_root: &Path, name: &str) -> Res
 
 /// 一个组目录。组名只许**裸名字** —— 这条边界保证下面所有操作都只在
 /// `<data>/saves/` 里面动，跳不出去。
-fn group_dir(root: &Path, name: &str) -> Result<PathBuf> {
+pub(super) fn group_dir(root: &Path, name: &str) -> Result<PathBuf> {
+    if name.is_empty()
+        || name.contains(['/', '\\', ':'])
+        || name.ends_with(['.', ' '])
+        || name.starts_with(".miyin-")
+    {
+        return Err(Error::PackageRejected(format!("存档组名无效：{name}")));
+    }
+    transaction::check(&self::root(root))?;
+    transaction::check(&self::root(root).join(name))?;
     let saves = self::root(root);
     safety::ensure_within(&saves, &saves.join(name))
 }
@@ -280,7 +301,7 @@ pub fn group_files(root: &Path, name: &str) -> Result<Vec<SaveFile>> {
     if !dir.is_dir() {
         return Err(Error::PackageRejected(format!("此存档组不存在：{name}")));
     }
-    Ok(snapshot(&dir)?.files)
+    Ok(snapshot_paths(&SavesRoots::single(&dir))?.files)
 }
 
 /// 把某个组里的**一份**存档挪到另一个组 —— 也就是改它归到哪个战役。
