@@ -24,6 +24,7 @@ pub struct CompanionProcess {
     /// 面板运行时会拉自己的子进程（比如 python），只 kill 主进程会留下孤儿树；
     /// Windows 靠 Job 对象收整棵树，Unix 对应物是进程组 + `kill(-pgid)`。
     #[cfg(not(windows))]
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     own_group: bool,
     /// 非 Windows：`exited()` 是否已经收尸（waitpid 取走退出状态）。
     ///
