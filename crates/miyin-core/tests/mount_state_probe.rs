@@ -63,6 +63,7 @@ impl Sandbox {
     fn new() -> Self {
         let work = tempfile::tempdir().expect("临时目录");
         let game = work.path().join("game");
+        std::fs::create_dir_all(&game).expect("建游戏目录");
         // 按当前平台写安装标记：Windows 是 StarCraft II.exe，macOS 是 StarCraft II.app + .build.info
         miyin_core::sc2::test_support::write_install_markers(&game);
 

@@ -42,8 +42,12 @@ pub mod test_support {
     pub const MARKER_ENTRIES: usize = if cfg!(target_os = "macos") { 2 } else { 1 };
 
     pub fn write_install_markers(root: &Path) {
+        // 安装根（macOS 还有 .app 包）不存在就先建：Windows 上标记只是根目录下的一个文件，
+        // 调用方不一定先建了根目录。
         #[cfg(target_os = "macos")]
         std::fs::create_dir_all(root.join(super::macos::MARKER_APP)).expect("create app bundle");
+        #[cfg(not(target_os = "macos"))]
+        std::fs::create_dir_all(root).expect("create install root");
         std::fs::write(root.join(MARKER_FILE), MARKER_FILE_BODY).expect("write marker");
     }
 }

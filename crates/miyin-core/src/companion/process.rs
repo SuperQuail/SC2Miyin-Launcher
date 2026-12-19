@@ -266,27 +266,40 @@ mod tests {
     #[test]
     fn panel_process_leads_its_own_process_group() {
         let root = tempfile::tempdir().expect("tempdir");
-        let port = crate::companion::free_port().expect("port");
-        std::fs::write(root.path().join(".port"), port.to_string()).expect("port file");
         let executable = std::env::current_exe().expect("test executable");
-        let plan = CompanionPlan {
-            program: executable.to_string_lossy().into_owned(),
-            args: vec![
-                "--ignored".into(),
-                "--exact".into(),
-                "companion::process::tests::fixture_server".into(),
-                "--nocapture".into(),
-            ],
-            cwd: root.path().to_path_buf(),
-            url: format!("http://127.0.0.1:{port}/"),
-            health_url: format!("http://127.0.0.1:{port}/health"),
-            expect: serde_json::json!({"ok": true}),
-            timeout: Duration::from_secs(15),
-        };
-        let cancel = AtomicBool::new(false);
-        let mut process =
-            CompanionProcess::start(&plan, &root.path().join("fixture.log"), &cancel, &[])
-                .expect("面板进程应能就绪");
+        // 空闲端口是「先探测再释放」拿到的，同一测试二进制里别的测试也可能恰好拿到同一个端口
+        // （fixture 子进程绑定时报 AddrInUse、立即退出）。换一个端口重试几次即可。
+        let mut process = None;
+        for attempt in 0..3 {
+            let port = crate::companion::free_port().expect("port");
+            std::fs::write(root.path().join(".port"), port.to_string()).expect("port file");
+            let plan = CompanionPlan {
+                program: executable.to_string_lossy().into_owned(),
+                args: vec![
+                    "--ignored".into(),
+                    "--exact".into(),
+                    "companion::process::tests::fixture_server".into(),
+                    "--nocapture".into(),
+                ],
+                cwd: root.path().to_path_buf(),
+                url: format!("http://127.0.0.1:{port}/"),
+                health_url: format!("http://127.0.0.1:{port}/health"),
+                expect: serde_json::json!({"ok": true}),
+                timeout: Duration::from_secs(15),
+            };
+            let cancel = AtomicBool::new(false);
+            match CompanionProcess::start(&plan, &root.path().join("fixture.log"), &cancel, &[]) {
+                Ok(started) => {
+                    process = Some(started);
+                    break;
+                }
+                Err(error) if attempt < 2 && error.to_string().contains("AddrInUse") => {
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+                Err(error) => panic!("面板进程应能就绪: {error}"),
+            }
+        }
+        let mut process = process.expect("面板进程应能就绪");
 
         // SAFETY: 只读取自身刚拉起的子进程的进程组，不产生副作用。
         let pgid = unsafe { libc::getpgid(process.pid() as libc::pid_t) };
