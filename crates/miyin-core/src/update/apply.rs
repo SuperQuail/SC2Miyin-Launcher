@@ -268,7 +268,7 @@ fn build_script(staged: &Staged, current_exe: &Path) -> Result<String> {
     Ok(lines.join("\r\n"))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(test, not(target_os = "macos")))]
 mod tests {
     use super::*;
 

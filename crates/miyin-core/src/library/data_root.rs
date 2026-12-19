@@ -368,6 +368,7 @@ pub(crate) fn resolve_data_root_with(
     // 迁移源：exe 同级的旧 `data/`（Windows 绿色版）。mac 上还有旧版默认根（游戏同级那份）——
     // 它装着用户数据才搬；只剩骨架的话就是我们自己建的空壳，顺手清掉，别留在 /Applications 里碍眼。
     let legacy = legacy_root(executable);
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut legacy = legacy.is_dir().then_some(legacy);
     #[cfg(target_os = "macos")]
     if legacy.is_none() {

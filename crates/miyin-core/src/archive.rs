@@ -88,17 +88,19 @@ fn checked(path: PathBuf) -> Result<PathBuf> {
 /// Linux 上跑不了，那里用发行版的 p7zip 跑测试。release 构建没有这条（见下）。
 /// macOS 先探 PATH 里的 7zz / 7z（`brew install sevenzip`），没有再退回仓库里的 aarch64
 /// `7zz` 资产（`src-tauri/assets/7zip-mac/7zz`，与 Windows 用仓库里的 7z.exe 对等）。
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "macos"))]
 fn debug_asset() -> Option<PathBuf> {
     // macOS：先探 PATH 里的 7zz / 7z（Homebrew 7-Zip / p7zip 的可执行名，docs/macos-port.md §2.6），
     // 都没有再退回仓库里的 7zz 资产（I2 落盘，见 [`macos_bundled_asset`]）。
-    if cfg!(target_os = "macos") {
-        if let Some(found) = ["7zz", "7z"].iter().find_map(|name| probe_path(name)) {
-            return Some(found);
-        }
-        let bundled = macos_bundled_asset();
-        return bundled.is_file().then_some(bundled);
+    if let Some(found) = ["7zz", "7z"].iter().find_map(|name| probe_path(name)) {
+        return Some(found);
     }
+    let bundled = macos_bundled_asset();
+    bundled.is_file().then_some(bundled)
+}
+
+#[cfg(all(debug_assertions, not(target_os = "macos")))]
+fn debug_asset() -> Option<PathBuf> {
     // 仓库资产是 Windows 可执行文件：Linux 上文件虽然也在，但跑不了
     // （直接执行会得到 Permission denied，而不是「找不到」）。
     if cfg!(windows) {
