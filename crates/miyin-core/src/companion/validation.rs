@@ -262,7 +262,10 @@ fn validate_requirements(manifest: &CompanionManifest) -> Result<()> {
             }
         }
         if !matched {
-            return Err(Error::Companion("面板只支持 Windows".into()));
+            return Err(Error::Companion(format!(
+                "面板只支持 {}",
+                requirements.os.join("/")
+            )));
         }
     }
     if !requirements.arch.is_empty() {
@@ -577,12 +580,16 @@ mod tests {
             sc2_min_version: None,
             network: None,
         });
-        if cfg!(target_os = "macos") {
-            let error =
-                validate_requirements(&value).expect_err("macOS 上 windows 专属清单必须被拒绝");
-            assert!(error.to_string().contains("面板只支持 Windows"), "{error}");
+        let result = validate_requirements(&value);
+        if cfg!(windows) {
+            assert!(
+                result.is_ok(),
+                "Windows 上 windows 专属清单应通过：{result:?}"
+            );
         } else {
-            assert!(validate_requirements(&value).is_ok());
+            // macOS 与其它平台都拒绝，文案点明面板要求的系统
+            let error = result.expect_err("非 Windows 平台必须拒绝 windows 专属清单");
+            assert!(error.to_string().contains("面板只支持 windows"), "{error}");
         }
         let _ = requirements;
     }
