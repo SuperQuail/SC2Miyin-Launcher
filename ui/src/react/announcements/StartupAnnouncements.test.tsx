@@ -59,12 +59,16 @@ afterEach(() => {
 });
 
 it("renders allowlisted rich text and close styles, then advances a single modal at a time", () => {
-  act(() => root.render(<StartupAnnouncements paused notify={notify} />));
+  const render = (paused = false) => act(() => root.render(
+    <StartupAnnouncements paused={paused} notify={notify} />
+  ));
+  render(true);
   expect(container.querySelector("dialog")).toBeNull();
   expect(localStorage.length).toBe(0);
 
-  act(() => root.render(<StartupAnnouncements paused={false} notify={notify} />));
+  render();
   expect(container.querySelectorAll("dialog[open]")).toHaveLength(1);
+  expect(localStorage.length).toBe(0);
   expect(container.querySelector("h3")?.textContent).toBe("新功能");
   const text = container.querySelector<HTMLElement>("p span")!;
   expect(text.style.color).toBe("rgb(20, 61, 112)");
@@ -73,7 +77,7 @@ it("renders allowlisted rich text and close styles, then advances a single modal
   const unsafe = container.querySelector<HTMLElement>("p span + span")!;
   expect(unsafe.textContent).toBe("<img src=x onerror=alert(1)>");
   expect(unsafe.getAttribute("style")).toBeNull();
-  expect(container.querySelector("img")).toBeNull();
+  expect(container.querySelector("p img")).toBeNull();
 
   const link = container.querySelector<HTMLAnchorElement>("ol li a")!;
   expect(container.querySelectorAll("a")).toHaveLength(1);
@@ -87,6 +91,7 @@ it("renders allowlisted rich text and close styles, then advances a single modal
   expect(document.activeElement).toBe(close);
   expect(close.style.color).toBe("rgb(147, 86, 210)");
   act(() => close.click());
+  expect(localStorage.getItem("miyin.startup-announcements.seen.v1")).toContain("test-rich");
   expect(container.querySelectorAll("dialog[open]")).toHaveLength(1);
   expect(container.querySelector("h2")?.textContent).toBe("第二条公告");
   expect(container.querySelector("button")?.style.color).toBe("");
@@ -94,6 +99,6 @@ it("renders allowlisted rich text and close styles, then advances a single modal
   const dialog = container.querySelector("dialog")!;
   act(() => dialog.dispatchEvent(new Event("cancel", { cancelable: true, bubbles: true })));
   expect(container.querySelector("dialog")).toBeNull();
-  act(() => root.render(<StartupAnnouncements paused={false} notify={notify} />));
+  render();
   expect(container.querySelector("dialog")).toBeNull();
 });

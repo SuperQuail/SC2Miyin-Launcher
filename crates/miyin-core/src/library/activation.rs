@@ -1,20 +1,13 @@
-//! 启用 / 停用战役：把某个版本的内容铺进游戏目录，或者切回原版。
-//!
-//! **安装本身不在这里做** —— 白名单校验、备份还原、记账、回滚全在
-//! `super::install` 那个统一引擎里。这里只负责一件事：
-//! 把「这个版本该有哪些文件、各落到哪」算出来，攒成一份 `Plan` 交出去。
-//!
-//! 这样战役和独立模组走的是**同一条写盘路径**，不会再出现
-//! 「两边各写一份清单、互相不知道对方放了什么」那种事。
+//! 战役切换。铺盘、清单和回滚共用 install，存档由 saves 管理。
 
 use serde::Serialize;
 
 use crate::error::{Error, Result};
 use crate::sc2::Installation;
 
-use super::compose::{self};
+use super::compose;
 use super::install::{AbortOnBusy, BusyDecision, Manifest, Owner, Plan};
-use super::{Library, require_slot};
+use super::{Library, LibraryIndex, require_slot};
 
 /// 撤下**所有战役**装的东西（独立模组不动），索引里的「启用」与存档组一并回原版。
 ///
@@ -55,7 +48,7 @@ pub fn deactivate_with(
 
     // 存档组回各自的「原版组」
     for slot in &slots {
-        switch_saves(library, installation, slot, None, &mut warnings);
+        switch_saves(library, installation, slot, None)?;
     }
 
     Ok(warnings)
@@ -101,30 +94,33 @@ fn clear_slot(
     Ok(warnings)
 }
 
-/// 让存档组跟着战役走：切到 `variant_id` 对应的那一组（`None` = 这个槽位的原版组）。
-///
-/// 目标不是「一个 Banks 目录」：游戏读的是 `Accounts/<账号>/<地域>/Banks`，
-/// 可能有不止一个账号 —— 用 [`crate::saves::SavesRoots::discover`] 把它们**一起**切。
-///
-/// **失败只记警告**：存档组是用户数据，游戏文件已经铺好了 —— 为了切组去回滚文件是本末倒置。
-/// 隔离开着才会真的切（`saves::ensure_for_slot_paths` 内部判断）。
-fn switch_saves(
+/// 启用及直接启动已安装的战役都先核对存档组；切换失败不得带着上一组继续。
+pub fn switch_saves(
     library: &Library,
     installation: &Installation,
     slot_slug: &str,
     variant_id: Option<&str>,
-    warnings: &mut Vec<String>,
-) {
-    let Some(documents) = installation.documents_root.as_deref() else {
-        // 这台机器上还没有「我的文档 / StarCraft II」，没什么可切的
-        return;
-    };
+) -> Result<()> {
+    require_slot(slot_slug)?;
+    let state = crate::saves::isolation(library.root())?;
+    if let Some(warning) = state.warning {
+        return Err(Error::PackageRejected(warning));
+    }
+    if !state.enabled {
+        return Ok(());
+    }
+    let documents = installation
+        .documents_root
+        .as_deref()
+        .ok_or_else(|| Error::PackageRejected("未找到星际争霸 II 文档目录，无法切换存档".into()))?;
     let roots = crate::saves::SavesRoots::discover(documents);
+    if slot_slug == "custom" && variant_id.is_none() {
+        return crate::saves::leave_custom(library.root(), &roots);
+    }
     let key = crate::saves::isolation_key(library, slot_slug, variant_id);
     let label = crate::saves::group_label(library, &key);
-    if let Err(error) = crate::saves::ensure_for_slot_paths(library.root(), &roots, &key, &label) {
-        warnings.push(format!("存档组没能跟着切到「{label}」：{error}"));
-    }
+    crate::saves::ensure_for_slot_paths(library.root(), &roots, &key, &label)?;
+    Ok(())
 }
 
 /// 启用某个版本；`variant_id` 传 `None` 表示**切回原版**。
@@ -134,7 +130,7 @@ fn switch_saves(
 /// 三件事一次做完（用户点一下「启用」，这三件必须一起成立）：
 /// 1. 按**安装清单**撤掉这个槽位**所有**装着的东西（不是只看 `slot.active`）；
 /// 2. 铺新版本；**失败就回滚**成原版，不留半装状态；
-/// 3. 存档组跟着切（隔离开着才有动作；切组失败只记警告，不回滚游戏文件）。
+/// 3. 开启隔离时先切组，切换失败停止启用。
 ///
 pub fn activate(
     library: &Library,
@@ -151,13 +147,35 @@ pub fn activate(
     )
 }
 
+/// 从启动器打开地图。与手动重新启用不同，可复用当前战役的完整安装。
+pub fn prepare_map_launch(
+    library: &Library,
+    installation: &Installation,
+    slot: &str,
+    variant: &str,
+    decision: &mut dyn BusyDecision,
+) -> Result<Vec<String>> {
+    activate_inner(library, installation, slot, Some(variant), decision, true)
+}
+
 /// 同 [`activate`]，但把「删不掉的文件怎么办」交给 `decision`。
 pub fn activate_with(
+    library: &Library,
+    installation: &Installation,
+    slot: &str,
+    variant: Option<&str>,
+    decision: &mut dyn BusyDecision,
+) -> Result<Vec<String>> {
+    activate_inner(library, installation, slot, variant, decision, false)
+}
+
+fn activate_inner(
     library: &Library,
     installation: &Installation,
     slot_slug: &str,
     variant_id: Option<&str>,
     decision: &mut dyn BusyDecision,
+    reuse_custom: bool,
 ) -> Result<Vec<String>> {
     let kind = require_slot(slot_slug)?;
     let mut index = library.index();
@@ -166,88 +184,83 @@ pub fn activate_with(
     let mut manifest = Manifest::load_migrating(library.root(), installation);
     let mut warnings = Vec::new();
 
-    // **切回原版**：把这一槽位装着的东西按清单全撤掉，启用状态清掉，存档组回原版。
-    let Some(variant_id) = variant_id else {
-        warnings.extend(clear_slot(
-            &mut manifest,
-            library,
-            installation,
-            slot_slug,
-            decision,
-        )?);
-        if let Some(slot) = index.slots.get_mut(slot_slug) {
-            slot.active = None;
+    // 先检查包和铺盘计划；切回原版没有要铺的文件。
+    let next = if let Some(id) = variant_id {
+        let missing = || Error::CampaignNotFound(id.to_owned());
+        let slot = index.slots.get(slot_slug).ok_or_else(missing)?;
+        let variant = slot
+            .variants
+            .iter()
+            .find(|item| item.id == id)
+            .ok_or_else(missing)?;
+        let plan = plan_for(library, &index, slot_slug, variant, &kind)?;
+        if reuse_custom
+            && kind.is_custom()
+            && slot.active.as_deref() == variant_id
+            && manifest.matches_installation(library.root(), installation, &plan)?
+        {
+            // 即使战役没变，玩家也可能在存档页手动切过组。
+            switch_saves(library, installation, slot_slug, variant_id)?;
+            return Ok(warnings);
         }
-        library.save_index(&index)?;
-        switch_saves(library, installation, slot_slug, None, &mut warnings);
-        return Ok(warnings);
-    };
-
-    // 先把计划算出来（这一步只读）：包有问题就在动盘之前失败
-    let slot = index.slots.get(slot_slug).cloned().unwrap_or_default();
-    let variant = slot
-        .variants
-        .iter()
-        .find(|variant| variant.id == variant_id)
-        .cloned()
-        .ok_or_else(|| Error::CampaignNotFound(variant_id.to_string()))?;
-
-    let plan = plan_for(library, slot_slug, &variant, &kind)?;
-
-    // 换版本：把这个槽位之前装着的**全部**撤下（清单里可能不止一个 owner）。
-    // 自制战役可以多版本共存，只能撤当前 owner；官方槽位仍旧整槽切换。
-    let owner = Owner::Campaign {
-        slot: slot_slug.to_string(),
-        variant: variant_id.to_string(),
-    };
-    if kind.is_custom() {
-        warnings.extend(manifest.remove_with(library.root(), installation, &owner, decision)?);
+        Some((variant.name.clone(), plan))
     } else {
-        warnings.extend(clear_slot(
-            &mut manifest,
-            library,
-            installation,
-            slot_slug,
-            decision,
-        )?);
-    }
-
-    // 铺新版本；失败回滚。
-    match manifest.apply(library.root(), installation, &plan) {
+        None
+    };
+    let previous = crate::saves::isolation(library.root())?;
+    switch_saves(library, installation, slot_slug, variant_id)?;
+    // 自制战役可以共存。切回原版与更换官方改版都撤掉整个槽位。
+    let removal = if kind.is_custom()
+        && let Some((_, plan)) = &next
+    {
+        manifest.remove_with(library.root(), installation, &plan.owner, decision)
+    } else {
+        clear_slot(&mut manifest, library, installation, slot_slug, decision)
+    };
+    match removal {
         Ok(found) => warnings.extend(found),
         Err(error) => {
-            let rollback = manifest.remove(library.root(), installation, &plan.owner);
-            if let Some(slot) = index.slots.get_mut(slot_slug) {
-                slot.active = None;
+            if previous.enabled
+                && let Some(name) = previous.active
+                && let Some(docs) = &installation.documents_root
+            {
+                crate::saves::switch_paths(
+                    library.root(),
+                    &crate::saves::SavesRoots::discover(docs),
+                    &name,
+                )?;
             }
-            // 这里保存索引失败也不该盖住真正的失败原因，忽略即可
-            let _ = library.save_index(&index);
-            // 游戏目录回了原版，**存档组也要跟着回去**：只回文件不回组的话，游戏里是原版、
-            // 启动器却还停在上次那部战役的组上，下一次切换会把两份进度搅在一起。
-            switch_saves(library, installation, slot_slug, None, &mut warnings);
-            let suffix = match rollback {
-                Ok(_) => String::new(),
-                Err(again) => {
-                    format!("（回滚时又出错：{again}；游戏目录里可能有个别文件没清干净）")
-                }
-            };
-            return Err(activation_failure(&variant.name, &error, &suffix));
+            return Err(error);
         }
     }
 
+    if let Some((name, plan)) = next {
+        match manifest.apply(library.root(), installation, &plan) {
+            Ok(found) => warnings.extend(found),
+            Err(error) => {
+                let rollback = manifest.remove(library.root(), installation, &plan.owner);
+                if let Some(slot) = index.slots.get_mut(slot_slug) {
+                    slot.active = None;
+                }
+                // 这里保存索引失败也不该盖住真正的失败原因，忽略即可
+                let _ = library.save_index(&index);
+                // 游戏目录回了原版，**存档组也要跟着回去**：只回文件不回组的话，游戏里是原版、
+                // 启动器却还停在上次那部战役的组上，下一次切换会把两份进度搅在一起。
+                switch_saves(library, installation, slot_slug, None)?;
+                let suffix = match rollback {
+                    Ok(_) => String::new(),
+                    Err(again) => {
+                        format!("（回滚时再次出错：{again}；游戏目录中可能仍有个别文件未清理）")
+                    }
+                };
+                return Err(activation_failure(&name, &error, &suffix));
+            }
+        }
+    }
     if let Some(slot) = index.slots.get_mut(slot_slug) {
-        slot.active = Some(variant.id.clone());
+        slot.active = variant_id.map(str::to_owned);
     }
     library.save_index(&index)?;
-
-    // 游戏文件已经好了，存档组跟着走
-    switch_saves(
-        library,
-        installation,
-        slot_slug,
-        Some(&variant.id),
-        &mut warnings,
-    );
 
     Ok(warnings)
 }
@@ -275,7 +288,7 @@ pub fn remove_owner_with(
     decision: &mut dyn BusyDecision,
 ) -> Result<Vec<String>> {
     let mut manifest = Manifest::load_migrating(library.root(), installation);
-    let mut warnings = manifest.remove_with(library.root(), installation, owner, decision)?;
+    let warnings = manifest.remove_with(library.root(), installation, owner, decision)?;
 
     // 独立模组：存档组与槽位的「启用」都不归它管
     let Owner::Campaign { slot, variant } = owner else {
@@ -298,7 +311,7 @@ pub fn remove_owner_with(
     }
     library.save_index(&index)?;
 
-    switch_saves(library, installation, slot, None, &mut warnings);
+    switch_saves(library, installation, slot, None)?;
     Ok(warnings)
 }
 
@@ -311,20 +324,23 @@ fn index_active(library: &Library, slot_slug: &str) -> Option<String> {
         .and_then(|entry| entry.active.clone())
 }
 
-/// 现在**装在游戏目录里**的战役版本（`(槽位, 版本 id)`），按激活清单 `active.json` 算。
+/// 已安装的战役版本（槽位、版本 id），按安装清单计算。
 ///
 /// **别拿 `index.slots[..].active` 当「装了没」**：它只记得最后选中的那一个。
 /// 自制战役可以同时装好几部 —— 清单里有几条就是几部在游戏目录里。
 pub fn enabled_variants(library: &Library, installation: &Installation) -> Vec<(String, String)> {
-    let manifest = Manifest::load_migrating(library.root(), installation);
-    let mut out: Vec<(String, String)> = Vec::new();
+    installed_variants(&Manifest::load_migrating(library.root(), installation))
+}
+
+fn installed_variants(manifest: &Manifest) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for file in &manifest.files {
         let Owner::Campaign { slot, variant } = &file.owner else {
             continue;
         };
-        let row = (slot.clone(), variant.clone());
-        if !out.contains(&row) {
-            out.push(row);
+        if seen.insert((slot, variant)) {
+            out.push((slot.clone(), variant.clone()));
         }
     }
     out
@@ -366,7 +382,6 @@ pub fn incomplete_installation(library: &Library, installation: &Installation) -
             .slots
             .get(&slot)
             .and_then(|entry| entry.variants.iter().find(|item| item.id == variant_id))
-            .cloned()
         else {
             continue;
         };
@@ -374,7 +389,7 @@ pub fn incomplete_installation(library: &Library, installation: &Installation) -
         if !library.slot_dir(&slot).join(&variant.id).is_dir() {
             continue;
         }
-        let Ok(plan) = plan_for(library, &slot, &variant, &kind) else {
+        let Ok(plan) = plan_for(library, &index, &slot, variant, &kind) else {
             continue;
         };
         let missing = plan
@@ -391,7 +406,7 @@ pub fn incomplete_installation(library: &Library, installation: &Installation) -
             continue;
         }
         out.push(format!(
-            "「{}」在游戏目录里的文件不完整（缺 {missing} 个），请到战役页重新启用",
+            "「{}」在游戏目录中的文件不完整（缺少 {missing} 个），请在战役页重新启用",
             variant.name
         ));
     }
@@ -421,7 +436,7 @@ pub fn sync_mods_with(
     // 要保证挂载的版本：**以激活清单为准**（真的装着的那些）。
     // 清单里没有这个槽位时（游戏目录被整个清过），才退回「槽位当前选中的那版」；
     // 两个口径打架时以清单为准，否则会同时铺两版模组。
-    let installed = enabled_variants(library, installation);
+    let installed = installed_variants(&manifest);
     let installed_slots: Vec<&str> = installed.iter().map(|(slot, _)| slot.as_str()).collect();
     let mut wanted: Vec<(String, String)> = Vec::new();
     for (slot, entry) in &index.slots {
@@ -443,7 +458,6 @@ pub fn sync_mods_with(
             .slots
             .get(&slot)
             .and_then(|entry| entry.variants.iter().find(|item| item.id == variant_id))
-            .cloned()
         else {
             continue;
         };
@@ -452,25 +466,26 @@ pub fn sync_mods_with(
             continue;
         }
 
-        let plan = plan_mods(library, &slot, &variant, &kind)?;
+        let plan = composed_plan(library, &index, &slot, variant, &kind, "Mods/");
 
         // 自动挂载是**无人在场**的操作，不能悄悄抢别人的位置：
         // - 目标归另一个战役 / 一个独立模组：两边每次启动会互相 takeover + 重拷；
         // - 目标归谁都不知道、但盘上已经有一份：那是用户自己放的，动它要问人。
         // 两种情况都跳过并留一句提示；真要处理，走「模组」页或重新启用（那条路有预演）。
+        let owners = manifest.owners_by_target();
         let blocked = plan.items.iter().find_map(|item| {
-            let target = installation
-                .root
-                .join(item.target.replace('/', std::path::MAIN_SEPARATOR_STR));
-            match manifest.owner_of(&item.target) {
+            match owners.get(item.target.as_str()).copied() {
                 Some(owner) if *owner != plan.owner => Some(format!(
-                    "「{}」的模组 {} 现在归{}，自动挂载已跳过",
+                    "「{}」的模组 {} 现归属{}，已跳过自动挂载",
                     variant.name,
                     item.target,
                     owner.label()
                 )),
                 Some(_) => None,
                 None => {
+                    let target = installation
+                        .root
+                        .join(item.target.replace('/', std::path::MAIN_SEPARATOR_STR));
                     // 盘上有一份不是我们放的就别抢：文件本身，或它所属模组的根目录
                     // （目录树形态的模组，包内是一堆文件，用户手动放的是整个目录）
                     let mod_root = crate::library::mod_key_of(&item.target)
@@ -478,7 +493,7 @@ pub fn sync_mods_with(
                     let exists = target.exists() || mod_root.is_some_and(|path| path.exists());
                     exists.then(|| {
                         format!(
-                            "「{}」的模组 {} 在游戏目录里已有一份不是启动器放的，自动挂载已跳过",
+                            "「{}」的模组 {} 在游戏目录中已有非启动器安装的副本，已跳过自动挂载",
                             variant.name, item.target
                         )
                     })
@@ -502,61 +517,47 @@ pub fn sync_mods_with(
     Ok(warnings)
 }
 
-/// 「这个版本这次要铺的模组」那一层计划 —— 只取 `Mods/` 落点。
-fn plan_mods(
+/// 自动挂载只取 Mods/，手动启用和地图启动使用完整计划。
+fn composed_plan(
     library: &Library,
+    index: &LibraryIndex,
     slot_slug: &str,
     variant: &super::Variant,
     kind: &crate::campaign::CampaignType,
-) -> Result<Plan> {
+    scope: &str,
+) -> Plan {
     let sub = variant
         .target_sub
-        .clone()
-        .or_else(|| kind.sub_directory().map(str::to_string));
-    let composition = compose::compose(library, slot_slug, variant, sub.as_deref());
+        .as_deref()
+        .or_else(|| kind.sub_directory());
+    let composition = compose::compose_with_index(library, index, slot_slug, variant, sub);
 
     let mut plan = Plan::new(Owner::Campaign {
         slot: slot_slug.to_string(),
         variant: variant.id.clone(),
     });
-    for item in &composition.files {
-        if item.target.starts_with("Mods/") {
-            plan.push(item.source.clone(), item.target.clone());
+    for item in composition.files {
+        if item.target.starts_with(scope) {
+            plan.push(item.source, item.target);
         }
     }
-    Ok(plan)
+    plan
 }
 
 /// 攒出「启用这个版本」要铺的那份计划。`activate` 与 `preview` 共用同一份 ——
 /// 两处各写一遍的话，预演说"会覆盖 A"，实际却动了 B，那种错最要命。
-fn plan_for(
+pub(super) fn plan_for(
     library: &Library,
+    index: &LibraryIndex,
     slot_slug: &str,
     variant: &super::Variant,
     kind: &crate::campaign::CampaignType,
 ) -> Result<Plan> {
-    // 地图进 Maps/Campaign[/子目录]，模组进 Mods，自制战役的地图留在库里。
-    // 目标子目录以**版本自己声明的**为准（进化包 -> swarm/evolution），槽位只作兜底。
-    let sub = variant
-        .target_sub
-        .clone()
-        .or_else(|| kind.sub_directory().map(str::to_string));
-
-    // 分层合成：战役本体 + 这个战役上启用的补丁（按优先级叠加）
-    let composition = compose::compose(library, slot_slug, variant, sub.as_deref());
-    if composition.files.is_empty() {
+    let plan = composed_plan(library, index, slot_slug, variant, kind, "");
+    if plan.is_empty() {
         return Err(Error::PackageRejected(
-            "该版本里没有可用的地图或模组".to_string(),
+            "该版本中没有可用的地图或模组".to_string(),
         ));
-    }
-
-    // 算好的合成结果 -> 一份安装计划
-    let mut plan = Plan::new(Owner::Campaign {
-        slot: slot_slug.to_string(),
-        variant: variant.id.clone(),
-    });
-    for item in &composition.files {
-        plan.push(item.source.clone(), item.target.clone());
     }
 
     Ok(plan)
@@ -578,10 +579,9 @@ pub fn preview(
         .slots
         .get(slot_slug)
         .and_then(|slot| slot.variants.iter().find(|item| item.id == variant_id))
-        .cloned()
         .ok_or_else(|| Error::CampaignNotFound(variant_id.to_string()))?;
 
-    let plan = plan_for(library, slot_slug, &variant, &kind)?;
+    let plan = plan_for(library, &index, slot_slug, variant, &kind)?;
     // 用迁移版：老清单里的东西也要认得出来，否则预演会漏报"接管"
     let manifest = Manifest::load_migrating(library.root(), installation);
     manifest.preview(installation, &plan)
@@ -653,10 +653,9 @@ pub fn conflicts(
         .slots
         .get(slot_slug)
         .and_then(|slot| slot.variants.iter().find(|item| item.id == variant_id))
-        .cloned()
         .ok_or_else(|| Error::CampaignNotFound(variant_id.to_string()))?;
 
-    let plan = plan_for(library, slot_slug, &variant, &kind)?;
+    let plan = plan_for(library, &index, slot_slug, variant, &kind)?;
     let manifest = Manifest::load_migrating(library.root(), installation);
 
     let mut found: Vec<ActiveConflict> = Vec::new();

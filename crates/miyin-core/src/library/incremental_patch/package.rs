@@ -2,14 +2,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
 use super::{PatchPackage, invalid, paths};
-use crate::archive::{self, TempDir};
+use crate::archive::{self, TempDir, zip_magic};
 use crate::dev::patch_workspace::{
     AGGREGATE_MANIFEST, AggregateManifest, PATCH_MANIFEST, PatchManifest, PatchWrite,
 };
@@ -119,7 +119,7 @@ impl Package {
 }
 
 pub(super) fn open(source: &Path) -> Result<Option<Package>> {
-    if !has_marker(source)? {
+    if !zip_listing(source)?.is_some_and(|entries| has_marker(&entries)) {
         return Ok(None);
     }
     // Give all subsequent 7-Zip passes a private, stable copy of the selected ZIP.
@@ -147,28 +147,20 @@ pub(super) fn open(source: &Path) -> Result<Option<Package>> {
     }
 }
 
-pub(super) fn has_marker(source: &Path) -> Result<bool> {
+pub(super) fn zip_listing(source: &Path) -> Result<Option<Vec<archive::RawEntry>>> {
     if !source.is_file() || !zip_magic(source)? {
-        return Ok(false);
+        return Ok(None);
     }
-    // ZIP 的文件名通常可在未验证密码时读取，普通加密 ZIP 仍交给旧流程。
-    match archive::list_unverified(source, None) {
-        Ok(entries) => Ok(entries.iter().any(|entry| is_marker(&entry.name))),
-        Err(_) => Ok(false),
-    }
+    // 读不到文件名时交回普通预检，保留损坏包和密码错误的提示。
+    Ok(archive::list_unverified(source, None).ok())
+}
+
+pub(super) fn has_marker(entries: &[archive::RawEntry]) -> bool {
+    entries.iter().any(|entry| is_marker(&entry.name))
 }
 
 fn is_marker(name: &str) -> bool {
     name.eq_ignore_ascii_case(PATCH_MANIFEST) || name.eq_ignore_ascii_case(AGGREGATE_MANIFEST)
-}
-
-fn zip_magic(path: &Path) -> Result<bool> {
-    let mut bytes = [0; 4];
-    match File::open(path)?.read_exact(&mut bytes) {
-        Ok(()) => Ok(bytes == *b"PK\x03\x04"),
-        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(false),
-        Err(error) => Err(error.into()),
-    }
 }
 
 type Files = BTreeMap<String, u64>;

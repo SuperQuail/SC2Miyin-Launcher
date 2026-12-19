@@ -220,7 +220,7 @@ export interface LauncherApi {
   /** 停用全部战役：撤掉启动器写进游戏目录的全部战役文件（索引与存档组回原版）。 */
   deactivateAll(): Promise<string[]>;
   deleteVariant(slot: string, variantId: string): Promise<string[]>;
-  launchGame(): Promise<void>;
+  launchGame(slot?: string): Promise<void>;
   revealPath(path: string): Promise<void>;
   pickPackage(): Promise<string | null>;
   /** 选一个**文件夹**当战役包（作者直接发的解开的包）。 */
@@ -362,6 +362,7 @@ export interface LauncherApi {
   downloadUpdate(version: string): Promise<Staged>;
   /** 换上新版本并退出程序。 */
   applyUpdate(): Promise<void>;
+  latestSc2Video(): Promise<string | null>;
   openUrl(url: string): Promise<void>;
   /** 订阅下载进度，返回取消订阅的函数。 */
   onUpdateProgress(handler: (progress: UpdateProgress) => void): Promise<() => void>;

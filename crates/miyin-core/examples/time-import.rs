@@ -1,10 +1,11 @@
-//! 给「导入 -> 启用」各阶段计时，找出慢在哪。
+//! 在独立的临时游戏目录中计时。只准备文件，不启动战网或游戏。
 //!
-//! 用法：
+//! 在项目根目录运行
 //!
-//! `@text
-//! cargo run --release -p miyin-core --example time-import -- <包路径>
-//! `@
+//! ```powershell
+//! $env:MIYIN_7Z = (Resolve-Path src-tauri/assets/7zip/7z.exe).Path
+//! cargo run --release -p miyin-core --example time-import -- "D:\测试\战役包.zip"
+//! ```
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -13,37 +14,41 @@ use miyin_core::campaign::package;
 use miyin_core::library;
 use miyin_core::sc2::{DiscoverySource, Installation};
 
-fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let Some(package) = args.get(1) else {
-        eprintln!("用法: time-import <包路径>");
-        std::process::exit(2);
-    };
-    let package = PathBuf::from(package);
-
-    let work = std::env::temp_dir().join("miyin-time-import");
-    let _ = std::fs::remove_dir_all(&work);
-
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let package = PathBuf::from(
+        std::env::args_os()
+            .nth(1)
+            .ok_or("用法为 time-import <包路径>")?,
+    );
+    let scratch = tempfile::Builder::new()
+        .prefix("miyin-time-import-")
+        .tempdir()?;
+    let work = scratch.path();
     let game = work.join("game");
-    std::fs::create_dir_all(&game).expect("建游戏目录");
-    std::fs::write(game.join("StarCraft II.exe"), b"stub").expect("marker");
+    std::fs::create_dir_all(&game)?;
+    std::fs::write(game.join("StarCraft II.exe"), b"stub")?;
     std::fs::write(
         game.join(".build.info"),
         "Branch!STRING:0|Active!DEC:1|Version!STRING:0\ncn|1|5.0.16.97579\n",
-    )
-    .expect("build info");
-    let installation = Installation::from_root(&game, DiscoverySource::Manual).expect("安装");
+    )?;
+    let mut installation = Installation::from_root(&game, DiscoverySource::Manual)?;
+    let docs = work.join("documents");
+    installation.user_maps_root = Some(docs.join("Maps"));
+    installation.banks_root = Some(docs.join("Banks"));
+    installation.arcade_banks_root = Some(docs.join("ArcadeBanks"));
+    installation.documents_root = Some(docs);
 
     let library = library::Library::new(work.join("data"));
-    let size = std::fs::metadata(&package)
-        .map(|meta| meta.len())
-        .unwrap_or(0);
-    println!("包 {} （{} MB）", package.display(), size / 1024 / 1024);
+    let source = std::fs::metadata(&package)?;
+    println!("样本 {}", package.display());
+    if source.is_file() {
+        println!("压缩包大小 {:.1} MiB", source.len() as f64 / 1048576.);
+    }
     println!();
 
     // 1) 预检 —— 界面点「导入」之前就要跑一次
     let start = Instant::now();
-    let inspection = package::inspect(&package).expect("预检");
+    let inspection = package::inspect(&package)?;
     let inspect_ms = start.elapsed().as_millis();
     println!(
         "1) 预检 inspect          {:>7} ms   （{} 条记录 / {} 张地图 / {} 个模组）",
@@ -58,7 +63,7 @@ fn main() {
             .identification
             .as_ref()
             .map(|found| format!("{:?}", found.evidence))
-            .unwrap_or_else(|| "无（包里没有线索）".to_string())
+            .unwrap_or_else(|| "无（包内无线索）".to_string())
     );
     println!("         suggested_slot={:?}", inspection.suggested_slot);
     println!(
@@ -95,7 +100,7 @@ fn main() {
 
     // 2) 导入 —— 解包进库
     let start = Instant::now();
-    let variant = library::import(&library, &package, &slot, Default::default()).expect("导入");
+    let variant = library::import(&library, &package, &slot, Default::default())?;
     println!(
         "2) 导入 import           {:>7} ms",
         start.elapsed().as_millis()
@@ -112,15 +117,50 @@ fn main() {
     println!("   地图总数: {}", maps.len());
     println!();
 
-    // 3) 启用 —— 铺进游戏目录
     let start = Instant::now();
-    library::activate(&library, &installation, &slot, Some(&variant.id)).expect("启用");
+    let plan = library::preview(&library, &installation, &slot, &variant.id)?;
     println!(
-        "3) 启用 activate         {:>7} ms",
+        "3) 安装预演 {:>7} ms，{} 项，共 {} 字节",
+        start.elapsed().as_millis(),
+        plan.touched(),
+        plan.bytes
+    );
+    let start = Instant::now();
+    let warnings = library::activate(&library, &installation, &slot, Some(&variant.id))?;
+    println!(
+        "4) 启用 activate         {:>7} ms",
         start.elapsed().as_millis()
     );
+    if !warnings.is_empty() {
+        return Err(warnings.join("\n").into());
+    }
 
-    println!();
-
-    println!("现场：{}", work.display());
+    // 启动战网前的共同步骤。只计时同步与完整性检查，清单核对放在计时之外。
+    let manifest = library::Manifest::path(library.root());
+    let before = std::fs::read(&manifest)?;
+    let mut samples = Vec::new();
+    for _ in 0..11 {
+        let start = Instant::now();
+        let mut errors = library::activation::sync_mods(&library, &installation)?;
+        errors.extend(library::mods::sync(library.root(), &installation)?.warnings);
+        errors.extend(library::activation::incomplete_installation(
+            &library,
+            &installation,
+        ));
+        let elapsed = start.elapsed().as_secs_f64() * 1000.;
+        if !errors.is_empty() {
+            return Err(errors.join("\n").into());
+        }
+        samples.push(elapsed);
+    }
+    if std::fs::read(manifest)? != before {
+        return Err("重复检查改变了安装清单，请核对模组挂载状态".into());
+    }
+    let first = samples[0];
+    samples[1..].sort_unstable_by(f64::total_cmp);
+    println!(
+        "5) 启动前检查首次 {first:.3} ms，后 10 次中位数 {:.3} ms",
+        (samples[5] + samples[6]) / 2.
+    );
+    Ok(())
 }

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, type ComponentType } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, type ComponentType } from "react";
 
 import { BACKDROP } from "../../api/art";
 import { api } from "../../api/bridge";
@@ -22,6 +22,7 @@ import { SavesView } from "../views/saves/SavesView";
 import { SettingsView, type SettingsViewProps } from "../views/settings/SettingsView";
 import { UpdateNotice } from "../views/update/UpdateNotice";
 import { WheelView } from "../views/wheel/WheelView";
+import { Library } from "./Library";
 import { reportMountWarnings } from "./boot";
 import { ContextMenu } from "./ContextMenu";
 import { Dialogs } from "./Dialogs";
@@ -99,7 +100,7 @@ export function AppShell() {
     companionOpenInBrowser: (campaignId, variantId) =>
       void app.companion.openInBrowser(campaignId, variantId),
     companionStop: app.companion.stop,
-    launch: () => void app.library.launch(),
+    launch: (slot) => void app.library.launch(slot),
     activate: app.library.requestActivation,
     removeVariant: app.library.removeVariant,
     refresh: () => void app.library.refresh(),
@@ -192,6 +193,15 @@ export function AppShell() {
   };
 
   const view = app.nav.view;
+  const content = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (content.current) content.current.scrollTop = 0;
+  }, [view]);
+  const pauseStartup = Boolean(
+    app.merge.status || app.library.pendingConflict || app.nav.cheatsOpen ||
+    app.update.updateNoticeVisible || app.update.showRestartPrompt ||
+    app.sites.sitePending || app.companion.quitPrompt
+  );
 
   return (
     <div className="app">
@@ -206,14 +216,14 @@ export function AppShell() {
           <div className="dropzone__card">
             <div className="dropzone__title">松开即可导入</div>
             <div className="dropzone__text">
-              支持 zip / 7z / rar / tar。启动器会尝试自动判断所属战役；
-              无法识别时将提示选择。
+              支持 zip / 7z / rar / tar。启动器将自动判断所属战役，
+              无法识别时提示选择。
             </div>
           </div>
         </div>
       )}
 
-      <main className="content">
+      <main className="content" ref={content}>
         {PreviewView ? (
           <Suspense fallback={null}>
             <PreviewView />
@@ -260,6 +270,9 @@ export function AppShell() {
                 confirmActivation={app.library.confirmActivation}
                 cancelActivation={app.library.cancelActivation}
               />
+            )}
+            {view === "catalog" && (
+              <Library notify={app.notify} />
             )}
             {view === "settings" && <SettingsView {...settingsProps} />}
             {view === "room" && <RoomView onBack={() => app.nav.setView("settings")} />}
@@ -329,15 +342,8 @@ export function AppShell() {
       )}
 
       <Dialogs preview={hasPreview} />
-      {!hasPreview && (
-        <StartupAnnouncements
-          paused={Boolean(
-            app.merge.status || app.library.pendingConflict || app.nav.cheatsOpen ||
-            app.update.updateNoticeVisible || app.update.showRestartPrompt ||
-            app.sites.sitePending || app.companion.quitPrompt
-          )}
-          notify={app.notify}
-        />
+      {!hasPreview && !app.loading && (
+        <StartupAnnouncements paused={pauseStartup} notify={app.notify} />
       )}
     </div>
   );

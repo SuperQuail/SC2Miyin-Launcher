@@ -227,7 +227,7 @@
 | 非 Windows 桩 | `:437-631`（`first_top_window` 等全空实现） |
 | 命令 | `native_launcher_open :94` / `native_launcher_spawn :108` / `native_launcher_stop :137` |
 
-**方案**：mac 上三个命令直接返回 Err「原生启动器托管只在 Windows 提供」（在命令入口加 `#[cfg(not(windows))]` 早返回）；`open_native_panel` 内 `hwnd()` 检查加 `#[cfg(windows)]`，mac 用 `webview_windows().is_empty()`。`prepare_launch`（`:223`，渲染 `{sc2}` 到 env/ini）平台无关，不动。前端 I3 隐藏三入口（以 `native_launcher_available=false` 为准）。改动文件：`native_panel.rs`、`commands/companion.rs`（状态字段）。依赖：无。
+**方案**：整个 Windows 实现只在 Windows 参与编译 —— `lib.rs` 里 `#[cfg(windows)] mod native_panel;`，非 Windows 用 `#[path = "native_panel_unsupported.rs"] mod native_panel;` 顶上同名占位模块：三个命令在建窗前直接返回 Err「控制面板窗口只支持 Windows：macOS 版请直接打开战役自带的启动器」。这样上游的 `native_panel.rs`（Win32 嵌入、`hwnd()`、`taskkill`）一个字节都不用改，以后合并也不会冲突。`lib.rs` 里判断窗口是否建出来的 `window.hwnd()` 检查加 `#[cfg(windows)]`，mac 用 `webview_windows().is_empty()`。前端 I3 隐藏三入口（以 `canHostNativeLauncher` 为准）。前端 I3 隐藏三入口（以 `native_launcher_available=false` 为准）。改动文件：`native_panel.rs`、`commands/companion.rs`（状态字段）。依赖：无。
 
 ### 2.10 shell · bundle / icons
 

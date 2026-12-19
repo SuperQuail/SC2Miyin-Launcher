@@ -23,20 +23,27 @@ pub use discovery::{DiscoverySource, GameModEntry, Installation, MARKER};
 pub mod test_support {
     use std::path::Path;
 
+    /// 安装根里必须存在、安装也不能覆盖的标记**文件**。
+    /// macOS 的 `StarCraft II.app` 是目录，那里的标记文件是 `.build.info`。
+    pub const MARKER_FILE: &str = if cfg!(target_os = "macos") {
+        ".build.info"
+    } else {
+        super::discovery::MARKER
+    };
+
+    /// [`MARKER_FILE`] 的夹具内容。
+    pub const MARKER_FILE_BODY: &[u8] = if cfg!(target_os = "macos") {
+        b"Branch!STRING:0|Active!DEC:1|Version!STRING:0\nus|0|1.0.0.1\n"
+    } else {
+        b"stub"
+    };
+
+    /// 写完标记后安装根里的条目数（macOS 是 `.app` 包 + `.build.info` 两项）。
+    pub const MARKER_ENTRIES: usize = if cfg!(target_os = "macos") { 2 } else { 1 };
+
     pub fn write_install_markers(root: &Path) {
-        #[cfg(windows)]
-        std::fs::write(root.join(super::discovery::MARKER), b"stub").expect("write marker");
         #[cfg(target_os = "macos")]
-        {
-            std::fs::create_dir_all(root.join(super::macos::MARKER_APP))
-                .expect("create app bundle");
-            std::fs::write(
-                root.join(".build.info"),
-                "Branch!STRING:0|Active!DEC:1|Version!STRING:0\nus|0|1.0.0.1\n",
-            )
-            .expect("write build info");
-        }
-        #[cfg(not(any(windows, target_os = "macos")))]
-        std::fs::write(root.join(super::discovery::MARKER), b"stub").expect("write marker");
+        std::fs::create_dir_all(root.join(super::macos::MARKER_APP)).expect("create app bundle");
+        std::fs::write(root.join(MARKER_FILE), MARKER_FILE_BODY).expect("write marker");
     }
 }

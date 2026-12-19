@@ -225,7 +225,7 @@ pub fn convert(
     let kind = CampaignType::parse(&campaign.campaign);
     if !kind.is_main() {
         return Err(Error::PackageRejected(format!(
-            "认不出这一版归哪部战役（campaign = \"{}\"）",
+            "无法识别该版本所属战役（campaign = \"{}\"）",
             campaign.campaign
         )));
     }
@@ -238,7 +238,7 @@ pub fn convert(
         let missing = metadata.missing_dependencies();
         if missing > 0 {
             warnings.push(format!(
-                "这一版声明了 {missing} 个不在包里的上游依赖，转换只带走了目录里的文件 —— 缺的模组要到「模组」页补上"
+                "该版本声明了 {missing} 个不在包内的上游依赖，转换仅包含目录中的文件；缺失的模组需在「模组」页补齐"
             ));
         }
     }
@@ -255,13 +255,13 @@ pub fn convert(
     if remove_source {
         if campaign.active {
             warnings.push(
-                "此版本在星际枢纽中处于启用状态，源目录未删除。请先在星际枢纽中停用它，再删除源目录。"
+                "此版本在星际枢纽中处于启用状态，源目录未删除。请在星际枢纽中停用该版本，之后删除源目录。"
                     .to_string(),
             );
         } else if let Some(reason) = not_removable(&source_dir, campaign.source) {
-            warnings.push(format!("源目录没有删（{reason}）"));
+            warnings.push(format!("源目录未删除（{reason}）"));
         } else if let Err(error) = std::fs::remove_dir_all(&source_dir) {
-            warnings.push(format!("源目录没能删除：{error}"));
+            warnings.push(format!("源目录删除失败：{error}"));
         }
     }
 
@@ -312,7 +312,7 @@ fn build_staging(
         Source::Ccm => {
             if copy_content(source_dir, staging, true)? == 0 {
                 return Err(Error::PackageRejected(format!(
-                    "「{}」的目录里没有能转换的内容（只有说明文件）",
+                    "「{}」的目录中没有可转换的内容（仅说明文件）",
                     campaign.name
                 )));
             }
@@ -715,7 +715,7 @@ fn not_removable(dir: &Path, source: Source) -> Option<&'static str> {
         Source::Ccm => ("metadata.txt", "customcampaigns"),
     };
     if !dir.join(metadata_file).is_file() {
-        return Some("目录里没有它的元数据文件，看着不像枢纽装的那一份");
+        return Some("目录中缺少其元数据文件，与星际枢纽安装的版本不符");
     }
 
     let belongs = dir.ancestors().any(|ancestor| {
@@ -724,7 +724,7 @@ fn not_removable(dir: &Path, source: Source) -> Option<&'static str> {
             .is_some_and(|name| name.to_string_lossy().to_ascii_lowercase() == expected_parent)
     });
     if !belongs {
-        return Some("它不在枢纽的标准目录结构里，删掉风险太大");
+        return Some("该目录不在星际枢纽的标准目录结构中，删除风险过高");
     }
     None
 }

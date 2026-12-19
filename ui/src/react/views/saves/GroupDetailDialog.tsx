@@ -46,7 +46,7 @@ export function GroupDetailDialog({
       }
     >
       <p className="savedetail__lede">
-        此组是一份 Banks 快照。若某份存档实际属于其他战役，可将其归入对应战役；操作只影响该存档，组名与其他存档不受影响。
+        此组是一份 Banks 快照。若某份存档实际属于其他战役，可将其归入对应战役。
       </p>
 
       {error ? (
@@ -79,7 +79,7 @@ export function GroupDetailDialog({
       )}
 
       <p className="savedetail__foot">
-        仅修改存档库中的该文件，不会修改游戏目录的 Banks。目标位置已有同名存档时不会覆盖，并会给出提示。
+        目标位置已有同名存档时不覆盖，并给出提示。
       </p>
     </Sheet>
   );

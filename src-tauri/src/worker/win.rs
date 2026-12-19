@@ -175,7 +175,7 @@ fn current_user_sid() -> Result<Vec<u8>, String> {
     let ok = unsafe { open_process_token(current_process(), TOKEN_QUERY, &mut token) };
     if ok == 0 {
         return Err(format!(
-            "拿不到本进程的令牌：{}",
+            "无法获取本进程令牌：{}",
             io::Error::last_os_error()
         ));
     }
@@ -191,7 +191,7 @@ fn token_user_sid(token: Handle) -> Result<Vec<u8>, String> {
     // SAFETY: 先问长度；这次调用按文档必然失败并填 needed，缓冲区传 null 是允许的。
     unsafe { token_information(token, TOKEN_USER_CLASS, null_mut(), 0, &mut needed) };
     if needed == 0 {
-        return Err("令牌里查不到用户 SID".to_string());
+        return Err("令牌中未找到用户 SID".to_string());
     }
 
     let mut buffer = vec![0u8; needed as usize];
@@ -217,13 +217,13 @@ fn token_user_sid(token: Handle) -> Result<Vec<u8>, String> {
     let sid = unsafe {
         let sid = *(buffer.as_ptr() as *const *const u8);
         if sid.is_null() {
-            return Err("令牌里没有用户 SID".to_string());
+            return Err("令牌中没有用户 SID".to_string());
         }
         // SID = 1 字节修订号 + 1 字节子权限个数 + 6 字节机构 + 每个子权限 4 字节
         let count = *sid.add(1) as usize;
         let length = 8 + 4 * count;
         if count > 15 || length > buffer.len() {
-            return Err("令牌里的用户 SID 长度不合理".to_string());
+            return Err("令牌中的用户 SID 长度异常".to_string());
         }
         std::slice::from_raw_parts(sid, length).to_vec()
     };
@@ -357,7 +357,7 @@ fn pipe_peer_pid(pipe: &File, server: bool) -> Result<u32, String> {
     };
     if ok == 0 {
         return Err(format!(
-            "拿不到管道对端进程：{}",
+            "无法获取管道对端进程：{}",
             io::Error::last_os_error()
         ));
     }
@@ -370,7 +370,7 @@ fn pipe_peer_pid(pipe: &File, server: bool) -> Result<u32, String> {
 /// 以及令牌里的用户 SID 与本进程一致（提权不改变 SID，所以管理员助手仍然相等）。
 pub(crate) fn peer_is_launcher(pid: u32) -> Result<(), String> {
     let image = process_image(pid)?;
-    let exe = std::env::current_exe().map_err(|error| format!("拿不到本进程路径：{error}"))?;
+    let exe = std::env::current_exe().map_err(|error| format!("无法获取本进程路径：{error}"))?;
     let same = image
         .to_string_lossy()
         .eq_ignore_ascii_case(&exe.to_string_lossy());
@@ -488,7 +488,7 @@ pub(crate) fn run_as_admin(exe: &Path, arguments: &str) -> Result<(), String> {
     Err(match code {
         ERROR_CANCELLED => "管理员授权（UAC）已取消，本次写入未执行。如需重试，请再次发起提权，或通过右键菜单「以管理员身份运行」启动启动器。".to_string(),
         SE_ERR_ACCESSDENIED => {
-            "系统拒绝了管理员授权（UAC）。可重试，或通过「以管理员身份运行」启动启动器。"
+            "系统拒绝了管理员授权（UAC）。可重试，或以管理员身份运行启动器。"
                 .to_string()
         }
         2 | 3 => format!("未找到启动器程序：{}", exe.display()),

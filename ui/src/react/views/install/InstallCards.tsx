@@ -134,7 +134,7 @@ export function SingleCard({
             <Field
               label={inspection.kind === "patch" ? "补丁名称" : "战役名称"}
               row
-              hint="导入后显示的名字，可修改"
+              hint="导入后显示的名称，可修改"
             >
               <input
                 type="text"
@@ -174,8 +174,8 @@ export function SingleCard({
             <Field label="包含内容" row>
               <span className="install__value">
                 {inspection.map_count} 张地图 · {inspection.mod_count} 个模组
-                {inspection.mod_count > 0 && (
-                  <span className="install__hint">（模组为地图依赖项，导入时一并启用）</span>
+                {inspection.kind !== "patch" && inspection.mod_count > 0 && (
+                  <span className="install__hint">（模组随战役一起导入，启用战役时写入游戏目录）</span>
                 )}
               </span>
             </Field>
@@ -294,7 +294,7 @@ export function BatchRow({
         )}
 
         {inspection?.needs_password && (
-          <span className="install__row-bad">✗ 该包已加密，请先输入密码</span>
+          <span className="install__row-bad">✗ 该包已加密，需输入密码</span>
         )}
 
         {row.state === "ok" && <span className="install__row-good">✓ 已导入</span>}

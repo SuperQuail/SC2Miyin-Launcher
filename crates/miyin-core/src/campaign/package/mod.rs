@@ -76,7 +76,6 @@ pub fn inspect(path: &Path) -> Result<PackageInspection> {
 /// 和一条稳定的 issue（`PASSWORD_REQUIRED` / `PASSWORD_WRONG`），界面据此弹密码框，
 /// 用户填完带着密码再预检一次。
 pub fn inspect_with_password(path: &Path, password: Option<&str>) -> Result<PackageInspection> {
-    crate::library::incremental_patch::reject_full_import(path)?;
     let inspection = inspect_source(path, password)?;
     let inspection = fallback_single_subdir(path, inspection)?;
     fallback_single_top_dir(path, password, inspection)
@@ -93,8 +92,11 @@ fn inspect_source_with(
     password: Option<&str>,
     strip: &str,
 ) -> Result<PackageInspection> {
-    // 任意打包形式：zip / 目录原生读，其它交给系统解压器（见 contents 模块）
-    let mut archive = match contents::Contents::open_source(path, password) {
+    let opened = match crate::library::incremental_patch::full_import_listing(path)? {
+        Some(entries) => Ok(contents::Contents::from_listing(path, password, entries)),
+        None => contents::Contents::open_source(path, password),
+    };
+    let mut archive = match opened {
         Ok(archive) => archive,
         Err(error @ (Error::PasswordRequired(_) | Error::WrongPassword)) => {
             return Ok(password_needed(path, &error));
@@ -103,8 +105,8 @@ fn inspect_source_with(
             return Ok(unusable(
                 path,
                 "NOT_AN_ARCHIVE",
-                format!("读不了这个压缩包：{error}"),
-                "请确认文件完整；实在读不了就解压后重新打成 zip",
+                format!("无法读取该压缩包：{error}"),
+                "请确认文件完整；若仍无法读取，请解压后重新打包为 zip",
             ));
         }
     };
@@ -259,13 +261,13 @@ fn password_needed(path: &Path, error: &Error) -> PackageInspection {
             path,
             "PASSWORD_REQUIRED",
             message.clone(),
-            "请输入包作者提供的密码；忘了密码只能请作者重新打包",
+            "请输入包作者提供的密码；密码遗失需由包作者重新打包",
         ),
         _ => unusable(
             path,
             "PASSWORD_WRONG",
-            "压缩包密码不对，请重新输入".to_string(),
-            "确认密码是否抄错（注意大小写）；多次失败也可能是包已损坏",
+            "压缩包密码不正确，请重新输入".to_string(),
+            "请确认密码是否输入有误（注意大小写）；多次失败也可能是包已损坏",
         ),
     };
     result.needs_password = true;
@@ -464,9 +466,7 @@ fn scan_entries(archive: &contents::Contents) -> (Vec<Entry>, u64, Vec<HealthIss
                 "TOO_MANY_ENTRIES",
                 format!("压缩包条目很多（{} 个），仍会照常安装", entries.len()),
             )
-            .with_hint(
-                "导入与启用会比较慢；如果这不是有意的整包，检查包里是否混进了缓存或临时文件",
-            ),
+            .with_hint("导入与启用会较慢；若并非有意整包导入，请检查包内是否混入缓存或临时文件"),
         );
     }
 
@@ -489,20 +489,13 @@ fn entry_path(entry: &Entry) -> String {
 /// 只扫前 [`MAX_SCANNED_MAPS`] 张地图 —— 同一个包里的地图几乎不会有不同归属，
 /// 扫太多张既慢又没用。
 fn collect_map_declarations(
-    archive: &mut contents::Contents,
+    archive: &contents::Contents,
     entries: &[Entry],
     content_root: &str,
     payloads: &[Payload],
 ) -> Vec<String> {
-    let mut declarations = Vec::new();
-    let mut scanned = 0usize;
-
-    for payload in payloads {
-        if payload.is_mod || scanned >= MAX_SCANNED_MAPS {
-            continue;
-        }
-        scanned += 1;
-
+    let mut maps = Vec::new();
+    for payload in payloads.iter().filter(|p| !p.is_mod).take(MAX_SCANNED_MAPS) {
         let relative = if content_root.is_empty() {
             payload.source.clone()
         } else {
@@ -517,23 +510,44 @@ fn collect_map_declarations(
         let Some(entry) = entries.iter().find(|entry| entry_path(entry) == wanted) else {
             continue;
         };
-        if entry.size > MAX_MAP_BYTES {
-            continue;
-        }
-        let Some(blob) = read_entry(archive, entry.index) else {
-            continue;
-        };
-
-        if payload.expanded {
-            declarations.extend(identify::extract_campaign_declarations(&blob));
-        } else {
-            for stream in identify::inflate_streams(&blob) {
-                declarations.extend(identify::extract_campaign_declarations(&stream));
-            }
+        if entry.size <= MAX_MAP_BYTES {
+            maps.push((entry.index, payload.expanded));
         }
     }
 
-    declarations
+    let scan = |items: &[(usize, bool)]| {
+        let mut declarations = Vec::new();
+        for &(index, expanded) in items {
+            let Some(blob) = archive.read_at(index) else {
+                continue;
+            };
+            if expanded {
+                declarations.extend(identify::extract_campaign_declarations(&blob));
+            } else {
+                for stream in identify::inflate_streams(&blob) {
+                    declarations.extend(identify::extract_campaign_declarations(&stream));
+                }
+            }
+        }
+        declarations
+    };
+    if !archive.independent_maps
+        || maps.len() < 2
+        || std::thread::available_parallelism().map_or(1, usize::from) < 2
+    {
+        return scan(&maps);
+    }
+
+    // 一次至多两张，并按包内原顺序归并，避免同票时改变归属。
+    let (first, second) = maps.split_at(maps.len().div_ceil(2));
+    std::thread::scope(|scope| {
+        let Ok(other) = std::thread::Builder::new().spawn_scoped(scope, || scan(second)) else {
+            return scan(&maps);
+        };
+        let mut result = scan(first);
+        result.extend(other.join().unwrap_or_else(|_| scan(second)));
+        result
+    })
 }
 
 /// 阶段 4：载荷（地图与模组，单文件或解开的目录树）。
@@ -586,7 +600,7 @@ fn check_duplicate_targets(payloads: &[Payload], issues: &mut Vec<HealthIssue>) 
                         first, payload.source
                     ),
                 )
-                .with_hint("请让包作者确认这两个文件是否重名；或手动删除其中一个后重新导入"),
+                .with_hint("请由包作者确认这两个文件是否重名，或手动删除其中一个后重新导入"),
             ),
             None => {
                 seen.insert(key, payload.source.as_str());
@@ -623,10 +637,11 @@ fn resolve_identification(
         .filter(|payload| !payload.is_mod)
         .map(|payload| payload.target_name())
         .collect();
-    let declarations = collect_map_declarations(archive, entries, content_root, payloads);
-
     let identification = identify::from_mirror_paths(&mirror_paths)
-        .or_else(|| identify::from_dependencies(&declarations))
+        .or_else(|| {
+            let declarations = collect_map_declarations(archive, entries, content_root, payloads);
+            identify::from_dependencies(&declarations)
+        })
         .or_else(|| identify::from_map_names(&map_names));
 
     match &identification {
@@ -674,7 +689,7 @@ fn resolve_declared_mods(
                     "MOD_MISSING",
                     format!("元数据声明依赖模组「{key}」，但包里没有它"),
                 )
-                .with_hint("请确认模组打在包里，或者改掉元数据里的 mods"),
+                .with_hint("请确认模组已包含在包内，或修改元数据中的 mods"),
             );
         }
     }
@@ -728,7 +743,7 @@ fn resolve_dir_name(
                 "UNUSABLE_TITLE",
                 format!("元数据中的名称无法用作目录名（{raw_name}），已改用压缩包文件名"),
             )
-            .with_hint("请确认这个包是否被损坏或被恶意构造"),
+            .with_hint("请确认该包是否损坏或被恶意构造"),
         );
     }
 

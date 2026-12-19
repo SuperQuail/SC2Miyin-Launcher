@@ -157,34 +157,44 @@ impl Library {
     /// 但**读坏了要留证据**：直接当空索引的话，紧接着的一次保存
     /// 就会把整个库顶成 {}，用户看到的是一夜之间什么都没了。
     pub fn index(&self) -> LibraryIndex {
-        let path = self.index_path();
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            return LibraryIndex::default();
-        };
-        match serde_json::from_str::<LibraryIndex>(&text) {
-            Ok(mut index) => {
-                let version = index.version;
-                model::migrate_index(&mut index);
-                if index.version != version {
-                    // 迁移前留一份旧索引，出问题还能人工对照。
-                    let backup = path.with_extension("json.v1.bak");
-                    if !backup.exists() {
-                        let _ = std::fs::copy(&path, &backup);
-                    }
-                    let _ = self.save_index(&index);
-                }
-                // 旧索引里没有面板指针（老版本导入，或导入时预检没拿到）：
-                // 按版本目录的 metadata.json 补回来，否则卡片上永远不出现「进入自定义启动器」。
-                // shortcut: 只补内存、不在这里落盘（免得读路径与并发的写抢 library.json），
-                // 下一次写索引的操作会顺带存下来。目录不在了就保持 None。
-                self.backfill_companions(&mut index);
-                index
-            }
-            Err(_) => {
+        match self.read_index() {
+            Ok(index) => index,
+            Err(Error::Json(_)) => {
+                let path = self.index_path();
                 let _ = std::fs::rename(&path, path.with_extension("json.corrupt"));
                 LibraryIndex::default()
             }
+            Err(_) => LibraryIndex::default(),
         }
+    }
+
+    /// 导入需要区分首次建库和索引无法读取，以免用单个版本覆盖整座库。
+    fn read_index(&self) -> Result<LibraryIndex> {
+        let path = self.index_path();
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(LibraryIndex::default());
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let mut index: LibraryIndex = serde_json::from_str(&text)?;
+        let version = index.version;
+        model::migrate_index(&mut index);
+        if index.version != version {
+            // 迁移前留一份旧索引，出问题还能人工对照。
+            let backup = path.with_extension("json.v1.bak");
+            if !backup.exists() {
+                let _ = std::fs::copy(&path, &backup);
+            }
+            let _ = self.save_index(&index);
+        }
+        // 旧索引里没有面板指针（老版本导入，或导入时预检没拿到）：
+        // 按版本目录的 metadata.json 补回来，否则卡片上永远不出现「进入自定义启动器」。
+        // shortcut: 只补内存、不在这里落盘（免得读路径与并发的写抢 library.json），
+        // 下一次写索引的操作会顺带存下来。目录不在了就保持 None。
+        self.backfill_companions(&mut index);
+        Ok(index)
     }
 
     /// 给缺面板指针的版本补上 `companion`（见 [`Library::index`]）。

@@ -49,7 +49,7 @@ export function useNavigation(options: { notify: Notify }): NavigationApi {
    */
   const openRoom = useCallback(() => {
     if (!isDevMode()) {
-      notify("info", "先打开「开发者模式」");
+      notify("info", "请先开启「开发者模式」");
       return;
     }
     navigate({ view: "room" });

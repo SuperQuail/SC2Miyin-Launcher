@@ -10,7 +10,7 @@ export const installDemo = {
       {
         id: "sc2diff",
         name: "SC2Diff",
-        about: "对地图和模组做语义 diff 与版本控制，模组「只存差异」靠它",
+        about: "对地图与模组做语义 diff 与版本控制，模组的「只存差异」依赖此工具",
         repo: "SuperQuail/SC2Diff",
         installed: false,
         version: null,

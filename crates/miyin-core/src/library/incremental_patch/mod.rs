@@ -100,12 +100,15 @@ pub struct PatchApplied {
     pub backup: Option<VersionBackup>,
 }
 
-/// 拒绝把增量补丁交给完整包或旧式覆盖补丁导入。
-pub(crate) fn reject_full_import(source: &Path) -> Result<()> {
-    if package::has_marker(source)? {
+/// 排除增量补丁后，普通 ZIP 的预检可以复用清单。加密包仍走完整的验密流程。
+pub(crate) fn full_import_listing(source: &Path) -> Result<Option<Vec<crate::archive::RawEntry>>> {
+    let Some(entries) = package::zip_listing(source)? else {
+        return Ok(None);
+    };
+    if package::has_marker(&entries) {
         return Err(invalid("请通过「导入战役包」应用增量补丁"));
     }
-    Ok(())
+    Ok((!entries.iter().any(|entry| entry.encrypted)).then_some(entries))
 }
 
 /// Identify an incremental ZIP without interpreting a regular campaign or overlay as a patch.

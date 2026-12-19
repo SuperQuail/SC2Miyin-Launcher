@@ -44,6 +44,21 @@ describe("startup announcement eligibility", () => {
     const fresh = await import("./startupQueue");
     expect(fresh.startupQueue(config, "1.0.1").some((entry) => entry.id === id)).toBe(false);
   });
+  it("首次打开时介绍本版功能并致谢原作者", async () => {
+    const { startupQueue } = await import("./startupQueue");
+    const shipped = parseStartupAnnouncements(shippedAnnouncements);
+    const release = startupQueue(shipped, "2.0.0");
+    expect(release).toHaveLength(1);
+    expect(release[0]).toMatchObject({ title: "弥音启动器新功能", frequency: "once" });
+    for (const text of ["更新说明", "性能", "战役库", "搜索", "存档隔离", "完整切换", "按组保存",
+      "备份", "原作者", "唐天"]) {
+      expect(JSON.stringify(release[0].blocks)).toContain(text);
+    }
+    expect(startupQueue(shipped, "1.0.1").map(n => n.id)).toEqual(["maintenance-pause-2026-12", release[0].id]);
+    expect(startupQueue(shipped, "1.0.0")).toEqual([]);
+    expect(eligibleAnnouncements(shipped, "v2.0.0", new Set([release[0].id]), new Set())).toEqual([]);
+  });
+
   it("matches inclusive ranges using launcher and SemVer prerelease ordering", () => {
     expect(matches("1.0.1a9", "v1.0.1-alpha.10", "1.0.1a9")).toBe(true);
     expect(matches("1.0.1a9", "v1.0.1-alpha.10", "1.0.1a10+build.7")).toBe(true);

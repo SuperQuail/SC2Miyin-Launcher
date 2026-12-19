@@ -130,7 +130,7 @@ pub fn compare(data: &Path, before_id: &str, after_id: &str) -> Result<ModCompar
     if crate::tools::sc2diff::locate(data).is_none() {
         note = Some("未安装 SC2Diff，仅列出文件级差异".to_string());
     } else if identical {
-        note = Some("两个版本内容完全一样，没什么好比的".to_string());
+        note = Some("两个版本内容完全一致，无需比较".to_string());
     } else {
         let tmp = data
             .join("diff-work")
@@ -156,7 +156,7 @@ pub fn compare(data: &Path, before_id: &str, after_id: &str) -> Result<ModCompar
                     text,
                 }),
                 Err(error) => {
-                    note = Some(format!("语义 diff 没跑通：{error}"));
+                    note = Some(format!("语义 diff 未完成：{error}"));
                     break;
                 }
             }
@@ -164,7 +164,7 @@ pub fn compare(data: &Path, before_id: &str, after_id: &str) -> Result<ModCompar
         let _ = std::fs::remove_dir_all(&tmp);
 
         if note.is_none() && semantic.is_empty() {
-            note = Some("改动都不在可比较的文档上，只列出了文件级差异".to_string());
+            note = Some("改动均不在可比较的文档范围内，仅列出文件级差异".to_string());
         }
     }
 

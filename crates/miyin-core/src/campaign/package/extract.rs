@@ -39,7 +39,12 @@ pub fn extract_to_with_password(
     destination: &Path,
     password: Option<&str>,
 ) -> Result<ExtractStats> {
-    let mut archive = contents::Contents::open_source(package, password)?;
+    let directory = package.is_dir();
+    let mut archive = if directory {
+        contents::Contents::open_dir(package)?
+    } else {
+        contents::Contents::unpack_archive(package, content_root, destination, password)?
+    };
     let entries: Vec<Entry> = archive
         .entries()
         .iter()
@@ -55,10 +60,15 @@ pub fn extract_to_with_password(
         .collect();
     let mut stats = ExtractStats::default();
     let mut roots = HashSet::new();
+    let mut total_files = 0;
     for entry in entries
         .iter()
         .filter(|entry| !archive.entries()[entry.index].is_dir)
     {
+        total_files += 1;
+        if !directory {
+            stats.bytes += entry.size;
+        }
         if let Some((root, is_mod)) = payload_root(&entry.relative)
             && roots.insert(root)
         {
@@ -69,19 +79,8 @@ pub fn extract_to_with_password(
             }
         }
     }
-    let total_files = entries
-        .iter()
-        .filter(|entry| !archive.entries()[entry.index].is_dir)
-        .count();
-
-    // 压缩包一次解完，避免每个条目都启动 7-Zip。
-    if archive.unpack_all(destination, content_root)? {
+    if !directory {
         stats.files = total_files;
-        stats.bytes = entries
-            .iter()
-            .filter(|entry| !archive.entries()[entry.index].is_dir)
-            .map(|entry| entry.size)
-            .sum();
         report(stats, total_files);
         return Ok(stats);
     }

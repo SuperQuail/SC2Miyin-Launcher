@@ -188,7 +188,7 @@ describe("[PERMISSION] 才弹说明", () => {
 
     expect(dialog()).not.toBeNull();
     expect(document.querySelector(".sheet__title")?.textContent).toBe(
-      "需要管理员权限才能写入游戏目录或数据根",
+      "需要管理员权限才能写入游戏目录或数据目录",
     );
     expect(document.body.textContent).toContain("拒绝访问");
     expect(document.body.textContent).not.toContain("[PERMISSION]");

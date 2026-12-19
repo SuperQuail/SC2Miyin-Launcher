@@ -427,6 +427,7 @@ describe("两种形态（同一套预检与安装逻辑，两种壳）", () => {
     expect(document.body.textContent).toContain("导入到");
     expect(document.body.textContent).toContain("战役名称");
     expect(document.body.textContent).toContain("所属战役");
+    expect(document.body.textContent).toContain("模组随战役一起导入，启用战役时写入游戏目录");
     expect(document.querySelectorAll(".install__row"), "单包不该是清单").toHaveLength(0);
     expect(document.querySelector(".install__foot .btn-primary")?.textContent).toBe("导入");
     expect(document.querySelector(".install__foot .btn-text")?.textContent).toBe("重新选择文件");
@@ -631,6 +632,7 @@ it("旧式覆盖补丁走原有补丁库导入", async () => {
   prepareImport.mockResolvedValue({ ...base, inspection: { ...base.inspection, kind: "patch" } });
   await mount(["overlay.zip"]);
   expect(document.querySelector(".install__row-select")).toBeNull();
+  expect(document.body.textContent).not.toContain("模组随战役一起导入");
   await clickPrimary();
   expect(importPatch).toHaveBeenCalledWith("overlay.zip", null);
   expect(importPackageWith).not.toHaveBeenCalled();

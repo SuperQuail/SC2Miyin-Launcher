@@ -201,11 +201,10 @@ pub(crate) fn import_package(
     let mut last_sent: Option<std::time::Instant> = None;
     let progress_app = app.clone();
     let report = move |snapshot: miyin_core::progress::Snapshot| {
-        if let Some(at) = last_sent {
-            if at.elapsed() < std::time::Duration::from_millis(80) && snapshot.percent != Some(100)
-            {
-                return;
-            }
+        if snapshot.percent != Some(100)
+            && last_sent.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(80))
+        {
+            return;
         }
         last_sent = Some(std::time::Instant::now());
         let _ = progress_app.emit(
@@ -421,7 +420,7 @@ pub(crate) fn open_map_in_editor(
     let mut guidance = match stale {
         // 账实对不上：库里那份在游戏目录之外，得说清楚为什么可能打不开
         Some(reason) => format!(
-            "{reason}。已改用战役库中的副本打开。该副本位于游戏目录之外，可能无法打开；请到战役页重新启用此版本以修复。"
+            "{reason}。已改用战役库中的副本打开。该副本位于游戏目录之外，可能无法打开；请在战役页重新启用该版本以修复。"
         ),
         None if switched => crate::launch::editor_guidance(true),
         None => crate::launch::editor_guidance(false),
@@ -590,33 +589,35 @@ pub(crate) fn delete_variant(
 
 /// 启动暴雪战网（星际争霸要从战网登录后进入，直接拉游戏只会停在未登录状态）。
 #[tauri::command(async)]
-pub(crate) fn launch_game(state: State<'_, AppState>) -> Result<(), String> {
+pub(crate) fn launch_game(slot: Option<String>, state: State<'_, AppState>) -> Result<(), String> {
     let installation = require_installation(&state)?;
 
-    // 模组由启动器负责：点「启动游戏」也先把已启用版本的模组铺齐 ——
-    // 不能只靠启动时那一次（用户可能刚挂了新模组）。失败不拦启动。
+    // 启动前补齐新挂载的模组，失败不拦启动。
     if let Err(error) = miyin_core::library::activation::sync_mods(&state.library, &installation) {
         eprintln!("[miyin] 启动前的模组挂载失败：{error}");
     }
     let _ = miyin_core::library::mods::sync(state.library.root(), &installation);
 
-    // 铺完再核对一遍：清单里记着、游戏目录里文件却缺了的战役 —— 这时候进游戏只会进原版，
-    // 用户还以为在玩改版。缺了就拦住并指明去哪一页重新启用（**不在这里偷偷补拷地图**：
-    // 启动时改 Maps/ 比提示他一趟贵得多）。
+    // 只核对清单，缺文件时提示重新启用。
     let missing =
         miyin_core::library::activation::incomplete_installation(&state.library, &installation);
     if !missing.is_empty() {
         return Err(format!(
-            "游戏目录里的战役文件不完整，请到对应战役页重新启用：\n{}",
+            "游戏目录中的战役文件不完整，请在对应战役页重新启用：\n{}",
             missing.join("\n")
         ));
     }
 
-    // **启动暴雪战网，而不是星际本体**：直接拉 SC2 时账号还没登录，进去也玩不了。
-    // 战网登录后由用户自己点「开始游戏」；登录态交给战网。
     let battle_net = crate::platform::battle_net_executable().ok_or_else(|| {
         "没有找到暴雪战网客户端。请先安装战网，或手动打开战网再启动星际争霸 II。".to_string()
     })?;
+
+    if let Some(slot) = slot {
+        let index = state.library.index();
+        let active = index.slots.get(&slot).and_then(|v| v.active.as_deref());
+        library::activation::switch_saves(&state.library, &installation, &slot, active)
+            .map_err(|e| e.to_string())?;
+    }
     // macOS 上战网是 .app 包目录，解析细节在 launch.rs。
     crate::launch::launch_battle_net_process(&battle_net)?;
 
@@ -669,7 +670,7 @@ pub(crate) fn launch_game_with_map(
     let mut guidance = match stale {
         // 账实对不上：库里那份在游戏目录之外，星际争霸多半加载不了
         Some(reason) => format!(
-            "{reason}。已改用战役库中的副本启动。该副本位于游戏目录之外，星际争霸 II 可能无法加载；请到战役页重新启用此版本以修复。"
+            "{reason}。已改用战役库中的副本启动。该副本位于游戏目录之外，星际争霸 II 可能无法加载；请在战役页重新启用该版本以修复。"
         ),
         None => "已交给星际争霸 II，正在加载地图。".to_string(),
     };
@@ -753,11 +754,11 @@ fn prepared_map(
 > {
     let installation = require_installation(state)?;
 
-    let warnings = library::activation::activate_with(
+    let warnings = library::activation::prepare_map_launch(
         &state.library,
         &installation,
         slot,
-        Some(variant_id),
+        variant_id,
         &mut AskOnBusy,
     )
     .map_err(decision_error)?;

@@ -57,7 +57,7 @@ pub(crate) fn ensure() -> Result<(), String> {
         let _ = sender.send(handshake(server, &expected));
     });
 
-    let exe = std::env::current_exe().map_err(|error| format!("拿不到启动器路径：{error}"))?;
+    let exe = std::env::current_exe().map_err(|error| format!("无法获取启动器路径：{error}"))?;
     let arguments = format!(
         "--privileged-worker {} --nonce {nonce}",
         win::pipe_path(&name)
@@ -73,7 +73,7 @@ pub(crate) fn ensure() -> Result<(), String> {
     }
 
     let session = receiver.recv_timeout(CONNECT_TIMEOUT).map_err(|_| {
-        "等助手连接超时：没拿到管理员权限的进程（UAC 是不是被关掉了？）".to_string()
+        "等待助手连接超时：未获得管理员权限的进程（请确认 UAC 是否被关闭）".to_string()
     })??;
     *guard = Some(session);
     Ok(())
@@ -87,7 +87,7 @@ pub(crate) fn call(op: &str, args: Value) -> Result<Value, String> {
     let mut guard = lock()?;
     let session = guard
         .as_mut()
-        .ok_or_else(|| "提权助手没有在运行，请先请求管理员权限".to_string())?;
+        .ok_or_else(|| "提权助手未运行，请先请求管理员权限".to_string())?;
 
     let id = session.next_id;
     session.next_id += 1;
@@ -113,7 +113,7 @@ impl Session {
         let response: Response = protocol::read(&mut self.reader)?
             .ok_or_else(|| "助手断开了连接（可能已被结束）".to_string())?;
         if response.id != id {
-            return Err(format!("助手响应错位：要 {id}，拿到 {}", response.id));
+            return Err(format!("助手响应不匹配：期望 {id}，收到 {}", response.id));
         }
         Ok(response)
     }
@@ -126,7 +126,7 @@ fn handshake(server: File, nonce: &str) -> Result<Session, String> {
     // 1) 连上来的必须真的是**本可执行文件**的另一个进程，且是同一个用户。
     let pid = win::client_pid(&server)?;
     if pid == std::process::id() {
-        return Err("管道对端就是本进程：这不是助手连上来了".to_string());
+        return Err("管道对端为本进程，并非提权助手".to_string());
     }
     win::peer_is_launcher(pid)?;
 
@@ -136,8 +136,8 @@ fn handshake(server: File, nonce: &str) -> Result<Session, String> {
         .map(BufReader::new)
         .map_err(|error| format!("复制管道句柄失败：{error}"))?;
     let mut reader = reader;
-    let hello =
-        protocol::read::<Request, _>(&mut reader)?.ok_or_else(|| "助手连上就断开了".to_string())?;
+    let hello = protocol::read::<Request, _>(&mut reader)?
+        .ok_or_else(|| "助手连接后立即断开".to_string())?;
     if hello.op != HELLO {
         return Err(format!("助手的第一帧不是握手，而是 {}", hello.op));
     }
@@ -169,10 +169,13 @@ fn verify_hello(body: &Hello, nonce: &str, pid: u32) -> Result<(), String> {
         ));
     }
     if body.nonce != nonce {
-        return Err("助手握手 nonce 对不上：这条连接不是这次拉起的".to_string());
+        return Err("助手握手 nonce 不匹配：该连接不是本次启动的助手".to_string());
     }
     if body.pid != pid {
-        return Err(format!("助手报的 pid {} 与管道对端 {pid} 不一致", body.pid));
+        return Err(format!(
+            "助手报告的 pid {} 与管道对端 {pid} 不一致",
+            body.pid
+        ));
     }
     Ok(())
 }

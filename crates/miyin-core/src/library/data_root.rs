@@ -430,7 +430,12 @@ pub(crate) fn resolve_data_root_with(
         "{note_prefix}{}",
         leftover
             .as_ref()
-            .map(|parked| format!("上次的搬迁没完成，半份留在 {}；", parked.display()))
+            .map(|parked| {
+                format!(
+                    "上次的数据目录迁移未完成，残留内容位于 {}；",
+                    parked.display()
+                )
+            })
             .unwrap_or_default()
     );
 
@@ -460,7 +465,7 @@ pub(crate) fn resolve_data_root_with(
         },
         Err(error) => DataRootPlan {
             note: format!(
-                "{note_prefix}迁移数据目录失败（{error}），稍后再试；数据仍在 {}",
+                "{note_prefix}迁移数据目录失败（{error}），请稍后重试；数据仍位于 {}",
                 legacy_path.display()
             ),
             root,

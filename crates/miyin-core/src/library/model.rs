@@ -47,6 +47,9 @@ pub struct Variant {
     /// 注册 ID：补丁靠它引用战役，更新靠它认出"同一个战役的新版本"。
     #[serde(default)]
     pub registration_id: Option<String>,
+    /// 原位更新即使更改或补填注册 ID，仍沿用最初的存档组。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save_identity: Option<String>,
     /// 包类型：战役本体还是补丁。
     #[serde(default)]
     pub kind: PackageKind,

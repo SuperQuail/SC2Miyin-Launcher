@@ -356,7 +356,7 @@ export function CustomCampaignPanel({
             </p>
             {choice?.automatic && (
               <p className="custom__warn">
-                主地图为推测结果，如果启动错误请询问发布者或查看文件以获知正确的主地图是什么。
+                主地图为推测结果。若启动后未进入预期地图，请向发布者确认或查看包内文件以确定正确的主地图。
               </p>
             )}
           </>
@@ -373,7 +373,7 @@ export function CustomCampaignPanel({
             <span className="mount__title">关联的模组</span>
             {mountedMods.length > 0 && <span className="mount__count">{mountedMods.length} 个</span>}
           </div>
-          <p className="mount__hint">下列模组与此战役关联。</p>
+          <p className="mount__hint">下列模组关联此战役。</p>
           {mountedMods.length > 0 ? (
             <ul className="mount__list">
               {mountedMods.map((entry) => (
@@ -381,7 +381,7 @@ export function CustomCampaignPanel({
                   <span className="mod__name">{entry.name}</span>
                   <code className="mod__path">{entry.path}</code>
                   <span className={"mod__status" + (entry.in_game ? " mod__status--on" : "")}>
-                    {entry.in_game ? "已生效" : "待生效"}
+                    {entry.in_game ? "已生效" : "未生效"}
                   </span>
                 </li>
               ))}

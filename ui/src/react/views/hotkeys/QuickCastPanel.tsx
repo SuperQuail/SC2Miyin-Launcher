@@ -48,7 +48,7 @@ export function QuickCastPanel({
                   {names.length ? names.join(" · ") : "无单键命令"}
                 </span>
                 <button className="qc-row__remove" type="button" onClick={() => onRemove(key)}>
-                  取消
+                  移除
                 </button>
               </div>
             );

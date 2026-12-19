@@ -207,7 +207,7 @@ fn overwrite_keeps_panel_data() {
     );
 }
 
-/// 「更新」走 replace_variant：旧目录删掉、新目录换名，面板数据同样得跟过去。
+/// 新包标题变更仍沿用原版本标识，并保留面板数据。
 #[test]
 fn replace_moves_panel_data_to_the_new_version_directory() {
     if !crate::archive::test_sevenzip_available() {
@@ -240,7 +240,7 @@ fn replace_moves_panel_data_to_the_new_version_directory() {
         &[
             (
                 "metadata.txt",
-                "title=面板战役\nid=creator.swap\ncampaign=WOL\nversion=2.0\n",
+                "title=新版面板战役\nid=creator.swap2\ncampaign=WOL\nversion=2.0\n",
             ),
             ("maps/new.SC2Map", "stub"),
         ],
@@ -254,7 +254,12 @@ fn replace_moves_panel_data_to_the_new_version_directory() {
     )
     .expect("replace");
 
-    // 目录名由内容重新生成，旧目录已经删掉时同名是正常的 —— 数据照样得在原地出现
+    assert_eq!(replaced.variant.id, first.id);
+    assert_eq!(replaced.variant.name, "新版面板战役");
+    assert_eq!(
+        crate::saves::isolation_key(&fixture.library, "wol", Some(&first.id)),
+        "wol/creator.swap"
+    );
     let moved = slot_dir
         .join(&replaced.variant.id)
         .join(crate::library::PANEL_DATA_DIR);
@@ -428,6 +433,10 @@ fn overwrite_reactivates_only_the_affected_custom_variant() {
     )
     .expect("overwrite custom");
     assert_eq!(imported.variant.id, first.id);
+    assert_eq!(
+        slot(&fixture, "custom").active.as_deref(),
+        Some(second.id.as_str())
+    );
     let enabled =
         crate::library::activation::enabled_variants(&fixture.library, &fixture.installation);
     assert!(
@@ -510,4 +519,296 @@ fn editing_metadata_keeps_content_and_directory() {
     )
     .expect("clear author");
     assert_eq!(cleared.author, None);
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Failure {
+    InvalidPackage,
+    Extraction,
+    Panel,
+    Index,
+    Reinstall,
+    MissingBackup,
+    Manifest,
+}
+
+fn failed_update(failure: Failure, explicit: bool) {
+    use crate::library::{Binding, Manifest, PANEL_DATA_DIR, binding_key, incremental_patch};
+    use crate::progress::{Stage, with_reporter};
+    use std::fs;
+
+    let f = fixture();
+    let lib = &f.library;
+    let maps = &f.installation.campaign_maps_root;
+    fs::create_dir_all(maps).unwrap();
+    fs::write(maps.join("old.SC2Map"), "original").unwrap();
+    fs::write(maps.join("a.SC2Map"), "other").unwrap();
+    let old = package(&f, "old.zip", "Campaign", &["old.SC2Map"]);
+    let first = import(lib, &old, "wol", ImportMode::Rename).unwrap();
+    let root = lib.slot_dir("wol").join(&first.id);
+    let panel = root.join(PANEL_DATA_DIR).join("settings");
+    fs::write(&panel, "user").unwrap();
+    let mut index = lib.index();
+    index.bindings.insert(
+        binding_key("wol", &first.id),
+        vec![Binding {
+            patch_id: "saved".into(),
+            enabled: false,
+            priority: 7,
+        }],
+    );
+    lib.save_index(&index).unwrap();
+    let backup = lib
+        .root()
+        .join("version-backups/wol")
+        .join(&first.id)
+        .join("1");
+    fs::create_dir_all(&backup).unwrap();
+    fs::write(backup.join("backup.json"), r#"[{"id":"1","from_version":"0.9","to_version":"1.0","size_bytes":0,"created_at":1},{"payloads":[],"map_count":1,"mod_count":0,"size_bytes":4},[]]"#).unwrap();
+    activate(lib, &f.installation, "wol", Some(&first.id)).unwrap();
+    let before = fs::read(lib.index_path()).unwrap();
+    let manifest = Manifest::path(lib.root());
+    let installed = fs::read(&manifest).unwrap();
+    let original = lib
+        .backup_dir()
+        .join(Manifest::load(lib.root()).files[0].backup.as_ref().unwrap());
+
+    let new = f.work.path().join("new");
+    fs::create_dir(&new).unwrap();
+    let title = if explicit { "Renamed" } else { "Campaign" };
+    fs::write(
+        new.join("metadata.txt"),
+        format!("title={title}\ncampaign=WOL\nversion=2.0\n"),
+    )
+    .unwrap();
+    if !matches!(failure, Failure::InvalidPackage) {
+        fs::write(new.join("a.SC2Map"), "a").unwrap();
+        fs::write(new.join("z.SC2Map"), "z").unwrap();
+    }
+    match failure {
+        Failure::MissingBackup => fs::rename(&original, original.with_extension("saved")).unwrap(),
+        Failure::Index => fs::create_dir(lib.index_path().with_extension("tmp")).unwrap(),
+        Failure::Manifest => fs::create_dir(manifest.with_extension("tmp")).unwrap(),
+        Failure::Panel => fs::write(new.join(PANEL_DATA_DIR), "invalid").unwrap(),
+        _ => {}
+    }
+    let source = new.clone();
+    let target = root.clone();
+    let result = with_reporter(
+        move |event| {
+            // 真实的中途读失败：清单已经列完，复制第二项前让源文件消失。
+            let missing = match (failure, event.stage, event.files) {
+                (Failure::Extraction, Stage::Install, 1) => source.join("z.SC2Map"),
+                (Failure::Reinstall, Stage::InstallToGame, 1) => target.join("z.SC2Map"),
+                _ => return,
+            };
+            fs::rename(&missing, missing.with_extension("gone")).unwrap();
+        },
+        || {
+            if explicit {
+                crate::library::replace_variant(lib, &f.installation, "wol", &first.id, &new)
+                    .map(|_| ())
+            } else {
+                crate::library::import_for_installation(
+                    lib,
+                    &f.installation,
+                    &new,
+                    "wol",
+                    ImportMode::Overwrite,
+                    None,
+                    None,
+                )
+                .map(|_| ())
+            }
+        },
+    );
+
+    let err = result.expect_err("更新应中止");
+    if matches!(failure, Failure::MissingBackup) {
+        assert!(err.to_string().contains("缺少原件备份"), "{err}");
+        fs::rename(original.with_extension("saved"), &original).unwrap();
+    }
+    assert_eq!(
+        fs::read_to_string(root.join("maps/old.SC2Map")).unwrap(),
+        "stub"
+    );
+    assert_eq!(fs::read_to_string(panel).unwrap(), "user");
+    assert_eq!(fs::read(lib.index_path()).unwrap(), before);
+    assert_eq!(fs::read(&manifest).unwrap(), installed);
+    assert_eq!(fs::read_to_string(&original).unwrap(), "original");
+    assert_eq!(fs::read_to_string(maps.join("old.SC2Map")).unwrap(), "stub");
+    assert_eq!(fs::read_to_string(maps.join("a.SC2Map")).unwrap(), "other");
+    assert!(!maps.join("z.SC2Map").exists());
+    assert_eq!(
+        incremental_patch::list_backups(lib, "wol", &first.id)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(fs::read_dir(lib.slot_dir("wol")).unwrap().count(), 1);
+    assert!(!fs::read_dir(&f.installation.root).unwrap().any(|e| {
+        e.unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".miyin-update-")
+    }));
+    assert_eq!(slot(&f, "wol").active.as_deref(), Some(first.id.as_str()));
+}
+
+#[test]
+fn replace_rejects_empty_package_before_removing_old_version() {
+    failed_update(Failure::InvalidPackage, true);
+}
+
+#[test]
+fn replace_preserves_old_version_on_extraction_error() {
+    failed_update(Failure::Extraction, true);
+}
+
+#[test]
+fn update_rejects_panel_data_collision() {
+    for explicit in [false, true] {
+        failed_update(Failure::Panel, explicit);
+    }
+}
+
+#[test]
+fn update_restores_old_version_on_index_write_error() {
+    for explicit in [false, true] {
+        failed_update(Failure::Index, explicit);
+    }
+}
+
+#[test]
+fn update_restores_old_version_on_manifest_write_error() {
+    for explicit in [false, true] {
+        failed_update(Failure::Manifest, explicit);
+    }
+}
+
+#[test]
+fn update_restores_old_version_after_partial_reinstall() {
+    for explicit in [false, true] {
+        failed_update(Failure::Reinstall, explicit);
+    }
+}
+
+#[test]
+fn update_stops_when_an_original_backup_is_missing() {
+    failed_update(Failure::MissingBackup, true);
+}
+
+#[test]
+fn rollback_collision_preserves_both_files_and_the_original_manifest() {
+    use crate::library::{Manifest, replace_variant};
+    use crate::progress::{Stage, with_reporter};
+    use std::fs;
+
+    let f = fixture();
+    let lib = &f.library;
+    let old = package(&f, "old.zip", "Campaign", &["old.SC2Map"]);
+    let first = import(lib, &old, "wol", ImportMode::Rename).unwrap();
+    activate(lib, &f.installation, "wol", Some(&first.id)).unwrap();
+    let before = fs::read(Manifest::path(lib.root())).unwrap();
+    let maps = f.installation.campaign_maps_root.clone();
+    let occupied = maps.join("old.SC2Map");
+    let new = package(&f, "new.zip", "Renamed", &["new.SC2Map"]);
+    let source = lib.slot_dir("wol").join(&first.id).join("maps/new.SC2Map");
+    let err = with_reporter(
+        move |event| {
+            if event.stage == Stage::InstallToGame {
+                fs::create_dir_all(occupied.parent().unwrap()).unwrap();
+                fs::write(&occupied, "external").unwrap();
+                fs::rename(&source, source.with_extension("gone")).unwrap();
+            }
+        },
+        || replace_variant(lib, &f.installation, "wol", &first.id, &new),
+    )
+    .unwrap_err();
+
+    let recovery = fs::read_dir(&f.installation.root)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.join("installed.json").is_file())
+        .unwrap();
+    assert!(
+        err.to_string().contains(&recovery.display().to_string()),
+        "{err}"
+    );
+    assert_eq!(fs::read(recovery.join("installed.json")).unwrap(), before);
+    assert_eq!(
+        fs::read_to_string(recovery.join("files/Maps/Campaign/old.SC2Map")).unwrap(),
+        "stub"
+    );
+    assert_eq!(
+        fs::read_to_string(maps.join("old.SC2Map")).unwrap(),
+        "external"
+    );
+    assert!(
+        lib.slot_dir("wol")
+            .join(first.id)
+            .join("maps/old.SC2Map")
+            .exists()
+    );
+}
+
+#[test]
+fn overwrite_does_not_replace_an_unreadable_index() {
+    let f = fixture();
+    let path = package(&f, "new.zip", "Campaign", &["new.SC2Map"]);
+    let index = f.library.index_path();
+    std::fs::create_dir_all(f.library.root()).unwrap();
+    std::fs::write(&index, "{broken").unwrap();
+    import(&f.library, &path, "wol", ImportMode::Overwrite).unwrap_err();
+    assert_eq!(std::fs::read_to_string(index).unwrap(), "{broken");
+}
+
+#[cfg(windows)]
+#[test]
+fn failed_component_copy_restores_the_old_tree_and_backup() {
+    use crate::library::replace_variant;
+    use crate::progress::{Stage, with_reporter};
+    use std::fs;
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let f = fixture();
+    let folder = f.installation.campaign_maps_root.join("demo.SC2Map");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("original"), "original").unwrap();
+    let old = package(&f, "old.zip", "Campaign", &["demo.SC2Map/old"]);
+    let first = import(&f.library, &old, "wol", ImportMode::Rename).unwrap();
+    activate(&f.library, &f.installation, "wol", Some(&first.id)).unwrap();
+    // 让被占用的文件和其它文件落在同一批并行复制任务中。
+    let maps: Vec<_> = (0..64).map(|i| format!("demo.SC2Map/{i}")).collect();
+    let entries: Vec<_> = maps.iter().map(String::as_str).collect();
+    let new = package(&f, "new.zip", "Campaign", &entries);
+    let source = f
+        .library
+        .slot_dir("wol")
+        .join(&first.id)
+        .join("maps/demo.SC2Map/31");
+    let mut held = None;
+    with_reporter(
+        move |event| {
+            if event.stage == Stage::InstallToGame && held.is_none() {
+                held = Some(
+                    fs::OpenOptions::new()
+                        .read(true)
+                        .share_mode(0)
+                        .open(&source)
+                        .unwrap(),
+                );
+            }
+        },
+        || replace_variant(&f.library, &f.installation, "wol", &first.id, &new),
+    )
+    .unwrap_err();
+    assert_eq!(fs::read_to_string(folder.join("old")).unwrap(), "stub");
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+    activate(&f.library, &f.installation, "wol", None).unwrap();
+    assert_eq!(
+        fs::read_to_string(folder.join("original")).unwrap(),
+        "original"
+    );
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
 }

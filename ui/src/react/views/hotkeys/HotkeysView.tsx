@@ -455,7 +455,7 @@ export function HotkeysView() {
           ) : (
             <div className="ct">
               <div className="ct__card ct__card--empty">
-                先在顶部选择战役，再查看或修改它的专有快捷键。
+                选择战役后可查看或修改其专有快捷键。
               </div>
             </div>
           )}

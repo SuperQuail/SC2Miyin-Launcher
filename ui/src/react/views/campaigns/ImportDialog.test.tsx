@@ -87,7 +87,7 @@ it("展示 companion_issue，但不阻止内容安装", async () => {
   });
 
   expect(host.textContent).toContain("控制面板清单无法解析");
-  expect(host.textContent).toContain("控制面板不可用不会阻止战役内容导入");
+  expect(host.textContent).toContain("战役内容仍可正常导入");
   const confirm = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
     (button) => button.textContent === "确认导入",
   );

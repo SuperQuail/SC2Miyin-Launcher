@@ -388,3 +388,34 @@ fn a_failed_activation_switches_the_save_group_back_to_vanilla() {
         "原版组要顺手绑到这个槽位的原版键上"
     );
 }
+
+#[test]
+fn save_failure_aborts_activation_before_replacing_maps() {
+    let sandbox = Sandbox::new();
+    let data = sandbox.library.root();
+    let banks = sandbox.banks();
+    saves::set_isolation(data, &banks, true).unwrap();
+    let a = sandbox.import_variant("wol", "a.zip", "版本A", "WOL", &["A.SC2Map"]);
+    let b = sandbox.import_variant("wol", "b.zip", "版本B", "WOL", &["B.SC2Map"]);
+    sandbox.activate("wol", &a.id);
+    let saved = saves::isolation(data).unwrap().active;
+    let games = banks.with_file_name("Saves");
+    std::fs::create_dir_all(&games).unwrap();
+    std::fs::write(games.join("A.SC2Save"), "A").unwrap();
+    std::fs::create_dir(data.join("saves/state.json.tmp")).unwrap();
+    assert!(activate(&sandbox.library, &sandbox.installation, "wol", Some(&b.id)).is_err());
+    assert_eq!(saves::isolation(data).unwrap().active, saved);
+    assert_eq!(
+        sandbox.library.index().slots["wol"].active.as_ref(),
+        Some(&a.id)
+    );
+    assert!(games.join("A.SC2Save").exists());
+    std::fs::remove_dir(data.join("saves/state.json.tmp")).unwrap();
+    sandbox.activate("wol", &b.id);
+    assert!(!games.join("A.SC2Save").exists());
+    sandbox.activate("wol", &a.id);
+    assert_eq!(
+        std::fs::read_to_string(games.join("A.SC2Save")).unwrap(),
+        "A"
+    );
+}

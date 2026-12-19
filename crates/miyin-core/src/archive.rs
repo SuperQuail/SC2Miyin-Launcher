@@ -26,12 +26,14 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::error::{Error, Result};
 
+mod parallel;
 mod staging;
 
+pub(crate) use parallel::extract_campaign;
 pub use staging::Staging;
 
 /// 缺密码时给用户看的那句话（各处提示保持一致）。
-const NEED_PASSWORD: &str = "这个压缩包有密码，请输入密码后再导入";
+const NEED_PASSWORD: &str = "压缩包已加密，请输入密码后导入";
 
 /// 进程内注册的内置 7z.exe（见 [`register_program`]）。
 static PROGRAM: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
@@ -61,7 +63,7 @@ pub fn program() -> Result<PathBuf> {
     let path = registered
         .or_else(|| std::env::var_os("MIYIN_7Z").map(PathBuf::from))
         .or_else(debug_asset)
-        .ok_or_else(|| Error::SevenZip("未取得内置 7-Zip 的路径（启动器未能释放）".to_string()))?;
+        .ok_or_else(|| Error::SevenZip("未取得内置 7-Zip 路径（启动器未能释放）".to_string()))?;
     checked(path)
 }
 
@@ -73,7 +75,7 @@ fn checked(path: PathBuf) -> Result<PathBuf> {
     let bare = path.components().count() == 1 && !path.is_absolute();
     if !bare && !path.is_file() {
         return Err(Error::SevenZip(format!(
-            "内置 7-Zip 的路径不存在：{}（重启启动器将重新释放；若仍失败，需将启动器加入安全软件白名单，日志位于数据根下的 logs/sevenzip.log）",
+            "内置 7-Zip 路径不存在：{}（重启启动器会重新释放；若仍失败，请将启动器加入安全软件白名单，日志位于数据根下的 logs/sevenzip.log）",
             path.display()
         )));
     }
@@ -134,18 +136,50 @@ pub struct RawEntry {
 
 /// 列出包里的条目（不解压）。
 pub fn list(archive: &Path, password: Option<&str>) -> Result<Vec<RawEntry>> {
-    let entries = list_unverified(archive, password)?;
-    if entries.iter().any(|entry| entry.encrypted) {
-        match password {
-            None => return Err(Error::PasswordRequired(NEED_PASSWORD.to_string())),
-            Some(password) => verify_password(archive, password)?,
-        }
+    Ok(listing(archive, password, true)?.0)
+}
+
+/// 预检要从包中读地图。只允许无密码、无依赖条目的单卷普通 RAR 同时读两张。
+pub(crate) fn list_for_inspection(
+    archive: &Path,
+    password: Option<&str>,
+) -> Result<(Vec<RawEntry>, bool)> {
+    let (entries, format) = listing(archive, password, true)?;
+    let independent =
+        if let Some(format @ (parallel::Format::Rar | parallel::Format::Rar5)) = format {
+            password.is_none()
+                && format.matches_file(archive)?
+                && entries.iter().all(|entry| {
+                    !entry.encrypted && !entry.special && !entry.name.contains(['*', '?'])
+                })
+        } else {
+            false
+        };
+    Ok((entries, independent))
+}
+
+/// 普通 ZIP 的本地文件头。自解压包等其它布局继续交给整包解压流程。
+pub(crate) fn zip_magic(path: &Path) -> Result<bool> {
+    use std::io::Read;
+    let mut bytes = [0; 4];
+    match std::fs::File::open(path)?.read_exact(&mut bytes) {
+        Ok(()) => Ok(bytes == *b"PK\x03\x04"),
+        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(error) => Err(error.into()),
     }
-    Ok(entries)
 }
 
 /// Inventory only. ZIP usually exposes names even when individual entries are encrypted.
 pub(crate) fn list_unverified(archive: &Path, password: Option<&str>) -> Result<Vec<RawEntry>> {
+    Ok(listing(archive, password, false)?.0)
+}
+
+/// 在同一次列包中取得文件和压缩格式，避免为分组再启动一次 7-Zip。
+fn listing(
+    archive: &Path,
+    password: Option<&str>,
+    verify: bool,
+) -> Result<(Vec<RawEntry>, Option<parallel::Format>)> {
     let output = run(&[
         "l".into(),
         "-slt".into(),
@@ -159,7 +193,14 @@ pub(crate) fn list_unverified(archive: &Path, password: Option<&str>) -> Result<
         return Err(classify(&failure_text(&stdout, &output), password));
     }
 
-    Ok(parse_listing(&stdout))
+    let entries = parse_listing(&stdout);
+    if verify && entries.iter().any(|entry| entry.encrypted) {
+        match password {
+            None => return Err(Error::PasswordRequired(NEED_PASSWORD.to_string())),
+            Some(password) => verify_password(archive, password)?,
+        }
+    }
+    Ok((entries, parallel::Format::from_header(&stdout)))
 }
 
 /// 用 7-Zip 的测试模式验密码（只解压校验，不落盘）。
@@ -222,7 +263,7 @@ pub fn extract_entry(
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let unpacked = temp.path().join(base);
     if !unpacked.is_file() {
-        return Err(Error::PackageRejected(format!("读不出包里的 {name}")));
+        return Err(Error::PackageRejected(format!("无法读取包内 {name}")));
     }
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
@@ -238,7 +279,16 @@ pub fn extract_entry(
 /// `-bsp1` 让 7-Zip 把百分比写到 stdout，经 `progress::report` 报给界面。
 /// 进度只是装饰：解析不出来照常解压，出错时仍然用整段输出归因。
 pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Result<()> {
-    for entry in list(archive, password)? {
+    checked_entries(archive, password)?;
+    extract_files(archive, destination, password, None, report_percent)
+}
+
+fn checked_entries(
+    archive: &Path,
+    password: Option<&str>,
+) -> Result<(Vec<RawEntry>, Option<parallel::Format>)> {
+    let (entries, format) = listing(archive, password, true)?;
+    for entry in &entries {
         if !is_safe_name(&entry.name) {
             return Err(Error::PackageRejected(format!(
                 "压缩包内存在越界路径条目，已拒绝安装：{}",
@@ -247,10 +297,27 @@ pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Re
         }
     }
 
+    Ok((entries, format))
+}
+
+fn extract_files(
+    archive: &Path,
+    destination: &Path,
+    password: Option<&str>,
+    selection: Option<(parallel::Format, &Path)>,
+    mut report: impl FnMut(u8),
+) -> Result<()> {
     std::fs::create_dir_all(destination)?;
     let mut command = Command::new(program()?);
+    command.arg("x");
+    if let Some((format, path)) = selection {
+        let mut list = OsString::from("-i@");
+        list.push(path);
+        command
+            .args([format.switch(), "-scsUTF-8", "-spd", "-ssc", "-r-"])
+            .arg(list);
+    }
     command
-        .arg("x")
         .arg("-y")
         .arg("-sccUTF-8")
         .arg("-bsp1")
@@ -295,7 +362,7 @@ pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Re
             if let Some(percent) = percent_in(&window) {
                 if percent > last && percent < 100 {
                     last = percent;
-                    report_percent(percent);
+                    report(percent);
                 }
             }
             tail = window
@@ -314,7 +381,7 @@ pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Re
         .map_err(|error| Error::SevenZip(format!("等待 7-Zip 结束失败：{error}")))?;
     let stderr_text = stderr_reader.join().unwrap_or_default();
     if status.success() {
-        report_percent(100);
+        report(100);
         return Ok(());
     }
     let text = format!("{stdout_text}\n{stderr_text}").trim().to_string();
@@ -529,7 +596,7 @@ fn classify(text: &str, password: Option<&str>) -> Error {
         })
         .unwrap_or("原因不明")
         .to_string();
-    Error::PackageRejected(format!("压缩包读不出来：{detail}"))
+    Error::PackageRejected(format!("压缩包无法读取：{detail}"))
 }
 
 /// 条目名能不能安全落到盘上：不许绝对路径、盘符，也不许 ..
@@ -581,7 +648,12 @@ fn parse_listing(text: &str) -> Vec<RawEntry> {
                         item.len() >= 10 && item.starts_with(['l', 'b', 'c', 'p', 's'])
                     });
                 }
-                "Symbolic Link" | "Hard Link" if !value.is_empty() => special = true,
+                "Symbolic Link" | "Hard Link" | "Copy Link" if !value.is_empty() => special = true,
+                "Solid" | "Split Before" | "Split After" | "Alternate Stream"
+                    if value.trim() != "-" =>
+                {
+                    special = true
+                }
                 "Encrypted" => encrypted = value.trim() == "+",
                 _ => {}
             }

@@ -415,7 +415,7 @@ pub fn import_with_password(
                 messages.push(message);
                 records.push(record);
             }
-            Err(error) => messages.push(format!("「{}」没能导入：{error}", item.name)),
+            Err(error) => messages.push(format!("「{}」导入失败：{error}", item.name)),
         }
     }
 
@@ -439,7 +439,7 @@ pub fn import_with_password(
     let message = if messages.len() == 1 {
         messages.remove(0)
     } else {
-        format!("这一包里 {} 个模组：{}", records.len(), messages.join("；"))
+        format!("该包共 {} 个模组：{}", records.len(), messages.join("；"))
     };
 
     Ok(ModImport {
@@ -507,7 +507,7 @@ fn import_one(
             found.clone(),
             ModImportAction::Duplicate,
             Some(found.clone()),
-            format!("「{}」库里已经有一份完全一样的，没有重复存", found.name),
+            format!("「{}」模组库中已有完全相同的版本，未重复保存", found.name),
         ));
     }
 
@@ -565,12 +565,12 @@ fn import_one(
 
     let message = match action {
         ModImportAction::Renamed => format!(
-            "「{}」这个版本号库里已经有了（内容不一样），自动存成了 {}",
+            "「{}」该版本号在模组库中已存在（内容不同），已另存为 {}",
             record.name,
             record.version.clone().unwrap_or_default()
         ),
         ModImportAction::NewVersion => format!(
-            "「{}」作为新版本 {} 存下来了",
+            "「{}」已保存为新版本 {}",
             record.name,
             record.version.clone().unwrap_or_default()
         ),

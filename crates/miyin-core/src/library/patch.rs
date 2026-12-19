@@ -152,7 +152,7 @@ pub fn import_patch_with_password(
         ));
     }
     if inspection.payloads.is_empty() {
-        return Err(Error::PackageRejected("补丁包里没有可用的内容".to_string()));
+        return Err(Error::PackageRejected("补丁包内没有可用的内容".to_string()));
     }
 
     let patches_dir = library.patches_dir();

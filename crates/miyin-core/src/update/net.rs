@@ -87,6 +87,11 @@ pub fn detect_proxy(settings: &NetworkSettings) -> Option<DetectedProxy> {
     }
 }
 
+/// 只有自动选择的代理失败时才改用直连。手动设置始终使用指定线路。
+pub(crate) fn retry_direct(settings: &NetworkSettings, proxy: Option<&DetectedProxy>) -> bool {
+    settings.proxy_mode == ProxyMode::Auto && proxy.is_some()
+}
+
 /// 环境变量里的代理。
 fn from_environment() -> Option<DetectedProxy> {
     // 大小写都认：Windows 上两种写法都常见
@@ -206,6 +211,7 @@ pub fn race_download(
     urls: &[String],
     destination: &Path,
     reporter: Reporter<'_>,
+    expected: Option<&str>,
 ) -> Result<DownloadOutcome> {
     if urls.is_empty() {
         return Err(Error::PackageRejected("没有可用的下载地址".to_string()));
@@ -225,7 +231,15 @@ pub fn race_download(
                 let finished = &finished;
                 let progress = &progress;
                 scope.spawn(move || {
-                    download_one(client, url, destination, index, finished, progress)
+                    download_one(
+                        client,
+                        url,
+                        destination,
+                        index,
+                        finished,
+                        progress,
+                        expected,
+                    )
                 })
             })
             .collect();
@@ -324,12 +338,14 @@ fn download_one(
     index: usize,
     finished: &AtomicBool,
     progress: &RaceProgress<'_>,
+    expected: Option<&str>,
 ) -> std::result::Result<DownloadOutcome, String> {
     let part = part_path(destination, index);
 
     let result = (|| -> std::result::Result<DownloadOutcome, String> {
         let mut response = client
             .get(url)
+            .header(reqwest::header::ACCEPT, "application/octet-stream")
             .send()
             .map_err(|error| format!("{url} -> 请求失败: {error}"))?;
 
@@ -340,14 +356,14 @@ fn download_one(
         let total = response.content_length();
 
         let mut file = std::fs::File::create(&part)
-            .map_err(|error| format!("{url} -> 建文件失败: {error}"))?;
+            .map_err(|error| format!("{url} -> 创建文件失败: {error}"))?;
         let mut buffer = vec![0u8; CHUNK];
         let mut written: u64 = 0;
 
         loop {
             // 别人已经下完了，别浪费带宽
             if finished.load(Ordering::Relaxed) {
-                return Err(format!("{url} -> 慢了一步"));
+                return Err(format!("{url} -> 已被其他地址先完成"));
             }
 
             let read = response
@@ -363,15 +379,17 @@ fn download_one(
         }
 
         file.flush()
-            .map_err(|error| format!("{url} -> 落盘失败: {error}"))?;
+            .map_err(|error| format!("{url} -> 写入磁盘失败: {error}"))?;
         drop(file);
 
         if written == 0 {
             return Err(format!("{url} -> 下载到 0 字节"));
         }
+        // 有些镜像用 HTTP 200 返回错误页。先验真，避免错误页抢先结束其它下载。
+        verify_candidate(&part, expected).map_err(|error| format!("{url} -> {error}"))?;
         // 声明自己赢了；如果别人抢先，我们就退场
         if finished.swap(true, Ordering::SeqCst) {
-            return Err(format!("{url} -> 慢了一步"));
+            return Err(format!("{url} -> 已被其他地址先完成"));
         }
 
         std::fs::rename(&part, destination)
@@ -387,6 +405,33 @@ fn download_one(
         let _ = std::fs::remove_file(&part);
     }
     result
+}
+
+fn verify_candidate(path: &Path, expected: Option<&str>) -> Result<()> {
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    if !sha256_file(path)?.eq_ignore_ascii_case(expected) {
+        return Err(Error::PackageRejected("SHA-256 校验失败".to_string()));
+    }
+    Ok(())
+}
+
+/// 算文件的 SHA-256。
+fn sha256_file(path: &std::path::Path) -> Result<String> {
+    use sha2::{Digest, Sha256};
+
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 128 * 1024];
+    loop {
+        let read = std::io::Read::read(&mut file, &mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
 }
 
 /// 每个候选写自己的临时文件，避免互相踩。
@@ -418,6 +463,7 @@ pub fn get_text(
     let response = client
         .get(url)
         .header("Accept", "application/vnd.github+json")
+        .timeout(Duration::from_secs(20))
         .send()
         .map_err(|error| HttpFailure {
             message: format!("请求失败：{error}"),
@@ -563,6 +609,17 @@ mod tests {
             seen,
             vec![(100, Some(1000)), (300, Some(1000)), (400, Some(1000))]
         );
+    }
+
+    #[test]
+    fn bad_mirror_response_does_not_qualify_as_a_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("candidate");
+        let digest = Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        std::fs::write(&file, "<html>unavailable</html>").unwrap();
+        assert!(verify_candidate(&file, digest).is_err());
+        std::fs::write(&file, "abc").unwrap();
+        verify_candidate(&file, digest).unwrap();
     }
 
     #[test]

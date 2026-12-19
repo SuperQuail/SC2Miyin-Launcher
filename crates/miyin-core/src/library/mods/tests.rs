@@ -148,7 +148,7 @@ fn campaign_mods_follow_their_campaign() {
         "游戏目录里也不该有"
     );
     assert!(
-        report.warnings.iter().any(|line| line.contains("没铺")),
+        report.warnings.iter().any(|line| line.contains("未写入")),
         "要有话说明白为什么没铺：{:?}",
         report.warnings
     );

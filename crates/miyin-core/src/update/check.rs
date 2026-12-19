@@ -2,18 +2,18 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::update::Reporter;
 use crate::update::mirror;
-use crate::update::net::{self, NetworkSettings};
+use crate::update::net::{self, NetworkSettings, retry_direct};
 use crate::update::version;
 
 /// 本项目的仓库坐标。
 pub const REPO: &str = "SuperQuail/SC2Miyin-Launcher";
 
 /// Releases API（列全部，因为要按版本号自己挑最大，不能信 `latest`）。
-fn releases_api() -> String {
-    format!("https://api.github.com/repos/{REPO}/releases?per_page=30")
+fn releases_api(repo: &str) -> String {
+    format!("https://api.github.com/repos/{repo}/releases?per_page=30")
 }
 
 /// 一个可下载的资产。
@@ -25,6 +25,9 @@ pub struct ReleaseAsset {
     /// GitHub 给的 `sha256:` 摘要；没有就是 `None`。
     #[serde(default)]
     pub sha256: Option<String>,
+    /// 仅供后端在 GitHub 网页下载域名不可达时取同一附件。
+    #[serde(skip)]
+    pub(crate) api_url: Option<String>,
 }
 
 /// 一次发行。
@@ -126,6 +129,8 @@ struct GhRelease {
 struct GhAsset {
     name: String,
     #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
     size: u64,
     #[serde(default)]
     browser_download_url: String,
@@ -162,6 +167,7 @@ fn to_release(dto: GhRelease) -> ReleaseInfo {
                 name: asset.name,
                 size: asset.size,
                 download_url: asset.browser_download_url,
+                api_url: asset.url,
             })
             .collect(),
     }
@@ -196,41 +202,50 @@ fn failed(current: &str, via: Option<String>, reason: String) -> UpdateCheck {
     }
 }
 
-/// 拉**任意仓库**的发行列表 —— 给可选工具用（比如 SC2Diff）。
-///
-/// 与 `check()` 一样的两条底线：网络失败不算错误（返回 `Err(说明)` 让界面显示
-/// "检查失败"）；代理被限流时自动改直连重试一次。
+/// 启动器和可选工具分别查询自己的仓库。日志只显示代理来源，避免记录登录信息。
+fn query_releases(
+    repo: &str,
+    settings: &NetworkSettings,
+    reporter: Reporter<'_>,
+) -> (std::result::Result<String, String>, Option<String>) {
+    let api = releases_api(repo);
+    let proxy = net::detect_proxy(settings);
+    let mut via = proxy.as_ref().map(|p| p.source.to_owned());
+    reporter.say(format!("网络：{}", via.as_deref().unwrap_or("直连")));
+    reporter.say(format!("查询 {repo} 的 GitHub Releases…"));
+
+    let read = |proxy: Option<&net::DetectedProxy>| {
+        let client = net::build_client(proxy, &user_agent()).map_err(|error| net::HttpFailure {
+            message: error.to_string(),
+            rate_limited: false,
+        })?;
+        net::get_text(&client, &api)
+    };
+    let result = match read(proxy.as_ref()) {
+        Err(failure) if retry_direct(settings, proxy.as_ref()) => {
+            let reason = if failure.rate_limited {
+                "代理被限流"
+            } else {
+                "代理请求失败"
+            };
+            reporter.say(format!("{reason}，改用直连重试…"));
+            via = Some(format!("直连（{reason}）"));
+            read(None)
+        }
+        other => other,
+    };
+    (result.map_err(|error| error.message), via)
+}
+
+/// 查询可选工具（例如 SC2Diff）自己的发行仓库。
 pub fn releases_for(
     repo: &str,
     settings: &NetworkSettings,
     reporter: Reporter<'_>,
 ) -> std::result::Result<Vec<ReleaseInfo>, String> {
-    let api = format!("https://api.github.com/repos/{repo}/releases?per_page=30");
-    let proxy = net::detect_proxy(settings);
-
-    let read =
-        |proxy: &Option<net::DetectedProxy>| -> std::result::Result<String, net::HttpFailure> {
-            let client = net::build_client(proxy.as_ref(), &user_agent()).map_err(|error| {
-                net::HttpFailure {
-                    message: error.to_string(),
-                    rate_limited: false,
-                }
-            })?;
-            net::get_text(&client, &api)
-        };
-
-    let body = match read(&proxy) {
-        Ok(body) => body,
-        Err(failure) if failure.rate_limited && proxy.is_some() => {
-            reporter.say("代理被限流，改用直连重试…");
-            read(&None).map_err(|error| error.message)?
-        }
-        Err(failure) => return Err(failure.message),
-    };
-
+    let body = query_releases(repo, settings, reporter).0?;
     let parsed: Vec<GhRelease> =
         serde_json::from_str(&body).map_err(|error| format!("发行列表解析失败：{error}"))?;
-
     Ok(parsed
         .into_iter()
         .filter(|release| !release.draft)
@@ -238,70 +253,17 @@ pub fn releases_for(
         .collect())
 }
 
-/// 拉一次发行列表。
-fn fetch(
-    proxy: &Option<net::DetectedProxy>,
-    user_agent: &str,
-) -> std::result::Result<String, net::HttpFailure> {
-    let client =
-        net::build_client(proxy.as_ref(), user_agent).map_err(|error| net::HttpFailure {
-            message: error.to_string(),
-            rate_limited: false,
-        })?;
-    net::get_text(&client, &releases_api())
-}
-
-/// 检查更新。
-///
-/// 两处刻意的设计：
-///
-/// 1. **网络失败不算错误** —— 包成 [`UpdateCheck::error`] 返回，界面显示"检查失败"就行，
-///    不该因为一次网络抖动弹一堆红字。
-/// 2. **代理被限流时自动改直连重试** —— GitHub 的 API 额度是按出口 IP 算的，
-///    国内用的代理往往是共享 IP，额度早被别人用光（实测就差 403）。
-///    直连用的是另一个 IP，多半还有额度，所以值得再试一次。
+/// 网络失败时保留诊断信息，不打断启动。
 pub fn check(current: &str, settings: &NetworkSettings, reporter: Reporter<'_>) -> UpdateCheck {
     reporter.say(format!("开始检查更新（当前版本 {current}）"));
-
-    let proxy = net::detect_proxy(settings);
-    let via = proxy
-        .as_ref()
-        .map(|found| format!("{}（{}）", found.url, found.source));
-    match &via {
-        Some(via) => reporter.say(format!("网络：{via}")),
-        None => reporter.say("网络：直连（没有检测到代理）"),
+    let (result, via) = query_releases(REPO, settings, reporter);
+    match result {
+        Ok(body) => parse_and_pick(current, &body, via, settings, reporter),
+        Err(message) => {
+            reporter.say(format!("查询失败：{message}"));
+            failed(current, via, message)
+        }
     }
-
-    reporter.say("查询 GitHub Releases…");
-    let body = match fetch(&proxy, &user_agent()) {
-        Ok(body) => body,
-        Err(failure) if failure.rate_limited && proxy.is_some() => {
-            reporter.say(format!("代理被限流：{}", failure.message));
-            reporter.say("改用直连重试…");
-            match fetch(&None, &user_agent()) {
-                Ok(body) => {
-                    reporter.say("直连成功");
-                    return parse_and_pick(
-                        current,
-                        &body,
-                        Some("直连（代理被限流）".to_string()),
-                        settings,
-                        reporter,
-                    );
-                }
-                Err(_) => {
-                    reporter.say(format!("直连也失败了：{}", failure.message));
-                    return failed(current, via, failure.message);
-                }
-            }
-        }
-        Err(failure) => {
-            reporter.say(format!("查询失败：{}", failure.message));
-            return failed(current, via, failure.message);
-        }
-    };
-
-    parse_and_pick(current, &body, via, settings, reporter)
 }
 
 /// 解析响应并挑出版本。
@@ -361,14 +323,14 @@ fn parse_and_pick(
                     asset.name,
                     human_size(asset.size)
                 )),
-                None => reporter.say("这个发行版没有适合 Windows 的包"),
+                None => reporter.say("该发行版没有适用于 Windows 的包"),
             }
         }
         Some(release) => reporter.say(format!(
-            "已经是最新版本（仓库里最新是 {}）",
+            "当前已是最新版本（仓库最新为 {}）",
             release.version
         )),
-        None => reporter.say("没有找到任何可用的发行版本"),
+        None => reporter.say("未找到任何可用的发行版本"),
     }
 
     UpdateCheck {
@@ -401,12 +363,40 @@ pub fn user_agent() -> String {
     format!("SC2Miyin-Launcher/{}", env!("CARGO_PKG_VERSION"))
 }
 
-/// 下载更新包的候选 URL：GitHub 直连 + 镜像（如果开了加速）。
-pub fn asset_urls(asset: &ReleaseAsset, settings: &NetworkSettings) -> Vec<String> {
-    if !settings.use_mirrors || !mirror::is_github_url(&asset.download_url) {
-        return vec![asset.download_url.clone()];
+/// GitHub 的两条官方路径使用同一份摘要，只有下载地址也属于该仓库才接受 API 入口。
+fn github_urls(asset: &ReleaseAsset) -> Vec<String> {
+    let mut urls = vec![asset.download_url.clone()];
+    let Some(api) = asset.api_url.as_ref().filter(|_| asset.sha256.is_some()) else {
+        return urls;
+    };
+    let Some((repo, id)) = api
+        .strip_prefix("https://api.github.com/repos/")
+        .and_then(|tail| tail.split_once("/releases/assets/"))
+    else {
+        return urls;
+    };
+    if id.parse::<u64>().is_ok_and(|id| id > 0)
+        && asset
+            .download_url
+            .starts_with(&format!("https://github.com/{repo}/releases/download/"))
+    {
+        urls.push(api.clone());
     }
-    crate::update::mirror::build_mirror_urls(&asset.download_url, None)
+    urls
+}
+
+/// 第三方镜像必须有来自 GitHub 的摘要可供校验。
+pub fn asset_urls(asset: &ReleaseAsset, settings: &NetworkSettings) -> Vec<String> {
+    let mut urls = github_urls(asset);
+    if settings.use_mirrors && asset.sha256.is_some() && mirror::is_github_url(&asset.download_url)
+    {
+        urls.extend(
+            mirror::build_mirror_urls(&asset.download_url, None)
+                .into_iter()
+                .skip(1),
+        );
+    }
+    urls
 }
 
 /// 下载更新包到指定路径。
@@ -425,32 +415,38 @@ pub fn download(
     let proxy = net::detect_proxy(settings);
     let client = net::build_client(proxy.as_ref(), &user_agent())?;
     let urls = asset_urls(asset, settings);
-    reporter.say(format!(
-        "候选地址 {} 个（直连 + 镜像），并发竞速，谁先完成用谁",
-        urls.len()
-    ));
+    let expected = asset.sha256.as_deref();
+    if expected.is_some() {
+        reporter.say(format!(
+            "下载并校验 SHA-256，使用最先通过校验的文件（{} 个地址）",
+            urls.len()
+        ));
+    } else {
+        reporter.say("未提供摘要，仅使用 GitHub 原始下载地址");
+    }
 
-    let outcome = net::race_download(&client, &urls, destination, reporter)?;
+    let outcome = match net::race_download(&client, &urls, destination, reporter, expected) {
+        Err(_) if retry_direct(settings, proxy.as_ref()) => {
+            reporter.say("代理下载失败，尝试直连 GitHub…");
+            let direct = net::build_client(None, &user_agent())?;
+            net::race_download(
+                &direct,
+                &github_urls(asset),
+                destination,
+                reporter,
+                expected,
+            )?
+        }
+        result => result?,
+    };
     reporter.say(format!(
         "下载完成：{}，来自 {}",
         human_size(outcome.bytes),
         short_source(&outcome.url)
     ));
 
-    // 有摘要就校验：镜像毕竟是第三方，下歪了要能发现
-    if let Some(expected) = &asset.sha256 {
-        reporter.say("校验 SHA-256…");
-        let actual = sha256_file(destination)?;
-        if !actual.eq_ignore_ascii_case(expected) {
-            let _ = std::fs::remove_file(destination);
-            reporter.say("校验失败，文件已删除");
-            return Err(Error::PackageRejected(format!(
-                "校验失败：期望 {expected}，实际 {actual}。文件已删除，请重新下载"
-            )));
-        }
-        reporter.say("校验通过 ✓");
-    } else {
-        reporter.say("这个发行版没提供摘要，跳过校验");
+    if expected.is_some() {
+        reporter.say("SHA-256 校验通过");
     }
 
     Ok(outcome)
@@ -458,7 +454,10 @@ pub fn download(
 
 /// 把下载地址说短一点（镜像前缀很长，刷屏）。
 fn short_source(url: &str) -> String {
-    match url.split_once("https://") {
+    if url.starts_with("https://api.github.com/") {
+        return "GitHub 附件 API".to_string();
+    }
+    match url.split_once("/https://") {
         Some((prefix, _)) if !prefix.is_empty() => {
             let host = prefix.trim_end_matches('/');
             format!("{host}（镜像）")
@@ -467,26 +466,84 @@ fn short_source(url: &str) -> String {
     }
 }
 
-/// 算文件的 SHA-256。
-fn sha256_file(path: &std::path::Path) -> Result<String> {
-    use sha2::{Digest, Sha256};
-
-    let mut file = std::fs::File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0u8; 128 * 1024];
-    loop {
-        let read = std::io::Read::read(&mut file, &mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-    }
-    Ok(format!("{:x}", hasher.finalize()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_the_actual_source() {
+        assert_eq!(short_source("https://github.com/o/r"), "GitHub 直连");
+        assert_eq!(
+            short_source("https://mirror.example/https://github.com/o/r"),
+            "https://mirror.example（镜像）"
+        );
+    }
+
+    #[test]
+    fn updater_and_distribution_links_use_the_same_repository() {
+        let ui: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../ui/package.json")).unwrap();
+        let repository = env!("CARGO_PKG_REPOSITORY");
+        assert_eq!(repository, format!("https://github.com/{REPO}"));
+        assert_eq!(ui["repository"], repository);
+        assert_eq!(ui["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(
+            releases_api(REPO),
+            "https://api.github.com/repos/SuperQuail/SC2Miyin-Launcher/releases?per_page=30"
+        );
+    }
+
+    #[test]
+    fn stable_update_notice_ignores_drafts_and_previews() {
+        let body = r#"[
+            {"tag_name":"v2.1.0","draft":true},
+            {"tag_name":"v2.0.2a1","prerelease":true},
+            {"tag_name":"v2.0.1","body":"战役库更新","assets":[
+                {"name":"miyin-cli-2.0.1-win64.zip"},
+                {"name":"SC2Miyin-Launcher-2.0.1-win64.zip","size":1000},
+                {"name":"SC2Miyin-Launcher-2.0.1-macos-arm64.zip","size":1000}
+            ]},
+            {"tag_name":"v2.0.0"}
+        ]"#;
+        let check = |current| {
+            parse_and_pick(
+                current,
+                body,
+                None,
+                &NetworkSettings::default(),
+                Reporter::silent(),
+            )
+        };
+        let from_20 = check("2.0.0");
+        assert!(from_20.available);
+        let latest = from_20.latest.unwrap();
+        assert_eq!(latest.version, "2.0.1");
+        assert_eq!(latest.notes, "战役库更新");
+        // 每个平台只认自己的包（macOS 挑 -macos-arm64，见下面的 mac 用例）
+        let expected = if cfg!(target_os = "macos") {
+            "SC2Miyin-Launcher-2.0.1-macos-arm64.zip"
+        } else {
+            "SC2Miyin-Launcher-2.0.1-win64.zip"
+        };
+        assert_eq!(latest.platform_asset().unwrap().name, expected);
+        assert!(!check("2.0.1").available);
+        assert!(!check("2.1.0").available);
+    }
+
+    #[test]
+    fn direct_retry_respects_network_mode() {
+        let proxy = net::DetectedProxy {
+            url: "http://127.0.0.1:9876".into(),
+            source: "环境变量",
+        };
+        let mut settings = NetworkSettings::default();
+        assert!(retry_direct(&settings, Some(&proxy)));
+        assert!(!retry_direct(&settings, None));
+        settings.proxy_mode = net::ProxyMode::Manual;
+        assert!(!retry_direct(&settings, Some(&proxy)));
+        settings.proxy_mode = net::ProxyMode::Off;
+        assert!(!retry_direct(&settings, None));
+    }
 
     fn asset(name: &str, size: u64) -> ReleaseAsset {
         ReleaseAsset {
@@ -494,6 +551,7 @@ mod tests {
             size,
             download_url: format!("https://example.invalid/{name}"),
             sha256: None,
+            api_url: None,
         }
     }
 
@@ -600,18 +658,8 @@ mod tests {
     fn prefers_the_win64_asset() {
         let mut info = release("0.2.0", false);
         info.assets = vec![
-            ReleaseAsset {
-                name: "source.zip".to_string(),
-                size: 1,
-                download_url: String::new(),
-                sha256: None,
-            },
-            ReleaseAsset {
-                name: "SC2Miyin-Launcher-0.2.0-win64.zip".to_string(),
-                size: 2,
-                download_url: String::new(),
-                sha256: None,
-            },
+            asset("source.zip", 1),
+            asset("SC2Miyin-Launcher-0.2.0-win64.zip", 2),
         ];
         if cfg!(target_os = "macos") {
             // macOS 上这份清单没有 macos-arm64 附件：宁可不挑，也不能选 Windows 包
@@ -634,12 +682,27 @@ mod tests {
     }
 
     #[test]
+    fn asset_api_is_for_the_same_repo_and_verified_content_only() {
+        let mut file = asset("test.zip", 1);
+        file.download_url = "https://github.com/o/r/releases/download/v1/test.zip".into();
+        file.api_url = Some("https://api.github.com/repos/o/r/releases/assets/32".into());
+        assert_eq!(github_urls(&file).len(), 1);
+        file.sha256 = Some("a".repeat(64));
+        assert_eq!(github_urls(&file).len(), 2);
+        file.api_url = Some("https://api.github.com/repos/o/other/releases/assets/32".into());
+        assert_eq!(github_urls(&file).len(), 1);
+        file.api_url = Some("https://example.invalid/repos/o/r/releases/assets/32".into());
+        assert_eq!(github_urls(&file).len(), 1);
+    }
+
+    #[test]
     fn mirrors_are_only_used_when_enabled() {
         let asset = ReleaseAsset {
             name: "a.zip".to_string(),
             size: 1,
             download_url: "https://github.com/o/r/releases/download/v1/a.zip".to_string(),
-            sha256: None,
+            sha256: Some("a".repeat(64)),
+            api_url: None,
         };
 
         let with = NetworkSettings {
@@ -653,5 +716,10 @@ mod tests {
             ..NetworkSettings::default()
         };
         assert_eq!(asset_urls(&asset, &without).len(), 1);
+        let no_digest = ReleaseAsset {
+            sha256: None,
+            ..asset
+        };
+        assert_eq!(asset_urls(&no_digest, &with), [no_digest.download_url]);
     }
 }

@@ -88,7 +88,7 @@ fn main() {
 
     // 真实样本的硬性期望
     check(
-        "Mods/Alenger/ 是个目录（不是 Alenger.SC2Mod）",
+        "Mods/Alenger/ 为目录（非 Alenger.SC2Mod）",
         mods_root.join("Alenger").is_dir(),
     );
     check(
@@ -96,7 +96,7 @@ fn main() {
         mods_root.join("Alenger").join("1钢铁.SC2Mod").is_file(),
     );
     check(
-        "没有凭空多出 Alenger.SC2Mod",
+        "未凭空多出 Alenger.SC2Mod",
         !mods_root.join("Alenger.SC2Mod").exists(),
     );
     check(
@@ -115,7 +115,7 @@ fn main() {
     println!();
 
     // ================= 二、当战役导入 =================
-    println!("── 二、战役路径（用户更可能这么导）──────────");
+    println!("── 二、战役路径（更常见的导入方式）──────────");
 
     let library = miyin_core::library::Library::new(work.join("campaign-data"));
     let variant = match miyin_core::library::import(&library, &package, "wol", Default::default()) {
@@ -133,7 +133,7 @@ fn main() {
 
     check("地图数 > 0（解开的目录树也要算）", variant.map_count > 0);
     check(
-        "模组数按文件夹去重（不是按文件）",
+        "模组数按文件夹去重（非按文件）",
         variant.mod_count > 0 && variant.mod_count < 10,
     );
 
@@ -180,7 +180,7 @@ fn main() {
         "Mods/AlengerBGM.SC2Mod",
     ];
     check(
-        "Alenger 里的文件没漏到 Mods/ 根下",
+        "Alenger 下的文件未落入 Mods/ 根目录",
         !mod_targets
             .iter()
             .any(|target| leaked.contains(&target.as_str())),
@@ -213,7 +213,7 @@ fn main() {
             .is_file(),
     );
     check(
-        "战役路径也没多出 Alenger.SC2Mod",
+        "战役路径未多出 Alenger.SC2Mod",
         !installation2.mods_root.join("Alenger.SC2Mod").exists(),
     );
     check(
@@ -247,7 +247,7 @@ fn main() {
     if failed == 0 {
         println!("全部通过（{} 项）", checks.len());
     } else {
-        println!("{} / {} 项没通过", failed, checks.len());
+        println!("{} / {} 项未通过", failed, checks.len());
         std::process::exit(1);
     }
 

@@ -6,6 +6,50 @@ use std::os::windows::fs::OpenOptionsExt;
 use super::fixture::*;
 use crate::library::install::{Manifest, Owner, Plan, SkipOnBusy};
 
+#[test]
+fn busy_component_keeps_its_backup_and_later_targets_until_retry() {
+    use std::fs;
+    let f = fixture();
+    let data = f.library.root();
+    let original = f.installation.mods_root.join("Pack.SC2Mod");
+    fs::create_dir_all(original.join("Empty")).unwrap();
+    fs::write(original.join("original"), b"keep").unwrap();
+    let payload = f.work.path().join("new");
+    fs::create_dir_all(payload.join("Assets")).unwrap();
+    for i in 0..96 {
+        fs::write(payload.join(format!("Assets/{i}")), [i]).unwrap();
+    }
+    let owner = Owner::Mod { id: "pack".into() };
+    let mut plan = Plan::new(owner.clone());
+    plan.push(&payload, "Mods/Pack.SC2Mod");
+    plan.push(payload.join("Assets/0"), "Mods/Next.SC2Mod");
+    let mut manifest = Manifest::default();
+    manifest.apply(data, &f.installation, &plan).unwrap();
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(original.join("Assets/50"))
+        .unwrap();
+    assert!(matches!(
+        manifest.remove(data, &f.installation, &owner),
+        Err(crate::error::Error::FileBusy { .. })
+    ));
+    let manifest = Manifest::load(data);
+    assert_eq!(manifest.of(&owner).len(), 2);
+    assert!(manifest.files[0].backup.is_some());
+    assert!(f.installation.mods_root.join("Next.SC2Mod").exists());
+    assert!(!original.join("original").exists());
+    drop(held);
+    Manifest::load(data)
+        .remove(data, &f.installation, &owner)
+        .unwrap();
+    assert!(Manifest::load(data).files.is_empty());
+    assert!(original.join("Empty").is_dir());
+    assert_eq!(fs::read(original.join("original")).unwrap(), b"keep");
+    assert!(!original.join("Assets").exists());
+    assert!(!f.installation.mods_root.join("Next.SC2Mod").exists());
+}
+
 /// 造一份「两个地图都装好、第二个被独占打开」的现场。
 fn setup(fixture: &Fixture) -> (Owner, std::path::PathBuf, std::path::PathBuf, std::fs::File) {
     let data = fixture.library.root();

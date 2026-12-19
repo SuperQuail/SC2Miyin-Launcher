@@ -46,7 +46,7 @@ export function IncrementalPatchRollback({ slot, variantId, disabled, active, re
           ) : backups.length === 0 ? <p className="sheet__text">当前版本没有可用的回退备份。</p> : (
             <>
               <p className="sheet__text">回退会恢复更新前的文件，并移除该次更新新增的文件。</p>
-              {active && <p className="sheet__text">请先停用此战役，再回退版本。</p>}
+              {active && <p className="sheet__text">回退前需停用此战役。</p>}
               <ul className="plist">
                 {backups.map((backup) => (
                   <li key={backup.id} className="pitem">

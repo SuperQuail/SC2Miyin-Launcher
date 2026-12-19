@@ -1,16 +1,35 @@
 /* 战役页「点 Star 支持作者」入口：金色文字链接。
    全局 button 是 color: inherit，会盖掉 Tailwind 的颜色工具类，所以这里用非分层的类。 */
-.support-author {
+.support-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.support-author,
+.support-latest {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-top: 12px;
   padding: 0;
   color: var(--gold);
   font-size: 12.5px;
   font-weight: 600;
   transition: opacity var(--duration) var(--ease);
 }
-.support-author:hover {
+.support-author:hover,
+.support-latest:hover {
   opacity: 0.8;
+}
+.support-latest:disabled {
+  opacity: 0.6;
+}
+.support-latest__hint {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--gold) 18%, transparent);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.6;
 }

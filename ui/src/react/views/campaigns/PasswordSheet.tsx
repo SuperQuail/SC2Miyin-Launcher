@@ -51,7 +51,7 @@ export function PasswordSheet({
       }
     >
       <p className="sheet__text">
-        「{source}」是加密的压缩包，需要密码才能读取包内内容。密码由包作者提供。
+        「{source}」为加密压缩包，需密码才能读取包内内容。密码由包作者提供。
       </p>
       <Field
         label="压缩包密码"

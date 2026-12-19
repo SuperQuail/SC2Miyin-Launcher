@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "src-tauri"]
 
 [workspace.package]
-version = "1.0.1"
+version = "1.0.2-alpha.2"
 edition = "2024"
 rust-version = "1.85"
 authors = ["TangTian <3331347593@qq.com>"]
@@ -12,6 +12,8 @@ license = "MIT"
 repository = "https://github.com/SuperQuail/SC2Miyin-Launcher"
 
 [workspace.dependencies]
+# 核心库和桌面端共用 Wry 0.57 对应的 Windows 接口版本。
+windows = "0.62"
 
 [profile.release]
 lto = true

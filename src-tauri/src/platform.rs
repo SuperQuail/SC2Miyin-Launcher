@@ -134,7 +134,7 @@ pub(crate) fn claim_single_instance() -> bool {
             }
             Err(error) => {
                 // 连内核对象都建不出来：宁可放过（否则用户永远打不开），只记一笔
-                eprintln!("[miyin] 单实例锁拿不到：{error}");
+                eprintln!("[miyin] 无法获取单实例锁：{error}");
                 true
             }
         }
@@ -384,10 +384,9 @@ pub(crate) fn reveal_in_file_manager(target: &Path) -> Result<(), String> {
 /// **不碰右键菜单** —— 那是页面自己拦的（两个入口都有 `onContextMenu`，AGENTS §18.2），
 /// 在这里再关一遍是重复的一层。
 ///
-/// 为什么不用 Tauri 的接口：Tauri 2.11 没有把 wry 的 `with_browser_accelerator_keys` /
-/// `with_default_context_menus` 暴露出来（wry 0.55 内部有）；这里顺着 `with_webview`
-/// 拿到 `ICoreWebView2Controller`，自己去关 —— 这是**唯一**能把浏览器快捷键彻底摘掉的地方，
-/// 页面里的 keydown 拦截只盖得住一部分（窗口级组合键拦不住）。
+/// Tauri 2.12 未直接暴露 Wry 的 `with_browser_accelerator_keys`。
+/// 通过 `with_webview` 获取 `ICoreWebView2Controller` 并关掉浏览器快捷键，
+/// 因为页面的 keydown 事件拦不住窗口级组合键。
 ///
 /// 关掉 ≠ 快捷键没了：要用的快捷键改走原生菜单 accelerators，或页面自己的 keydown
 /// （AGENTS §18.2）。失败也不影响功能：页面那层还兜着（`ui/src/api/webview.ts`）。
@@ -410,7 +409,7 @@ pub(crate) fn tame_webview(webview: &tauri::webview::PlatformWebview) {
                     eprintln!("[miyin] 关 WebView2 浏览器加速键失败：{error}");
                 }
             }
-            Err(error) => eprintln!("[miyin] WebView2 太旧，拿不到 Settings3：{error}"),
+            Err(error) => eprintln!("[miyin] WebView2 版本过旧，无法获取 Settings3：{error}"),
         }
     }
 }
@@ -487,7 +486,7 @@ pub(crate) fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     } else if let Some(text) = payload.downcast_ref::<String>() {
         text.clone()
     } else {
-        "（panic 没有文本信息）".to_string()
+        "（panic 无文本信息）".to_string()
     }
 }
 
@@ -543,9 +542,8 @@ pub(crate) fn install_crash_hook() {
 
 /// 绿色版不带安装器：这台机器上可能压根没有 WebView2 运行时。
 ///
-/// 缺它时 Tauri 要到**建窗口**那一步才会失败（tauri-runtime-wry 2.11.4 src/lib.rs:4757
-/// 会先弹一个英文框），随后整个进程 panic —— 用户看到的是「闪一下就没」。
-/// 所以进 Tauri 之前先问一句：缺了交给 [`crate::webview2_install`] 自己补上。
+/// 缺少运行时会导致 WebView 创建失败。在创建窗口之前检查，
+/// 缺失时交给 [`crate::webview2_install`] 引导安装。
 ///
 /// 探测优先用 Tauri 的官方接口（`tauri::webview_version`，走 WebView2 自己的加载器）；
 /// 它读不到时再查注册表 —— 运行时装了但 API 探测拿不到版本（少数精简 / 多用户配置的系统）时，

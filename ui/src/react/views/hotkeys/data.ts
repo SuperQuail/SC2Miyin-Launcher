@@ -43,7 +43,7 @@ export const RACES: Array<{ id: RaceTab; label: string }> = [
   { id: "zerg", label: "异虫" },
   { id: "global", label: "全局" },
   { id: "quickcast", label: "快捷施法" },
-  { id: "parsed", label: "设置战役专有快捷键" },
+  { id: "parsed", label: "战役专有快捷键" },
 ];
 
 /** 参考数据里只有英文单位名；这里按国服译名显示。 */

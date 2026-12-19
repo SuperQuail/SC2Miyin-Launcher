@@ -9,7 +9,7 @@ use super::{BankEntry, SaveEntry, SaveInventory};
 // ---------------------------------------------------------------------------
 
 /// 递归时跳过的目录名：这些跟存档无关，收进来只会让界面变脏。
-const SKIP_DIRS: [&str; 4] = ["Hotkeys", "Cache", "logs", "Logs"];
+pub(super) const SKIP_DIRS: [&str; 4] = ["Hotkeys", "Cache", "logs", "Logs"];
 
 /// 扫一遍**真机**的存档位置。
 ///

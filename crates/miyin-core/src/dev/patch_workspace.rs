@@ -294,7 +294,7 @@ fn export_patch_impl(
         true,
     )?;
     if manifest.writes.is_empty() && manifest.deletes.is_empty() {
-        return Err(invalid("补丁没有可导出的变更，请选择至少一项变更"));
+        return Err(invalid("补丁没有可导出的变更，请至少选择一项变更"));
     }
 
     let staging = Staging::new()?;
@@ -439,7 +439,7 @@ fn fingerprint(source: &Path, copy_to: Option<&Path>) -> Result<(u64, String, Op
 fn validate_spec(spec: &WorkspaceSpec) -> Result<()> {
     validate_mod_name(&spec.mod_name)?;
     if spec.selections.is_empty() {
-        return Err(invalid("工作区至少要跟踪一个文件或目录"));
+        return Err(invalid("工作区至少需要跟踪一个文件或目录"));
     }
     paths::validate_rules(spec)
 }

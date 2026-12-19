@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { repository } from "../../../../package.json";
 
 import { formatBytes } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
+import { renderMarkdown } from "../../../api/markdown";
 import type { NetworkSettings, Staged, UpdateCheck, UpdateProgress } from "../../../api/types";
 import { canSelfUpdate, useCapabilities } from "../../state/useCapabilities";
 import { Button } from "../../ui";
@@ -68,10 +70,11 @@ export function UpdatePanel(props: UpdatePanelProps) {
 
   const latest = check?.latest ?? null;
   const notes = latest?.notes?.trim() ?? "";
+  const notesHtml = renderMarkdown(notes);
   const percent = progress?.percent ?? 0;
   const hasPercent = progress?.percent != null;
 
-  const networkLabel = check?.via ?? (proxy ? proxy.url + "（" + proxy.source + "）" : "直连");
+  const networkLabel = check?.via ?? proxy?.source ?? "直连";
 
   /** 进度文本；总长度未知时只说已下载多少。 */
   const progressText = progress
@@ -94,8 +97,18 @@ export function UpdatePanel(props: UpdatePanelProps) {
   }, [network, notify]);
 
   function openRelease(): void {
-    const url = latest?.html_url || "https://github.com/SuperQuail/SC2Miyin-Launcher/releases";
+    const url = latest?.html_url || repository + "/releases";
     void api.openUrl(url).catch((error) => notify("error", errorText(error)));
+  }
+
+  /** 更新说明里的链接交给系统浏览器打开，避免 WebView 自己跳走。 */
+  function onNotesClick(event: React.MouseEvent<HTMLDivElement>): void {
+    const anchor = (event.target as HTMLElement | null)?.closest("a");
+    if (!anchor) return;
+    event.preventDefault();
+    const href = anchor.getAttribute("href") ?? "";
+    if (!/^https?:\/\//i.test(href)) return;
+    void api.openUrl(href).catch((error) => notify("error", errorText(error)));
   }
 
   return (
@@ -106,8 +119,8 @@ export function UpdatePanel(props: UpdatePanelProps) {
       </header>
 
       <p className="panel__note">
-        启动时会<strong>自动检查</strong>一次更新；有新版本时右上角会显示下载标记。
-        直连较慢时会并发尝试多个镜像；代理被限流时会自动改用直连重试。
+        启动时<strong>自动检查</strong>一次启动器更新。发现新版本后，右上角显示下载标记。
+        自动模式下，代理连接失败时会尝试直连。
       </p>
 
       <div className="row">
@@ -126,8 +139,12 @@ export function UpdatePanel(props: UpdatePanelProps) {
             <span className="release__date">{latest.published_at.slice(0, 10)}</span>
           </div>
 
-          {notes && (
-            <div className={"release__notes" + (showNotes ? "" : " release__notes--folded")}>{notes}</div>
+          {notesHtml && (
+            <div
+              className={"markdown release__notes" + (showNotes ? "" : " release__notes--folded")}
+              onClick={onNotesClick}
+              dangerouslySetInnerHTML={{ __html: notesHtml }}
+            />
           )}
           {notes.length > 160 && (
             <Button onClick={() => setShowNotes((value) => !value)}>

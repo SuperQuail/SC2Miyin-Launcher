@@ -234,8 +234,8 @@ export function ImportDialog({
       notify(
         "success",
         patch
-          ? "补丁「" + patch.name + "」已导入补丁库，到对应战役中启用即可"
-          : "补丁已导入补丁库，到对应战役中启用即可",
+          ? "补丁「" + patch.name + "」已导入补丁库，可在对应战役中启用"
+          : "补丁已导入补丁库，可在对应战役中启用",
       );
     } catch (error) {
       notify("error", errorText(error));
@@ -349,7 +349,7 @@ export function ImportDialog({
             {isCustomEntry ? (
               <div className="import__target">
                 <div className="import__source">按自制战役导入</div>
-                <div className="import__evidence">此页导入的包都会归为自制战役</div>
+                <div className="import__evidence">此页导入的包均归为自制战役</div>
               </div>
             ) : (
               <div className="import__target">
@@ -438,7 +438,6 @@ export function ImportDialog({
                 <li key={"companion:" + companionIssue.code} className={"issue issue--" + companionIssue.level}>
                   {companionIssue.message}
                   {companionIssue.hint ? ` ${companionIssue.hint}` : ""}
-                  <p className="import__note">控制面板不可用不会阻止战役内容导入。</p>
                 </li>
               )}
             </ul>
@@ -447,8 +446,8 @@ export function ImportDialog({
           <div className="import__actions">
             {isUpdate && (
               <p className="import__note">
-                更新时将<strong>删除现有{entryNoun}并安装新{entryNoun}</strong>。若当前已启用，将先切换为原版战役，
-                安装完成后启用新{entryNoun}。存档与补丁绑定不受影响。
+                更新时将<strong>删除现有{entryNoun}并安装新{entryNoun}</strong>。若当前已启用，需先切换为原版战役，
+                安装完成后启用新{entryNoun}。
               </p>
             )}
             <Button onClick={() => setPending(null)}>取消</Button>

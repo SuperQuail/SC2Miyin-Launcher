@@ -58,7 +58,7 @@ export interface LibraryApi {
   /** 从库里删除一个版本。 */
   removeVariant: (slot: string, variantId: string) => Promise<boolean>;
   /** 启动暴雪战网（登录后再从战网里进游戏）。 */
-  launch: () => Promise<void>;
+  launch: (slot?: string) => Promise<void>;
 }
 
 /** 已经跟他确认过"会改动哪些文件"的战役（每个战役只提示一次）。 */
@@ -240,9 +240,9 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
     [busy, notify, permission, refresh],
   );
 
-  const launch = useCallback(async () => {
+  const launch = useCallback(async (slot?: string) => {
     try {
-      await api.launchGame();
+      await api.launchGame(slot);
       notify("success", "正在启动暴雪战网…");
     } catch (error) {
       notify("error", errorText(error));

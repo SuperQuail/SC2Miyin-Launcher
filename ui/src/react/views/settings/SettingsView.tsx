@@ -15,6 +15,7 @@ import type {
   UpdateProgress,
 } from "../../../api/types";
 import { useDevMode } from "../../lib/devMode";
+import { useSupportTimer } from "../../lib/supportTimer";
 import { usePermissionGate } from "../../state/usePermission";
 import { useStyleMode } from "../../state/useStyle";
 import { Button, Sheet } from "../../ui";
@@ -81,9 +82,10 @@ export function SettingsView(props: SettingsViewProps) {
   const { installation, saves, saveIsolation, saveBackups, busy, actions } = props;
   const [styleMode, setStyleMode] = useStyleMode();
   const [devMode, setDevMode] = useDevMode();
+  const [supportTimer, setSupportTimer] = useSupportTimer();
   /** 提权闸门：「全部停用」也是写盘动作。 */
   const permission = usePermissionGate();
-  /** 开启隔离要二次确认：它会按战役整套替换 Banks，而这块仍是 WIP。 */
+  /** 开启隔离要二次确认：它会按战役整套替换 Banks。 */
   const [confirmIsolation, setConfirmIsolation] = useState(false);
   /** 「全部停用」是不可逆的写盘动作，先问一句。 */
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
@@ -170,7 +172,7 @@ export function SettingsView(props: SettingsViewProps) {
             ))}
           </dl>
         ) : (
-          <p className="hint">尚未设置游戏目录。启动器会先尝试从注册表自动检测。</p>
+          <p className="hint">尚未设置游戏目录。启动器将尝试从注册表自动检测。</p>
         )}
       </section>
 
@@ -186,12 +188,12 @@ export function SettingsView(props: SettingsViewProps) {
         </header>
         <p className="path">{props.libraryRoot || "（未初始化）"}</p>
         <p className="hint">
-          导入的每个版本都完整保存在战役库中，与游戏目录分离。
+          每个导入的版本都完整保存在战役库中，与游戏目录分离。
           {isMac
-            ? "数据目录默认在「文稿/Miyin Launcher」，也可以放在任意位置；"
-            : "数据目录默认在游戏安装目录同级，也可以放在任意位置（例如另一块盘）；"}
-          更改后需要重启启动器生效，当前这份库不会被移动。
-          同一个战役可以并存多个版本，切换时只启用选中的那一份。
+            ? "数据目录默认位于「文稿/Miyin Launcher」，也可设置在其他位置；"
+            : "数据目录默认位于游戏安装目录同级，也可设置在其他位置；"}
+          更改后需重启启动器生效。
+          同一战役可并存多个版本，切换时仅启用选中的版本。
         </p>
       </section>
 
@@ -199,31 +201,22 @@ export function SettingsView(props: SettingsViewProps) {
 
       <section className="card panel">
         <header className="panel__head">
-          <h3 className="panel__title">安装与安全</h3>
+          <h3 className="panel__title">首页投稿提醒</h3>
         </header>
-        <ul className="notes">
-          <li>
-            <strong>导入前可先预检。</strong>
-            打开压缩包时只做检查：确认是否为战役包、是否包含危险路径、解压后的大小。此步骤不写入任何文件。
-          </li>
-          <li>
-            <strong>失败不会留下未完成的数据。</strong>
-            内容先解压到临时目录，校验完整后才写入战役库；中途失败会自动清理。
-          </li>
-          <li>
-            <strong>切换只操作启动器写入的文件。</strong>
-            启用某个改版时，逐个记录写入的文件；切回原版时只删除这些文件。
-            遇到同名原版文件会先备份，切回时还原。不会删除原版目录中的文件。
-          </li>
-          <li>
-            <strong>只写入游戏安装目录。</strong>
-            所有写入都限制在游戏安装目录内，不会修改其他位置。
-          </li>
-          <li>
-            <strong>中文编码自动识别。</strong>
-            包内说明文字会自动识别编码，简繁中文均可正常显示。
-          </li>
-        </ul>
+        <div className="isolation">
+          <label className="isolation__switch">
+            <input
+              type="checkbox"
+              checked={supportTimer}
+              onChange={(event) => setSupportTimer(event.target.checked)}
+            />
+            <span>开启投稿提醒定时器</span>
+          </label>
+          <p className="hint">
+            默认开启。战役页的「SC2绝迹最新视频」链接会在后台定时查询哔哩哔哩上 SC2绝迹 的公开投稿。
+            北京时间每日 18:01 至午夜显示「点它」。关闭后不再自动查询，点击按钮即打开投稿页。
+          </p>
+        </div>
       </section>
 
       <section className="card panel">
@@ -231,10 +224,9 @@ export function SettingsView(props: SettingsViewProps) {
           <h3 className="panel__title">维护</h3>
         </header>
         <p className="hint">
-          一键撤掉启动器写进游戏目录的全部战役文件（历史上多装 / 半装的也一起清），
-          索引与存档组回到原版；被移走的原始文件将按安装清单还原。若文件被游戏或编辑器占用，
+          移除启动器写入游戏目录的全部战役文件，索引与存档组恢复为原版；
+          被移走的原始文件将按安装清单还原。若文件被游戏或编辑器占用，
           操作将暂停并指出具体文件；关闭占用该文件的程序后可重试。
-          <strong>不会删除战役库里的内容。</strong>
         </p>
         <Button variant="outline" disabled={busy} onClick={() => setConfirmDeactivate(true)}>
           全部停用并还原游戏目录
@@ -248,8 +240,7 @@ export function SettingsView(props: SettingsViewProps) {
             <span className="version">{props.installedCampaigns.length} 个</span>
           </header>
           <p className="hint">
-            这些是直接放入 <code>Maps/CustomCampaigns</code> 的战役，尚未加入战役库。加入战役库后即可用启动器管理版本。
-            <strong>加入战役库不会删除原目录。</strong>
+            这些是放入 <code>Maps/CustomCampaigns</code> 的战役，尚未加入战役库。加入战役库后即可用启动器管理版本。
           </p>
           <ul className="plist">
             {props.installedCampaigns.map((item) => (
@@ -271,34 +262,16 @@ export function SettingsView(props: SettingsViewProps) {
           <span className="version">我的文档 / StarCraft II / Accounts/&lt;账号&gt;/&lt;地域&gt;/Banks</span>
         </header>
         {saves?.missing ? (
-          <p className="hint">暂无存档。完成一关后此处将显示存档。</p>
+          <p className="hint">尚无 Banks 进度。可加载的游戏存档请在存档页查看。</p>
         ) : saves ? (
           <p className="hint">
-            当前有 {saves.files.length} 个存档文件，共 {(saves.bytes / 1024).toFixed(0)} KB。
-            {saveIsolation.enabled && saveIsolation.active && <> 正在使用「{saveIsolation.active}」分组。</>}
+            当前有 {saves.files.length} 个 Banks 进度文件，共 {(saves.bytes / 1024).toFixed(0)} KB。
           </p>
         ) : null}
+        {saveIsolation.enabled && saveIsolation.active && (
+          <p className="hint">正在使用「{saveIsolation.active}」存档组。</p>
+        )}
 
-        {/* WIP：这块还没修好（组与战役的对应关系不对）。警示就摆在开关上方 */}
-        <div
-          className="flex items-start gap-3 rounded-[var(--radius-md)] border border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-[var(--warning-soft)] p-4 shadow-sm"
-          role="note"
-        >
-          <svg
-            className="mt-0.5 h-[22px] w-[22px] flex-none fill-none stroke-[var(--warning)] [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.8]"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path d="M12 9v5M12 17.5v.5" />
-            <path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
-          </svg>
-          <div className="min-w-0">
-            <p className="m-0 mb-1.5 text-[13.5px] font-bold text-[var(--warning)]">存档管理（WIP）</p>
-            <p className="m-0 text-[12.5px] leading-relaxed text-on-surface">
-              此功能仍在开发中：启用存档隔离可能导致存档损坏，暂时无法正常工作。在修好之前，请不要依赖它保存进度。
-            </p>
-          </div>
-        </div>
 
         {/* 状态文件坏了：后端不再静默当「关着」，这里把它原样摆出来（别让用户以为分组凭空没了） */}
         {props.saveIsolationWarning && (
@@ -319,7 +292,7 @@ export function SettingsView(props: SettingsViewProps) {
               checked={saveIsolation.enabled}
               disabled={busy}
               onChange={(event) => {
-                // 开启会按战役整套替换 Banks，先弹确认；关闭不写盘，直接执行
+                // 开启会按战役整套替换 Banks，先弹确认；关闭会保存当前组
                 if (event.target.checked) setConfirmIsolation(true);
                 else actions.toggleSaveIsolation(false);
               }}
@@ -327,26 +300,28 @@ export function SettingsView(props: SettingsViewProps) {
             <span>按战役隔离存档</span>
           </label>
           <p className="hint">
-            <strong>默认关闭，且暂不可靠</strong>：开启后会尝试为每个战役准备独立的一套存档，切换战役不再覆盖上一部；
-            开启时会将当前存档保存为「原版」分组。关闭后启动器不再修改 Banks，已有分组保留。
-            分组管理（修改归属 / 切换 / 还原）就在下面的已保存列表里。
+            {saveIsolation.enabled && saveIsolation.manage_saves === false && (
+              <strong>旧版仅隔离 Banks。请关闭后重新开启，以纳入游戏存档。</strong>
+            )}
+            默认关闭。开启时已有存档归入「原版」。请从战役页启动游戏，切换改版或自制战役时，
+            所有账号的 Banks 与 .SC2Save 一并随组切换；关闭隔离时保存当前存档组。
           </p>
         </div>
 
         <p className="about__actions">
           <Button variant="tonal" disabled={!saves || saves.missing} onClick={actions.saveCurrentSaves}>
-            保存当前存档
+            保存当前 Banks
           </Button>
           <Button disabled={!saves || saves.missing} onClick={actions.backupSaves}>
-            另存为备份
+            备份 Banks
           </Button>
         </p>
 
         {saveBackups.length > 0 && (
           <>
             <p className="hint">
-              已保存 {saveBackups.length} 份存档。可切换使用，或将某份存档归属到其他战役；切换时会先保存当前存档。
-              <strong>这些操作与上面是同一块 WIP 功能，结果可能不正确，请先自行备份。</strong>
+              共 {saveBackups.length} 组。文件数与备份、还原均针对 Banks；开启隔离后，「切换使用」同时切换可加载存档。
+              <strong>切换前请退出游戏并备份存档。</strong>
             </p>
             <ul className="plist">
               {saveBackups.map((item) => (
@@ -361,6 +336,9 @@ export function SettingsView(props: SettingsViewProps) {
                     onChange={(event) => actions.assignSaveProfile(item.name, event.target.value || null)}
                   >
                     <option value="">不归属任何战役</option>
+                    {saveIsolation.assignments[item.name]?.includes("/") && (
+                      <option value={saveIsolation.assignments[item.name]}>{item.label}</option>
+                    )}
                     {props.slots.map((slot) => (
                       <option key={slot.slug} value={slot.slug}>
                         {slot.display_name}
@@ -377,7 +355,7 @@ export function SettingsView(props: SettingsViewProps) {
                     disabled={busy || saveIsolation.active === item.name}
                     onClick={() => actions.restoreSaves(item.name)}
                   >
-                    还原
+                    还原 Banks
                   </Button>
                 </li>
               ))}
@@ -400,13 +378,13 @@ export function SettingsView(props: SettingsViewProps) {
           }
         >
           <p className="sheet__text">
-            这会从游戏目录移除启动器写入的所有战役文件，并把索引与存档组切回原版；
-            被挪走过的原始文件会按安装清单还原。<strong>战役库里的内容不会被删除。</strong>
+            将从游戏目录移除启动器写入的所有战役文件，并把索引与存档组切回原版；
+            被挪走的原始文件按安装清单还原。
           </p>
         </Sheet>
       )}
 
-      {/* 开隔离前问一句：它会改写用户存档，而这块仍是 WIP */}
+      {/* 开隔离前问一句：它会改写用户存档 */}
       {confirmIsolation && (
         <Sheet
           title="开启「按战役隔离存档」？"
@@ -428,9 +406,8 @@ export function SettingsView(props: SettingsViewProps) {
           }
         >
           <p className="sheet__text">
-            <strong>该功能仍在开发中，可能导致存档损坏。</strong>
-            开启后启动器会按战役整套替换游戏目录里的 Banks（先清空再铺）：先把当前存档保存为「原版」分组，
-            之后切换战役时换成对应分组。在修好之前，请不要依赖它保存进度；如需开启，请先自行备份存档。
+            <strong>开启隔离后，存档按战役切换。</strong>
+            开启前请退出游戏并备份当前存档。现有存档归入「原版」，此后所有账号的 Banks 与 .SC2Save 随战役切换。
           </p>
         </Sheet>
       )}
@@ -451,18 +428,18 @@ export function SettingsView(props: SettingsViewProps) {
             <span>开发者模式</span>
           </label>
           <p className="hint">
-            开启后此处会显示两个入口。该设置只保存在本机，更换设备后需重新开启；不会影响普通用户。
+            开启后此处显示两个入口。该设置仅保存在本机。
           </p>
         </div>
 
         {devMode ? (
           <>
             <p className="hint">
-              <strong>开发者房间</strong>用于展示所有控件：新控件需先在房间中确认外观与交互，之后才能用于正式界面。
+              <strong>开发者房间</strong>用于展示所有控件：新控件须在此确认外观与交互后方可用于正式界面。
             </p>
             <p className="hint">
-              <strong>开发者页</strong>是面向包作者的工作台：扫描游戏目录、勾选要打包的内容、按行读取文本文件。
-              地图和模组等二进制文件会提示无法直接打开及可用的打开方式。版本管理尚未接入，对应区域标记为「示例」。
+              <strong>开发者页</strong>是面向包作者的工作台：可扫描游戏目录、勾选待打包的内容、按行读取文本文件。
+              地图与模组等二进制文件会提示无法打开及可用的打开方式。版本管理尚未接入，对应区域标记为「示例」。
             </p>
             <p className="about__actions">
               <Button variant="primary" onClick={actions.openRoom}>
@@ -504,7 +481,7 @@ export function SettingsView(props: SettingsViewProps) {
             </span>
           </header>
           <p className="hint">
-            弥音启动器（MiYin Launcher）：星际争霸 II 战役与 Mod 管理器，使用 Rust 编写。
+            弥音启动器（MiYin Launcher）：星际争霸 II 战役与模组管理器，使用 Rust 编写。
             界面风格参考 HMCL；包格式兼容 CCM 与弥音标准格式。
           </p>
           <p className="hint">

@@ -4,10 +4,14 @@ use std::path::{Path, PathBuf};
 
 use super::backup::root as saves_root;
 use super::backup::{
-    backup_paths, backups, clear, copy_into, dir_name, restore_paths, snapshot_paths, stamp,
+    backup_files, backup_paths, backups, dir_name, group_dir, snapshot_paths, stage_banks, stamp,
 };
-use super::roots::SavesRoots;
+use super::roots::{BankLayout, FileRef, SavesRoots};
 use super::{Isolation, ORIGINAL, SaveTarget};
+use super::{
+    games,
+    transaction::{self, Transaction},
+};
 use crate::error::Result;
 use crate::library::{Library, LibraryIndex, Variant};
 
@@ -25,7 +29,9 @@ pub(super) fn state_file(root: &Path) -> PathBuf {
 /// 现在返回同样的默认值，但带上 `warning`（界面在隔离卡里原样展示）。
 pub fn isolation(root: &Path) -> Result<Isolation> {
     let file = state_file(root);
-    if !file.is_file() {
+    transaction::check(&saves_root(root))?;
+    transaction::check(&file)?;
+    if !file.try_exists()? {
         return Ok(Isolation::default());
     }
     let text = std::fs::read_to_string(&file)?;
@@ -33,7 +39,7 @@ pub fn isolation(root: &Path) -> Result<Isolation> {
         Ok(state) => Ok(state),
         Err(error) => Ok(Isolation {
             warning: Some(format!(
-                "存档隔离的状态文件读不出来（{error}），现在按「关着」处理：原来的分组与归属暂时显示不出来。请先在存档页把当前进度另存一份备份，再重新打开隔离。"
+                "存档隔离的状态文件无法读取（{error}），当前按「已关闭」处理：原有分组与归属暂时无法显示。请在存档页备份当前进度，之后重新开启存档隔离。"
             )),
             ..Isolation::default()
         }),
@@ -56,6 +62,7 @@ pub(super) fn write_isolation(root: &Path, state: &Isolation) -> Result<()> {
         ..state.clone()
     };
     let tmp = dir.join("state.json.tmp");
+    transaction::check(&tmp)?;
     std::fs::write(&tmp, serde_json::to_string_pretty(&clean)?)?;
     std::fs::rename(&tmp, file)?;
     Ok(())
@@ -78,39 +85,75 @@ pub fn set_isolation(root: &Path, banks: &Path, enabled: bool) -> Result<Isolati
 /// 同 [`set_isolation`]，但对**所有真实存档根**整体操作 —— 打开那一刻把所有账号的
 /// 进度一起收成一组（同一部战役的进度不在账号之间拆开）。
 pub fn set_isolation_paths(root: &Path, roots: &SavesRoots, enabled: bool) -> Result<Isolation> {
+    let _lock = transaction::lock(root)?;
     let mut state = isolation(root)?;
+    let mut tx = Transaction::default();
+    if !enabled && state.enabled && state.manage_saves && state.active.is_some() {
+        let layout = roots.layout()?;
+        stage_current(&mut tx, roots, &layout.banks, root, &state)?;
+        games::exchange(&mut tx, root, roots, &layout.regions, &state, None)?;
+        roots.verify_layout(&layout)?;
+    }
     if !enabled || !state.enabled {
         state.active = None;
     }
     if enabled && state.active.is_none() {
-        // 还没玩过（Banks 不存在 / 是空的）就**没有可收的**，开关照常打开；
-        // 第一份进度会在第一次存回时归成「原版」。
-        // 其它失败（权限、磁盘满）照旧往上抛 —— 不能把「没存成」说成「存好了」。
-        if !snapshot_paths(roots)?.files.is_empty() {
-            state.active = Some(backup_paths(roots, root, ORIGINAL)?);
-        }
+        state.active = original(roots, &roots.layout()?, root, true)?;
     }
     state.enabled = enabled;
-    write_isolation(root, &state)?;
+    state.manage_saves = enabled;
+    tx.commit(|| write_isolation(root, &state))?;
     Ok(state)
 }
 
-/// 把一个组的内容换成**现在游戏里这份**（覆盖式）。
-///
-/// 先清掉旧内容再铺 —— 否则被删掉的档会留在组里，两份混在一起。
-fn save_into_roots(roots: &SavesRoots, dir: &Path) -> Result<()> {
-    // 先把现在的 Banks 读一遍，再动目标组：顺序反过来的话，读失败（权限 / 盘掉了）
-    // 发生在清空之后，组里那份进度就没了。Banks 目录整个不存在同样不是「空」——
-    // 那是「不知道存哪儿」，绝不能拿它覆盖组里的存档。
-    let (missing, files) = roots.files()?;
-    if missing {
+fn original(
+    roots: &SavesRoots,
+    layout: &BankLayout,
+    root: &Path,
+    manage: bool,
+) -> Result<Option<String>> {
+    let files = roots.files_in(&layout.banks)?.1;
+    if !files.is_empty() {
+        Ok(Some(backup_files(&files, root, ORIGINAL)?))
+    } else if manage && games::has_games(roots, &layout.regions)? {
+        Ok(Some(fresh_group(root, ORIGINAL)?))
+    } else {
+        Ok(None)
+    }
+}
+
+fn stage_current(
+    tx: &mut Transaction,
+    roots: &SavesRoots,
+    banks: &[PathBuf],
+    root: &Path,
+    state: &Isolation,
+) -> Result<Vec<FileRef>> {
+    let Some(name) = &state.active else {
+        return Ok(Vec::new());
+    };
+    let dir = group_dir(root, name)?;
+    let (missing, files) = roots.files_in(banks)?;
+    let (absent_group, previous) = SavesRoots::single(&dir).files()?;
+    let prefixes: Vec<_> = banks
+        .iter()
+        .map(|dir| format!("{}/", roots.prefix_of(dir)))
+        .collect();
+    // 部分账号也可能单独掉线，禁止拿其余账号的快照覆盖整个旧组。
+    let absent = previous.iter().any(|(name, _, _)| {
+        name.starts_with("Accounts/") && !prefixes.iter().any(|prefix| name.starts_with(prefix))
+    });
+    if absent || (missing && (!state.manage_saves || !previous.is_empty())) {
         return Err(crate::error::Error::PackageRejected(
-            "未找到存档目录（Banks），该组没有可覆盖的目录".to_string(),
+            "未找到存档目录（Banks），已停止覆盖".into(),
         ));
     }
-    std::fs::create_dir_all(dir)?;
-    clear(dir)?;
-    copy_into(&files, dir)
+    if absent_group {
+        tx.directory(&dir, &files)?;
+    } else {
+        tx.update_banks(&dir, &files, &previous)?;
+    }
+    Ok(files)
 }
 
 /// 把**现在游戏里这份** Banks 存回它所属的组。没归过档就先归到「原版」。
@@ -120,18 +163,20 @@ pub fn save_active(root: &Path, banks: &Path) -> Result<Isolation> {
 
 /// 同 [`save_active`]，但对**所有真实存档根**整体操作。
 pub fn save_active_paths(root: &Path, roots: &SavesRoots) -> Result<Isolation> {
+    let _lock = transaction::lock(root)?;
     let mut state = isolation(root)?;
-    let name = match state.active.clone() {
-        Some(name) => name,
-        None => {
-            let name = backup_paths(roots, root, ORIGINAL)?;
-            state.active = Some(name.clone());
-            name
-        }
-    };
+    if state.active.is_none() {
+        state.active = Some(backup_paths(roots, root, ORIGINAL)?);
+        write_isolation(root, &state)?;
+        return Ok(state);
+    }
+    save_current(root, roots, state)
+}
 
-    save_into_roots(roots, &saves_root(root).join(&name))?;
-    write_isolation(root, &state)?;
+fn save_current(root: &Path, roots: &SavesRoots, state: Isolation) -> Result<Isolation> {
+    let mut tx = Transaction::default();
+    stage_current(&mut tx, roots, &roots.layout()?.banks, root, &state)?;
+    tx.commit(|| write_isolation(root, &state))?;
     Ok(state)
 }
 
@@ -145,7 +190,8 @@ pub fn save_into(root: &Path, banks: &Path, name: &str) -> Result<Isolation> {
 
 /// 同 [`save_into`]，但对**所有真实存档根**整体操作。
 pub fn save_into_paths(root: &Path, roots: &SavesRoots, name: &str) -> Result<Isolation> {
-    let dir = saves_root(root).join(name);
+    let _lock = transaction::lock(root)?;
+    let dir = group_dir(root, name)?;
     if !dir.is_dir() {
         return Err(crate::error::Error::PackageRejected(format!(
             "此存档组不存在：{name}"
@@ -153,10 +199,13 @@ pub fn save_into_paths(root: &Path, roots: &SavesRoots, name: &str) -> Result<Is
     }
 
     let mut state = isolation(root)?;
+    if state.manage_saves && state.active.as_deref() != Some(name) {
+        return Err(crate::error::Error::PackageRejected(
+            "请切换到目标存档组，避免覆盖其他战役的进度".into(),
+        ));
+    }
     state.active = Some(name.to_string());
-    save_into_roots(roots, &dir)?;
-    write_isolation(root, &state)?;
-    Ok(state)
+    save_current(root, roots, state)
 }
 
 /// 切到某个组：**先把现在这份存回去**，再把目标组铺出来。
@@ -170,33 +219,48 @@ pub fn switch(root: &Path, banks: &Path, name: &str) -> Result<Isolation> {
 /// 同 [`switch`]，但对**所有真实存档根**整体操作：现在这份先存回自己那组，
 /// 再把目标组按账号 / 地域层级铺回每一个根。
 pub fn switch_paths(root: &Path, roots: &SavesRoots, name: &str) -> Result<Isolation> {
-    let dir = saves_root(root).join(name);
+    let _lock = transaction::lock(root)?;
+    switch_to(root, roots, name, isolation(root)?)
+}
+
+fn switch_to(
+    root: &Path,
+    roots: &SavesRoots,
+    name: &str,
+    mut state: Isolation,
+) -> Result<Isolation> {
+    let dir = group_dir(root, name)?;
     if !dir.is_dir() {
         return Err(crate::error::Error::PackageRejected(format!(
             "此存档组不存在：{name}"
         )));
     }
-
-    // 现在这份先回自己的组。
-    //
-    // **没归过档也要先收成「原版」** —— 用户刚打开隔离、还没归过档时第一次切组
-    // 走的就是这条路；少收这一步，那段进度就只剩 restore() 里那份「还原前」
-    // 安全备份，界面上找不到「原版」组，用户会以为进度没了。
-    // 只有 Banks 完全是空的时候才跳过（没东西可存）。
-    let mut state = isolation(root)?;
-    if state.active.is_some() || !snapshot_paths(roots)?.files.is_empty() {
-        state = save_active_paths(root, roots)?;
+    if state.active.as_deref() == Some(name) {
+        if isolation(root)?.assignments != state.assignments {
+            write_isolation(root, &state)?;
+        }
+        return Ok(state);
     }
-
-    // 铺目标组（内部会先给现在这份留后路，但我们已经存过了，这里是幂等的）
-    restore_paths(roots, root, name)?;
+    let mut tx = Transaction::default();
+    let layout = roots.layout()?;
+    let live = if state.active.is_none() {
+        state.active = original(roots, &layout, root, state.manage_saves)?;
+        None
+    } else {
+        Some(stage_current(&mut tx, roots, &layout.banks, root, &state)?)
+    };
+    stage_banks(&mut tx, roots, &layout, &dir, live)?;
+    games::exchange(&mut tx, root, roots, &layout.regions, &state, Some(name))?;
+    roots.verify_layout(&layout)?;
     state.active = Some(name.to_string());
-    write_isolation(root, &state)?;
+    tx.commit(|| write_isolation(root, &state))?;
     Ok(state)
 }
 
 /// 手动改一个组的归属：指给某个战役，或 `None` 表示"这是原版 / 不属于任何战役"。
 pub fn assign(root: &Path, name: &str, slot: Option<&str>) -> Result<Isolation> {
+    let _lock = transaction::lock(root)?;
+    group_dir(root, name)?;
     let mut state = isolation(root)?;
     match slot {
         Some(slot) if !slot.trim().is_empty() => {
@@ -250,6 +314,9 @@ pub fn profile_for_original(root: &Path) -> Result<Option<String>> {
 /// 返回是否真的改过（测试与日志用）。
 pub fn reconcile_active_binding(library: &Library, root: &Path) -> Result<bool> {
     let state = isolation(root)?;
+    if state.manage_saves {
+        return Ok(false);
+    }
     let Some(active) = state.active.clone() else {
         return Ok(false);
     };
@@ -331,9 +398,19 @@ fn bind_unbound_active(library: &Library, root: &Path, active: &str) -> Result<b
 
 /// 建一个空组，返回组名。
 pub(super) fn fresh_group(root: &Path, label: &str) -> Result<String> {
-    let name = dir_name(label);
-    std::fs::create_dir_all(saves_root(root).join(&name))?;
-    Ok(name)
+    std::fs::create_dir_all(saves_root(root))?;
+    loop {
+        let name = dir_name(label);
+        let dir = group_dir(root, &name)?;
+        if root.join("save-games").join(&name).try_exists()? {
+            continue;
+        }
+        match std::fs::create_dir(dir) {
+            Ok(()) => return Ok(name),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
 }
 
 /// 自制战役隔离键的前缀。
@@ -355,7 +432,10 @@ pub fn is_custom_key(key: &str) -> bool {
 /// **代价**：两部不同的战役如果声明了同一个注册 ID，会被认成同一部、共用一个组 ——
 /// 可以接受：`conflict_for` 认「同一部战役的新版本」用的也是注册 ID，口径一致；
 /// 而且注册 ID 本来就是作者声明的稳定身份。
-fn identity_of(variant: &Variant) -> String {
+pub(crate) fn identity_of(variant: &Variant) -> String {
+    if let Some(identity) = &variant.save_identity {
+        return identity.clone();
+    }
     let declared = variant
         .registration_id
         .as_deref()
@@ -581,20 +661,8 @@ pub fn targets(library: &Library, installed: &[(String, String)]) -> Vec<SaveTar
 /// `key` 是 [`isolation_key`] 算出来的隔离键（原版 = 槽位，改版 / 自制 = `槽位/身份`）；
 /// 调用方负责算，别在这里再推一次规则。
 ///
-/// 没有记录时用哪一份：
-/// - **原版键**（战役级，不含斜杠）：先复用「原版」那个**还没归属**的老组 ——
-///   当年开隔离时收下的那份就是原版进度，**不能**因为没绑定就新建一个空组把它晾在
-///   一边（用户会把一份好好的原版存档看成「未分类」）。已经绑在别的键上的组不碰
-///   （复用等于把另一个战役的组抢过来）；组名、文件都不动，只补一条绑定。
-/// - **自制战役的某个版本**（`custom/<身份>`）：永远空组（每部各管各的，不继承）。
-///   光秃秃的 `custom`（老数据）直接返回 `None`：没有「自制战役原版」这种东西，
-///   不建组、不切档。
-/// - **还没归过档**（刚升级上来 / 刚打开隔离，`active == None`）：现在游戏里这份就是
-///   「我在玩的那部」（自制战役除外），把它收成这个组的。切组前 `save_active` 还会
-///   先把同一份收进「原版」，所以「原版」和这个组会**同时**有它 —— 刻意的，谁也没被顶掉。
-/// - **其余（某个改版）**：空组。这时 Banks 是**别的组**的进度，抄进新组就是
-///   串档（用户抱怨的正是这个：改版是另一个游戏）。
-///
+/// 新改版与自制战役从空组开始。原版优先接续未绑定的原版组。
+/// 旧版只管理 Banks，保留首次启用官方战役时继承当前进度的行为。
 /// 已经有组就照旧切过去。返回切到了哪个组（没开隔离返回 `None`）。
 pub fn ensure_for_slot(
     root: &Path,
@@ -612,47 +680,48 @@ pub fn ensure_for_slot_paths(
     key: &str,
     label: &str,
 ) -> Result<Option<String>> {
-    let state = isolation(root)?;
-    if !state.enabled {
+    if !isolation(root)?.enabled {
         return Ok(None);
     }
-
-    // 自制战役没有「原版」组：光秃秃的 custom 只出现在老数据里，新键一律是
-    // custom/<身份>。不建组、也不切过去（见 isolation_key 的说明）。
-    if is_custom_key(key) && !key.contains('/') {
+    let _lock = transaction::lock(root)?;
+    let mut state = isolation(root)?;
+    if !state.enabled || key == "custom" {
         return Ok(None);
     }
-
-    if let Some(name) = profile_for(root, key)? {
-        switch_paths(root, roots, &name)?;
+    if let Some(name) = state
+        .assignments
+        .iter()
+        .find(|(_, value)| *value == key)
+        .map(|(name, _)| name.clone())
+    {
+        switch_to(root, roots, &name, state)?;
         return Ok(Some(name));
     }
-
-    // 只有「还没归过档」才把当前这份收成新组；其余情况从空组开始
-    let adopt_current = !is_custom_key(key) && state.active.is_none();
-    let adopt = || -> Result<String> {
-        // Banks 还没东西（第一次玩）时没得接，退回空组
-        match backup_paths(roots, root, label) {
-            Ok(name) => Ok(name),
-            Err(_) => fresh_group(root, label),
-        }
-    };
-    let name = if is_campaign_key(key) {
-        // 原版键：只复用**还没归属**的老组（那份内容就是原版进度），
-        // 别新建一个空组把它晾在一边；也别抢别人已经绑好的组
-        match original_group(root)? {
-            Some(name) => name,
-            None if adopt_current => adopt()?,
-            None => fresh_group(root, label)?,
-        }
-    } else if adopt_current {
-        adopt()?
+    let legacy = if is_campaign_key(key) {
+        original_group(root)?
     } else {
+        None
+    };
+    let mut created = false;
+    let name = if let Some(name) = legacy {
+        name
+    } else if state.active.is_none()
+        && !is_custom_key(key)
+        && !state.manage_saves
+        && !snapshot_paths(roots)?.files.is_empty()
+    {
+        backup_paths(roots, root, label)?
+    } else {
+        created = true;
         fresh_group(root, label)?
     };
-
-    assign(root, &name, Some(key))?;
-    switch_paths(root, roots, &name)?;
+    state.assignments.insert(name.clone(), key.to_owned());
+    if let Err(e) = switch_to(root, roots, &name, state) {
+        if created {
+            let _ = std::fs::remove_dir(saves_root(root).join(&name));
+        }
+        return Err(e);
+    }
     Ok(Some(name))
 }
 
@@ -675,4 +744,24 @@ fn original_group(root: &Path) -> Result<Option<String>> {
         .into_iter()
         .find(|item| item.legacy)
         .map(|item| item.name))
+}
+
+/// 停用自制战役时退出其存档组，不绑定不存在的“自制原版”槽位。
+pub(crate) fn leave_custom(root: &Path, roots: &SavesRoots) -> Result<()> {
+    let _lock = transaction::lock(root)?;
+    let state = isolation(root)?;
+    if state.enabled
+        && state
+            .active
+            .as_ref()
+            .and_then(|name| state.assignments.get(name))
+            .is_some_and(|key| key.starts_with(CUSTOM_PREFIX))
+    {
+        let group = match original_group(root)? {
+            Some(name) => name,
+            None => fresh_group(root, ORIGINAL)?,
+        };
+        switch_to(root, roots, &group, state)?;
+    }
+    Ok(())
 }
