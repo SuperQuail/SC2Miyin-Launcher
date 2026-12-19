@@ -580,7 +580,22 @@ fn relative_file(root: &Path, declared: &str) -> Option<String> {
     if !resolved.is_file() {
         return None;
     }
-    relative_to(root, &resolved)
+    // ensure_within 返回规范路径，去前缀时根目录也要规范化（例如 Windows 的目录大小写）。
+    relative_to(&safety::resolve(root).ok()?, &resolved)
+}
+
+#[test]
+fn declared_doc_uses_the_same_normalized_root_as_the_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let child = temp.path().join("child");
+    std::fs::create_dir(&child).unwrap();
+    std::fs::write(temp.path().join("手册.txt"), "原文").unwrap();
+    let root = child.join("..");
+    assert_eq!(
+        resolve_doc(&root, Some("手册.txt")).as_deref(),
+        Some("手册.txt")
+    );
+    assert_eq!(resolve_doc(&root, Some("../手册.txt")), None);
 }
 
 /// 按文件名特征在版本目录里找封面图。
