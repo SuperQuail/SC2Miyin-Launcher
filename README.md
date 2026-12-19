@@ -59,6 +59,8 @@
   （`softwareupdate --install-rosetta --agree-to-license`）；启动器缺失时会给出安装提示。
 - mac 上自动更新、提权 worker 与 Companion 面板运行时不可用，对应入口会自动隐藏。
 
+> macOS 移植由 [@icbyhero](https://github.com/icbyhero) 贡献（2026-12），实现说明见 [docs/macos-port.md](docs/macos-port.md)。
+
 ## 从源码构建
 
 ```bash

@@ -18,6 +18,7 @@
 - mac 版以未签名 `.app` / `.dmg` 分发（`SC2Miyin-Launcher-<版本>-macos-arm64.*`），
   首次打开需右键 → 打开，或用 `xattr -cr` 清除 quarantine。
 - mac 上自动更新、提权 worker 与 Companion 面板运行时不可用（入口自动隐藏并给出说明）。
+- macOS 移植由 [@icbyhero](https://github.com/icbyhero) 贡献；mac 上战役库默认放在 `~/Documents/弥音启动器/`。
 
 ## v1.0.1 —— 增量补丁与维护公告（稳定版）
 
