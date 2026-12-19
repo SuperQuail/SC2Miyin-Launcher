@@ -406,7 +406,7 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 | 脚手架 | Rust workspace（`crates/miyin-core`）+ Tauri 2 桌面壳 + React 前端（见 §4） |
 | 功能范围 | 首个版本聚焦**战役管理与安装**（扫描 / 预检 / 安装 / 卸载），不含下载站与账号功能 |
 | 美术风格 | 只参考 **HMCL 的视觉语言**（Material 3 + **蓝色主色** + 大圆角卡片），**不参考其布局**；看板娘为弥音立绘（见 §13） |
-| 战役数据 | **默认存放在星际争霸安装目录同级的 `miyin_launcher_data/`**（macOS：`~/Documents/弥音启动器/`），可在设置里改到任意可写目录（见 §14.1），支持同一战役多版本共存与自由切换 |
+| 战役数据 | **默认存放在星际争霸安装目录同级的 `miyin_launcher_data/`**（macOS：`~/Documents/Miyin Launcher/`），可在设置里改到任意可写目录（见 §14.1），支持同一战役多版本共存与自由切换 |
 | 主菜单范围 | 只列**四大战役**（自由之翼 / 虫群之心 / 虚空之遗 / 诺娃），进化与序章归并到父战役 |
 
 ### 12.2 待确认（TODO）
@@ -497,9 +497,10 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 **macOS（2026-12）**：数据根**不**挂在 `/Applications` 里（那里只有 `.app` 包，而且半份目录会攒出一堆
 `miyin_launcher_data.incomplete-N`）。规则见 `library::default_data_root` / `mac_root_choice`：
 
-- 默认根是当前登录用户「文稿」下的**一个总文件夹** `~/Documents/弥音启动器/`（`MAC_DATA_DIR_NAME`），
+- 默认根是当前登录用户「文稿」下的**一个总文件夹** `~/Documents/Miyin Launcher/`（`MAC_DATA_DIR_NAME`，纯 ASCII 名，
+  路径会传给 7-Zip 命令行和游戏，不带空格以外的转义麻烦），
   上面的布局原样搬进去（`library.json`、`campaigns/`、`tools/`、`logs/`、`temp/` 都在它下面）。
-- 「文稿」不可写（TCC 弹窗点了「不允许」）→ 退到 `~/Library/Application Support/弥音启动器/`，
+- 「文稿」不可写（TCC 弹窗点了「不允许」）→ 退到 `~/Library/Application Support/Miyin Launcher/`，
   `DataRootPlan::note` 会说明原因；配置目录仍是 `~/Library/Application Support/net.miyin.launcher/`。
 - 旧版本在 mac 上把库挂在游戏同级（`/Applications/miyin_launcher_data/`）：**装着用户数据就整个迁过去**
   （经 `.partial`，同 `platform::move_path`）；只剩骨架（`temp/ tools/ logs/`）就是我们自己建的空壳，直接删掉。
@@ -710,7 +711,7 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
   `[features]`）。不带的话 Tauri 不会内嵌 `ui/dist`，程序会去连 devUrl，
   用户机器上没有 dev server -> 白屏 + ERR_CONNECTION_REFUSED。
 - 绿色版：exe 独立一个文件夹即可；战役库默认在**游戏安装目录同级**的 `miyin_launcher_data/`
-  （macOS 在 `~/Documents/弥音启动器/`），
+  （macOS 在 `~/Documents/Miyin Launcher/`），
   也可以把数据目录改到任意位置（设置 → 战役库 → 更改数据目录，重启生效）。
 - 出包前先 `pnpm -C ui build`，否则内嵌的是旧前端。
 - **三个 `dist` 不是一回事**（踩过混淆）：

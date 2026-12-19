@@ -308,11 +308,11 @@
 
 | 耦合点 | 位置 | 说明 |
 | --- | --- | --- |
-| 默认根 | `crates/miyin-core/src/library/data_root.rs` `default_data_root` / `mac_root_choice` | mac：`~/Documents/弥音启动器/`（`MAC_DATA_DIR_NAME`）；「文稿」不可写时退到 `~/Library/Application Support/弥音启动器/`，`DataRootPlan::note` 说明 |
+| 默认根 | `crates/miyin-core/src/library/data_root.rs` `default_data_root` / `mac_root_choice` | mac：`~/Documents/Miyin Launcher/`（`MAC_DATA_DIR_NAME`）；「文稿」不可写时退到 `~/Library/Application Support/Miyin Launcher/`，`DataRootPlan::note` 说明 |
 | 旧根迁移 | 同上 `resolve_data_root_with` | 游戏同级旧根装着用户数据 → 经 `.partial` 迁入；只剩骨架 → 删除；旧根旁 `.incomplete*` 只剩骨架的清掉 |
 | 半份判据 | `has_user_content` | 顶层除 `temp/ tools/ logs/ updates/ webview2/` 外为空 = 没导入过东西，不算半份（修掉每次启动攒 `.incomplete`；Windows 同样受益） |
 | 白名单 | `src-tauri/src/worker/ops.rs` `validate_data_root` / `merge_local` | 接受 `default_data_root` 与 `MAC_DATA_DIR_NAME` |
-| 文案 | `ui/src/react/views/settings/SettingsView.tsx`、`ui/src/api/types/bridge.ts` | 设置页数据目录说明按 `isMac` 切「文稿/弥音启动器」 |
+| 文案 | `ui/src/react/views/settings/SettingsView.tsx`、`ui/src/api/types/bridge.ts` | 设置页数据目录说明按 `isMac` 切「文稿/Miyin Launcher」 |
 | 配置目录 | 不变 | 仍为 `~/Library/Application Support/net.miyin.launcher/` |
 
 测试：`crates/miyin-core/src/library/tests/data_root.rs`（mac 专属用例在 `#[cfg(target_os = "macos")] mod mac`，

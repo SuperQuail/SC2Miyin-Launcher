@@ -18,7 +18,9 @@ pub const DATA_DIR_NAME: &str = "miyin_launcher_data";
 /// 为什么 mac 不挂游戏旁边：mac 上的"游戏目录"是 `/Applications/StarCraft II.app` 这个包，
 /// 它的"同级"就是 `/Applications` —— 系统级目录，普通用户写不进去，也不该往里塞用户数据；
 /// 用户在访达里也不会去那儿找自己的下载。
-pub const MAC_DATA_DIR_NAME: &str = "弥音启动器";
+///
+/// 用英文名：路径会传给 7-Zip 命令行和游戏本身，纯 ASCII 少一层编码/转义的麻烦。
+pub const MAC_DATA_DIR_NAME: &str = "Miyin Launcher";
 
 /// Windows 的老规矩：`<游戏安装目录的父目录>/miyin_launcher_data`。
 ///
@@ -42,13 +44,13 @@ pub fn default_data_root(installation_root: &Path) -> PathBuf {
     data_root(installation_root)
 }
 
-/// macOS 的总文件夹：`<文稿>/弥音启动器`。`documents` 给什么就用什么（测试里指到临时目录）。
+/// macOS 的总文件夹：`<文稿>/Miyin Launcher`。`documents` 给什么就用什么（测试里指到临时目录）。
 #[cfg(target_os = "macos")]
 pub(crate) fn mac_data_root(documents: Option<&Path>) -> Option<PathBuf> {
     documents.map(|documents| documents.join(MAC_DATA_DIR_NAME))
 }
 
-/// macOS 上「文稿」不可写时（多半是系统弹窗点了「不允许」）的退路：`~/Library/Application Support/弥音启动器`。
+/// macOS 上「文稿」不可写时（多半是系统弹窗点了「不允许」）的退路：`~/Library/Application Support/Miyin Launcher`。
 /// 总文件夹名不变，只换上级目录 —— 设置页会显示实际位置。
 #[cfg(target_os = "macos")]
 fn mac_fallback_root() -> Option<PathBuf> {
@@ -267,7 +269,7 @@ fn clear_contents(dir: &Path) -> std::io::Result<usize> {
     Ok(removed)
 }
 
-/// macOS 默认根的决定：`<文稿>/弥音启动器` 建得出来就用它；
+/// macOS 默认根的决定：`<文稿>/Miyin Launcher` 建得出来就用它；
 /// 建不出来（多半是系统弹窗点了「不允许」）退到 `fallback`（Application Support 下同名）。
 /// 返回（根，给日志的前缀）；前缀为空表示没退路。
 #[cfg(target_os = "macos")]

@@ -361,7 +361,7 @@ impl Context {
 /// 数据根白名单：默认根，或用户配置中明确选择的自定义根。
 ///
 /// 默认根有两个候选：游戏目录同级那份（Windows 的默认、mac 的旧版默认）和 [`default_data_root`]
-/// （mac 是「文稿/弥音启动器」）。两个都是固定位置，不是调用方能随便指的路。
+/// （mac 是「文稿/Miyin Launcher」）。两个都是固定位置，不是调用方能随便指的路。
 fn validate_data_root(
     data_root: &Path,
     installation: &Installation,
@@ -472,7 +472,7 @@ fn system_locations() -> Vec<PathBuf> {
     roots
 }
 
-/// 合并的旧数据根：绝对路径、目录名必须是 data / miyin_launcher_data / 弥音启动器（mac 的默认根）。
+/// 合并的旧数据根：绝对路径、目录名必须是 data / miyin_launcher_data / Miyin Launcher（mac 的默认根）。
 ///
 /// 核心库的 `merge::apply` 会从它搬版本目录、并在搬空后删掉它；管理员进程里
 /// 不能接受一个调用方随手指的空目录（那等于「删任意目录」通道）。

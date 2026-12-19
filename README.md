@@ -41,7 +41,7 @@
 从 [Releases](https://github.com/SuperQuail/SC2Miyin-Launcher/releases) 下载
 `SC2Miyin-Launcher-<版本>-win64.zip`，解压到普通文件夹后双击 `SC2Miyin-Launcher.exe`。
 
-- **免安装**，绿色版压缩包包含启动器和 [metadata 编写约定](docs/metadata.md)。战役库默认位于星际争霸 II 安装目录同级的 `miyin_launcher_data/`（macOS 在 `~/Documents/弥音启动器/`）。
+- **免安装**，绿色版压缩包包含启动器和 [metadata 编写约定](docs/metadata.md)。战役库默认位于星际争霸 II 安装目录同级的 `miyin_launcher_data/`（macOS 在 `~/Documents/Miyin Launcher/`）。
 - 首次启动会自动从注册表找星际争霸 II；找不到就在「设置」里手动指定游戏根目录。
 - **升级只替换 exe**。默认检查正式版。如需测试版，在「设置 → 更新」勾选「接收预发行版本」，再点「保存网络设置」。
 - 直接把压缩包**拖进窗口**也能导入。地图和模组支持单文件及组件目录两种形态。通过对应页面的「从文件夹导入…」可选择整个 `.SC2Map` 或 `.SC2Mod` 目录。
