@@ -119,3 +119,125 @@ jobs:
           name: SC2Miyin-Launcher-win64
           path: SC2Miyin-Launcher-*-win64.zip
           if-no-files-found: warn
+
+  # macOS Apple Silicon：未签名、不公证的 .app（zip）与 .dmg。
+  # 依赖 src-tauri/tauri.macos.conf.json（bundle.targets = app + dmg、icon.icns），
+  # 没有它 tauri build 不会产出 .app/.dmg。
+  # 排在 windows 之后：Release 由 windows job 创建（正文 / 预发行判定都在那边），
+  # 这里只往同一个 Release 追加文件，避免两个 job 并发各建一个 Release。
+  macos:
+    name: 打包 macOS Apple Silicon 版
+    needs: windows
+    runs-on: macos-latest
+    # 明确不签名、不公证：不设置 APPLE_SIGNING_IDENTITY / APPLE_CERTIFICATE / APPLE_ID，
+    # Tauri 找不到签名身份时会跳过签名并给出警告；用户首次打开需右键 → 打开。
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: 前端产物
+        run: |
+          set -euo pipefail
+          pnpm -C ui install --frozen-lockfile
+          pnpm -C ui build
+
+      - name: 版本号与 tag 一致
+        # 与 windows job 的 pwsh 版逐条等价：tag 紧凑写法（0.1.0a22）先归一成 semver
+        # （0.1.0-alpha.22）再与三处版本文件比对，对不上就不发。
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != refs/tags/* ]]; then
+            echo '不是 tag 触发，跳过版本校验'
+            exit 0
+          fi
+          tag="${GITHUB_REF_NAME#v}"
+          expected="$tag"
+          if [[ "$tag" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(a|b|rc)([0-9]+)$ ]]; then
+            case "${BASH_REMATCH[2]}" in
+              a) label='alpha' ;;
+              b) label='beta' ;;
+              *) label='rc' ;;
+            esac
+            expected="${BASH_REMATCH[1]}-${label}.${BASH_REMATCH[3]}"
+          fi
+          cargo=$(grep -m1 -E '^version = "' Cargo.toml | sed -E 's/^version = "(.+)"/\1/')
+          ui=$(python3 -c 'import json; print(json.load(open("ui/package.json"))["version"])')
+          tauri=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          echo "tag=$tag expected=$expected cargo=$cargo ui=$ui tauri=$tauri"
+          if [[ "$cargo" != "$expected" || "$ui" != "$expected" || "$tauri" != "$expected" ]]; then
+            echo "版本号与 tag 不一致（tag=$tag expected=$expected cargo=$cargo ui=$ui tauri=$tauri），拒绝出包" >&2
+            exit 1
+          fi
+
+      - name: 打包 .app 与 .dmg
+        # .app / .dmg 只能由 tauri build 产出；tauri-cli 用 ui 里的 @tauri-apps/cli
+        # （devDependency，随上一步 install 装好），不假设 runner 自带 cargo-tauri。
+        # release 必须带 custom-protocol，否则不会把 ui/dist 内嵌进二进制。
+        # --target 让产物固定落在 target/aarch64-apple-darwin/release/bundle/ 下。
+        run: |
+          set -euo pipefail
+          # tauri CLI 只在 ui/ 的 cwd 下找 src-tauri；链接不入库（.gitignore 已忽略），
+          # 每次在此临时创建，Windows 不需要
+          ln -s ../src-tauri ui/src-tauri
+          pnpm -C ui exec tauri build --target aarch64-apple-darwin --features custom-protocol --bundles app,dmg
+
+      - name: 整理产物
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if [ -z "$version" ]; then version='0.0.0-dev'; fi
+          bundle=target/aarch64-apple-darwin/release/bundle
+          app=$(ls -d "$bundle"/macos/*.app)
+          dmg=$(ls "$bundle"/dmg/*.dmg)
+          test -n "$app" || { echo '没有产出 .app，拒绝出包' >&2; exit 1; }
+          test -n "$dmg" || { echo '没有产出 .dmg，拒绝出包' >&2; exit 1; }
+          # 必须是 arm64 原生二进制，不能悄悄跑成 x86_64
+          # 不用 grep -q：pipefail 下 grep 提前退出会因 SIGPIPE 误报
+          file "$app/Contents/MacOS/"* | tee /dev/stderr | grep 'arm64' >/dev/null || { echo '产物不是 arm64，拒绝出包' >&2; exit 1; }
+          # 确认未签名（预期 "code object is not signed at all"）
+          codesign -dv "$app" 2>&1 || true
+          name="SC2Miyin-Launcher-$version-macos-arm64"
+          # 命名与 crates/miyin-core/src/update/check.rs 的 is_launcher_asset
+          # 保持一致：*-macos-arm64.zip / *.dmg（zip 里保留 .app 目录结构）。
+          # ditto 保留 .app 的目录结构、可执行位与扩展属性；zip 会丢权限位
+          ditto -c -k --keepParent "$app" "$name.zip"
+          cp "$dmg" "$name.dmg"
+          ls -lh "$name.zip" "$name.dmg"
+          echo "ASSET=$name.zip" >> "$GITHUB_ENV"
+          echo "DMG_ASSET=$name.dmg" >> "$GITHUB_ENV"
+          # 预发行判定与 windows 一致：版本号里带字母即预发行
+          if [[ "$version" =~ [a-zA-Z] ]]; then is_pre=true; else is_pre=false; fi
+          echo "PRERELEASE=$is_pre" >> "$GITHUB_ENV"
+
+      - name: 附到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ env.ASSET }}
+            ${{ env.DMG_ASSET }}
+          # Release 正文与说明由 windows job 生成，这里只追加文件
+          prerelease: ${{ env.PRERELEASE == 'true' }}
+          draft: false
+
+      - name: 归档构建产物（方便排查）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SC2Miyin-Launcher-macos-arm64
+          path: |
+            SC2Miyin-Launcher-*-macos-arm64.zip
+            SC2Miyin-Launcher-*-macos-arm64.dmg
+          if-no-files-found: warn
