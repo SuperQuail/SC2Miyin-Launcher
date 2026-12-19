@@ -99,7 +99,7 @@ describe("战役库界面", () => {
     const labels = () => [...document.querySelectorAll("aside button span")].map(node => node.textContent);
     expect(labels()).toEqual(["全部战役", "自由之翼", "虫群之心", "虚空之遗", "诺娃的隐秘行动", "自制战役", "其它"]);
     act(() => button("aside button", "其它").click());
-    expect(document.querySelector("[role=status]")?.textContent).toBe("7 项");
+    expect(document.querySelector("[role=status]")?.textContent).toBe("8 项");
     act(() => modes[1].click());
     expect(labels()).toEqual(expect.arrayContaining(["Amith", "梅莉", "Kit", "Hags50", "坚果", "星辰爱吸猫"]));
     expect(document.querySelector("aside button svg, aside button img")).toBeNull();
@@ -116,11 +116,27 @@ describe("战役库界面", () => {
     expect(labels()).toContain("换族");
     expect(labels().filter(label => label?.includes("肉鸽"))).toEqual(["肉鸽"]);
     act(() => button("aside button", "肉鸽").click());
-    expect(document.querySelector("[role=status]")?.textContent).toBe("12 项");
+    expect(document.querySelector("[role=status]")?.textContent).toBe("13 项");
     expect(document.querySelector(".atlas-versions")?.textContent).toMatch(/Hags50.*Redfrog.*疯狂星期四/);
     input("真实比例虫心");
     expect(document.querySelector("[role=status]")?.textContent).toBe("找到 2 项");
     expect(document.querySelector(".atlas-versions")?.textContent).toContain("1.8 翻译补全");
+  });
+
+  it("换族按原战役在中栏选种族，杀戮际霸单独提示启动方式", () => {
+    act(() => root.render(<Library notify={notify} />));
+    act(() => document.querySelector<HTMLInputElement>('aside input[value="系列"]')!.click());
+    const swaps = button("aside button", "换族");
+    expect(swaps.querySelector("small")?.textContent).toBe("10");
+    act(() => swaps.click());
+    expect(document.querySelector("article h2")?.textContent).toBe("自由之翼虫族版");
+    act(() => button(".atlas-versions button", "神族版").click());
+    expect(document.querySelector("article h2")?.textContent).toBe("自由之翼神族版");
+    expect(document.querySelector(".atlas-note")?.textContent).toContain("手动安装");
+    expect(document.querySelector(".atlas-links")?.textContent).toContain("下载 神族版");
+    input("杀戮际霸");
+    expect(document.querySelector(".atlas-note")?.textContent).toContain("独立启动器");
+    expect(document.querySelector(".atlas-links")?.textContent).toContain("观看实况");
   });
 
   it("中栏展开和收起时保留具体版本，右栏仅有详情、资源和实况", async () => {
@@ -175,7 +191,7 @@ describe("战役库界面", () => {
     key("ArrowUp");
     expect(document.activeElement).toBe(field);
     key("Escape");
-    expect(document.querySelector("[role=status]")?.textContent).toBe("260 项");
+    expect(document.querySelector("[role=status]")?.textContent).toBe("269 项");
   });
 
   it("苏联之翼的正式版、两种生命倍率及旧改版分列，点击打开各自资源", async () => {

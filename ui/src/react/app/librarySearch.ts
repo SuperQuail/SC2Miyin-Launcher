@@ -56,7 +56,8 @@ export const filterSections = [
 const index = catalog.map(item => {
   const { name, author, series, family, category, description, aliases, videoTitle } = item;
   const fields = [name, author, ...seriesOf(item), family, categories[category], aliases, shortNames[category],
-    author && author + "的战役", author && series && author + "的" + series, family && family + "及其改版"];
+    author && author + "的战役", author && series && author + "的" + series + "战役",
+    author && series && author + series + "战役", family && family + "及其改版"];
   const core = fields.flatMap(s => s ? [normalize(s)] : []);
   return { item, core, text: [...core, normalize(videoTitle || ""), normalize(description)].join(" ") };
 });
@@ -72,7 +73,7 @@ export function searchLibrary(query: string): Entry[] {
   if (!exact) return catalog;
   // “真实比例虫心”和“虫心 真实比例”都可以命中，名称与资料片也能跨字段匹配。
   const tokens = title.split(/\s+/).flatMap(word =>
-    normalize(word).split(/(自由之翼|虫群之心|虚空之遗|诺娃|wol|hots|lotv|nco)/)
+    normalize(word).split(/(自由之翼|虫群之心|虚空之遗|诺娃|换族|wol|hots|lotv|nco)/)
   ).filter(Boolean);
   const results = [];
   for (const { item, core, text } of index) {

@@ -6,6 +6,7 @@ import { errorText } from "../../../api/errors";
 import { useAppState } from "../../state/AppState";
 import { Select } from "../../ui";
 import { CampaignTabView, type CampaignTab } from "./CampaignTabView";
+import type { CampaignTool } from "./CampaignTools";
 import { CommandCard } from "./CommandCard";
 import { CommandEditor } from "./CommandEditor";
 import { GameHotkeySheet } from "./GameHotkeySheet";
@@ -43,6 +44,7 @@ export function HotkeysView() {
   const [gameOpen, setGameOpen] = useState(false);
   const [campaignKey, setCampaignKey] = useState("");
   const [campaignEditor, setCampaignEditor] = useState<CampaignTab | null>(null);
+  const [campaignTool, setCampaignTool] = useState<CampaignTool | null>(null);
   const campaignRequest = useRef(0);
   const ready = lib.ready && !gameOpen;
   const searchRef = useRef<HTMLInputElement>(null);
@@ -118,7 +120,7 @@ export function HotkeysView() {
   const scopeConflicts = useMemo(() => {
     if (race === "global") return lib.conflicts.filter((conflict) => conflict.scope === "全局");
     if (race === "parsed") {
-      return campaignEditor
+      return campaignEditor && !campaignEditor.loading && !campaignEditor.error
         ? campaignConflicts(campaignEditor.units, lib.overrides, campaignEditor.draft)
         : [];
     }
@@ -134,6 +136,8 @@ export function HotkeysView() {
       app.library.slots.flatMap((slot) =>
         slot.variants.map((variant) => ({
           value: slot.slug + "/" + variant.id,
+          slot: slot.slug,
+          variantId: variant.id,
           label: slot.display_name + " · " + variant.name,
         })),
       ),
@@ -174,6 +178,7 @@ export function HotkeysView() {
 
   function pickRace(next: RaceTab): void {
     cancelEdit();
+    setCampaignTool(null);
     setRace(next);
     const first = lib.units.find((item) => item.race === next);
     setSelectedId(first?.commands[0]?.id ?? null);
@@ -198,13 +203,15 @@ export function HotkeysView() {
   function changeProfile(action: () => void): void {
     if (!allowDiscard()) return;
     cancelEdit();
-    setCampaignEditor((current) => current ? { ...current, draft: {} } : null);
+    setCampaignTool(null);
+    setCampaignEditor((current) => current ? { ...current, draft: {}, priorDraft: undefined } : null);
     action();
   }
 
   function pickCampaign(key: string): void {
     if (key === campaignEditor?.key || !allowDiscard()) return;
     cancelEdit();
+    setCampaignTool(null);
     campaignRequest.current++;
     if (key) setRace("parsed");
     setCampaignKey(key);
@@ -230,10 +237,10 @@ export function HotkeysView() {
     void loadCampaignUnits(editor);
   }
 
-  async function loadCampaignUnits(editor: CampaignTab): Promise<void> {
+  async function loadCampaignUnits(editor: CampaignTab, mode?: "refresh"): Promise<void> {
     const request = ++campaignRequest.current;
     try {
-      const units = await api.listCampaignUnits(editor.slot, editor.variantId);
+      const units = await api.listCampaignUnits(editor.slot, editor.variantId, mode);
       if (request !== campaignRequest.current) return;
       setCampaignEditor((current) =>
         current?.key === editor.key ? { ...current, units, loading: false, error: null } : current,
@@ -248,6 +255,17 @@ export function HotkeysView() {
     }
   }
 
+  function refreshPage(): void {
+    changeProfile(() => {
+      void lib.refresh();
+      if (race === "parsed" && campaignEditor) {
+        const editor = { ...campaignEditor, draft: {}, priorDraft: undefined, loading: true, error: null };
+        setCampaignEditor(editor);
+        void loadCampaignUnits(editor, "refresh");
+      }
+    });
+  }
+
   function retryCampaign(): void {
     if (!campaignEditor) return;
     const editor = { ...campaignEditor, loading: true, error: null };
@@ -259,8 +277,28 @@ export function HotkeysView() {
     if (!ready) return;
     setCampaignEditor((current) =>
       current && current.key === campaignEditor?.key
-        ? { ...current, draft: { ...current.draft, [id]: combo } } : current,
+        ? { ...current, draft: { ...current.draft, [id]: combo }, priorDraft: undefined } : current,
     );
+  }
+
+  function applyCampaignPlan(draft?: CampaignTab["draft"]): void {
+    if (!ready || !campaignEditor) return;
+    setCampaignEditor((current) => current && current === campaignEditor
+      ? { ...current, draft: draft ?? current.priorDraft ?? current.draft,
+          priorDraft: draft ? current.draft : undefined }
+      : current);
+    setCampaignTool(null);
+  }
+
+  const profileLabel = [lib.active?.account, lib.active?.name].filter(Boolean).join(" · ");
+  async function restoreCampaignProfile(): Promise<void> {
+    if (!ready || !campaignEditor || !lib.active ||
+        campaignChanges(campaignEditor.units, campaignEditor.draft, lib.overrides).length) return;
+    if (!window.confirm("将恢复「" + profileLabel + "」上次保存前的整份热键档，包含全局按键和其他战役的设置。"
+      + "\n恢复前会备份当前档案。确定继续？")) return;
+    if (!await lib.restore()) return;
+    setCampaignEditor((current) => current === campaignEditor ? { ...current, draft: {}, priorDraft: undefined } : current);
+    app.notify("success", "已恢复上次保存前的热键档");
   }
 
   async function saveCampaignTab(): Promise<boolean> {
@@ -280,7 +318,7 @@ export function HotkeysView() {
     }
     if (!await lib.writeChanges(changes)) return false;
     setCampaignEditor((current) =>
-      current === editor ? { ...current, draft: {} } : current,
+      current === editor ? { ...current, draft: {}, priorDraft: undefined } : current,
     );
     app.notify("success", "已写回游戏热键档");
     return true;
@@ -328,16 +366,16 @@ export function HotkeysView() {
   useHotkeys(
     "f2",
     () => {
-      if (ready && selectedCommand && !editingId) beginPrimaryEdit(selectedCommand.id);
+      if (race !== "parsed" && ready && selectedCommand && !editingId) beginPrimaryEdit(selectedCommand.id);
     },
     { preventDefault: true },
-    [selectedCommand, editingId, ready, lib.active?.path],
+    [selectedCommand, editingId, ready, lib.active?.path, race],
   );
 
   return (
     <div className="page hotkeys">
       <HotkeysHeader
-        onRefresh={() => changeProfile(() => void lib.refresh())}
+        onRefresh={refreshPage}
         onGame={() => changeProfile(() => setGameOpen(true))}
         loading={lib.loading}
         saving={lib.saving}
@@ -380,11 +418,12 @@ export function HotkeysView() {
         race={race}
         keyword={keyword}
         edited={lib.edited}
-        conflicts={race === "parsed" && (lib.loading || !campaignEditor?.units.length)
+        conflicts={race === "parsed" && (lib.loading || !campaignEditor?.units.length || campaignEditor.loading || campaignEditor.error)
           ? null : scopeConflicts.length}
         showSearch={race !== "global" && race !== "quickcast" && race !== "parsed"}
         searchRef={searchRef}
         onRace={pickRace}
+        onCampaignConflicts={() => setCampaignTool("conflicts")}
         onKeyword={(value) => { if (editingId) cancelEdit(); setKeyword(value); }}
       />
 
@@ -455,9 +494,15 @@ export function HotkeysView() {
             <CampaignTabView
               key={campaignEditor.key}
               tab={campaignEditor}
+              campaigns={campaigns}
               conflicts={scopeConflicts}
               ready={ready}
               profilePath={lib.active?.path}
+              profileLabel={profileLabel}
+              tool={campaignTool}
+              onTool={setCampaignTool}
+              onPlan={applyCampaignPlan}
+              onRestore={restoreCampaignProfile}
               onDraft={updateCampaignDraft}
               onSave={saveCampaignTab}
               onRetry={retryCampaign}

@@ -6,6 +6,7 @@ import { errorText } from "../../api/errors";
 import type { Preview, SlotView } from "../../api/types";
 import type { Notify } from "./useNotify";
 import { usePermissionGate } from "./usePermission";
+import { campaignPreloader } from "./campaignPreloader";
 
 /** 待确认的启用：预演已经算好，等用户点头。 */
 export interface PendingActivation {
@@ -88,7 +89,12 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
   const { notify, busy, setLoading } = options;
   /** 提权闸门：写盘动作统一从它过（它负责弹权限说明与提权重放）。 */
   const permission = usePermissionGate();
-  const [slots, setSlots] = useState<SlotView[]>([]);
+  const [slots, storeSlots] = useState<SlotView[]>([]);
+  const [preload] = useState(() => campaignPreloader(api.listCampaignUnits));
+  const setSlots = useCallback((next: SlotView[]) => {
+    storeSlots(next);
+    preload(next);
+  }, [preload]);
   const [droppedPackages, setDroppedPackages] = useState<string[]>([]);
   const [pendingActivation, setPendingActivation] = useState<PendingActivation | null>(null);
   const [pendingConflict, setPendingConflict] = useState<PendingConflict | null>(null);
@@ -102,7 +108,7 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
     } finally {
       setLoading(false);
     }
-  }, [notify, setLoading]);
+  }, [notify, setLoading, setSlots]);
 
   const activate = useCallback(
     (slot: string, variantId: string | null) =>

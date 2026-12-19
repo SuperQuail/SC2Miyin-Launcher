@@ -26,6 +26,46 @@ fn load(path: &Path) -> Vec<Entry> {
 }
 
 #[test]
+fn restore_is_profile_specific_and_reversible_byte_for_byte() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let backups = root.join("backup");
+    let a = profile(root, "11", "Q,E");
+    let b = profile(root, "22", "T,Y");
+    let original = fs::read(&a).unwrap();
+    let snapshot = load(&a);
+    let (next, _) = hotkeys::update(root, &a, &snapshot, &[change("T,Y")], &backups).unwrap();
+    let saved = fs::read(&a).unwrap();
+    assert_eq!(saved, fs::read(&b).unwrap());
+    assert!(hotkeys::restore_last(root, &b, &next, &backups).is_err());
+    assert!(hotkeys::restore_last(root, &a, &snapshot, &backups).is_err());
+    let restored = hotkeys::restore_last(root, &a, &next, &backups).unwrap();
+    assert_eq!(restored, snapshot);
+    assert_eq!(fs::read(&a).unwrap(), original);
+    assert_eq!(fs::read(&b).unwrap(), saved);
+    hotkeys::restore_last(root, &a, &restored, &backups).unwrap();
+    assert_eq!(fs::read(&a).unwrap(), saved);
+}
+
+#[test]
+fn restore_rejects_altered_backup_and_edits_outside_the_entry_list() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let backups = root.join("backup");
+    let a = profile(root, "11", "Q,E");
+    let (next, backup) = hotkeys::update(root, &a, &load(&a), &[change("X")], &backups).unwrap();
+    let text = fs::read_to_string(&a).unwrap();
+    let external = format!("{text}; changed\r\n");
+    fs::write(&a, &external).unwrap();
+    assert!(hotkeys::restore_last(root, &a, &next, &backups).is_err());
+    assert_eq!(fs::read_to_string(&a).unwrap(), external);
+    fs::write(&a, &text).unwrap();
+    fs::write(backup, "garbage").unwrap();
+    assert!(hotkeys::restore_last(root, &a, &next, &backups).is_err());
+    assert_eq!(fs::read_to_string(&a).unwrap(), text);
+}
+
+#[test]
 fn refuses_wrong_account_or_stale_snapshot_without_creating_backup() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

@@ -28,6 +28,10 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 
 const EXTENSION: &str = "SC2Hotkeys";
+static WRITING: Mutex<()> = Mutex::new(());
+
+mod recovery;
+pub use recovery::restore_last;
 
 /// 一个热键档文件。`path` 以字符串给前端（Tauri 的 IPC 契约）。
 #[derive(Debug, Clone, Serialize)]
@@ -365,7 +369,6 @@ pub fn update(
     changes: &[Entry],
     backup_root: &Path,
 ) -> Result<(Vec<Entry>, PathBuf)> {
-    static WRITING: Mutex<()> = Mutex::new(());
     let _guard = WRITING
         .lock()
         .map_err(|_| Error::Parse("热键档写入中断，请重试".into()))?;
@@ -402,7 +405,7 @@ pub fn update(
     }
     Ok((
         entries,
-        replace(path, &updated, backup_root, original.as_bytes())?,
+        recovery::save(path, &updated, backup_root, original.as_bytes())?,
     ))
 }
 

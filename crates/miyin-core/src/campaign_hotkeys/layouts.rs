@@ -4,7 +4,7 @@ use crate::error::{Error, Result};
 use quick_xml::{Reader, events::Event};
 use std::collections::BTreeMap;
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Layouts {
     active: Vec<CommandPosition>,
     menus: Vec<CommandPosition>,

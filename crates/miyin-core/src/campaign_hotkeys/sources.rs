@@ -1,6 +1,7 @@
 //! 已展开的目录和单文件地图 / 模组共用同一套来源排序与默认键解析。
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use walkdir::WalkDir;
 
@@ -17,7 +18,7 @@ const STRINGS: &[&str] = &["GameStrings.txt", "ObjectStrings.txt"];
 const UNIT_DATA: &str = "UnitData.xml";
 const BUTTON_DATA: &str = "ButtonData.xml";
 const MODE_SUFFIXES: [&str; 4] = ["_NRS", "_SC1", "_USD", "_USDL"];
-const MAX_TOTAL: usize = 128 << 20;
+pub(super) const MAX_TOTAL: usize = 128 << 20;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -71,7 +72,7 @@ fn kind(name: &str, keys_only: bool) -> Option<Kind> {
     }
 }
 
-fn priority(path: &Path) -> (u8, u8, String) {
+pub(super) fn priority(path: &Path) -> (u8, u8, String) {
     let text = path.to_string_lossy().to_ascii_lowercase();
     let locale = if text.contains("zhcn") {
         0
@@ -91,14 +92,38 @@ fn priority(path: &Path) -> (u8, u8, String) {
     (locale, 0, String::new())
 }
 
-pub(super) fn scan(root: &Path, keys_only: bool) -> Result<Vec<Source>> {
+pub(super) fn relevant(file: &Path) -> bool {
+    kind(filename(file), false).is_some() || is_archive(file)
+}
+
+fn is_archive(file: &Path) -> bool {
+    matches!(
+        file.extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str(),
+        "sc2map" | "sc2mod" | "sc2campaign"
+    )
+}
+
+pub(super) fn reserve(remaining: &AtomicUsize, len: usize) -> Result<()> {
+    remaining
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(len))
+        .map(|_| ())
+        .map_err(|_| Error::Parse("战役快捷键相关表过大".to_string()))
+}
+
+pub(super) fn read_file(
+    root: &Path,
+    relative: &Path,
+    keys_only: bool,
+    remaining: &AtomicUsize,
+) -> Result<(Vec<Source>, Option<String>)> {
     let mut result = Vec::new();
-    let mut remaining = MAX_TOTAL;
     let mut failure = None;
     let mut add = |path: PathBuf, kind, bytes: Vec<u8>| -> Result<()> {
-        remaining = remaining
-            .checked_sub(bytes.len())
-            .ok_or_else(|| Error::Parse("战役快捷键相关表过大".to_string()))?;
+        reserve(remaining, bytes.len())?;
         let text = match String::from_utf8(bytes) {
             Ok(text) => text,
             // 单位表可独立提供主动命令。缺少可选表时仍可用 ID 和玩家档案。
@@ -108,60 +133,65 @@ pub(super) fn scan(root: &Path, keys_only: bool) -> Result<Vec<Source>> {
         result.push(Source { path, kind, text });
         Ok(())
     };
-    for file in files(root) {
-        let relative = file.strip_prefix(root).unwrap_or(&file);
-        let name = filename(&file);
-        if let Some(kind) = kind(name, keys_only) {
-            if std::fs::metadata(&file)?.len() > MAX_MEMBER as u64 {
-                return Err(Error::Parse(format!("{} 文件过大", relative.display())));
-            }
-            add(relative.to_path_buf(), kind, std::fs::read(&file)?)?;
-            continue;
+    let file = root.join(relative);
+    let name = filename(&file);
+    if let Some(kind) = kind(name, keys_only) {
+        if std::fs::metadata(&file)?.len() > MAX_MEMBER as u64 {
+            return Err(Error::Parse(format!("{} 文件过大", relative.display())));
         }
-        if !matches!(
-            file.extension()
-                .and_then(|s| s.to_str())
-                .unwrap_or_default()
-                .to_ascii_lowercase()
-                .as_str(),
-            "sc2map" | "sc2mod" | "sc2campaign"
-        ) {
-            continue;
+        add(relative.to_path_buf(), kind, std::fs::read(&file)?)?;
+        return Ok((result, failure));
+    }
+    if !is_archive(&file) {
+        return Ok((result, failure));
+    }
+    let mut archive = match Archive::open(&file) {
+        Ok(archive) => archive,
+        Err(error) => {
+            failure.get_or_insert_with(|| format!("{}：{error}", relative.display()));
+            return Ok((result, failure));
         }
-        let mut archive = match Archive::open(&file) {
-            Ok(archive) => archive,
+    };
+    let mut read = |member: &str, kind| -> Result<()> {
+        let path = relative.join(member.replace('\\', "/"));
+        match archive.read(member) {
+            Ok(Some(data)) => add(path, kind, data)?,
+            Ok(None) => {}
             Err(error) => {
-                failure.get_or_insert_with(|| format!("{}：{error}", relative.display()));
-                continue;
+                failure.get_or_insert_with(|| format!("{}：{error}", path.display()));
             }
-        };
-        let mut read = |member: &str, kind| -> Result<()> {
-            let path = relative.join(member.replace('\\', "/"));
-            match archive.read(member) {
-                Ok(Some(data)) => add(path, kind, data)?,
-                Ok(None) => {}
-                Err(error) => {
-                    failure.get_or_insert_with(|| format!("{}：{error}", path.display()));
-                }
-            }
-            Ok(())
-        };
-        if !keys_only {
-            read(r"Base.SC2Data\GameData\UnitData.xml", Kind::Units)?;
-            read(r"Base.SC2Data\GameData\ButtonData.xml", Kind::Buttons)?;
         }
-        for locale in LOCALES {
-            let prefix = format!(r"{locale}.SC2Data\LocalizedData");
-            read(&format!(r"{prefix}\{HOTKEYS}"), Kind::Keys)?;
-            if !keys_only {
-                for name in STRINGS {
-                    read(&format!(r"{prefix}\{name}"), Kind::Strings)?;
-                }
+        Ok(())
+    };
+    if !keys_only {
+        read(r"Base.SC2Data\GameData\UnitData.xml", Kind::Units)?;
+        read(r"Base.SC2Data\GameData\ButtonData.xml", Kind::Buttons)?;
+    }
+    for locale in LOCALES {
+        let prefix = format!(r"{locale}.SC2Data\LocalizedData");
+        read(&format!(r"{prefix}\{HOTKEYS}"), Kind::Keys)?;
+        if !keys_only {
+            for name in STRINGS {
+                read(&format!(r"{prefix}\{name}"), Kind::Strings)?;
             }
         }
     }
+
+    Ok((result, failure))
+}
+
+fn scan_keys(root: &Path) -> Result<Vec<Source>> {
+    let mut result = Vec::new();
+    let mut failure = None;
+    let remaining = AtomicUsize::new(MAX_TOTAL);
+    for file in files(root) {
+        let relative = file.strip_prefix(root).unwrap_or(&file);
+        let (tables, issue) = read_file(root, relative, true, &remaining)?;
+        result.extend(tables);
+        failure = failure.or(issue);
+    }
     // 个别损坏的地图不应挡住整个战役。关键表全都读不到时给出出错的文件名。
-    let required = if keys_only { Kind::Keys } else { Kind::Units };
+    let required = Kind::Keys;
     if let Some(message) = failure
         && !result.iter().any(|s| s.kind == required)
     {
@@ -172,6 +202,10 @@ pub(super) fn scan(root: &Path, keys_only: bool) -> Result<Vec<Source>> {
 }
 
 impl Source {
+    pub(super) fn len(&self) -> usize {
+        self.text.len()
+    }
+
     pub(super) fn body(&self) -> &str {
         self.text.trim_start_matches('\u{feff}')
     }
@@ -208,5 +242,5 @@ pub(super) fn entries(sources: &[Source]) -> Vec<CampaignEntry> {
 }
 
 pub(crate) fn campaign_entries(root: &Path) -> Result<Vec<CampaignEntry>> {
-    Ok(entries(&scan(root, true)?))
+    Ok(entries(&scan_keys(root)?))
 }

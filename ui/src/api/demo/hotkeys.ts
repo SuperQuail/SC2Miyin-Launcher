@@ -11,6 +11,7 @@ const profiles: HotkeyProfileInfo[] = [
   },
 ];
 
+let previous: HotkeyEntry[] | undefined;
 let entries: HotkeyEntry[] = [
   { section: "hotkeys", id: "TargetChoose", value: "LeftMouseButton,E" },
   { section: "hotkeys", id: "HeroSelect0", value: "F3,BackMouseButton" },
@@ -68,6 +69,7 @@ export const hotkeysDemo = {
     if (JSON.stringify(entries) !== JSON.stringify(expected)) {
       throw new Error("热键档内容已变化，未写入。请刷新后重新编辑");
     }
+    previous = entries;
     entries = entries.map((entry) => {
       const change = changes.find(
         (item) => item.section === entry.section && item.id === entry.id,
@@ -85,7 +87,15 @@ export const hotkeysDemo = {
     await delay(150);
     return campaignEntries.map((entry) => ({ ...entry }));
   },
-  listCampaignUnits: async (): Promise<CampaignUnit[]> => {
+  restoreHotkeyProfile: async (path: string, expected: HotkeyEntry[]): Promise<HotkeyEntry[]> => {
+    if (!previous || profiles[0].path !== path || JSON.stringify(entries) !== JSON.stringify(expected)) {
+      throw new Error("此热键档没有可恢复的备份，或档案已变化");
+    }
+    [entries, previous] = [previous, entries];
+    return entries.map((entry) => ({ ...entry }));
+  },
+  listCampaignUnits: async (_slot: string, _id: string, mode?: "preload" | "refresh"): Promise<CampaignUnit[]> => {
+    if (mode === "preload") return [];
     await delay(180);
     return campaignUnits.map((unit) => ({
       ...unit,

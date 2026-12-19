@@ -1,6 +1,6 @@
 //! 战役单位的命令卡：把 `unitdata.xml` 里的按钮按单位归组，配上 `GameHotkeys.txt` 的默认键。
 //!
-//! 只读；写回仍走用户热键档。
+//! 战役文件只读。可选索引保存在启动器的缓存目录中，玩家热键档不参与索引。
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -11,9 +11,11 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 
 mod buttons;
+mod cache;
 mod layouts;
 mod mpq;
 pub(crate) mod sources;
+use cache::Table;
 use layouts::Units;
 use sources::{Kind, Source};
 
@@ -110,36 +112,56 @@ fn read_strings(sources: &[Source]) -> (HashMap<String, String>, HashMap<String,
     (units, buttons)
 }
 
-/// 解析战役里可编辑的命令卡按钮。主动命令缺少默认键时仍允许绑定。
+/// 解析战役中的可编辑命令，不产生缓存文件。
 pub fn campaign_units(root: &Path) -> Result<Vec<CampaignUnit>> {
-    if !root.is_dir() {
-        return Err(Error::Parse(format!("战役目录不存在：{}", root.display())));
-    }
-    let sources = sources::scan(root, false)?;
-    let entries = sources::entries(&sources);
-    let keys: HashMap<String, String> = entries
-        .into_iter()
-        .map(|entry| (entry.button, entry.key))
-        .collect();
-    let (unit_names, button_names) = read_strings(&sources);
-    let definitions = buttons::Buttons::read(&sources);
+    cache::load(root, None, false)
+}
+
+/// 缓存战役的命令卡及默认键。cache_dir 为启动器的数据缓存目录。
+pub fn campaign_units_cached(root: &Path, cache_dir: &Path) -> Result<Vec<CampaignUnit>> {
+    cache::load(root, Some(cache_dir), false)
+}
+
+/// 手动重新读取所有命令卡，用于替换包后文件大小和时间戳均未改变的情况。
+pub fn rebuild_campaign_units(root: &Path, cache_dir: &Path) -> Result<Vec<CampaignUnit>> {
+    cache::load(root, Some(cache_dir), true)
+}
+
+fn assemble(tables: impl Iterator<Item = Table>) -> Result<Vec<CampaignUnit>> {
+    let mut keys = HashMap::new();
+    let mut unit_names = HashMap::new();
+    let mut button_names = HashMap::new();
+    let mut definitions = buttons::Buttons::default();
     let mut grouped = Units::new();
     let mut failure = None;
-    for source in sources.iter().filter(|s| s.kind == Kind::Units) {
-        // 一个地图的 XML 损坏时，跳过整份表，不把解析到一半的命令混入其他模组。
-        let part = match layouts::parse(source.body(), &group_of(&source.path)) {
-            Ok(part) => part,
-            Err(error) => {
-                failure.get_or_insert(error);
-                continue;
+    for table in tables {
+        match table {
+            Table::Keys(rows) => {
+                for (id, key) in rows {
+                    keys.entry(id).or_insert(key);
+                }
             }
-        };
-        for (unit, (group, buttons)) in part {
-            let (_, dest) = grouped
-                .entry(unit)
-                .or_insert_with(|| (group, Default::default()));
-            for (button, layouts) in buttons {
-                dest.entry(button).or_default().merge(layouts);
+            Table::Names(units, buttons) => {
+                for (id, name) in units {
+                    unit_names.entry(id).or_insert(name);
+                }
+                for (id, name) in buttons {
+                    button_names.entry(id).or_insert(name);
+                }
+            }
+            Table::Buttons(rows) => definitions.extend(rows),
+            Table::Units(part) => {
+                for (unit, (group, buttons)) in part {
+                    let (_, dest) = grouped
+                        .entry(unit)
+                        .or_insert_with(|| (group, Default::default()));
+                    for (button, layouts) in buttons {
+                        dest.entry(button).or_default().merge(layouts);
+                    }
+                }
+            }
+            Table::Invalid(message) => {
+                failure.get_or_insert(Error::Parse(message));
             }
         }
     }

@@ -17,9 +17,9 @@ describe("战役库与投稿提醒", () => {
   });
 
   it("各版本有独立介绍，实况与资源是两条分别核对的链接", () => {
-    expect(catalog).toHaveLength(260);
-    expect(catalog.filter(x => x.videoUrl)).toHaveLength(208);
-    expect(new Set(catalog.map(x => x.videoUrl).filter(Boolean)).size).toBe(190);
+    expect(catalog).toHaveLength(269);
+    expect(catalog.filter(x => x.videoUrl)).toHaveLength(217);
+    expect(new Set(catalog.map(x => x.videoUrl).filter(Boolean)).size).toBe(199);
     expect(new Set(catalog.map(x => x.id)).size).toBe(catalog.length);
     expect(new Set(catalog.map(x => x.description)).size).toBe(catalog.length);
     for (const x of catalog) {
@@ -43,6 +43,39 @@ describe("战役库与投稿提醒", () => {
           .toContain(page.hostname);
       }
     }
+  });
+
+  it("Synergy 的四部换族战役各有两版，可按群文件名、别名或作者和系列搜索", () => {
+    const swaps = catalog.filter(x => x.series === "换族" && x.author === "Synergy" && x.category <= 4);
+    expect(groupEntries(swaps).map(([, items]) => items.map(x => x.name))).toEqual([
+      ["自由之翼虫族版", "自由之翼神族版"],
+      ["虫群之心人族版", "虫群之心神族版"],
+      ["虚空之遗人族版", "虚空之遗虫族版"],
+      ["诺娃的隐秘行动虫族版", "诺娃的隐秘行动神族版"],
+    ]);
+    for (const term of ["Synergy换族战役", "Synergy 的换族", "换族战役"]) {
+      expect(searchLibrary(term), term).toEqual(expect.arrayContaining(swaps));
+    }
+    expect(searchLibrary("Synergy自由之翼换族虫族版")[0]?.id).toBe(5007);
+    expect(searchLibrary("虫心星灵版")[0]?.id).toBe(5010);
+    expect(searchLibrary("虚遗人族版")[0]?.id).toBe(5011);
+    expect(searchLibrary("Kerrigan Covert Ops")[0]?.id).toBe(5013);
+    expect(searchLibrary("诺瓦神族版")[0]?.id).toBe(5014);
+    expect(searchLibrary("凯瑞甘的不隐秘行动")[0]?.id).toBe(5013);
+    expect(searchLibrary("达拉姆的隐秘集结行动")[0]?.id).toBe(5014);
+    for (const entry of swaps) {
+      expect(searchLibrary(entry.name.replace("诺娃的", "") + ".txt")[0]?.id).toBe(entry.id);
+      expect(entry.note).toMatch(/手动安装.*Maps.*Mods.*Launcher.*CCM/);
+    }
+    const slay = searchLibrary("杀戮际霸1.3.8.docx")[0];
+    expect(slay).toMatchObject({ author: "Lammy", category: 6, series: "肉鸽" });
+    expect(slay.note).toContain("独立启动器");
+    expect(slay.videoUrl).toContain("BV1kQ1ezvESt");
+    const links = [...swaps, slay].map(entry => entry.shareUrl);
+    expect(new Set(links).size).toBe(9);
+    const videos = [...swaps, slay].map(entry => entry.videoUrl).filter(Boolean);
+    expect(new Set(videos).size).toBe(9);
+    for (const link of links) expect(link).toMatch(/^https:\/\/pan\.quark\.cn\/s\/[a-f0-9]{12}$/);
   });
 
   it("按作品名或下载文件名找到对应版本，夸克主链接不沿用旧网盘的提取码", () => {

@@ -1,10 +1,10 @@
 //! 按钮定义中的默认键引用、玩家档案别名和切换组是三种不同的字段。
-use super::{Kind, Source, attr, raw_attr};
+use super::{attr, raw_attr};
 use quick_xml::{Reader, events::Event};
 use std::collections::HashMap;
 
-#[derive(Default)]
-struct Button {
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub(super) struct Button {
     parent: Option<String>,
     hotkey: Option<String>,
     alias: Option<String>,
@@ -22,7 +22,7 @@ impl Button {
     }
 }
 
-fn parse(text: &str) -> Option<Vec<(String, Button)>> {
+pub(super) fn parse(text: &str) -> Option<Vec<(String, Button)>> {
     let mut reader = Reader::from_str(text);
     reader.config_mut().expand_empty_elements = true;
     let mut buttons = Vec::new();
@@ -77,16 +77,10 @@ pub(super) struct Binding {
 }
 
 impl Buttons {
-    pub fn read(sources: &[Source]) -> Self {
-        let mut buttons = Self::default();
-        for source in sources.iter().filter(|s| s.kind == Kind::Buttons) {
-            if let Some(rows) = parse(source.body()) {
-                for (id, rule) in rows {
-                    buttons.0.entry(id).or_default().inherit(rule);
-                }
-            }
+    pub fn extend(&mut self, rows: Vec<(String, Button)>) {
+        for (id, rule) in rows {
+            self.0.entry(id).or_default().inherit(rule);
         }
-        buttons
     }
 
     pub fn contains(&self, face: &str) -> bool {

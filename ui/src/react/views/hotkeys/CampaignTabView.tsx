@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { CampaignUnit } from "../../../api/types";
 import { Button } from "../../ui";
+import { CampaignTools, type CampaignTool } from "./CampaignTools";
 import { KeyCaps } from "./KeyCaps";
 import { Recorder } from "./Recorder";
 import { binding, campaignChanges, commandId, overrideValue } from "./campaignBindings";
 import { type Conflict, joinCombos, primaryCombo, replaceCombo, splitCombos } from "./format";
 import { useKeyCapture } from "./useKeyCapture";
+import type { CampaignChoice } from "./useRelatedCampaigns";
 import { glyphFor, iconForText } from "./commandArt";
 import { translateUnitName } from "./data";
 import "./campaign-tab.css";
@@ -21,6 +23,7 @@ export interface CampaignTab {
   error: string | null;
   /** 未保存的键，按实际热键档条目区分。 */
   draft: Record<string, string>;
+  priorDraft?: Record<string, string>;
 }
 
 type EditTarget = { profilePath?: string; unitId: string; button: string; mode: "replace" | "append"; index?: number };
@@ -28,6 +31,7 @@ type EditTarget = { profilePath?: string; unitId: string; button: string; mode: 
 /** 一个战役选项卡：单位列表 / 中间命令编辑器 / 右侧命令卡。 */
 export function CampaignTabView({
   tab,
+  campaigns,
   conflicts,
   onDraft,
   onSave,
@@ -37,8 +41,14 @@ export function CampaignTabView({
   overrides,
   ready,
   profilePath,
+  profileLabel,
+  tool,
+  onTool,
+  onPlan,
+  onRestore,
 }: {
   tab: CampaignTab;
+  campaigns: CampaignChoice[];
   conflicts: Conflict[];
   onDraft: (id: string, combo: string) => void;
   onSave: () => Promise<boolean>;
@@ -48,7 +58,13 @@ export function CampaignTabView({
   overrides: Record<string, string>;
   ready: boolean;
   profilePath?: string;
+  profileLabel: string;
+  tool: CampaignTool | null;
+  onTool: (tool: CampaignTool | null) => void;
+  onPlan: (draft?: CampaignTab["draft"]) => void;
+  onRestore: () => Promise<void>;
 }) {
+  const root = useRef<HTMLDivElement>(null);
   const [unitId, setUnitId] = useState(() => tab.units[0]?.id ?? "");
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("全部");
@@ -109,8 +125,20 @@ export function CampaignTabView({
   }
 
   useEffect(() => {
-    if (editing && (!ready || editing.profilePath !== profilePath)) cancelEdit();
-  }, [editing, ready, profilePath]);
+    if (editing && (tool || !ready || editing.profilePath !== profilePath)) cancelEdit();
+  }, [editing, ready, profilePath, tool]);
+
+  function locate(id: string, button: string): void {
+    setGroup("全部");
+    setQuery("");
+    setUnitId(id);
+    selectCommand(button);
+    onTool(null);
+    requestAnimationFrame(() => {
+      root.current?.querySelector(".ct__unit--on")?.scrollIntoView({ block: "nearest" });
+      root.current?.querySelector<HTMLButtonElement>(".ct__cell--on, .ct__cards-tab--on")?.focus();
+    });
+  }
 
   function selectCommand(button: string): void {
     if (editing) cancelEdit();
@@ -148,7 +176,8 @@ export function CampaignTabView({
   }
 
   return (
-    <div className="ct">
+    <>
+    <div className="ct" ref={root}>
       <div className="ct__head">
         <div className="ct__title-group">
           <h2 className="ct__title">{tab.label}</h2>
@@ -171,6 +200,30 @@ export function CampaignTabView({
           保存{dirty > 0 ? "（" + dirty + "）" : ""}
         </Button>
       </div>
+
+      {!tab.loading && !tab.error && tab.units.length > 0 && (
+        <div className="ct__tools">
+          <Button variant="outline" disabled={!conflicts.length} onClick={() => onTool("conflicts")}>
+            查看冲突{conflicts.length ? "（" + conflicts.length + "）" : ""}
+          </Button>
+          <Button variant="tonal" disabled={!ready || !!editing || !conflicts.length} onClick={() => onTool("smart")}>
+            智能解决
+          </Button>
+          <Button variant="outline" disabled={!ready || !!editing} onClick={() => onTool("grid")}>
+            网格键位
+          </Button>
+          {tab.priorDraft && (
+            <Button disabled={!ready || !!editing} onClick={() => onPlan()}>撤销批量修改</Button>
+          )}
+          <Button
+            disabled={!ready || !!editing || dirty > 0}
+            title={dirty ? "请先保存或撤销草稿" : "恢复该账号上次在弥音保存前的整份热键档"}
+            onClick={() => void onRestore()}
+          >
+            恢复上次保存
+          </Button>
+        </div>
+      )}
 
       {editing ? (
         <Recorder
@@ -385,5 +438,21 @@ export function CampaignTabView({
         </div>
       )}
     </div>
+    {tool && !tab.loading && !tab.error && (
+      <CampaignTools
+        key={tool + JSON.stringify(campaigns.map((c) => c.value))}
+        tool={tool}
+        tab={tab}
+        campaigns={campaigns}
+        conflicts={conflicts}
+        overrides={overrides}
+        ready={ready}
+        profileLabel={profileLabel}
+        onTool={onTool}
+        onPlan={onPlan}
+        onLocate={locate}
+      />
+    )}
+    </>
   );
 }

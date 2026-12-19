@@ -247,10 +247,12 @@ const desktop: LauncherApi = {
   readHotkeyProfile: (path) => invoke<HotkeyEntry[]>("read_hotkey_profile", { path }),
   updateHotkeyProfile: (path, changes, expected) =>
     invoke<HotkeyEntry[]>("update_hotkey_profile", { path, changes, expected }),
+  restoreHotkeyProfile: (path, expected) =>
+    invoke<HotkeyEntry[]>("restore_hotkey_profile", { path, expected }),
   listCampaignHotkeys: (slot, variantId) =>
     invoke<CampaignHotkeyEntry[]>("list_campaign_hotkeys", { slot, variantId }),
-  listCampaignUnits: (slot, variantId) =>
-    invoke<CampaignUnit[]>("list_campaign_units", { slot, variantId }),
+  listCampaignUnits: (slot, variantId, mode) =>
+    invoke<CampaignUnit[]>("list_campaign_units", { slot, variantId, mode }),
   updateCampaignHotkeys: (slot, variantId, changes) =>
     invoke<CampaignHotkeyEntry[]>("update_campaign_hotkeys", { slot, variantId, changes }),
 

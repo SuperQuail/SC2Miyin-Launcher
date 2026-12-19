@@ -564,6 +564,7 @@ pub fn run() {
             hotkeys::list_hotkey_profiles,
             hotkeys::read_hotkey_profile,
             hotkeys::update_hotkey_profile,
+            hotkeys::restore_hotkey_profile,
             hotkeys::list_campaign_hotkeys,
             hotkeys::list_campaign_units,
             hotkeys::update_campaign_hotkeys,

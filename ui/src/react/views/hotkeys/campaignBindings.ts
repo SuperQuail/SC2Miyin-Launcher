@@ -7,11 +7,14 @@ type Values = Record<string, string>;
 export const commandId = (unit: string, command: CampaignUnitCommand) =>
   command.binding_id ?? command.button + "/" + unit;
 
+export function bindingIds(unit: string, command: CampaignUnitCommand) {
+  return [commandId(unit, command), command.button + "/" + unit, command.button];
+}
+
 export function overrideValue(unit: string, command: CampaignUnitCommand, overrides: Values, draft?: Values) {
-  const id = commandId(unit, command);
-  if (draft && Object.hasOwn(draft, id)) return draft[id];
   // 保留旧版本按原按钮名写入的记录，显式空值不可回退到默认键。
-  for (const key of [id, command.button + "/" + unit, command.button]) {
+  for (const key of bindingIds(unit, command)) {
+    if (draft && Object.hasOwn(draft, key)) return draft[key];
     if (Object.hasOwn(overrides, key)) return overrides[key];
   }
   return undefined;
@@ -45,20 +48,20 @@ function positions(command: CampaignUnitCommand) {
   return command.positions?.length ? command.positions : [{ card: "0", slot: command.slot }];
 }
 
-/** 同一单位单独比较。同格的替代按钮、同一绑定以及同组的切换命令不互报。 */
+/** 同格的替代按钮、同一绑定以及同组的切换命令不互报。 */
+export function canConflict(unit: string, a: CampaignUnitCommand, b: CampaignUnitCommand) {
+  if (commandId(unit, a) === commandId(unit, b)) return false;
+  if (a.hotkey_set && a.hotkey_set === b.hotkey_set) return false;
+  return positions(a).some((p) => positions(b).some((q) => p.card === q.card && p.slot !== q.slot));
+}
+
 export function campaignConflicts(units: CampaignUnit[], overrides: Values, draft?: Values): Conflict[] {
   return units.flatMap((unit) => {
     const byButton = new Map(unit.commands.map((c) => [c.button, c]));
     const commands = unit.commands.map((c) => ({
       id: c.button, name: c.name, hotkey: binding(unit.id, c, overrides, draft),
     }));
-    return findConflicts(unit.id, commands, (left, right) => {
-      const a = byButton.get(left)!;
-      const b = byButton.get(right)!;
-      if (commandId(unit.id, a) === commandId(unit.id, b)) return false;
-      if (a.hotkey_set && a.hotkey_set === b.hotkey_set) return false;
-      return positions(a).some((p) => positions(b).some((q) => p.card === q.card && p.slot !== q.slot));
-    });
+    return findConflicts(unit.id, commands, (a, b) => canConflict(unit.id, byButton.get(a)!, byButton.get(b)!));
   });
 }
 

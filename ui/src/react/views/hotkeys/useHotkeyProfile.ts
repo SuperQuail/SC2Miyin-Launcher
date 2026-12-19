@@ -69,12 +69,15 @@ export function useHotkeyProfile(notify: Notify, autoSelect: boolean) {
     };
   }, [load]);
 
-  async function writeChanges(changes: HotkeyEntry[]): Promise<boolean> {
-    if (!loaded || current.current !== loaded || writing.current || !changes.length) return false;
+  async function write(changes: HotkeyEntry[] | "restore"): Promise<boolean> {
+    if (!loaded || current.current !== loaded || writing.current ||
+        (changes !== "restore" && !changes.length)) return false;
     writing.current = true;
     setSaving(true);
     try {
-      const entries = await api.updateHotkeyProfile(loaded.profile.path, changes, loaded.entries);
+      const entries = changes === "restore"
+        ? await api.restoreHotkeyProfile(loaded.profile.path, loaded.entries)
+        : await api.updateHotkeyProfile(loaded.profile.path, changes, loaded.entries);
       if (current.current !== loaded) return false;
       current.current = { profile: loaded.profile, entries };
       setLoaded(current.current);
@@ -98,6 +101,7 @@ export function useHotkeyProfile(notify: Notify, autoSelect: boolean) {
       const profile = profiles.find((item) => item.path === path);
       if (profile) void load(profile);
     },
-    writeChanges,
+    writeChanges: (changes: HotkeyEntry[]) => write(changes),
+    restore: () => write("restore"),
   };
 }

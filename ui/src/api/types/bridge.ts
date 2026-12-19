@@ -347,10 +347,12 @@ export interface LauncherApi {
   readHotkeyProfile(path: string): Promise<HotkeyEntry[]>;
   /** 只改点名的条目；写前备份。 */
   updateHotkeyProfile(path: string, changes: HotkeyEntry[], expected: HotkeyEntry[]): Promise<HotkeyEntry[]>;
+  /** 只恢复同账号同档案最后一次保存前的备份。 */
+  restoreHotkeyProfile(path: string, expected: HotkeyEntry[]): Promise<HotkeyEntry[]>;
   /** 解析某个已安装战役自带的默认热键。 */
   listCampaignHotkeys(slot: string, variantId: string): Promise<CampaignHotkeyEntry[]>;
   /** 按单位归组解析战役命令卡与默认键。 */
-  listCampaignUnits(slot: string, variantId: string): Promise<CampaignUnit[]>;
+  listCampaignUnits(slot: string, variantId: string, mode?: "preload" | "refresh"): Promise<CampaignUnit[]>;
   /** 修改战役默认热键；写前备份。 */
   updateCampaignHotkeys(
     slot: string,
