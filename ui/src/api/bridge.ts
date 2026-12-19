@@ -10,6 +10,8 @@ import { listen } from "@tauri-apps/api/event";
 
 import { delay, demo, demoActivationConflicts } from "./demo";
 import type {
+  AuthorNote,
+  GameCommands,
   BoundPatch,
   CompanionLaunch,
   CompanionRunning,
@@ -104,6 +106,9 @@ const desktop: LauncherApi = {
   activateVariant: (slot, variantId) =>
     invoke<string[]>("activate_variant", { slot, variantId }),
   deactivateAll: () => invoke<string[]>("deactivate_all_campaigns"),
+  listVariantVersions: (slot, variantId) => invoke("list_variant_versions", { slot, variantId }),
+  previewVariantVersion: (slot, variantId, path, targetVersion) => invoke("preview_variant_version", { slot, variantId, path, targetVersion }),
+  manageVariantVersion: (request) => invoke("manage_variant_version", { ...request }),
   deleteVariant: (slot, variantId) => invoke<string[]>("delete_variant", { slot, variantId }),
   launchGame: (slot) => invoke<void>("launch_game", { slot: slot ?? null }),
   revealPath: (path) => invoke<void>("reveal_path", { path }),
@@ -137,8 +142,8 @@ const desktop: LauncherApi = {
     invoke<BoundPatch[]>("list_bindings", { slot, variant }),
   listAvailablePatches: (slot, variant) =>
     invoke<BoundPatch[]>("list_available_patches", { slot, variant }),
-  importPatch: (path, password) =>
-    invoke<Patch>("import_patch", { path, password: password ?? null }),
+  importPatch: (path, password, slot, variant, name) =>
+    invoke<Patch>("import_patch", { path, password, slot, variant, name: name ?? null }),
   inspectIncrementalPatch: (path) => invoke("inspect_incremental_patch", { path }),
   previewIncrementalPatch: (path, slot, variantId, targetVersion) =>
     invoke("preview_incremental_patch", { path, slot, variantId, targetVersion }),
@@ -212,6 +217,10 @@ const desktop: LauncherApi = {
       path,
       password: password ?? null,
     }),
+  variantAuthorNotes: (slot, variantId) =>
+    invoke<AuthorNote[]>("variant_author_notes", { slot, variantId }),
+  variantGameCommands: (slot, variantId, refresh) =>
+    invoke<GameCommands>("variant_game_commands", { slot, variantId, refresh }),
   variantDoc: (slot, variantId) => invoke<DocInfo | null>("variant_doc", { slot, variantId }),
   listLibraryMods: () => invoke<LibraryMod[]>("list_library_mods"),
   listGameMods: () => invoke<GameModEntry[]>("list_game_mods"),

@@ -5,17 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Variant } from "../../../api/types";
 
-/**
- * 自制战役信息条上的「更新战役包」接线。
- *
- * 链路是 native 选择框 → 确认框 → 写库，任何一段没接上都会变成假按钮；
- * 类型和编译都看不出来，只能挂载之后真点。
- */
-
-const pickPackage = vi.fn<() => Promise<string | null>>();
-const updateVariantFromPackage = vi.fn<
-  (_slot: string, _variantId: string | null, _path: string) => Promise<unknown>
->();
+/** 统一管理入口不能再绕过版本历史直接覆盖自制战役。 */
+const manage = vi.fn();
 const refresh = vi.fn();
 const notify = vi.fn();
 
@@ -26,9 +17,6 @@ vi.mock("../../../api/bridge", () => ({
     mainMapChoice: async () => ({ path: null, automatic: false, warning: null }),
     variantDoc: async () => null,
     variantCover: async () => null,
-    pickPackage: () => pickPackage(),
-    updateVariantFromPackage: (slot: string, variantId: string | null, path: string) =>
-      updateVariantFromPackage(slot, variantId, path),
   },
 }));
 vi.mock("../../state/usePermission", () => ({
@@ -67,9 +55,7 @@ afterEach(async () => {
 });
 
 beforeEach(() => {
-  pickPackage.mockReset();
-  updateVariantFromPackage.mockReset();
-  updateVariantFromPackage.mockResolvedValue({ variant, addedMods: [], warnings: [] });
+  manage.mockReset();
   refresh.mockReset();
   notify.mockReset();
 });
@@ -89,6 +75,7 @@ async function mountPanel(): Promise<HTMLElement> {
         notify,
         showMenu: () => undefined,
         onOpenDoc: () => undefined,
+        onManage: manage,
       }),
     );
   });
@@ -114,41 +101,12 @@ async function click(target: Element | undefined): Promise<void> {
   });
 }
 
-it("选包 → 确认 → 用正确的参数更新，并刷新、提示", async () => {
-  pickPackage.mockResolvedValue("D:\\pkg\\kill.zip");
+it("点击管理此 Mod 进入统一管理页，保留当前游戏内容", async () => {
   const panel = await mountPanel();
-
-  await click(buttonByText(panel, "更新战役包"));
-  expect(pickPackage).toHaveBeenCalledTimes(1);
-  expect(document.body.textContent).toContain("覆盖当前版本的文件");
-  expect(document.body.textContent).toContain(".miyin-data");
-
-  await click(buttonByText(document.body, "覆盖更新"));
-
-  expect(updateVariantFromPackage).toHaveBeenCalledWith("custom", "kill", "D:\\pkg\\kill.zip");
-  expect(refresh).toHaveBeenCalledTimes(1);
-  expect(notify).toHaveBeenCalledWith("success", "已更新「杀戮际霸」");
-});
-
-it("取消选包不弹确认框，也不报错", async () => {
-  pickPackage.mockResolvedValue(null);
-  const panel = await mountPanel();
-
-  await click(buttonByText(panel, "更新战役包"));
-
-  expect(document.querySelector(".sheet")).toBeNull();
-  expect(updateVariantFromPackage).not.toHaveBeenCalled();
-  expect(notify).not.toHaveBeenCalled();
-});
-
-it("更新失败只提示错误，不抛异常", async () => {
-  pickPackage.mockResolvedValue("D:\\pkg\\locked.zip");
-  updateVariantFromPackage.mockRejectedValue(new Error("压缩包需要密码"));
-  const panel = await mountPanel();
-
-  await click(buttonByText(panel, "更新战役包"));
-  await click(buttonByText(document.body, "覆盖更新"));
-
-  expect(notify).toHaveBeenCalledWith("error", expect.stringContaining("压缩包需要密码"));
+  expect(buttonByText(panel, "更新战役包")).toBeUndefined();
+  expect(buttonByText(panel, "回退版本")).toBeUndefined();
+  await click(buttonByText(panel, "管理此 Mod"));
+  expect(manage).toHaveBeenCalledOnce();
   expect(refresh).not.toHaveBeenCalled();
+  expect(notify).not.toHaveBeenCalled();
 });

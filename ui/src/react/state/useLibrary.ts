@@ -13,6 +13,7 @@ export interface PendingActivation {
   slot: string;
   variantId: string;
   preview: Preview;
+  playAfter?: boolean;
 }
 
 /**
@@ -24,6 +25,7 @@ export interface PendingConflict {
   slot: string;
   variantId: string;
   conflicts: ActivationConflict[];
+  playAfter?: boolean;
 }
 
 export interface LibraryOptions {
@@ -46,7 +48,7 @@ export interface LibraryApi {
   /** 待裁决的冲突（会覆盖别的已启用战役）；null = 没有冲突要问。 */
   pendingConflict: PendingConflict | null;
   /** 请求启用 —— **先查冲突、再算预演**，两道都过了才写盘。返回是否已经切好。 */
-  requestActivation: (slot: string, variantId: string | null) => Promise<boolean>;
+  requestActivation: (slot: string, variantId: string | null, playAfter?: boolean) => Promise<boolean>;
   /** 用户在预演里点了「继续」。 */
   confirmActivation: () => Promise<boolean>;
   cancelActivation: () => void;
@@ -110,8 +112,17 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
     }
   }, [notify, setLoading, setSlots]);
 
+  const launch = useCallback(async (slot?: string) => {
+    try {
+      await api.launchGame(slot);
+      notify("success", "正在启动暴雪战网…");
+    } catch (error) {
+      notify("error", errorText(error));
+    }
+  }, [notify]);
+
   const activate = useCallback(
-    (slot: string, variantId: string | null) =>
+    (slot: string, variantId: string | null, playAfter = false) =>
       busy(async () => {
         try {
           const warnings = await permission.run(
@@ -127,13 +138,14 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
           } else {
             notify("success", "已启用「" + variantId + "」");
           }
+          if (playAfter) await launch(slot);
           return true;
         } catch (error) {
           notify("error", errorText(error));
           return false;
         }
       }),
-    [busy, notify, permission, refresh],
+    [busy, launch, notify, permission, refresh],
   );
 
   /**
@@ -150,20 +162,20 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
    */
   /** 冲突已经问过之后走这里：预演那一关。 */
   const proceedActivation = useCallback(
-    async (slot: string, variantId: string) => {
+    async (slot: string, variantId: string, playAfter = false) => {
       // 这个战役已经点头过一次了，别再拦预演
-      if (acknowledgedSlots().includes(slot)) return activate(slot, variantId);
+      if (acknowledgedSlots().includes(slot)) return activate(slot, variantId, playAfter);
       try {
         const preview = await api.previewActivation(slot, variantId);
-        if (!preview) return await activate(slot, variantId);
+        if (!preview) return await activate(slot, variantId, playAfter);
         const touched =
           preview.add.length +
           preview.overwrite.length +
           preview.takeover.length +
           preview.delete.length;
         // 没什么可看的就别拦路
-        if (touched === 0) return await activate(slot, variantId);
-        setPendingActivation({ slot, variantId, preview });
+        if (touched === 0) return await activate(slot, variantId, playAfter);
+        setPendingActivation({ slot, variantId, preview, playAfter });
         return false;
       } catch (error) {
         notify("error", errorText(error));
@@ -174,8 +186,8 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
   );
 
   const requestActivation = useCallback(
-    (slot: string, variantId: string | null) => {
-      if (variantId === null) return activate(slot, null);
+    (slot: string, variantId: string | null, playAfter = false) => {
+      if (variantId === null) return activate(slot, null, playAfter);
       return busy(async () => {
         try {
           // **先查冲突**：这一步只读，用户点「保持另一个」时一个字节都没动过。
@@ -183,10 +195,10 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
           // 这个前提会变。
           const conflicts = await activationConflicts(slot, variantId);
           if (conflicts.length > 0) {
-            setPendingConflict({ slot, variantId, conflicts });
+            setPendingConflict({ slot, variantId, conflicts, playAfter });
             return false;
           }
-          return await proceedActivation(slot, variantId);
+          return await proceedActivation(slot, variantId, playAfter);
         } catch (error) {
           notify("error", errorText(error));
           return false;
@@ -203,7 +215,7 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
     setPendingConflict(null);
     return busy(async () => {
       try {
-        return await proceedActivation(pending.slot, pending.variantId);
+        return await proceedActivation(pending.slot, pending.variantId, pending.playAfter);
       } catch (error) {
         notify("error", errorText(error));
         return false;
@@ -218,7 +230,7 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
     if (!pendingActivation) return false;
     rememberAcknowledged(pendingActivation.slot);
     setPendingActivation(null);
-    return activate(pendingActivation.slot, pendingActivation.variantId);
+    return activate(pendingActivation.slot, pendingActivation.variantId, pendingActivation.playAfter);
   }, [activate, pendingActivation]);
 
   const cancelActivation = useCallback(() => setPendingActivation(null), []);
@@ -245,15 +257,6 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
       }),
     [busy, notify, permission, refresh],
   );
-
-  const launch = useCallback(async (slot?: string) => {
-    try {
-      await api.launchGame(slot);
-      notify("success", "正在启动暴雪战网…");
-    } catch (error) {
-      notify("error", errorText(error));
-    }
-  }, [notify]);
 
   return {
     slots,

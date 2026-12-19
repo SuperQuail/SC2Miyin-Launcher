@@ -13,7 +13,7 @@ const SINGLE: u32 = 0x0100_0000;
 const COMPRESSED: u32 = 0x200;
 const UNSUPPORTED: u32 = 0x100 | 0x1_0000 | 0x10_0000; // implode、加密成员、增量补丁
 const MAX_ENTRIES: usize = 1 << 20;
-pub(super) const MAX_MEMBER: usize = 16 << 20;
+pub(crate) const MAX_MEMBER: usize = 16 << 20;
 
 fn invalid(message: &'static str) -> io::Error {
     io::Error::new(ErrorKind::InvalidData, message)
@@ -81,7 +81,7 @@ fn read_at(file: &mut File, offset: u64, size: usize) -> io::Result<Vec<u8>> {
     Ok(buf)
 }
 
-pub(super) struct Archive {
+pub(crate) struct Archive {
     file: File,
     start: u64,
     sector: usize,
@@ -90,7 +90,7 @@ pub(super) struct Archive {
 }
 
 impl Archive {
-    pub(super) fn open(path: &Path) -> io::Result<Self> {
+    pub(crate) fn open(path: &Path) -> io::Result<Self> {
         let mut file = File::open(path)?;
         let mut header = read_at(&mut file, 0, 32)?;
         let mut start = 0;
@@ -144,7 +144,7 @@ impl Archive {
         None
     }
 
-    pub(super) fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
+    pub(crate) fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
         let Some([pos, packed, size, flags]) = self.block(name) else {
             return Ok(None);
         };

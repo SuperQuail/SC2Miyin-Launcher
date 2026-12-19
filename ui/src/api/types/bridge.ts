@@ -1,7 +1,10 @@
 // 桥接契约：真实桌面桥（../bridge.ts）与演示后端（../demo/）都实现这一张表。
 //
 // 参数名是 camelCase，Rust 侧命令是 snake_case，由调用处的对象显式映射。
+import type { VariantVersions, VersionPreview, VersionRequest } from "./versions";
 import type {
+  AuthorNote,
+  GameCommands,
   BoundPatch,
   CompanionLaunch,
   CompanionRunning,
@@ -152,6 +155,9 @@ export interface ImportProgressEvent {
 }
 
 export interface LauncherApi {
+  listVariantVersions(slot: string, variantId: string): Promise<VariantVersions>;
+  previewVariantVersion(slot: string, variantId: string, path: string, targetVersion?: string): Promise<VersionPreview>;
+  manageVariantVersion(request: VersionRequest): Promise<string[]>;
   detectInstallation(): Promise<Installation | null>;
   /** 拉起（或复用）管理员助手；返回是否已就绪（用户取消 UAC 时是 false）。 */
   requestPrivilegedWorker(): Promise<boolean>;
@@ -289,7 +295,7 @@ export interface LauncherApi {
   listPatches(): Promise<Patch[]>;
   listBindings(slot: string, variant: string): Promise<BoundPatch[]>;
   listAvailablePatches(slot: string, variant: string): Promise<BoundPatch[]>;
-  importPatch(path: string, password?: string | null): Promise<Patch>;
+  importPatch(path: string, password: string | null, slot: string, variant: string, name?: string | null): Promise<Patch>;
   inspectIncrementalPatch(path: string): Promise<IncrementalPatchImport | null>;
   previewIncrementalPatch(path: string, slot: string, variantId: string, targetVersion: string): Promise<IncrementalPatchPreview>;
   applyIncrementalPatch(args: IncrementalPatchApply): Promise<void>;
@@ -416,6 +422,9 @@ export interface LauncherApi {
   quitLauncher(): Promise<void>;
   /** 最小化到托盘（确认框里选了「最小化到托盘」）：面板继续在后台运行。 */
   hideLauncher(): Promise<void>;
+  /** 该版本可直接阅读的纯文本说明。 */
+  variantAuthorNotes(slot: string, variantId: string): Promise<AuthorNote[]>;
+  variantGameCommands(slot: string, variantId: string, refresh: boolean): Promise<GameCommands>;
   /** 版本自带的说明文档；没有就是 null。 */
   variantDoc(slot: string, variantId: string): Promise<DocInfo | null>;
   /** 读出说明文档的字节，交给 PDF 渲染器。 */

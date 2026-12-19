@@ -27,7 +27,7 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
-async function mount(isolationWarning: string | null = null) {
+async function mount(isolationWarning: string | null = null, enhanced = true) {
   const toggleSaveIsolation = vi.fn();
   const noop = () => {};
   const host = document.createElement("div");
@@ -40,6 +40,7 @@ async function mount(isolationWarning: string | null = null) {
         installation: null,
         libraryRoot: "C:/lib",
         isDesktop: false,
+        enhanced, autoGuide: false,
         installedCampaigns: [],
         saves: null,
         saveBackups: [],
@@ -54,7 +55,7 @@ async function mount(isolationWarning: string | null = null) {
           toggleSaveIsolation, saveCurrentSaves: noop, switchSaveProfile: noop,
           assignSaveProfile: noop, backupSaves: noop, restoreSaves: noop,
           refresh: noop, checkUpdate: noop, downloadUpdate: noop, applyUpdate: noop,
-          openRoom: noop, openDevPage: noop,
+          setEnhanced: noop, replayGuide: noop, setAutoGuide: noop, openRoom: noop, openDevPage: noop,
         },
       }),
     );
@@ -74,6 +75,17 @@ function isolationCheckbox(): HTMLInputElement {
   );
   return label?.querySelector("input") as HTMLInputElement;
 }
+
+it("普通模式隐藏管理入口，保留异常警示，切换界面不调用存档服务", async () => {
+  const { toggleSaveIsolation } = await mount("状态读取失败", false);
+  expect(isolationCheckbox()).toBeFalsy();
+  expect(document.body.textContent).not.toContain("开发者模式");
+  expect(document.querySelectorAll(".preferences .panel__actions button")).toHaveLength(4);
+  expect(document.querySelector(".settings-update.card")).toBeTruthy();
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("状态读取失败");
+  act(() => document.querySelector<HTMLInputElement>('input[name="enhanced"]')!.click());
+  expect(toggleSaveIsolation).not.toHaveBeenCalled();
+});
 
 describe("设置页开启隔离：先确认", () => {
   it("勾开关只弹确认框，不直接开", async () => {

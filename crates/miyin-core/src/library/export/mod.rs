@@ -257,12 +257,24 @@ fn plan(
         return Err(Error::PackageRejected("此版本没有可导出的内容".to_string()));
     }
 
-    // 附加模式：顶层只放战役本体；合成模式：顶层就是合成结果
-    let top: Vec<&ComposedFile> = composition
-        .files
-        .iter()
-        .filter(|file| merge_patches || matches!(file.layer, Layer::Campaign))
-        .collect();
+    // 附加模式遇到同路径覆盖时，本体文件已不在胜出列表中，需要单独合成本体。
+    let base;
+    let top: Vec<&ComposedFile> = if !merge_patches && !composition.overridden.is_empty() {
+        base = compose::compose_with_index(
+            library,
+            &Default::default(),
+            slot_slug,
+            &full,
+            sub.as_deref(),
+        );
+        base.files.iter().collect()
+    } else {
+        composition
+            .files
+            .iter()
+            .filter(|file| merge_patches || matches!(file.layer, Layer::Campaign))
+            .collect()
+    };
 
     if top.is_empty() {
         return Err(Error::PackageRejected(

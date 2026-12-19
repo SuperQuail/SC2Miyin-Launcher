@@ -7,6 +7,77 @@ use std::process::Command;
 
 use crate::error::{Error, Result};
 
+/// 只读取进程快照，不打开游戏进程。探测失败时不能假定游戏已退出。
+#[cfg(windows)]
+pub(crate) fn sc2_running() -> Result<bool> {
+    use windows::Win32::Foundation::{CloseHandle, ERROR_NO_MORE_FILES};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    let failed = |e: windows::core::Error| {
+        Error::PackageRejected(format!(
+            "无法检查星际争霸 II 运行状态，请退出游戏后重试（{e}）"
+        ))
+    };
+    // SAFETY: 只枚举进程，快照句柄在枚举完成后统一关闭。entry 的大小和生命周期覆盖每次调用。
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).map_err(failed)?;
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut read = Process32FirstW(snapshot, &mut entry);
+        let result = loop {
+            if let Err(error) = read {
+                break if error.code() == ERROR_NO_MORE_FILES.to_hresult() {
+                    Ok(false)
+                } else {
+                    Err(failed(error))
+                };
+            }
+            let end = entry
+                .szExeFile
+                .iter()
+                .position(|&x| x == 0)
+                .unwrap_or(entry.szExeFile.len());
+            if is_sc2(&String::from_utf16_lossy(&entry.szExeFile[..end])) {
+                break Ok(true);
+            }
+            read = Process32NextW(snapshot, &mut entry);
+        };
+        let _ = CloseHandle(snapshot);
+        result
+    }
+}
+
+#[cfg(any(windows, test))]
+fn is_sc2(name: &str) -> bool {
+    [
+        "SC2_x64.exe",
+        "SC2.exe",
+        "SC2Switcher_x64.exe",
+        "SC2Switcher.exe",
+        "StarCraft II.exe",
+    ]
+    .iter()
+    .any(|exe| name.eq_ignore_ascii_case(exe))
+}
+
+#[test]
+fn sc2_process_names_include_launchers_but_not_battle_net() {
+    for name in [
+        "sc2_X64.EXE",
+        "SC2.exe",
+        "SC2Switcher_x64.exe",
+        "StarCraft II.exe",
+    ] {
+        assert!(is_sc2(name));
+    }
+    assert!(!is_sc2("Battle.net.exe"));
+    assert!(!is_sc2("SC2_x64.exe.bak"));
+}
+
 /// 让子进程不弹控制台窗口。
 ///
 /// **这是踩出来的**：从 GUI 程序拉一个控制台程序（`tar`、`sc2diff`、`cmd`…）

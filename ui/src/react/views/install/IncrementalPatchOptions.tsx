@@ -1,28 +1,24 @@
-import { useId } from "react";
-
-import type { IncrementalPatchImport, IncrementalPatchPreview } from "../../../api/types";
-import { Button, Choice, Field, Select } from "../../ui";
-import { PATCH_BACKUP_PROMPT_BYTES, patchBackupChoice } from "../campaigns/incrementalPatchBackupChoice";
+import { formatBytes } from "../../../api/art";
+import type { IncrementalPatchImport, VersionPreview } from "../../../api/types";
+import { Button, Field, Select } from "../../ui";
 
 export interface IncrementalPatchSelection {
   info: IncrementalPatchImport;
   targetIndex: number;
   version: string;
-  preview: IncrementalPatchPreview | null;
-  backupChoice: boolean | null;
+  preview: VersionPreview | null;
+  expected: string | null;
 }
 
-export function IncrementalPatchOptions({ selection, disabled, targetEnabled, error, onTarget, onVersion, onBackupChoice }: {
+export function IncrementalPatchOptions({ selection, disabled, targetEnabled, error, onTarget, onVersion }: {
   selection: IncrementalPatchSelection;
   disabled: boolean;
   targetEnabled: boolean;
   error: string | null;
   onTarget: (index: number) => void;
   onVersion: (version: string) => void;
-  onBackupChoice: (choice: boolean) => void;
 }) {
-  const group = useId();
-  const { info, targetIndex, version, preview, backupChoice } = selection;
+  const { info, targetIndex, version, preview } = selection;
   const target = info.targets[targetIndex];
   if (!target) {
     return (
@@ -32,7 +28,6 @@ export function IncrementalPatchOptions({ selection, disabled, targetEnabled, er
     );
   }
 
-  const needsChoice = preview !== null && preview.backup_bytes >= PATCH_BACKUP_PROMPT_BYTES;
   return (
     <>
       <Field label="更新对象" row>
@@ -58,26 +53,12 @@ export function IncrementalPatchOptions({ selection, disabled, targetEnabled, er
           onChange={onVersion}
         />
       </Field>
-      {targetEnabled && <p className="install__row-bad" role="status">应用增量补丁前需停用此战役。</p>}
+      {targetEnabled && <p className="install__hint" role="status">操作前请退出游戏。更新后保持此 Mod 启用。</p>}
       {preview ? (
         <>
-          <Field label="文件变更" row>写入 {preview.write_count} 项，删除 {preview.delete_count} 项</Field>
-          <Field label="备份体积" row>
-            <span>{preview.backup_bytes.toLocaleString("zh-CN")} 字节</span>
-          </Field>
-          {needsChoice ? (
-            <Choice<"" | "keep" | "skip">
-              label="是否保留版本备份？"
-              name={group}
-              value={patchBackupChoice(preview.backup_bytes, backupChoice) === null ? "" : backupChoice ? "keep" : "skip"}
-              options={[
-                { value: "keep", label: "保留备份" },
-                { value: "skip", label: "不保留备份", hint: "更新成功后将无法回退此次更新" },
-              ]}
-              disabled={disabled}
-              onChange={(value) => onBackupChoice(value === "keep")}
-            />
-          ) : <p className="install__hint">将自动保留版本备份。</p>}
+          <Field label="文件变更" row>写入 {preview.writes} 项，删除 {preview.deletes} 项</Field>
+          <Field label="写入大小" row>{formatBytes(preview.bytes)}</Field>
+          <p className="install__hint">将保留当前版本，可在「管理此 Mod」中切回。</p>
         </>
       ) : error ? (
         <div>

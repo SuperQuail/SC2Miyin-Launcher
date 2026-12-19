@@ -15,8 +15,6 @@ import { VANILLA, variantPath, type CampaignMenuItem, type CampaignsHost } from 
 import { ConvertScnexusSheet } from "./slot-menu/ConvertScnexusSheet";
 import { DeleteVariantSheet } from "./slot-menu/DeleteVariantSheet";
 import { ExportSheet } from "./slot-menu/ExportSheet";
-import { UpdateVariantDialog } from "./slot-menu/UpdateVariantDialog";
-import { VariantEditSheet } from "./slot-menu/VariantEditSheet";
 import "./slot-menu.css";
 import "./slot-menu/scnexus.css";
 
@@ -33,10 +31,12 @@ export function SlotMenu({
   host,
   onBack,
   onEditVariant,
+  initialSelection,
 }: {
   slot: SlotView;
   host: CampaignsHost;
   onBack: () => void;
+  initialSelection?: string | null;
   /** 打开某个改版的独立编辑页。 */
   onEditVariant: (variantId: string) => void;
 }) {
@@ -45,7 +45,9 @@ export function SlotMenu({
   const entryNoun = isCustom ? "版本" : "改版";
 
   /** 当前选中的版本；null 表示原版战役。 */
-  const [selected, setSelected] = useState<string | null>(slot.active);
+  const [picked, setSelected] = useState<string | null>(() =>
+    slot.variants.find((item) => item.id === initialSelection)?.id ?? slot.active,
+  );
   /** 自制战役：正在看哪个版本的地图与模组。 */
   const [inspecting, setInspecting] = useState<string | null>(null);
   /** 正在读的说明文档。 */
@@ -53,12 +55,6 @@ export function SlotMenu({
   /** 等待确认删除的那个版本 —— 删战役不可逆，先问一句。 */
   const [confirming, setConfirming] = useState<Variant | null>(null);
   const [exporting, setExporting] = useState(false);
-  /** 编辑元数据的弹窗。 */
-  const [editing, setEditing] = useState<Variant | null>(null);
-  /** 「更新这一版」的对话框：每次 +1 开一次文件选择器。 */
-  const [updateNonce, setUpdateNonce] = useState(0);
-  /** 更新这一版的那个对话框在不在跑。 */
-  const [updateBusy, setUpdateBusy] = useState(false);
   /** 星际枢纽里检测到的、还没转过来的战役。 */
   const [hubCampaigns, setHubCampaigns] = useState<ScnexusCampaign[]>([]);
   /** 正在确认「转为托管」的那一个。 */
@@ -67,7 +63,10 @@ export function SlotMenu({
   const [exportTarget, setExportTarget] = useState<Variant | null>(null);
 
   const inspectedVariant = slot.variants.find((item) => item.id === inspecting) ?? null;
-  const selectedVariant = slot.variants.find((item) => item.id === selected) ?? null;
+  // 弹窗内删掉最后一版时，路由和库刷新可能分两次渲染。底栏永远指向仍存在的卡片。
+  const selectedVariant = picked === null ? null :
+    slot.variants.find((item) => item.id === picked) ?? slot.variants.find((item) => item.id === slot.active) ?? null;
+  const selected = selectedVariant?.id ?? null;
   const dirty = selected !== slot.active;
 
   // 星际枢纽没装 / 旧后端没有这条命令时静默失败 —— 这只是个额外入口，不该弹红字
@@ -108,9 +107,9 @@ export function SlotMenu({
   }
 
   /** 启用并立刻启动游戏。 */
-  async function applyAndPlay(): Promise<void> {
-    const ok = await host.activate(slot.slug, selected);
-    if (ok) host.launch(slot.slug);
+  async function applyAndPlay(id: string | null): Promise<void> {
+    if (slot.active === id) host.launch(slot.slug);
+    else await host.activate(slot.slug, id, true);
   }
 
   /** 用户在确认框里点了「删除」。 */
@@ -119,7 +118,7 @@ export function SlotMenu({
     if (!variant) return;
     setConfirming(null);
     const ok = await host.removeVariant(slot.slug, variant.id);
-    if (ok && selected === variant.id) setSelected(null);
+    if (ok && selected === variant.id) setSelected(slot.active === variant.id ? null : slot.active);
   }
 
   /**
@@ -134,10 +133,10 @@ export function SlotMenu({
           { id: "pick", label: "选择该" + entryNoun },
           { id: "activate", label: "启用该" + entryNoun },
           { id: "play", label: "启用并开始游戏" },
-          { id: "edit", label: "编辑信息…", separatorBefore: true },
+          { id: "edit", label: "管理此 Mod", separatorBefore: true },
           { id: "export", label: "导出战役包…" },
           { id: "copy", label: "复制" + entryNoun + "目录路径", separatorBefore: true },
-          { id: "drop", label: "删除该" + entryNoun, danger: true },
+          { id: "drop", label: "删除整个 Mod", danger: true },
         ]
       : [
           { id: "pick", label: "选择原版战役" },
@@ -150,16 +149,17 @@ export function SlotMenu({
         pickVariant(variant?.id ?? VANILLA);
         return;
       }
+      if (id === "activate" || id === "play") pickVariant(variant?.id ?? VANILLA);
       if (id === "activate") {
         void host.activate(slot.slug, variant?.id ?? null);
         return;
       }
       if (id === "play") {
-        void applyAndPlay();
+        void applyAndPlay(variant?.id ?? null);
         return;
       }
       if (!variant) return;
-      if (id === "edit") openEdit(variant);
+      if (id === "edit") onEditVariant(variant.id);
       if (id === "export") setExportTarget(variant);
       if (id === "drop") setConfirming(variant);
       if (id === "copy") void copyVariantPath(variant);
@@ -171,12 +171,6 @@ export function SlotMenu({
     const path = variantPath(host.libraryRoot, slot.slug, variant.id);
     const ok = await copyText(path);
     host.notify(ok ? "success" : "info", ok ? "已复制：" + path : path);
-  }
-
-  /* ---------------- 编辑元数据 / 导出 ---------------- */
-
-  function openEdit(variant: Variant): void {
-    setEditing(variant);
   }
 
   /** 把一个星际枢纽战役转成我们库里的版本；成功后刷新并把它从列表里移走。 */
@@ -212,8 +206,9 @@ export function SlotMenu({
           <div className="banner__body">
             <h2 className="banner__title">{slot.display_name}</h2>
           </div>
-          <button className="btn btn-primary banner__play" type="button" onClick={() => host.launch(slot.slug)}>
-            开始游戏
+          <button className="btn btn-primary banner__play" type="button" disabled={host.busy || exporting}
+            onClick={() => void applyAndPlay(selected)}>
+            {dirty ? "启用并开始游戏" : "开始游戏"}
           </button>
         </header>
 
@@ -252,6 +247,13 @@ export function SlotMenu({
               onPick={() => pickVariant(item.id)}
               onActivate={() => void host.activate(slot.slug, item.id)}
               onDrop={() => setConfirming(item)}
+              removal={confirming?.id === item.id ? (
+                <DeleteVariantSheet
+                  variant={item}
+                  onClose={() => setConfirming(null)}
+                  onConfirm={() => void confirmDrop()}
+                />
+              ) : null}
               onMenu={(event) => showVariantMenu(event, item)}
               notify={host.notify}
               onCompanion={() => void host.companionOpen(slot.slug, item.id)}
@@ -293,6 +295,7 @@ export function SlotMenu({
             notify={host.notify}
             showMenu={host.showMenu}
             onOpenDoc={setOpenedDoc}
+            onManage={() => onEditVariant(inspectedVariant.id)}
             activate={host.activate}
             onCompanion={host.companionOpen}
           />
@@ -304,39 +307,21 @@ export function SlotMenu({
         <footer className="actions">
           <span className="actions__label">
             当前选择：
-            <strong>{selectedVariant?.name ?? (selected === null ? "原版战役" : selected)}</strong>
+            <strong>{selectedVariant?.name ?? "原版战役"}</strong>
             {selectedVariant?.version && <span className="actions__version">{selectedVariant.version}</span>}
           </span>
           <span className="actions__spacer" />
           {selected !== null && (
             <button
               className="btn actions__edit"
+              data-guide="manage-mod"
+              disabled={host.busy || exporting}
               type="button"
               onClick={() => onEditVariant(selected)}
             >
-              编辑{entryNoun}
+              管理此 Mod
             </button>
           )}
-          {selected !== null && (
-            <button
-              className="btn btn-outline"
-              type="button"
-              onClick={() => {
-                const target = slot.variants.find((item) => item.id === selected);
-                if (target) openEdit(target);
-              }}
-            >
-              编辑信息
-            </button>
-          )}
-          <button
-            className="btn btn-outline"
-            type="button"
-            disabled={updateBusy || exporting || host.busy}
-            onClick={() => setUpdateNonce((value) => value + 1)}
-          >
-            更新该{entryNoun}…
-          </button>
           <button
             className="btn btn-outline"
             type="button"
@@ -351,11 +336,8 @@ export function SlotMenu({
           <button
             className="btn btn-outline"
             type="button"
-            disabled={host.busy || exporting || updateBusy}
-            onClick={() => {
-              if (dirty) void applyAndPlay();
-              else host.launch(slot.slug);
-            }}
+            disabled={host.busy || exporting}
+            onClick={() => void applyAndPlay(selected)}
           >
             {dirty ? "启用并开始游戏" : "开始游戏"}
           </button>
@@ -365,7 +347,7 @@ export function SlotMenu({
               slot={slot.slug}
               variant={selectedVariant}
               active={!dirty}
-              disabled={host.busy || exporting || updateBusy}
+              disabled={host.busy || exporting}
               notify={host.notify}
               onCompanion={() => host.companionOpen(slot.slug, selectedVariant.id)}
             />
@@ -373,22 +355,13 @@ export function SlotMenu({
           <button
             className="btn btn-primary"
             type="button"
+            data-guide={selectedVariant ? "activate-mod" : undefined}
             disabled={!dirty || host.busy}
             onClick={() => void apply()}
           >
             {dirty ? "启用该" + entryNoun : "当前已启用"}
           </button>
         </footer>
-
-        <UpdateVariantDialog
-          slot={slot.slug}
-          variantId={selected ?? ""}
-          nonce={updateNonce}
-          slots={host.slots}
-          notify={host.notify}
-          refresh={host.refresh}
-          onBusy={setUpdateBusy}
-        />
 
         {exportTarget && (
           <ExportSheet
@@ -405,17 +378,6 @@ export function SlotMenu({
             campaign={convertingHub}
             onClose={() => setConvertingHub(null)}
             onConfirm={(removeSource) => convertHub(convertingHub, removeSource)}
-          />
-        )}
-
-        {/* 编辑元数据 */}
-        {editing && (
-          <VariantEditSheet
-            slot={slot.slug}
-            variant={editing}
-            notify={host.notify}
-            refresh={host.refresh}
-            onClose={() => setEditing(null)}
           />
         )}
 
@@ -437,16 +399,6 @@ export function SlotMenu({
             busy={host.busy}
             onConfirm={() => void host.confirmActivation()}
             onCancel={host.cancelActivation}
-          />
-        )}
-
-        {/* 删版本：先确认 */}
-        {confirming && (
-          <DeleteVariantSheet
-            noun={entryNoun}
-            variant={confirming}
-            onClose={() => setConfirming(null)}
-            onConfirm={() => void confirmDrop()}
           />
         )}
       </div>

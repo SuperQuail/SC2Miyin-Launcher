@@ -141,6 +141,8 @@ impl Manifest {
             )));
         }
         work.disable_cleanup(false);
-        Err(error)
+        Err(Error::PackageRejected(format!(
+            "已恢复更新前的游戏文件和安装清单。{error}"
+        )))
     }
 }

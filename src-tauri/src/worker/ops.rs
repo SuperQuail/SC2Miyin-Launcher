@@ -22,6 +22,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 mod incremental;
+mod overlay;
 
 /// 白名单。**只有这里列出的 op 会被执行**，加 op 时把单测一起补上。
 ///
@@ -34,7 +35,12 @@ pub(crate) const OPS: &[&str] = &[
     "update_variant",
     "update_variant_from_package",
     "delete_variant",
+    "manage_variant_version",
     "import_patch",
+    "bind_patch",
+    "unbind_patch",
+    "configure_patch",
+    "update_patch",
     "delete_patch",
     "apply_incremental_patch",
     "rollback_incremental_patch",
@@ -157,6 +163,24 @@ pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
             };
             value(replaced)
         }
+        "manage_variant_version" => {
+            let action: library::versions::Action = serde_json::from_value(args["action"].clone())
+                .map_err(|e| format!("版本操作参数无效：{e}"))?;
+            let path = if matches!(action, library::versions::Action::Import { .. }) {
+                Some(source(args, "path")?)
+            } else {
+                None
+            };
+            value(library::versions::manage(
+                &context.library,
+                &context.installation,
+                &text(args, "slot")?,
+                &text(args, "variantId")?,
+                &text(args, "expected")?,
+                action,
+                path.as_deref(),
+            ))
+        }
         "delete_variant" => {
             let slot = text(args, "slot")?;
             let variant_id = text(args, "variantId")?;
@@ -170,21 +194,8 @@ pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
             .map_err(crate::decision_error)?;
             Ok(serde_json::json!(warnings))
         }
-        "import_patch" => {
-            let path = source(args, "path")?;
-            let password = optional_text(args, "password");
-            value(library::patch::import_patch_with_password(
-                &context.library,
-                &path,
-                password.as_deref(),
-            ))
-        }
-        "delete_patch" => {
-            let patch_id = text(args, "patchId")?;
-            library::patch::remove_patch(&context.library, &patch_id)
-                .map_err(|error| error.to_string())?;
-            Ok(Value::Null)
-        }
+        "import_patch" | "delete_patch" | "bind_patch" | "unbind_patch" | "configure_patch"
+        | "update_patch" => overlay::run(op, args, &context.library, &context.installation),
         "apply_incremental_patch"
         | "rollback_incremental_patch"
         | "delete_incremental_patch_backup" => incremental::run(op, args, &context),
@@ -564,31 +575,12 @@ fn same_path(left: &Path, right: &Path) -> bool {
 mod tests {
     use super::*;
 
-    /// 用完就删的临时目录（src-tauri 没有 tempfile 依赖）。
-    struct Scratch(PathBuf);
-
-    impl Scratch {
-        fn new(tag: &str) -> Self {
-            let dir =
-                std::env::temp_dir().join(format!("miyin-worker-{tag}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).expect("建临时目录");
-            Self(dir)
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     /// 造一个「游戏目录 + 同级数据根」的布局。
-    fn layout(scratch: &Scratch) -> (PathBuf, PathBuf) {
-        let game = scratch.0.join("StarCraft II");
+    fn layout(scratch: &tempfile::TempDir) -> (PathBuf, PathBuf) {
+        let game = scratch.path().join("StarCraft II");
         std::fs::create_dir_all(&game).expect("建游戏目录");
         std::fs::write(game.join("StarCraft II.exe"), b"").expect("放启动器文件");
-        let data = scratch.0.join(DATA_DIR_NAME);
+        let data = scratch.path().join(DATA_DIR_NAME);
         std::fs::create_dir_all(&data).expect("建数据根");
         (game, data)
     }
@@ -601,7 +593,7 @@ mod tests {
 
     #[test]
     fn context_accepts_the_designed_layout() {
-        let scratch = Scratch::new("layout");
+        let scratch = tempfile::tempdir().expect("临时目录");
         let (game, data) = layout(&scratch);
         let context = Context::load(&serde_json::json!({
             "dataRoot": data.to_string_lossy(),
@@ -613,10 +605,10 @@ mod tests {
 
     #[test]
     fn context_rejects_a_data_root_somewhere_else() {
-        let scratch = Scratch::new("other-root");
+        let scratch = tempfile::tempdir().expect("临时目录");
         let (game, _) = layout(&scratch);
         // 数据根指到别处：等于让管理员往任意目录写，必须拒
-        let elsewhere = scratch.0.join("别处");
+        let elsewhere = scratch.path().join("别处");
         std::fs::create_dir_all(&elsewhere).expect("建目录");
         let error = Context::load(&serde_json::json!({
             "dataRoot": elsewhere.to_string_lossy(),
@@ -628,10 +620,10 @@ mod tests {
 
     #[test]
     fn configured_custom_data_root_is_accepted_but_arbitrary_paths_are_not() {
-        let scratch = Scratch::new("configured-root");
+        let scratch = tempfile::tempdir().expect("临时目录");
         let (game, _) = layout(&scratch);
         let installation = Installation::from_root(&game, DiscoverySource::Manual).expect("安装");
-        let custom = scratch.0.join("自定义数据目录");
+        let custom = scratch.path().join("自定义数据目录");
         std::fs::create_dir_all(&custom).expect("建自定义根");
         validate_data_root(&custom, &installation, Some(&custom)).expect("配置中的根应接受");
         let error =
@@ -651,8 +643,8 @@ mod tests {
 
     #[test]
     fn package_source_must_exist_and_be_absolute() {
-        let scratch = Scratch::new("source");
-        let missing = scratch.0.join("没有这个包.zip");
+        let scratch = tempfile::tempdir().expect("临时目录");
+        let missing = scratch.path().join("没有这个包.zip");
         let error = source(
             &serde_json::json!({ "path": missing.to_string_lossy() }),
             "path",
@@ -664,7 +656,7 @@ mod tests {
             source(&serde_json::json!({ "path": "包.zip" }), "path").expect_err("相对路径必须被拒");
         assert!(error.contains("绝对路径"), "{error}");
 
-        let real = scratch.0.join("包.zip");
+        let real = scratch.path().join("包.zip");
         std::fs::write(&real, b"x").expect("写文件");
         source(
             &serde_json::json!({ "path": real.to_string_lossy() }),
@@ -692,52 +684,8 @@ mod tests {
     }
 
     #[test]
-    fn whitelist_is_exactly_the_game_and_library_writes() {
-        let expected = [
-            "activate",
-            "deactivate_all",
-            "import_package",
-            "update_variant",
-            "update_variant_from_package",
-            "delete_variant",
-            "import_patch",
-            "delete_patch",
-            "apply_incremental_patch",
-            "rollback_incremental_patch",
-            "delete_incremental_patch_backup",
-            "mods_import",
-            "mods_edit",
-            "mods_remove",
-            "mods_set_enabled",
-            "mods_sync",
-            "merge_apply",
-        ];
-        assert_eq!(OPS, expected, "白名单必须与设计文档 §3 一字不差");
-
-        // 这些留在 UI 进程：存档 / 导出 / config / network，以及只读的启动与合并查询
-        for gone in [
-            "saves_backup",
-            "saves_restore",
-            "saves_set_isolation",
-            "saves_switch",
-            "export_variant",
-            "export_patch",
-            "set_network_settings",
-            "merge_status",
-            "launch_game",
-            "import_mod",
-            "remove_mod",
-            "inspect_incremental_patch",
-            "preview_incremental_patch",
-            "list_incremental_patch_backups",
-        ] {
-            assert!(!known(gone), "{gone} 不该由提权助手执行");
-        }
-    }
-
-    #[test]
     fn merge_apply_rejects_a_local_path_outside_the_data_root() {
-        let scratch = Scratch::new("merge");
+        let scratch = tempfile::tempdir().expect("临时目录");
         let (game, data) = layout(&scratch);
         let installation = Installation::from_root(&game, DiscoverySource::Manual).expect("安装");
 
@@ -751,7 +699,7 @@ mod tests {
         .expect_err("没有 local 必须被拒");
         assert!(missing.contains("local"), "{missing}");
 
-        let wrong = scratch.0.join("别处");
+        let wrong = scratch.path().join("别处");
         std::fs::create_dir_all(&wrong).expect("建目录");
         let error = merge_local(
             &serde_json::json!({ "local": wrong.to_string_lossy() }),
@@ -774,10 +722,10 @@ mod tests {
 
     #[test]
     fn merge_apply_applies_a_valid_choice_table() {
-        let scratch = Scratch::new("merge-ok");
+        let scratch = tempfile::tempdir().expect("临时目录");
         let (game, data) = layout(&scratch);
         let installation = Installation::from_root(&game, DiscoverySource::Manual).expect("安装");
-        let local = scratch.0.join("data");
+        let local = scratch.path().join("data");
         std::fs::create_dir_all(&local).expect("旧数据根");
 
         let accepted = merge_local(

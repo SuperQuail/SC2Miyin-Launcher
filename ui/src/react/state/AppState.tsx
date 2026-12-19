@@ -61,7 +61,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const theme = useTheme();
   const sites = useSiteLinks();
-  const nav = useNavigation({ notify });
+  const nav = useNavigation();
 
   const library = useLibrary({ notify, busy: runBusy, setLoading });
   const companion = useCompanion({ notify });

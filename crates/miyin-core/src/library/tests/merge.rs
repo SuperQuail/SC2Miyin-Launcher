@@ -263,4 +263,64 @@ fn merge_keeps_the_local_root_when_something_is_left_behind() {
     );
 }
 
-// ---------- 启用冲突：两个战役抢同一个目标 ----------
+// ---------- 旧补丁库合并 ----------
+
+#[test]
+fn merge_keeps_explicit_bindings_separate_even_with_same_patch_name() {
+    use crate::library::{Library, merge, patch};
+    let work = tempfile::tempdir().unwrap();
+    let local = work.path().join("local");
+    let target = work.path().join("target");
+    seed_library(&local, "wol", &[("New", 100, 3), ("Same", 999, 5)]);
+    seed_library(&target, "wol", &[("Same", 100, 5)]);
+    let overlay = work.path().join("shared.SC2Mod");
+    std::fs::write(&overlay, "target").unwrap();
+    let dest = Library::new(&target);
+    let old = patch::import_patch_for(&dest, &overlay, None, "wol", "Same", None).unwrap();
+    std::fs::write(&overlay, "local").unwrap();
+    let src = Library::new(&local);
+    let new = patch::import_patch_for(&src, &overlay, None, "wol", "Same", None).unwrap();
+    patch::configure_binding(&src, "wol", "Same", &new.id, Some(false), Some(310)).unwrap();
+    assert_eq!(new.id, old.id);
+    let loose = work.path().join("loose.SC2Mod");
+    std::fs::write(&loose, "loose").unwrap();
+    let unbound = patch::import_patch(&src, &loose).unwrap();
+    let plan = merge::plan(&local, &target).unwrap();
+    let choices = [("wol/Same".to_owned(), merge::MergeChoice::Both)].into();
+    merge::apply(&target, &plan, &choices).unwrap();
+    let index = dest.index();
+    assert_eq!(index.patches.len(), 3);
+    assert!(index.patches.values().any(|p| p.name == unbound.name));
+    assert!(!index.bindings.contains_key("wol/New"));
+    assert_eq!(index.bindings["wol/Same"][0].patch_id, old.id);
+    let binding = &index.bindings["wol/Same-2"][0];
+    assert_ne!(binding.patch_id, old.id);
+    assert!(!binding.enabled);
+    assert_eq!(binding.priority, 310);
+    for (id, expected) in [(&old.id, "target"), (&binding.patch_id, "local")] {
+        assert_eq!(
+            std::fs::read_to_string(dest.patch_dir(id).join("Mods/shared.SC2Mod")).unwrap(),
+            expected
+        );
+    }
+    assert!(src.patch_dir(&new.id).is_dir());
+    assert!(merge::plan(&local, &target).unwrap().is_empty());
+}
+
+#[test]
+fn merge_keeps_local_history_outside_current_directories() {
+    let base = tempfile::tempdir().unwrap();
+    let local = base.path().join("local");
+    let target = base.path().join("target");
+    seed_library(&local, "wol", &[("New", 100, 3)]);
+    let history = local.join("version-history/wol/New/v-id/files");
+    std::fs::create_dir_all(&history).unwrap();
+    std::fs::write(history.join("data"), "old").unwrap();
+    let plan = crate::library::merge::plan(&local, &target).unwrap();
+    let report = crate::library::merge::apply(&target, &plan, &Default::default()).unwrap();
+    assert!(!report.removed_local);
+    assert_eq!(
+        std::fs::read_to_string(history.join("data")).unwrap(),
+        "old"
+    );
+}

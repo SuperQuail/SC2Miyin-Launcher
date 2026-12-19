@@ -53,11 +53,13 @@ export interface SaveSet {
   missing: boolean;
 }
 
-/** 存档隔离状态。默认关着 —— 不开的时候启动器不碰 Banks。 */
+/** 存档隔离状态。新安装默认关闭，两种界面模式共用后端状态。 */
 export interface SaveIsolation {
   /** 旧版仅隔离进度，须重新确认才能纳入游戏存档。 */
   manage_saves?: boolean;
   enabled: boolean;
+  /** 隔离记录损坏等读取提示。 */
+  warning?: string | null;
   /** 现在游戏里这份存档属于哪个组 */
   active: string | null;
   /** 组名 -> 战役槽位 */

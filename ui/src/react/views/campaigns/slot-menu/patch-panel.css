@@ -1,0 +1,54 @@
+.patch-panel__note {
+  margin: 0;
+  padding: 4px 18px 8px;
+  color: var(--on-surface-variant);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.patch-panel__conflicts {
+  max-height: 30%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.patch-panel__conflicts summary {
+  color: var(--warning);
+  cursor: pointer;
+}
+
+.patch-panel__available {
+  max-height: 36vh;
+  overflow: auto;
+  padding: 0;
+}
+
+.patch-panel__available li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.patch-panel__available span,
+.patches .pitem__name {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.patch-panel__available .btn,
+.patches .pitem .btn,
+.patches .pitem__priority {
+  flex: none;
+}
+
+.patches .pitem {
+  flex-wrap: wrap;
+}
+
+.patch-panel__sources {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

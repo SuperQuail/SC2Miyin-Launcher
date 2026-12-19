@@ -35,6 +35,40 @@ Tauri 自动把 `campaignId` 映射到 `campaign_id`；**不要**在 TS 侧手�
 - 需要新增一类可判断的错误时，加一个 `[CODE] ` 前缀并写进这张表，不要靠文本匹配。
 - 新命令返回 `Result`，别静默成功：`companion_panel_action` 的未知动作现在是 `Err`。
 
+### 说明与指令
+
+`variant_author_notes(slot, variantId)` 返回当前版本的 `{ source, text }[]`，没有可读说明时返回空数组。只接受已登记的版本标识，文件筛选和大小限制见[随包文本说明](package-format.md#随包文本说明)。`source` 为版本内相对路径或「版本简介」。界面按纯文本展示并复制，不解析 Markdown、打开链接或执行指令。
+
+`variant_game_commands(slot, variantId, refresh)` 是独立的异步查询。前端打开页签时传 `false`，点击「重新扫描」时传 `true`。后端仅接受已登记的槽位和版本，在阻塞线程池核对当前载荷与补丁。返回 `{ commands: GameCommand[], partial: boolean }`，所有字段均保留。
+
+| GameCommand 字段 | 含义 |
+| --- | --- |
+| `command: string`、`aliases: string[]` | 原始指令及同一动作的别名。每项可单独复制，不含说明或参数提示。 |
+| `description: string` | 可确认的中文用途，空串显示「用途未确认」。 |
+| `developer: boolean` | 调试、开发者条件、默认禁用或有清档风险的指令，默认折叠。 |
+| `scope: string` | 只在某张地图中注册时返回关卡名，公共指令为空串。 |
+| `usage: string` | 需自行填写的参数提示，无已知参数时为空串。 |
+
+无可确认的指令时 `commands` 为空数组。超限、成员不可读或遇到无法处理的注册时 `partial` 为 `true`，已识别的结果仍然可用。版本不存在、索引异常或版本根路径不安全时返回错误。静态识别范围与缓存规则见[游戏内指令](package-format.md#游戏内指令)。
+
+### 单个 Mod 的版本管理
+
+- `list_variant_versions(slot, variantId)` 返回 `current` 和 `history`。当前项的 `id` 是本次操作需回传的指纹，历史项的 `id` 是本地记录标识。两者都不能作为任意路径传入。
+- `preview_variant_version(slot, variantId, path, targetVersion?)` 只核对选中卡片上的更新目标。完整包按注册 ID 匹配，缺 ID 时要求名称唯一且已知作者一致。增量包按名称或注册 ID 以及当前版本匹配，聚合包默认取当前基线可达的最新版本，也可以选择中间版本。重复版本、其他战役和覆盖层补丁会被拒绝。
+- `manage_variant_version(slot, variantId, expected, action, path?)` 在写入前再次校验。操作 `import` 传入 `preview` 和单独的包来源 `path`，`switch` 和 `delete` 传历史 `id`，`delete_current` 要指定 `replacement`，`delete_last` 必须没有历史版本。启用时，导入、切换、选择接替版本都保持启用。退出游戏后即可操作，无需先停用。安装目录中其他 Mod 的文件受到保护。`deactivate` 只停用所选 Mod，不会移除同时启用的其他自制战役。卡片原有的 `delete_variant` 直接移除整组内容和增量备份。
+
+库索引只收录当前版本。旧目录按槽位及卡片 ID 保存在 `version-history/<slot>/<variantId>/v-*/files`，本地版本记录 `variant.json` 放在该目录旁，包内同名文件没有管理权限。切换沿用卡片目录、补丁绑定、面板数据及存档组。增量更新对未变化的游戏载荷优先使用硬链接，其他文件独立复制。列表显示逻辑大小。直接在库目录原位改写共享载荷会同时改变关联版本，应通过更新包替换。旧版 `version-backups` 仍从增量备份入口回退，回退前的版本会加入可切换历史。
+
+### 普通补丁
+
+`import_patch` 传入 `path`、`slot`、`variant` 和可选的 `password`、`name`。核心层校验目标，入库和启用绑定在同一次索引写入中完成。提权助手接收相同参数，前端成功后重新读取绑定，无需依赖助手返回的 ID。无目标的桌面调用直接拒绝。核心库保留仅入库的接口，供不需要绑定的调用方使用。
+
+`list_available_patches` 列出当前改版尚未绑定的补丁。管理页使用 `bind_patch`、`unbind_patch` 和 `configure_patch` 管理当前改版，三者均传 `slot`、`variant`、`patchId`。重命名使用 `update_patch`，补丁库和引用方共用显示名。旧 `delete_patch` 仅允许移除无绑定的记录，原件改名备份。以上写操作均支持提权重放。
+
+### 存档隔离
+
+桌面启动时由后端初始化，两种界面模式共用同一份偏好。`save_isolation` 返回 `enabled`、`manage_saves`、`active`、`assignments` 和 `warning`。前端读取时不调用 `set_save_isolation`。只有用户操作开关时才写入选择。启动时备份受阻的提示通过 `take_mount_warnings` 一并送达。已有分组归属或已启用其他战役时，`launch_game` 需要明确的战役槽位，避免从首页误用其他组。
+
 ### 战役快捷键
 
 `list_campaign_units` 返回的每个命令用 `button` 标识按钮，`slot` 是首个展示位置，`positions` 保留命令出现的卡页及格位。若 `missing_default` 为真，空的 `key` 代表默认键未知。若返回 `binding_id`，读写玩家档案时使用该条目，否则使用 `按钮/单位`。

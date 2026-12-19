@@ -255,7 +255,8 @@ fn stack_layer<'a>(
             layer: layer.clone(),
         };
 
-        if let Some(previous) = placed.insert(target, item) {
+        // SC2 的 Windows 落点不区分大小写，保留胜出层的原始拼写用于展示和铺盘。
+        if let Some(previous) = placed.insert(target.to_lowercase(), item) {
             overridden.push(previous);
         }
     }
@@ -539,9 +540,9 @@ mod tests {
         let root = Path::new("root");
 
         let campaign = vec![payload(
-            "a.SC2Map",
+            "A.sc2map",
             PayloadTarget::CampaignMap {
-                name: "a.SC2Map".to_string(),
+                name: "A.sc2map".to_string(),
             },
             false,
         )];
@@ -578,11 +579,13 @@ mod tests {
         );
 
         assert_eq!(placed.len(), 1, "同一目标路径只能留一项");
-        let winner = placed.get("Maps/Campaign/a.SC2Map").expect("应当有这一项");
+        let winner = placed.values().next().expect("应当有这一项");
+        assert_eq!(winner.target, "Maps/Campaign/a.SC2Map");
         assert_eq!(winner.layer, layer, "后叠的补丁应当胜出");
         assert!(winner.expanded);
         assert_eq!(overridden.len(), 1, "被盖掉的那项要留痕");
         assert_eq!(overridden[0].layer, Layer::Campaign);
+        assert_eq!(overridden[0].target, "Maps/Campaign/A.sc2map");
     }
 
     #[test]

@@ -128,6 +128,17 @@ where
     })
 }
 
+/// 同时拒绝 Windows junction 等重解析点。
+pub(crate) fn is_link(meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        meta.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    meta.file_type().is_symlink()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

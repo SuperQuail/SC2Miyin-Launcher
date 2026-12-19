@@ -13,7 +13,7 @@ use crate::error::{Error, Result};
 mod buttons;
 mod cache;
 mod layouts;
-mod mpq;
+pub(crate) mod mpq;
 pub(crate) mod sources;
 use cache::Table;
 use layouts::Units;

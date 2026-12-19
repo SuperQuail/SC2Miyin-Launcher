@@ -36,10 +36,8 @@ const demoSaveGroups: SaveBackup[] = [
   },
 ];
 const demoSavesState: SaveIsolation = {
-  // 初始要跟**真实默认**一致：关着（见 saves.rs 的 Isolation::default）。
-  // 组照常列出来，用户在设置页打开开关之后切组 / 归属的演示都能走（demoEnsureSaves 认 enabled）。
   enabled: false,
-  // 已经归过档（跟真机上「打开过、后来关掉」的状态一样），所以打开开关不会再收一份「原版」
+  manage_saves: false,
   active: "原版-1790000000",
   // 键的规则和后端一致：原版 = 槽位；有版本 = 槽位/身份
   assignments: { "自由之翼 · 重生 v1.4.2-1790000100": "wol/自由之翼：重生 v1.4.2" },
@@ -191,7 +189,7 @@ export function demoEnsureSaves(key: string, label: string): void {
     }
   }
   // 只有「还没归过档」才收编当前这份；已经有组在用就从空组开始（别串档）
-  const adopt = !custom && demoSavesState.active === null;
+  const adopt = campaign && demoSavesState.active === null;
   const name = label + "-" + (1790000200 + demoSaveGroups.length);
   demoSaveGroups.push({
     name,
@@ -272,7 +270,14 @@ function demoMoveFile(from: string, file: string, to: string): void {
 export const savesDemo = {
   saveIsolation: async () => demoIsolation(),
   setSaveIsolation: async (enabled) => {
+    if (enabled && !demoSavesState.enabled && demoBanks.files.length) {
+      const name = "原版-" + (1790000200 + demoSaveGroups.length);
+      demoSaveGroups.unshift({ name, label: "原版", bytes: demoBanks.bytes, files: demoBanks.files.length });
+      demoSavesState.active = name;
+    }
+    if (!enabled) demoSavesState.active = null;
     demoSavesState.enabled = enabled;
+    demoSavesState.manage_saves = enabled;
     return demoIsolation();
   },
   saveCurrentSaves: async () => demoIsolation(),

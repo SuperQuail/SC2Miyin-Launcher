@@ -5,6 +5,7 @@ import { errorText } from "../../../api/errors";
 import type { ImportMode, ImportPreview, SlotView } from "../../../api/types";
 import { useImportProgress } from "../../state/useImportProgress";
 import { usePermissionGate } from "../../state/usePermission";
+import { importOverlay, patchTarget } from "../campaigns/PatchTarget";
 import { PasswordSheet } from "../campaigns/PasswordSheet";
 import { Button } from "../../ui";
 import { ImportProgressBar } from "./ImportProgressBar";
@@ -12,7 +13,6 @@ import "./install.css";
 
 import { BatchRow, ConflictChoice, SingleCard } from "./InstallCards";
 import { IncrementalPatchOptions, type IncrementalPatchSelection } from "./IncrementalPatchOptions";
-import { patchBackupChoice } from "../campaigns/incrementalPatchBackupChoice";
 import { autoName, customName, fileName, type Row } from "./installRow";
 
 /**
@@ -32,6 +32,7 @@ export function InstallView({
   notify,
   onBack,
   onInstalled,
+  onNewMod,
 }: {
   /** 战役包还是自制战役包 —— 交给后端预检时按哪套规则认归属。 */
   entry?: "campaign" | "custom";
@@ -42,6 +43,8 @@ export function InstallView({
   notify: (kind: "info" | "success" | "warning" | "error", message: string) => void;
   onBack: () => void;
   onInstalled: (slot: string) => void;
+  /** 仅在成功导入新 Mod 后通知外壳，批量中途失败不会丢失成功项。 */
+  onNewMod?: (slot: string, id: string) => void;
 }) {
   /** 提权闸门：装包是写盘动作，被拒时先弹说明（读包那一步不受影响）。 */
   const permission = usePermissionGate();
@@ -55,6 +58,7 @@ export function InstallView({
   const rowSeq = useRef(0);
   const previewSeq = useRef(0);
   const previewRequests = useRef(new Map<number, number>());
+  const foundNewMod = useRef(false);
   const [mode, setMode] = useState<ImportMode>("overwrite");
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -102,12 +106,12 @@ export function InstallView({
       const incremental = await api.inspectIncrementalPatch(row.path);
       if (incremental) {
         patch(row.id, { preview: null });
-        const selection = { info: incremental, targetIndex: 0, version: "", preview: null, backupChoice: null };
+        const selection = { info: incremental, targetIndex: 0, version: "", preview: null, expected: null };
         void previewPatch(row, selection, 0);
         return null;
       }
       const preview = await api.prepareImport(row.path, entry, row.password);
-      patch(row.id, { preview, target: preview.slot ?? "", error: null });
+      patch(row.id, { preview, target: preview.inspection.kind === "patch" ? "" : preview.slot ?? "", error: null });
       if (preview.inspection.needs_password) {
         setAsking({ id: row.id, wrong: row.password !== null });
       }
@@ -122,14 +126,19 @@ export function InstallView({
     const target = selection.info.targets[targetIndex];
     // 核心按路线顺序返回可达版本，终点即最高可达版本。
     const version = targetVersion ?? target?.target_versions.at(-1) ?? "";
-    const next = { ...selection, targetIndex, version, preview: null, backupChoice: null };
+    const next = { ...selection, targetIndex, version, preview: null, expected: null };
     patch(row.id, { incremental: next, error: null });
     if (!target || !version) return;
     const request = ++previewSeq.current;
     previewRequests.current.set(row.id, request);
     try {
-      const preview = await api.previewIncrementalPatch(row.path, target.slot, target.variant_id, version);
-      if (previewRequests.current.get(row.id) === request) patch(row.id, { incremental: { ...next, preview } });
+      const { current } = await api.listVariantVersions(target.slot, target.variant_id);
+      if (current.version !== target.current_version) throw new Error("当前版本已变动，请重新添加更新包。");
+      const preview = await api.previewVariantVersion(target.slot, target.variant_id, row.path, version);
+      if (!preview.incremental || preview.version !== version) throw new Error("更新包已变动，请重新添加。");
+      if (previewRequests.current.get(row.id) === request) {
+        patch(row.id, { incremental: { ...next, preview, expected: current.id } });
+      }
     } catch (error) {
       if (previewRequests.current.get(row.id) === request) patch(row.id, { error: errorText(error) });
     } finally {
@@ -204,8 +213,9 @@ export function InstallView({
   /** 能装的那些行：预检成功、还没装过、**加密包先解锁**（没解锁别让人以为点了就会装）。 */
   const installable = rows.filter(
     (row) => row.state !== "ok" && (row.incremental
-      ? keepBackupFor(row) !== null
-      : row.preview !== null && !row.preview.inspection.needs_password),
+      ? !!row.incremental.preview && !!row.incremental.expected
+      : row.preview !== null && !row.preview.inspection.needs_password &&
+        (row.preview.inspection.kind !== "patch" || (row.preview.inspection.installable && !!patchTarget(slots, row.target)))),
   );
   const anyConflict = rows.some((row) => row.preview?.conflict);
 
@@ -213,12 +223,6 @@ export function InstallView({
     const target = selection.info.targets[selection.targetIndex];
     if (!target) return false;
     return slots.find((slot) => slot.slug === target.slot)?.enabled_variants?.includes(target.variant_id) ?? false;
-  }
-
-  function keepBackupFor(row: Row): boolean | null {
-    const selected = row.incremental;
-    if (!selected || patchTargetEnabled(selected)) return null;
-    return selected?.preview ? patchBackupChoice(selected.preview.backup_bytes, selected.backupChoice) : null;
   }
 
   function patchOptions(row: Row) {
@@ -231,7 +235,6 @@ export function InstallView({
       error={row.error}
       onTarget={(index) => void previewPatch(row, selection, index)}
       onVersion={(version) => void previewPatch(row, selection, selection.targetIndex, version)}
-      onBackupChoice={(backupChoice) => patch(row.id, { incremental: { ...selection, backupChoice } })}
     />;
   }
 
@@ -242,7 +245,8 @@ export function InstallView({
    * 拖进来一批却因为第三个包坏了就全停下，是最烦人的那种。
    */
   async function install(): Promise<void> {
-    const queue = rows.filter((row) => row.state !== "ok" && (!row.incremental || keepBackupFor(row) !== null));
+    const queue = rows.filter((row) => row.state !== "ok" &&
+      (row.preview?.inspection.kind === "patch" ? installable.includes(row) : !row.incremental || !!row.incremental.preview && !!row.incremental.expected));
     if (queue.length === 0) {
       notify("warning", "尚未添加要导入的战役包");
       return;
@@ -254,6 +258,7 @@ export function InstallView({
     let lastSlot = "";
     let lastName = "";
 
+
     try {
       for (let index = 0; index < queue.length; index += 1) {
         const row = queue[index];
@@ -262,17 +267,17 @@ export function InstallView({
         if (row.incremental) {
           const selected = row.incremental;
           const preview = selected.preview;
-          const keepBackup = keepBackupFor(row);
           const target = selected.info.targets[selected.targetIndex];
-          if (!preview || !target || keepBackup === null) continue;
-          const confirmed = {
-            slot: target.slot, variantId: target.variant_id, targetVersion: preview.to_version,
-            expectedFrom: preview.from_version, expectedBackupBytes: preview.backup_bytes, keepBackup,
+          if (!preview || !target || !selected.expected) continue;
+          const request = {
+            slot: target.slot, variantId: target.variant_id, path: row.path, expected: selected.expected,
+            action: { kind: "import" as const, preview },
           };
           try {
-            await permission.run(() => api.applyIncrementalPatch({ path: row.path, ...confirmed }), {
-              op: "apply_incremental_patch", args: { path: row.path, confirmed },
+            const messages = await permission.run(() => api.manageVariantVersion(request), {
+              op: "manage_variant_version", args: request,
             });
+            if (messages?.length) notify("warning", messages.join("\n"));
             installed += 1;
             lastSlot = target.slot;
             lastName = name;
@@ -280,7 +285,7 @@ export function InstallView({
           } catch (error) {
             const why = errorText(error);
             failures.push(name + "：" + why);
-            patch(row.id, { state: "failed", failure: why, incremental: { ...selected, preview: null, backupChoice: null }, error: why });
+            patch(row.id, { state: "failed", failure: why, incremental: { ...selected, preview: null, expected: null }, error: why });
           }
           continue;
         }
@@ -308,19 +313,38 @@ export function InstallView({
           const custom = customName(row);
           setProgressLabel({ name, count: index + 1, total: queue.length });
           importProgress.reset();
+          const target = row.preview.inspection.kind === "patch" ? patchTarget(slots, row.target) : null;
           if (row.preview.inspection.kind === "patch") {
-            await permission.run(() => api.importPatch(row.path, row.password), {
-              op: "import_patch", args: { path: row.path, password: row.password },
-            });
-          } else await permission.run(
-            () => api.importPackageWith(row.path, row.target, mode, row.password, custom),
-            {
-              op: "import_package",
-              args: { path: row.path, slot: row.target, mode, password: row.password, name: custom },
-            },
-          );
+            if (!target) throw new Error("请选择目标 Mod");
+            await importOverlay(permission, row.path, row.password, target.slot, target.variant, custom);
+
+          } else {
+            const result = await permission.run(
+              () => api.importPackageWith(row.path, row.target, mode, row.password, custom),
+              {
+                op: "import_package",
+                args: { path: row.path, slot: row.target, mode, password: row.password, name: custom },
+              },
+            );
+            if (onNewMod && !foundNewMod.current) {
+              const old = slots.find((slot) => slot.slug === row.target)?.variants ?? [];
+              let id = result?.variant?.id;
+              if (!result) {
+                // 管理员助手重放成功时不返回对象，只接受能在目标战役中唯一识别的新增项。
+                const current = await api.listSlots().catch(() => []);
+                const added = current.find((s) => s.slug === row.target)?.variants
+                  .filter((item) => !old.some((v) => v.id === item.id));
+                if (added?.length === 1) id = added[0].id;
+              }
+              if (id && !old.some((item) => item.id === id)) {
+                foundNewMod.current = true;
+                onNewMod(row.target, id);
+              }
+            }
+            if (result?.warnings.length) notify("warning", result.warnings[0]);
+          }
           installed += 1;
-          lastSlot = row.target;
+          lastSlot = target?.slot ?? row.target;
           lastName = name;
           patch(row.id, { state: "ok", failure: null });
           importProgress.settle("done");
@@ -344,7 +368,8 @@ export function InstallView({
     }
 
     // 全成功才回来源页（老行为）；有失败就留在这一页，用户能看见哪一份红了再重试
-    const hasPendingPatch = rows.some((row) => row.state !== "ok" && row.incremental && !queue.includes(row));
+
+    const hasPendingPatch = rows.some((row) => row.state !== "ok" && !queue.includes(row));
     if (installed > 0 && failures.length === 0 && !hasPendingPatch) onInstalled(lastSlot);
   }
 
@@ -355,11 +380,11 @@ export function InstallView({
   return (
     <div className="install">
       <header className="install__head">
-        <Button variant="outline" onClick={onBack}>
+        <Button variant="outline" disabled={busy} onClick={onBack}>
           ← 返回
         </Button>
         <h2 className="install__title">导入战役包</h2>
-        <Button variant="text" onClick={onBack}>
+        <Button variant="text" disabled={busy} onClick={onBack}>
           关闭
         </Button>
       </header>
@@ -367,14 +392,15 @@ export function InstallView({
       {rows.length === 0 && (
         <>
           <button className="install__drop" type="button" onClick={() => void add()} disabled={busy}>
-            <span className="install__drop-title">将战役包拖放到此处</span>
+            <span className="install__drop-title">点击选择压缩包，或将压缩包拖到这里</span>
             <span className="install__drop-hint">
-              可一次拖放多个包批量导入，也可点击选择文件（支持 zip / 7z / rar；加密包会提示输入密码）。
+              支持 ZIP、7z、RAR，可一次导入多个压缩包。加密包会提示输入密码。
+              确认导入前只做检查。
             </span>
           </button>
           <div className="install__drop-more">
             <Button variant="text" disabled={busy} onClick={() => void addFolder()}>
-              或从文件夹导入（适用于已解压的包）
+              从文件夹导入（已解压）
             </Button>
           </div>
         </>
@@ -433,10 +459,10 @@ export function InstallView({
           <footer className="install__foot">
             <div className="install__foot-left">
               <Button variant="text" disabled={busy} onClick={() => void add()}>
-                ＋ 添加包
+                ＋ 从压缩包导入
               </Button>
               <Button variant="text" disabled={busy} onClick={() => void addFolder()}>
-                ＋ 从文件夹
+                ＋ 从文件夹导入
               </Button>
             </div>
             <Button

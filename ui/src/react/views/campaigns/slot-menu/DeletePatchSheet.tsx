@@ -1,7 +1,7 @@
 import type { BoundPatch } from "../../../../api/types";
 import { Button, Sheet } from "../../../ui";
 
-/** 删补丁前的确认：从库里彻底删掉，并从所有战役上解绑。 */
+/** 只解除当前绑定，即使最后一个引用也保留补丁。 */
 export function DeletePatchSheet({
   patch,
   onClose,
@@ -13,22 +13,22 @@ export function DeletePatchSheet({
 }) {
   return (
     <Sheet
-      title={"删除补丁「" + patch.name + "」？"}
+      title={"移除补丁「" + patch.name + "」？"}
       onClose={onClose}
       actions={
         <>
           <Button onClick={onClose}>取消</Button>
           <Button variant="danger" onClick={onConfirm}>
-            删除
+            移除
           </Button>
         </>
       }
     >
       <p className="sheet__text">
-        将从战役库中永久删除该补丁，并从所有战役上解除绑定。<strong>删除后需重新导入。</strong>
+        仅从当前 Mod 移除。补丁原件将保留在补丁库中，其他 Mod 的绑定不受影响。
       </p>
       <p className="sheet__note">
-        已写入游戏目录的文件不会立即移除；重新启用对应战役后，将按新配置重新写入。
+        若当前 Mod 已启用，请先退出游戏。移除后将自动刷新此 Mod。
       </p>
     </Sheet>
   );

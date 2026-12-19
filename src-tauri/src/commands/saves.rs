@@ -7,6 +7,17 @@ use tauri::State;
 
 use crate::{AppState, lock_error};
 
+/// 读取已确认的偏好，按需补做首次快照。失败时保留提示，用户切换战役时再次核对。
+pub(crate) fn initialize(
+    root: &std::path::Path,
+    documents: Option<&std::path::Path>,
+) -> Option<String> {
+    match library_saves::initialize_isolation(root, documents) {
+        Ok(state) => state.warning,
+        Err(error) => Some(format!("存档隔离初始化已推迟，请检查后重试。{error}")),
+    }
+}
+
 /// 存档隔离状态：开关、当前组、组到战役的指派。
 ///
 /// 读之前先跑一次**迁移/自愈**：老数据里 `active` 那个组可能还绑在战役级键上，
@@ -17,9 +28,15 @@ pub(crate) fn save_isolation(
     state: State<'_, AppState>,
 ) -> Result<library_saves::Isolation, String> {
     let root = state.library.root();
-    library_saves::reconcile_active_binding(&state.library, root)
-        .map_err(|error| error.to_string())?;
-    library_saves::isolation(root).map_err(|error| error.to_string())
+    let current = library_saves::isolation(root).map_err(|error| error.to_string())?;
+    if current.enabled
+        && !current.manage_saves
+        && library_saves::reconcile_active_binding(&state.library, root)
+            .map_err(|error| error.to_string())?
+    {
+        return library_saves::isolation(root).map_err(|error| error.to_string());
+    }
+    Ok(current)
 }
 
 /// 打开 / 关掉存档隔离。**打开的那一刻会把现在这份 Banks 收成「原版」。**
@@ -173,14 +190,12 @@ pub(crate) fn backup_saves(label: String, state: State<'_, AppState>) -> Result<
 
 /// 已经备份了哪些（= 存档组列表）。
 ///
-/// 读之前同样先跑一次迁移，免得界面把「绑在战役级键上的老组」显示成当前在用。
+/// 旧版绑定统一在 save_isolation 中核对。
 #[tauri::command(async)]
 pub(crate) fn list_save_backups(
     state: State<'_, AppState>,
 ) -> Result<Vec<library_saves::BackupEntry>, String> {
     let root = state.library.root();
-    library_saves::reconcile_active_binding(&state.library, root)
-        .map_err(|error| error.to_string())?;
     library_saves::backups(root).map_err(|error| error.to_string())
 }
 
@@ -198,6 +213,9 @@ pub(crate) fn restore_saves(name: String, state: State<'_, AppState>) -> Result<
 fn banks_root(state: &State<'_, AppState>) -> Result<std::path::PathBuf, String> {
     let guard = state.installation.lock().map_err(lock_error)?;
     let installation = guard.as_ref().ok_or("尚未检测到星际争霸 II 安装目录")?;
+    if let Some(docs) = installation.documents_root.as_deref() {
+        library_saves::check_save_paths(state.library.root(), docs).map_err(|e| e.to_string())?;
+    }
     installation
         .banks_root
         .clone()

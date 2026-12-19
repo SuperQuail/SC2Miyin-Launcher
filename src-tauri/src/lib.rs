@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
 
 use commands::{
-    campaign, companion, dev, hotkeys, mods, patch, saves, scnexus, settings, ui, window,
+    campaign, companion, dev, hotkeys, mods, patch, saves, scnexus, settings, ui, versions, window,
 };
 use platform::{install_crash_hook, panic_text};
 
@@ -121,6 +121,10 @@ impl AppState {
         let mut mount_warnings: Vec<String> = Vec::new();
         {
             let installation = &installation;
+            mount_warnings.extend(saves::initialize(
+                library.root(),
+                installation.documents_root.as_deref(),
+            ));
             // 自动挂载读取清单时会将损坏的原件改名为 .corrupt，必须先收集提示。
             if let Some(message) = miyin_core::library::Manifest::health(library.root()) {
                 mount_warnings.push(message);
@@ -620,6 +624,8 @@ pub fn run() {
             campaign::set_main_map,
             campaign::main_map_choice,
             campaign::open_map_in_editor,
+            commands::author_notes::variant_author_notes,
+            commands::author_notes::variant_game_commands,
             campaign::variant_doc,
             mods::list_library_mods,
             mods::list_standalone_mods,
@@ -647,6 +653,9 @@ pub fn run() {
             campaign::read_doc,
             campaign::update_variant,
             campaign::delete_variant,
+            versions::list_variant_versions,
+            versions::preview_variant_version,
+            versions::manage_variant_version,
             campaign::launch_game,
             companion::companion_open,
             companion::companion_show,

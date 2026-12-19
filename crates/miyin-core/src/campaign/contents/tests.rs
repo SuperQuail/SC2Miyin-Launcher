@@ -29,6 +29,22 @@ fn dir_backend_lists_and_reads() {
     );
 }
 
+#[test]
+fn directory_package_skips_linked_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("README.txt"), "outside").unwrap();
+    let link = dir.path().join("docs");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(outside.path(), link).unwrap();
+    #[cfg(windows)]
+    if let Err(error) = std::os::windows::fs::symlink_dir(outside.path(), link) {
+        assert_eq!(error.raw_os_error(), Some(1314));
+        return;
+    }
+    assert!(Contents::open_dir(dir.path()).unwrap().entries().is_empty());
+}
+
 /// 直接读一个目录：清单与内容都对，而且**不复制**（路径就在原目录里）。
 #[test]
 fn opens_a_directory_in_place() {

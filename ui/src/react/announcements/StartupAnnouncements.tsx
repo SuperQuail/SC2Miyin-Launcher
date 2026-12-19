@@ -12,13 +12,15 @@ import "./startup-announcements.css";
 
 const announcements = parseStartupAnnouncements(config);
 
-export function StartupAnnouncements({ paused, notify }: {
+export function StartupAnnouncements({ paused, notify, children }: {
+  children?: React.ReactNode;
   paused: boolean;
   notify: Notify;
 }) {
   const [queue, setQueue] = useState(() => startupQueue(announcements, version));
   const announcement = queue[0];
-  if (!announcement || paused) return null;
+  if (paused) return null;
+  if (!announcement) return children ?? null;
   return (
     <AnnouncementDialog
       key={announcement.id}

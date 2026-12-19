@@ -1,18 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 
-/**
- * 开发者模式。
- *
- * 存哪：`localStorage`。它是个"开关"而不是业务数据 —— 不进 `data/`，
- * 换台机器/重装启动器就该重新打开一次，这样也不会把作者模式误带给普通用户。
- *
- * 读的一侧（react/state/useNavigation.ts）在启动时直接读 localStorage，所以这里不必广播事件；
- * 只有本 hook 的宿主需要重渲染。
- */
-const KEY = "miyin.devMode";
+/** 增强模式只控制本机入口可见性，旧开发者开关不自动升级。 */
+const KEY = "miyin.enhancedMode";
 
 /** 现在开着吗。 */
-export function isDevMode(): boolean {
+export function isEnhancedMode(): boolean {
   try {
     return localStorage.getItem(KEY) === "1";
   } catch {
@@ -21,28 +13,28 @@ export function isDevMode(): boolean {
 }
 
 /** 开关它。 */
-export function setDevMode(on: boolean): void {
+export function setEnhancedMode(on: boolean): void {
   try {
     if (on) localStorage.setItem(KEY, "1");
     else localStorage.removeItem(KEY);
   } catch {
-    // 隐私模式之类写不进去 —— 那就当没开，别因此报错
+    // 隐私模式之类写不进去 —— 仍保留本次会话的选择
   }
 }
 
-/** 给设置页用的开关状态。 */
-export function useDevMode(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(() => isDevMode());
+/** 由导航层持有，设置和顶栏共用。 */
+export function useEnhancedMode(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => isEnhancedMode());
 
   // 别的标签页改了也跟上
   useEffect(() => {
-    const sync = () => setOn(isDevMode());
+    const sync = () => setOn(isEnhancedMode());
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, []);
 
   const toggle = useCallback((next: boolean) => {
-    setDevMode(next);
+    setEnhancedMode(next);
     setOn(next);
   }, []);
 
