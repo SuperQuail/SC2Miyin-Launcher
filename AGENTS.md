@@ -22,7 +22,7 @@
 | 曾用名 | HSCL / Hello StarCraft Launcher（历史名称，仅本地目录仍在用） |
 | 本地目录 | `D:\Code\Rust\HSCL`（目录名暂未随改名调整，避免破坏现有工作流） |
 | 语言 | **Rust**（核心）+ 前端技术栈（见 §3） |
-| 目标平台 | **Windows 优先**（星际争霸 II 仅 Windows / macOS 有客户端，本机为 Windows 国服客户端） |
+| 目标平台 | **Windows 优先**；macOS (Apple Silicon) 已支持（星际争霸 II mac 客户端为 x86_64，需 Rosetta 2），见 docs/macos-port.md |
 | 状态 | 🚧 早期开发中：战役库 / 补丁 / 导出 / **自动更新**已可用（见 §14、§15） |
 
 ---
@@ -247,7 +247,8 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
    ```
 
 5. 合并后**从 `main` 打 tag** 并推送，`.github/workflows/release.yml` 会自动构建
-   Windows 绿色版并附到 Release。版本号里带字母的（`0.1.0a2` / `0.1.0-alpha.2`）
+   Windows 绿色版 zip，macos job 打未签名 `.app.zip` 与 `.dmg`
+   （`SC2Miyin-Launcher-<版本>-macos-arm64.*`）并附到 Release。版本号里带字母的（`0.1.0a2` / `0.1.0-alpha.2`）
    会**自动标成预发行**：
 
    ```bash
@@ -414,7 +415,7 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
       scnexus 是 BSD-3-Clause，本项目**没有**复用它们的代码。
 - [x] **仓库命名**：`SuperQuail/SC2Miyin-Launcher`。
       本地目录 `HSCL` 暂不改名，避免破坏现有工作流。
-- [x] **CI**：`.github/workflows/ci.yml`（核心测试双平台 / 前端构建 / 桌面端整工作区）。
+- [x] **CI**：`.github/workflows/ci.yml`（核心测试三平台 / 前端构建 / 桌面端整工作区 windows+macos，mac 额外验证 tauri build 可出 .app）。
 - [x] **启用 / 停用战役（激活）**：已实现，按清单精确回滚（见 §14.11）。
 - [x] **游戏运行时不再拦截**（2026-11 取消探测）：有些战役本来就要在游戏运行时改，
       一刀切拒绝比撞上占用更碍事。启用 / 停用 / 铺模组照做；文件被占用时弹框询问

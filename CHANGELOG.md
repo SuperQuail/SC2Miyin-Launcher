@@ -11,6 +11,14 @@
 
 ---
 
+## Unreleased
+
+- 新增 macOS (Apple Silicon) 支持：启动器可在 mac 上管理战役、补丁与组件目录，
+  游戏与编辑器启动依赖 Rosetta 2（星际争霸 II 客户端为 x86_64）。
+- mac 版以未签名 `.app` / `.dmg` 分发（`SC2Miyin-Launcher-<版本>-macos-arm64.*`），
+  首次打开需右键 → 打开，或用 `xattr -cr` 清除 quarantine。
+- mac 上自动更新、提权 worker 与 Companion 面板运行时不可用（入口自动隐藏并给出说明）。
+
 ## v1.0.1 —— 增量补丁与维护公告（稳定版）
 
 - 支持导入战役增量补丁，应用前预览变更，应用后可管理备份并回退版本。

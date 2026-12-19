@@ -46,6 +46,19 @@
 - **升级只替换 exe**。默认检查正式版。如需测试版，在「设置 → 更新」勾选「接收预发行版本」，再点「保存网络设置」。
 - 直接把压缩包**拖进窗口**也能导入。地图和模组支持单文件及组件目录两种形态。通过对应页面的「从文件夹导入…」可选择整个 `.SC2Map` 或 `.SC2Mod` 目录。
 
+## macOS (Apple Silicon)
+
+从 [Releases](https://github.com/SuperQuail/SC2Miyin-Launcher/releases) 下载
+`SC2Miyin-Launcher-<版本>-macos-arm64.dmg`（或 `.app.zip`），把 `SC2Miyin Launcher.app`
+拖进「应用程序」后打开。
+
+- **未签名发行**：构建不做签名与公证，首次打开会被 Gatekeeper 拦截。两种绕过方式：
+  - 在 Finder 里**右键点击 .app → 打开 → 再点「打开」**（只需做一次）；
+  - 或在终端执行 `xattr -cr "/Applications/SC2Miyin Launcher.app"` 清除 quarantine 后直接双击。
+- **星际争霸 II 客户端是 x86_64 二进制**，Apple Silicon 上需先安装 **Rosetta 2**
+  （`softwareupdate --install-rosetta --agree-to-license`）；启动器缺失时会给出安装提示。
+- mac 上自动更新、提权 worker 与 Companion 面板运行时不可用，对应入口会自动隐藏。
+
 ## 从源码构建
 
 ```bash
