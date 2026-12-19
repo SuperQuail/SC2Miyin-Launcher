@@ -162,7 +162,7 @@ export interface LauncherApi {
   /** 按 `<slot>/<variant>` 的选择应用合并；空对象 = 冲突全保留游戏目录那份。 */
   mergeApply(choices: Record<string, MergeChoice>): Promise<void>;
   setInstallation(path: string): Promise<Installation>;
-  /** 战役库根目录（软件同级的 data 目录）。 */
+  /** 战役库根目录（数据根；Windows 在游戏目录同级，macOS 在「文稿/弥音启动器」）。 */
   libraryRoot(): Promise<string>;
   /** 全部槽位，已按官方发布顺序排列。 */
   listSlots(): Promise<SlotView[]>;

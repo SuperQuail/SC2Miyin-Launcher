@@ -299,6 +299,24 @@
 - 改动文件：`ui/src/api/platform.ts`（新）、`ui/src/api/bridge.ts`、`ui/src/api/types/bridge.ts`、`ui/src/api/types/install.ts`、`ui/src/react/components/PermissionDialog.tsx`、`ui/src/react/state/usePermission.tsx`、`ui/src/react/lib/companion.ts`、`ui/src/react/views/campaigns/VariantEditorView.tsx`、`ui/src/react/views/campaigns/CustomCampaignPanel.tsx`、`ui/src/react/views/SettingsView.tsx`、`ui/src/react/views/settings/ToolsPanel.tsx`、`ui/src/api/demo/campaign.ts`。依赖：无。
 - 假设：无。
 
+### 2.13 core · `library/data_root.rs`（数据根位置）【已实现，2026-12】
+
+**问题**（mac 实测）：沿用 Windows 规则把库挂在游戏同级，结果 `/Applications/` 下出现
+`miyin_launcher_data/` 与 `.incomplete`、`.incomplete-1/-2/-3` 四个空壳 —— 用户要求「放在当前登录用户的
+文稿里，建一个总文件夹，细分放里面」。
+
+| 耦合点 | 位置 | 说明 |
+| --- | --- | --- |
+| 默认根 | `crates/miyin-core/src/library/data_root.rs` `default_data_root` / `mac_root_choice` | mac：`~/Documents/弥音启动器/`（`MAC_DATA_DIR_NAME`）；「文稿」不可写时退到 `~/Library/Application Support/弥音启动器/`，`DataRootPlan::note` 说明 |
+| 旧根迁移 | 同上 `resolve_data_root_with` | 游戏同级旧根装着用户数据 → 经 `.partial` 迁入；只剩骨架 → 删除；旧根旁 `.incomplete*` 只剩骨架的清掉 |
+| 半份判据 | `has_user_content` | 顶层除 `temp/ tools/ logs/ updates/ webview2/` 外为空 = 没导入过东西，不算半份（修掉每次启动攒 `.incomplete`；Windows 同样受益） |
+| 白名单 | `src-tauri/src/worker/ops.rs` `validate_data_root` / `merge_local` | 接受 `default_data_root` 与 `MAC_DATA_DIR_NAME` |
+| 文案 | `ui/src/react/views/settings/SettingsView.tsx`、`ui/src/api/types/bridge.ts` | 设置页数据目录说明按 `isMac` 切「文稿/弥音启动器」 |
+| 配置目录 | 不变 | 仍为 `~/Library/Application Support/net.miyin.launcher/` |
+
+测试：`crates/miyin-core/src/library/tests/data_root.rs`（mac 专属用例在 `#[cfg(target_os = "macos")] mod mac`，
+通过 `resolve_data_root_with` 把「文稿」/退路目录指到临时目录，不碰真实 `~/Documents`）。规则说明见 AGENTS.md §14.1「macOS」。
+
 ---
 
 ## 3. 新增依赖汇总

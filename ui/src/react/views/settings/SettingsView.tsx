@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { MIYIN } from "../../../api/art";
 import { api } from "../../../api/bridge";
+import { isMac } from "../../../api/webview";
 import type {
   InstalledCampaign,
   Installation,
@@ -186,7 +187,9 @@ export function SettingsView(props: SettingsViewProps) {
         <p className="path">{props.libraryRoot || "（未初始化）"}</p>
         <p className="hint">
           导入的每个版本都完整保存在战役库中，与游戏目录分离。
-          数据目录默认在游戏安装目录同级，也可以放在任意位置（例如另一块盘）；
+          {isMac
+            ? "数据目录默认在「文稿/弥音启动器」，也可以放在任意位置；"
+            : "数据目录默认在游戏安装目录同级，也可以放在任意位置（例如另一块盘）；"}
           更改后需要重启启动器生效，当前这份库不会被移动。
           同一个战役可以并存多个版本，切换时只启用选中的那一份。
         </p>
