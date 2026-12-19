@@ -17,6 +17,10 @@ fn write_paths(manifest: &PatchManifest) -> Vec<&str> {
 
 #[test]
 fn path_edits_publish_exact_zip_paths_and_follow_subsequent_source_changes() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let index_path = root.join("index.json");
@@ -209,6 +213,10 @@ fn path_edits_reject_unsafe_and_occupied_destinations_without_publishing() {
 
 #[test]
 fn simultaneous_path_edits_use_the_final_tree() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("source");
     let index = dir.path().join("index.json");

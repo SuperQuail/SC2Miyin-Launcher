@@ -9,6 +9,10 @@ use crate::library::{
 
 #[test]
 fn patch_overlays_the_campaign_and_can_be_toggled() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     // 战役本体：一张地图
@@ -126,6 +130,10 @@ fn patch_overlays_the_campaign_and_can_be_toggled() {
 
 #[test]
 fn patch_priority_decides_who_wins() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let campaign = build_zip(
@@ -192,6 +200,10 @@ fn patch_priority_decides_who_wins() {
 
 #[test]
 fn exported_package_is_ccm_readable_and_round_trips() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let campaign = build_zip(
@@ -286,6 +298,10 @@ fn exported_package_is_ccm_readable_and_round_trips() {
 
 #[test]
 fn exporting_with_merged_patches_puts_them_on_top() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let campaign = build_zip(
@@ -342,6 +358,10 @@ fn exporting_with_merged_patches_puts_them_on_top() {
 
 #[test]
 fn exported_patch_round_trips_as_a_patch() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let patch_zip = build_zip(
@@ -407,6 +427,10 @@ fn exported_patch_round_trips_as_a_patch() {
 
 #[test]
 fn patch_metadata_can_be_edited() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let patch_zip = build_zip(fixture.work.path(), "p.zip", &[("Mods/X.SC2Mod", "内容")]);
@@ -464,6 +488,10 @@ fn patch_metadata_can_be_edited() {
 }
 #[test]
 fn removing_a_patch_unbinds_it_and_removes_its_directory() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let patch_zip = build_zip(

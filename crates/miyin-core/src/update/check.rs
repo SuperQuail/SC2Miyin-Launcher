@@ -41,20 +41,52 @@ pub struct ReleaseInfo {
 }
 
 impl ReleaseInfo {
-    /// 挑出适合当前平台的包：优先 `*-win64.zip`。
+    /// 挑出适合当前平台的包：Windows 优先 `*-win64.zip`，macOS 只认
+    /// `*-macos-arm64.*`（zip 或 dmg，见 docs/macos-port.md §2.5）。
     pub fn platform_asset(&self) -> Option<&ReleaseAsset> {
         // **只认启动器那个包**。CLI 是给开发者的单独附件，也以 .zip 结尾；
         // 以前只按 "-win64.zip" 挑，CLI 排在列表前面时就会被当成更新包下下来 ——
         // 解包后拿 miyin-cli.exe 顶替启动器，用户直接打不开（真事故，a9 踩过）。
-        let launcher = |asset: &&ReleaseAsset| {
-            asset.name.ends_with("-win64.zip") && !asset.name.contains("-cli")
-        };
-        self.assets.iter().find(launcher).or_else(|| {
+        #[cfg(windows)]
+        {
+            let launcher = |asset: &&ReleaseAsset| {
+                asset.name.ends_with("-win64.zip") && !asset.name.contains("-cli")
+            };
+            self.assets.iter().find(launcher).or_else(|| {
+                self.assets
+                    .iter()
+                    .find(|asset| asset.name.ends_with(".zip") && !asset.name.contains("-cli"))
+            })
+        }
+        // macOS：只认自家后缀。更新走 dmg 首次安装，第一阶段不做应用内替换，
+        // 但检查与下载入口要能挑到正确的附件；拿错 Windows 包是硬错误。
+        #[cfg(target_os = "macos")]
+        {
             self.assets
                 .iter()
-                .find(|asset| asset.name.ends_with(".zip") && !asset.name.contains("-cli"))
-        })
+                .find(|asset| is_launcher_asset(&asset.name, "-macos-arm64"))
+        }
+        // 其余平台沿用 Windows 语义（Linux CI 只跑测试）
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            let launcher = |asset: &&ReleaseAsset| {
+                asset.name.ends_with("-win64.zip") && !asset.name.contains("-cli")
+            };
+            self.assets.iter().find(launcher).or_else(|| {
+                self.assets
+                    .iter()
+                    .find(|asset| asset.name.ends_with(".zip") && !asset.name.contains("-cli"))
+            })
+        }
     }
+}
+
+/// 启动器附件的命名规则：平台后缀结尾、绝不能是 CLI 附件。
+#[cfg(target_os = "macos")]
+fn is_launcher_asset(name: &str, platform_suffix: &str) -> bool {
+    !name.contains("-cli")
+        && (name.ends_with(&format!("{platform_suffix}.zip"))
+            || name.ends_with(&format!("{platform_suffix}.dmg")))
 }
 
 /// 检查结果。
@@ -466,6 +498,9 @@ mod tests {
     }
 
     #[test]
+    // macOS 的挑选规则不同（只认 -macos-arm64.*），见下面的
+    // mac_picks_the_macos_arm64_asset；这条是 Windows/Linux 语义的回归守护。
+    #[cfg(not(target_os = "macos"))]
     fn the_cli_attachment_is_never_chosen() {
         // a9 真事故：CLI 附件也以 -win64.zip 结尾，排在前面时被当成更新包下下来，
         // 解包后拿 miyin-cli.exe 顶替启动器 —— 用户直接打不开。
@@ -487,6 +522,36 @@ mod tests {
             only_cli.platform_asset().is_none(),
             "宁可不更新也不能装 CLI"
         );
+    }
+
+    /// macOS：更新检查应挑到 `*-macos-arm64.zip` / `.dmg`，绝不下 Windows 包。
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_picks_the_macos_arm64_asset() {
+        let mut info = release("0.2.0", false);
+        info.assets = vec![
+            asset("SC2Miyin-Launcher-0.2.0-win64.zip", 1),
+            asset("SC2Miyin-Launcher-0.2.0-macos-arm64.zip", 2),
+            asset("SC2Miyin-Launcher-0.2.0-macos-arm64.dmg", 3),
+            asset("SC2Miyin-Launcher-0.2.0-cli-macos-arm64.zip", 4),
+        ];
+        assert_eq!(
+            info.platform_asset().expect("应挑到 macos-arm64 包").name,
+            "SC2Miyin-Launcher-0.2.0-macos-arm64.zip",
+            "zip 优先于 dmg（应用内下载后直接可用）"
+        );
+
+        let mut dmg_only = release("0.2.0", false);
+        dmg_only.assets = vec![asset("SC2Miyin-Launcher-0.2.0-macos-arm64.dmg", 3)];
+        assert_eq!(
+            dmg_only.platform_asset().expect("dmg 也算更新包").name,
+            "SC2Miyin-Launcher-0.2.0-macos-arm64.dmg"
+        );
+
+        // CLI 附件不能顶替启动器
+        let mut cli_only = release("0.2.0", false);
+        cli_only.assets = vec![asset("SC2Miyin-Launcher-0.2.0-cli-macos-arm64.zip", 4)];
+        assert!(cli_only.platform_asset().is_none());
     }
 
     fn release(version: &str, prerelease: bool) -> ReleaseInfo {
@@ -548,6 +613,11 @@ mod tests {
                 sha256: None,
             },
         ];
+        if cfg!(target_os = "macos") {
+            // macOS 上这份清单没有 macos-arm64 附件：宁可不挑，也不能选 Windows 包
+            assert!(info.platform_asset().is_none());
+            return;
+        }
         assert_eq!(
             info.platform_asset().unwrap().name,
             "SC2Miyin-Launcher-0.2.0-win64.zip"

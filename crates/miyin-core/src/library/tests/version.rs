@@ -23,6 +23,10 @@ fn version_comparison_is_lenient() {
 
 #[test]
 fn conflict_detection_matches_by_id_then_name() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let package = build_zip(
         fixture.work.path(),
@@ -63,6 +67,10 @@ fn conflict_detection_matches_by_id_then_name() {
 
 #[test]
 fn rename_mode_keeps_both_versions() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let first = import(
         &fixture.library,
@@ -89,6 +97,10 @@ fn rename_mode_keeps_both_versions() {
 
 #[test]
 fn overwrite_mode_replaces_in_place_and_keeps_identity() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let old = build_zip(
         fixture.work.path(),
@@ -138,6 +150,10 @@ fn overwrite_mode_replaces_in_place_and_keeps_identity() {
 /// 覆盖更新换的是整个版本目录，但面板数据目录（`.miyin-data/`）得跟着搬过去。
 #[test]
 fn overwrite_keeps_panel_data() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let old = build_zip(
         fixture.work.path(),
@@ -194,6 +210,10 @@ fn overwrite_keeps_panel_data() {
 /// 「更新」走 replace_variant：旧目录删掉、新目录换名，面板数据同样得跟过去。
 #[test]
 fn replace_moves_panel_data_to_the_new_version_directory() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let old = build_zip(
         fixture.work.path(),
@@ -256,6 +276,10 @@ fn replace_moves_panel_data_to_the_new_version_directory() {
 
 #[test]
 fn overwrite_reactivates_a_previously_installed_variant() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let old = build_zip(
         fixture.work.path(),
@@ -322,6 +346,10 @@ fn overwrite_reactivates_a_previously_installed_variant() {
 
 #[test]
 fn overwrite_reactivates_only_the_affected_custom_variant() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let first_package = build_zip(
         fixture.work.path(),
@@ -414,6 +442,10 @@ fn overwrite_reactivates_only_the_affected_custom_variant() {
 
 #[test]
 fn editing_metadata_keeps_content_and_directory() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let variant = import(
         &fixture.library,

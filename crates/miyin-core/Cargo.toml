@@ -19,10 +19,16 @@ thiserror = "2.0.21"
 walkdir = "2.5.0"
 tempfile = "3.27.0"
 
+[features]
+# 仅测试夹具用：`test_support`（写安装标记）在 release 构建里不参与编译。
+test-support = []
+
 [dev-dependencies]
 # **只给测试用**：造测试包，以及用另一套实现回读我们的导出物
 # （产品代码里所有压缩包读写都走内置 7-Zip，见 src/archive.rs）。
 zip = "7.2.0"
+# 自依赖：给集成测试打开 test-support（单元测试走 cfg(test) 即可）。
+miyin-core = { path = ".", features = ["test-support"] }
 
 [target."cfg(windows)".dependencies]
 winreg = "0.56.0"
@@ -34,3 +40,10 @@ windows = { version = "0.61", features = [
   # JOBOBJECT_EXTENDED_LIMIT_INFORMATION 与进程句柄类型在这个 feature 后面。
   "Win32_System_Threading",
 ] }
+
+[target."cfg(unix)".dependencies]
+# macOS 上用进程组收面板的整棵进程树（kill(-pgid, SIGKILL)）——
+# Windows 有 Job Object，Unix 没有对等物，只能直接调 libc（docs/macos-port.md §2.4）。
+# 替代方案：fork /bin/kill 子进程（多一次进程创建、失败难归因）或引入 nix
+# （只多一层薄包装，不解决任何新问题），都不如直接 libc 一行。
+libc = "0.2"

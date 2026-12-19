@@ -56,6 +56,10 @@ fn loss_kinds(losses: &[crate::library::export::ExportLoss]) -> Vec<&str> {
 /// 弥音包：根 metadata.json + metadata.txt + Miyin/ 附加数据；导入回来元数据要保真。
 #[test]
 fn miyin_export_round_trips_metadata() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let metadata = r#"{
         "name": "重生之遗",
@@ -162,6 +166,10 @@ fn miyin_export_round_trips_metadata() {
 /// 星际枢纽包：metadata.json 满足 SCNexus schema，内容按 Maps/ Mods/ 布局。
 #[test]
 fn scnexus_export_writes_standard_metadata_and_layout() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let campaign = build_zip(
         fixture.work.path(),
@@ -244,6 +252,10 @@ fn scnexus_export_writes_standard_metadata_and_layout() {
 /// 星际枢纽包表达不了的东西逐条进 losses；预览不写盘，导出也不静默丢内容。
 #[test]
 fn scnexus_preview_lists_losses_instead_of_dropping_content() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let metadata = r#"{
         "name": "带附加信息的改版",
@@ -345,6 +357,10 @@ fn scnexus_preview_lists_losses_instead_of_dropping_content() {
 /// 自制战役不属于星际枢纽标准 Campaign 包：预览明确标 unsupported，但仍允许导出（带 loss）。
 #[test]
 fn custom_campaign_is_unsupported_for_scnexus_but_still_exportable() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let campaign = build_zip(
         fixture.work.path(),
@@ -428,6 +444,10 @@ fn exporting_an_empty_variant_is_rejected() {
 /// 控制面板包：整份资产、平铺载荷与改写后的清单必须能往返。
 #[test]
 fn companion_export_round_trips_assets_payload_and_manifest() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let metadata = r#"{
         "name": "面板战役",
@@ -612,12 +632,24 @@ fn companion_export_round_trips_assets_payload_and_manifest() {
     #[cfg(windows)]
     let manifest =
         crate::companion::load_manifest(&back_dir, extension).expect("load exported manifest");
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     let manifest = {
-        // 非 Windows 上静态预检会以「面板只支持 Windows」拒绝；清单本身仍应能解析。
+        // macOS 不带 portable-python 运行时：静态预检以「面板运行时不支持 macOS」拒绝；
+        // 清单本身仍应能解析。
+        let error =
+            crate::companion::load_manifest(&back_dir, extension).expect_err("macOS 上面板不可用");
+        let error = error.to_string();
+        assert!(error.contains("面板运行时不支持 macOS"), "{error}");
+        let text = std::fs::read_to_string(back_dir.join("package.json")).expect("package.json");
+        crate::companion::parse_manifest(&text).expect("清单仍可解析")
+    };
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let manifest = {
+        // 其它平台：requirements.os 只有 windows，静态预检以「面板只支持 …」拒绝；
+        // 清单本身仍应能解析。
         let error = crate::companion::load_manifest(&back_dir, extension)
             .expect_err("非 Windows 上面板不可用");
-        assert!(format!("{error}").contains("只支持 Windows"), "{error}");
+        assert!(error.to_string().contains("面板只支持"), "{error}");
         let text = std::fs::read_to_string(back_dir.join("package.json")).expect("package.json");
         crate::companion::parse_manifest(&text).expect("清单仍可解析")
     };
@@ -634,6 +666,10 @@ fn companion_export_round_trips_assets_payload_and_manifest() {
 
 #[test]
 fn scnexus_preview_reports_companion_as_unsupported() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let package = standard_package(
         &fixture,
@@ -679,6 +715,10 @@ fn scnexus_preview_reports_companion_as_unsupported() {
 
 #[test]
 fn companion_export_rejects_flat_payload_name_conflicts() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let package = standard_package(
         &fixture,

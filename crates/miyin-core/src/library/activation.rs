@@ -728,7 +728,7 @@ mod tests {
     fn fake_game(tmp: &std::path::Path) -> Installation {
         let game = tmp.join("game");
         std::fs::create_dir_all(&game).expect("建目录");
-        std::fs::write(game.join("StarCraft II.exe"), b"x").expect("写 exe");
+        crate::sc2::test_support::write_install_markers(&game);
         Installation::from_root(&game, DiscoverySource::Manual).expect("假安装")
     }
 

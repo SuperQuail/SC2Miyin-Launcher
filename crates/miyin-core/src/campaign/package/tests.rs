@@ -77,6 +77,10 @@ fn directly_selected_component_directories_keep_their_payload_root() {
 
 #[test]
 fn inspects_ccm_package_with_nested_metadata() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(
             dir.path(),
@@ -115,6 +119,10 @@ fn inspects_ccm_package_with_nested_metadata() {
 /// 取 metadata 所在目录会把同包的 `Mods/` 切掉，导入后模组一个都不剩。
 #[test]
 fn nested_metadata_inside_a_game_mirror_keeps_sibling_mods() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(
         dir.path(),
@@ -153,6 +161,10 @@ fn nested_metadata_inside_a_game_mirror_keeps_sibling_mods() {
 /// 游戏根本不扫那里：导入显示成功，战役一动不动。
 #[test]
 fn flat_maps_inside_a_game_mirror_land_in_campaign_maps() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(
         dir.path(),
@@ -212,6 +224,10 @@ fn flat_maps_inside_a_game_mirror_land_in_campaign_maps() {
 /// 包名会跟着进库（载荷源路径全带前缀），现在布局这一步就剥干净。
 #[test]
 fn metadata_less_wrapped_mirror_strips_the_package_folder() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(
         dir.path(),
@@ -247,6 +263,10 @@ fn metadata_less_wrapped_mirror_strips_the_package_folder() {
 /// 所以目录结构必须原样保留到 `<游戏>/Maps/…`。
 #[test]
 fn mirror_root_sibling_directories_are_maps_relative() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(
         dir.path(),
@@ -290,6 +310,10 @@ fn mirror_root_sibling_directories_are_maps_relative() {
 /// 作者省了 `Maps/` 的官方分类目录：`Campaign/…`、`CustomCampaigns/…` 要补上。
 #[test]
 fn campaign_directories_without_the_maps_prefix_are_game_paths() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(
         dir.path(),
@@ -316,6 +340,10 @@ fn campaign_directories_without_the_maps_prefix_are_game_paths() {
 /// 两个分类目录里各有一张同名地图：拍平后会撞到同一个落点，必须提前说。
 #[test]
 fn duplicate_targets_are_reported() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(
         dir.path(),
@@ -342,6 +370,10 @@ fn duplicate_targets_are_reported() {
 /// 模组自己带的 `metadata.txt` 不是包的元数据：拿它解析，标题与归属会全错。
 #[test]
 fn metadata_inside_a_mod_is_ignored() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(
         dir.path(),
@@ -366,6 +398,10 @@ fn metadata_inside_a_mod_is_ignored() {
 /// 并且报一声 —— 到底以哪份为准，得让人看得见。
 #[test]
 fn multiple_metadata_files_are_reported_and_deterministic() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(
         dir.path(),
@@ -399,6 +435,10 @@ fn multiple_metadata_files_are_reported_and_deterministic() {
 
 #[test]
 fn refuses_archive_containing_traversal_entry() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(
         dir.path(),
@@ -421,6 +461,10 @@ fn refuses_archive_containing_traversal_entry() {
 
 #[test]
 fn flags_package_without_metadata() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(dir.path(), "Plain Pack.zip", &[("maps/a.SC2Map", b"stub")]);
 
@@ -473,6 +517,10 @@ fn build_encrypted_zip(dir: &Path, name: &str, password: &str, files: &[(&str, &
 /// 加密包：**没密码不是错误**，是"请给密码"；密码错换一条提示；对了才正常预检。
 #[test]
 fn encrypted_zip_asks_for_password_then_inspects() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_encrypted_zip(
         dir.path(),
@@ -618,6 +666,10 @@ fn companion_package(dir: &Path, content_root: &str, runtime_required: bool) -> 
 
 #[test]
 fn companion_content_root_drives_layout_and_payload_paths() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = companion_package(dir.path(), "content", true);
     let inspection = inspect(&archive).expect("预检");
@@ -632,12 +684,22 @@ fn companion_content_root_drives_layout_and_payload_paths() {
             "{:?}",
             inspection.companion_issue
         );
-    } else {
-        // 面板只支持 Windows：其它平台上「面板不可用」才是正确结果，内容仍可安装。
+    } else if cfg!(target_os = "macos") {
+        // macOS 不带 portable-python 运行时：`reject_runtime_on_macos` 把它判成「面板不可用」，
+        // 但内容仍可安装（installable 已在上面断言）。
         let issue = inspection
             .companion_issue
-            .expect("非 Windows 上应有面板不可用说明");
-        assert!(issue.message.contains("只支持 Windows"), "{issue:?}");
+            .expect("macOS 上应有面板不可用说明");
+        assert!(
+            issue.message.contains("面板运行时不支持 macOS"),
+            "{issue:?}"
+        );
+    } else {
+        // 其它平台：requirements.os 只有 windows，`validate_requirements` 判成「面板只支持 …」。
+        let issue = inspection
+            .companion_issue
+            .expect("非 Windows/macOS 上应有面板不可用说明");
+        assert!(issue.message.contains("面板只支持"), "{issue:?}");
     }
     assert!(
         inspection
@@ -655,6 +717,10 @@ fn companion_content_root_drives_layout_and_payload_paths() {
 
 #[test]
 fn companion_panel_failure_does_not_block_content_installation() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let manifest = companion_manifest("content", true);
     let files = [
@@ -678,6 +744,10 @@ fn companion_panel_failure_does_not_block_content_installation() {
 
 #[test]
 fn future_companion_version_falls_back_to_normal_package_layout() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(dir.path(), "future.zip", &[
         ("metadata.json", r#"{"name":"Future","campaign":"custom","miyin":{"format":3,"companion":{"version":2}}}"#.as_bytes()),
@@ -698,6 +768,10 @@ fn future_companion_version_falls_back_to_normal_package_layout() {
 
 #[test]
 fn companion_invalid_content_root_blocks_installation() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().expect("tempdir");
     let archive = build_zip(
         dir.path(),

@@ -45,12 +45,7 @@ impl Sandbox {
         let work = tempfile::tempdir().expect("临时目录");
         let game = work.path().join("game");
         std::fs::create_dir_all(&game).expect("建游戏目录");
-        std::fs::write(game.join("StarCraft II.exe"), b"stub").expect("marker");
-        std::fs::write(
-            game.join(".build.info"),
-            "Branch!STRING:0|Active!DEC:1|Version!STRING:0\ncn|1|5.0.16.97579\n",
-        )
-        .expect("build info");
+        miyin_core::sc2::test_support::write_install_markers(&game);
 
         let mut installation =
             Installation::from_root(&game, DiscoverySource::Manual).expect("有效安装");
@@ -146,6 +141,10 @@ fn vanilla_group(sandbox: &Sandbox) -> PathBuf {
 /// 新版本从空档开始，旧版本的进度存回**它自己**的组，原版那份一个字节不动。
 #[test]
 fn switching_versions_switches_the_banks_group() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let banks = sandbox.banks();
     std::fs::create_dir_all(&banks).expect("建 Banks");
@@ -189,6 +188,10 @@ fn switching_versions_switches_the_banks_group() {
 /// （自制战役的常态）都会出现「装着但非 active」。
 #[test]
 fn removing_an_installed_but_unselected_version_clears_the_game_folder() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let a = sandbox.import_variant("custom", "a.zip", "第一部", "custom", &["a.SC2Map"]);
     let b = sandbox.import_variant("custom", "b.zip", "第二部", "custom", &["b.SC2Map"]);
@@ -245,6 +248,10 @@ fn removing_an_installed_but_unselected_version_clears_the_game_folder() {
 /// R3（读）：清单里存的是相对库根的来源，库根搬家之后仍然反查得到游戏目录里那一份。
 #[test]
 fn a_relative_source_still_resolves_after_the_library_moves() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let old_root = sandbox.library.root().to_path_buf();
     let map = old_root.join("campaigns/wol/重生/a.SC2Map");
@@ -288,6 +295,10 @@ fn a_relative_source_still_resolves_after_the_library_moves() {
 /// R3（写）：`apply` 记的来源必须是相对库根的 —— 记绝对路径，搬一次家就再也对不上。
 #[test]
 fn activation_records_the_source_relative_to_the_library_root() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let variant = sandbox.import_variant("wol", "a.zip", "版本A", "WOL", &["A.SC2Map"]);
     sandbox.activate("wol", &variant.id);
@@ -318,6 +329,10 @@ fn activation_records_the_source_relative_to_the_library_root() {
 /// 下一次切组就会把两份进度搅在一起（见 `activation::activate` 的回滚分支）。
 #[test]
 fn a_failed_activation_switches_the_save_group_back_to_vanilla() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let banks = sandbox.banks();
     std::fs::create_dir_all(&banks).expect("建 Banks");

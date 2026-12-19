@@ -7,6 +7,10 @@ use crate::library::{
 
 #[test]
 fn import_reports_progress_and_finishes_at_100() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -39,6 +43,10 @@ fn import_reports_progress_and_finishes_at_100() {
 /// 100% 只能出现在真正结束的那一刻（用户反馈：进度条到 100% 后还要等很久）。
 #[test]
 fn import_does_not_stop_at_100_after_extract() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -119,6 +127,10 @@ fn slots_follow_official_release_order() {
 
 #[test]
 fn imports_multiple_versions_of_the_same_campaign() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let first = import(
@@ -152,6 +164,10 @@ fn imports_multiple_versions_of_the_same_campaign() {
 
 #[test]
 fn import_can_take_a_user_edited_name() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     // 用户在导入页改的名字优先于包内标题
@@ -183,6 +199,10 @@ fn import_can_take_a_user_edited_name() {
 
 #[test]
 fn companion_import_preserves_panel_assets_and_normalizes_content_root() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let manifest = serde_json::json!({
         "content": {"root": "content"},
@@ -227,6 +247,10 @@ fn companion_import_preserves_panel_assets_and_normalizes_content_root() {
 /// 读库要按版本目录的 `metadata.json` 补回来 —— 否则卡片上永远不出现「进入自定义启动器」。
 #[test]
 fn old_index_without_companion_is_backfilled_from_the_version_directory() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let manifest = serde_json::json!({
         "content": {"root": "content"},
@@ -293,6 +317,10 @@ fn old_index_without_companion_is_backfilled_from_the_version_directory() {
 
 #[test]
 fn a_package_without_metadata_gets_all_its_mods_as_dependencies() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let path = build_zip(
         fixture.work.path(),
@@ -319,6 +347,10 @@ fn a_package_without_metadata_gets_all_its_mods_as_dependencies() {
 
 #[test]
 fn metadata_without_mods_defaults_to_all_bundled_mods() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let path = build_zip(
         fixture.work.path(),
@@ -348,6 +380,10 @@ fn metadata_without_mods_defaults_to_all_bundled_mods() {
 
 #[test]
 fn metadata_keeps_the_author_declared_dependencies() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let path = build_zip(
         fixture.work.path(),
@@ -400,6 +436,10 @@ fn slot_for_routes_evolution_packages_to_hots() {
 
 #[test]
 fn package_cover_is_picked_up() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let path = build_zip(
         fixture.work.path(),
@@ -428,6 +468,10 @@ fn package_cover_is_picked_up() {
 
 #[test]
 fn package_without_cover_leaves_it_empty() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let variant = import(
         &fixture.library,
@@ -442,6 +486,10 @@ fn package_without_cover_leaves_it_empty() {
 
 #[test]
 fn evolution_package_targets_evolution_directory() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let path = build_zip(
         fixture.work.path(),
@@ -481,6 +529,10 @@ fn evolution_package_targets_evolution_directory() {
 
 #[test]
 fn hots_maps_land_in_swarm_subdirectory() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let path = build_zip(
         fixture.work.path(),
@@ -516,6 +568,10 @@ fn hots_maps_land_in_swarm_subdirectory() {
 /// 不能和普通关卡一起拍进 swarm 根。
 #[test]
 fn hots_evolution_subfolder_keeps_its_directory() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let path = build_zip(
         fixture.work.path(),
@@ -564,6 +620,10 @@ fn hots_evolution_subfolder_keeps_its_directory() {
 /// 只装地图的话，地图里写死的模组依赖一个都找不到，游戏里根本进不去关卡。
 #[test]
 fn mirror_package_wrapped_in_a_named_folder_installs_its_mods() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let path = build_zip(
         fixture.work.path(),
@@ -647,6 +707,10 @@ fn imports_a_folder_source() {
 /// 加密包：没密码时报错且**不留下半个版本**；密码对了才进库。
 #[test]
 fn imports_an_encrypted_package_with_password() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let path = encrypted_package(&fixture, "locked.zip", "miyin", "加密包");
 

@@ -7,6 +7,36 @@
 
 pub mod build_info;
 pub mod discovery;
+#[cfg(target_os = "macos")]
+pub mod macos;
 
 pub use build_info::BuildInfo;
 pub use discovery::{DiscoverySource, GameModEntry, Installation, MARKER};
+
+/// 仅供测试夹具使用：按当前平台写出能通过校验的安装标记。
+/// `#[doc(hidden)]`：不是公共 API，只为 `tests/` 集成测试复用同一套夹具。
+/// 门控 `any(test, feature = "test-support")`：release 构建不带测试夹具；
+/// 单元测试走 `cfg(test)`，集成测试由 self dev-dependency 打开
+/// `test-support` feature（见 Cargo.toml）。
+#[doc(hidden)]
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support {
+    use std::path::Path;
+
+    pub fn write_install_markers(root: &Path) {
+        #[cfg(windows)]
+        std::fs::write(root.join(super::discovery::MARKER), b"stub").expect("write marker");
+        #[cfg(target_os = "macos")]
+        {
+            std::fs::create_dir_all(root.join(super::macos::MARKER_APP))
+                .expect("create app bundle");
+            std::fs::write(
+                root.join(".build.info"),
+                "Branch!STRING:0|Active!DEC:1|Version!STRING:0\nus|0|1.0.0.1\n",
+            )
+            .expect("write build info");
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        std::fs::write(root.join(super::discovery::MARKER), b"stub").expect("write marker");
+    }
+}

@@ -223,7 +223,7 @@ mod tests {
     fn scan_lists_content_roots_and_marks_outsiders() {
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
-        std::fs::write(root.join("StarCraft II.exe"), b"stub").expect("marker");
+        crate::sc2::test_support::write_install_markers(root);
         let installation =
             Installation::from_root(root, crate::sc2::DiscoverySource::Manual).expect("安装");
         std::fs::create_dir_all(installation.maps_root.join("CustomCampaigns")).expect("mkdir");

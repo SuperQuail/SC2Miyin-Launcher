@@ -112,6 +112,10 @@ fn mods_are_grouped_by_folder_not_by_file() {
 /// 现在用 `in_game` 表达「真的铺了没」。
 #[test]
 fn inactive_variant_reports_configured_mounts_but_not_in_game() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let path = build_zip(
         fixture.work.path(),
@@ -145,6 +149,10 @@ fn inactive_variant_reports_configured_mounts_but_not_in_game() {
 /// 而游戏目录里已经躺着同一个模组 —— 那是用户自己的东西，不能悄悄覆盖。
 #[test]
 fn startup_sync_does_not_clobber_unmanaged_files() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let zip = build_zip(
         fixture.work.path(),
@@ -190,6 +198,10 @@ fn startup_sync_does_not_clobber_unmanaged_files() {
 /// 启动时的自动挂载：模组被手动删掉后自动补回；取消挂载后自动从游戏目录撤掉。
 #[test]
 fn startup_sync_repairs_missing_mods_and_respects_unmount() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let zip = build_zip(
         fixture.work.path(),
