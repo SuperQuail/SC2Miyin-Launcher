@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { formatBytes, formatDate, slotArt } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
+import { canHostNativeLauncher, useCapabilities } from "../../state/useCapabilities";
 import type { MapEntry, ModEntry, SlotView, Variant } from "../../../api/types";
 import { Button } from "../../ui";
 import { IncrementalPatchRollback } from "./IncrementalPatchRollback";
@@ -27,6 +28,7 @@ export function VariantEditorView({
   onBack: () => void;
   onSwitch: (variantId: string) => void;
 }) {
+  const capabilities = useCapabilities();
   const variant = slot.variants.find((item) => item.id === variantId) ?? null;
   const currentId = variant?.id ?? null;
   const [tab, setTab] = useState<Tab>("patches");
@@ -38,7 +40,7 @@ export function VariantEditorView({
   /** 启动：包声明了「启动按钮 = 自定义启动器」时先开它，否则走老路（战网）。 */
   async function launchVariant(): Promise<void> {
     const companion = variant?.companion;
-    if (variant && companion?.launch === "custom-launcher" && companion.exe) {
+    if (variant && canHostNativeLauncher(capabilities) && companion?.launch === "custom-launcher" && companion.exe) {
       try {
         await api.openNativeLauncher(slot.slug, variant.id);
       } catch (error) {

@@ -13,6 +13,7 @@ import { hotkeysDemo } from "./hotkeys";
 import { installDemo } from "./install";
 import { modDemo } from "./mods";
 import { patchesDemo } from "./patches";
+import { platformDemo } from "./platform";
 import { permissionDemo } from "./permission";
 import { savesDemo } from "./saves";
 import { updateDemo } from "./update";
@@ -31,6 +32,7 @@ export const demo: LauncherApi = {
   ...modDemo,
   ...hotkeysDemo,
   ...installDemo,
+  platformCapabilities: async () => platformDemo,
   ...updateDemo,
   ...devDemo,
   ...permissionDemo,

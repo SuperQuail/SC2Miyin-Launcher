@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { formatBytes } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
+import { isMac } from "../../../api/webview";
+import { toolUnsupportedLabel } from "../../state/useCapabilities";
 import type { SevenZipStatus, ToolRelease, ToolStatus } from "../../../api/types";
 import { Button, Sheet } from "../../ui";
 
@@ -142,13 +144,18 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
           </div>
         </div>
         <p className="tool__about">
-          启动器在后台使用 7-Zip 命令行处理压缩包。为避免影响 Windows 文件关联，已移除内置 7-Zip 文件管理器入口。
+          启动器在后台使用 7-Zip 命令行处理压缩包。
+          {isMac
+            ? "macOS 版内置的是命令行版 7zz，解压能力与 Windows 相同。"
+            : "为避免影响 Windows 文件关联，已移除内置 7-Zip 文件管理器入口。"}
         </p>
       </article>
 
       {loading && <p className="notes__empty">正在读取…</p>}
 
-      {tools.map((tool) => (
+      {tools.map((tool) => {
+        const unsupportedLabel = toolUnsupportedLabel(tool);
+        return (
         <article key={tool.id} className="tool">
           <div className="tool__head">
             <div className="tool__title">
@@ -159,12 +166,12 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
               <Button onClick={() => void api.openToolRepo(tool.id)}>
                 <span className="btn--tiny">仓库</span>
               </Button>
-              <Button disabled={busy !== null} onClick={() => void toggleVersions(tool.id)}>
+              <Button disabled={unsupportedLabel !== null || busy !== null} onClick={() => void toggleVersions(tool.id)}>
                 <span className="btn--tiny">选版本 ▾</span>
               </Button>
-              <Button variant="primary" disabled={busy !== null} onClick={() => void install(tool.id, null)}>
+              <Button variant="primary" disabled={unsupportedLabel !== null || busy !== null} onClick={() => void install(tool.id, null)}>
                 <span className="btn--tiny">
-                  {busy === tool.id ? "处理中…" : tool.installed ? "更新" : "安装"}
+                  {unsupportedLabel !== null ? "不支持" : busy === tool.id ? "处理中…" : tool.installed ? "更新" : "安装"}
                 </span>
               </Button>
               {tool.installed && (
@@ -182,6 +189,11 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
             <p className="tool__failed">
               上次自动安装失败{tool.auto_error ? "：" + tool.auto_error : ""}。
               <strong>后续启动不会再自动尝试</strong>；如需安装，请点上方「安装」。
+            </p>
+          )}
+          {unsupportedLabel !== null && (
+            <p className="tool__failed">
+              {unsupportedLabel}
             </p>
           )}
           {tool.installed && tool.path && (
@@ -213,7 +225,8 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
             </ul>
           )}
         </article>
-      ))}
+        );
+      })}
 
       {zip && (
         <Sheet

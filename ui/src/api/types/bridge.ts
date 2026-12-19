@@ -33,6 +33,7 @@ import type {
   ToolRelease,
   ToolStatus,
 } from "./install";
+import type { PlatformCapabilities } from "./platform";
 import type {
   GameModEntry,
   LibraryMod,
@@ -413,6 +414,8 @@ export interface LauncherApi {
   readDoc(slot: string, variantId: string): Promise<ArrayBuffer>;
 
   /** 可选工具的清单与安装状态。 */
+  /** 平台能力查询（跨任务契约：docs/macos-port.md §6）。 */
+  platformCapabilities(): Promise<PlatformCapabilities>;
   listTools(): Promise<ToolStatus[]>;
   /** 最小化窗口。 */
   windowMinimize(): Promise<void>;

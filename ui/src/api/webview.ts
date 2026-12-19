@@ -10,7 +10,8 @@
  * 右键菜单不在这里管 —— 两个入口各自有 `onContextMenu` 兜底（AGENTS §18.2）。
  */
 
-const isMac =
+/** 是不是 mac 系（按 navigator.platform 判断；文案与快捷键提示要用）。 */
+export const isMac =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "");
 
 /** 要拦掉的组合：修饰键顺序固定为 ctrl → alt → shift → 键名（小写）。 */
