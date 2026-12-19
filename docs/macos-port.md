@@ -1,7 +1,6 @@
 # macOS（Apple Silicon）移植方案
 
 > 状态：设计文档（2026-12）。本文是 macOS 移植的实现依据、验收清单与任务切分依据。
-> 移植实现：[icbyhero](https://github.com/icbyhero)（分支 `feat/macos-support`）。
 > 行号以撰写时的仓库为准（`git rev-parse HEAD` 见文末「调研基线」），实现时若行号漂移，以符号名为准。
 >
 > 约定：

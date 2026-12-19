@@ -512,11 +512,6 @@ export function SettingsView(props: SettingsViewProps) {
             {" "}构建时间：
             {typeof __MIYIN_BUILD__ === "string" ? __MIYIN_BUILD__ : "开发模式（未打包）"}。
           </p>
-          {isMac && (
-            <p className="hint">
-              macOS 版本由 <a href="https://github.com/icbyhero">icbyhero</a> 移植。
-            </p>
-          )}
         </div>
       </section>
     </div>
