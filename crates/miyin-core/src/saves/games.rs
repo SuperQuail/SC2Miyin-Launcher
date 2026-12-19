@@ -1,5 +1,5 @@
-//! 可加载存档只存一处。当前组在游戏目录，其余组在 data/save-games/<组>。
-//! 手动 Banks 备份不复制这些文件；切组时全部存档随组保存与恢复。
+//! 除首次安全快照外，可加载存档只存一处。当前组在游戏目录，其余组在 data/save-games/<组>。
+//! 手动 Banks 备份不复制这些文件。
 use super::{
     Isolation, SavesRoots,
     scan::SKIP_DIRS,
@@ -141,6 +141,30 @@ fn collect(base: &Path, dirs: &[PathBuf], archive: bool) -> Result<Files> {
 pub(super) fn has_games(roots: &SavesRoots, regions: &[PathBuf]) -> Result<bool> {
     let (docs, dirs) = locations(roots, regions)?;
     Ok(!collect(&docs, &dirs, false)?.is_empty())
+}
+
+/// 首次备份与切换使用相同的目录过滤和提交前复核。
+pub(super) fn initial_files(
+    tx: &mut Transaction,
+    roots: &SavesRoots,
+    regions: &[PathBuf],
+) -> Result<Vec<super::roots::FileRef>> {
+    let (docs, dirs) = locations(roots, regions)?;
+    let live = collect(&docs, &dirs, false)?;
+    let mut files = Vec::new();
+    for (rel, stamp) in &live {
+        let name = rel
+            .to_str()
+            .ok_or_else(|| Error::PackageRejected("无法识别存档文件名".into()))?;
+        files.push((name.replace('\\', "/"), docs.join(rel), stamp.size));
+    }
+    tx.games = Some(PendingGames {
+        docs,
+        dirs,
+        live,
+        incoming: None,
+    });
+    Ok(files)
 }
 
 fn stage_files(tx: &mut Transaction, source: &Path, dest: &Path, files: &Files) -> Result<()> {

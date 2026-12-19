@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { IncrementalPatchApply, IncrementalPatchImport, IncrementalPatchPreview, ImportPreview, ImportedVariant, SlotView, Variant } from "../../../api/types";
+import type { IncrementalPatchImport, ImportPreview, ImportedVariant, SlotView, Variant } from "../../../api/types";
 import { InstallView } from "./InstallView";
 
 /**
@@ -26,8 +26,9 @@ const importPackageWith = vi.fn<
   ) => Promise<ImportedVariant>
 >();
 const inspectIncrementalPatch = vi.fn<(path: string) => Promise<IncrementalPatchImport | null>>();
-const previewIncrementalPatch = vi.fn<(path: string, slot: string, variantId: string, targetVersion: string) => Promise<IncrementalPatchPreview>>();
-const applyIncrementalPatch = vi.fn<(args: IncrementalPatchApply) => Promise<void>>();
+const listVariantVersions = vi.fn();
+const previewVariantVersion = vi.fn();
+const manageVariantVersion = vi.fn();
 const importPatch = vi.fn();
 const pickPackage = vi.fn<() => Promise<string | null>>();
 
@@ -64,9 +65,10 @@ vi.mock("../../../api/bridge", () => ({
       name?: string | null,
     ) => importPackageWith(path, slot, mode, password, name),
     inspectIncrementalPatch: (path: string) => inspectIncrementalPatch(path),
-    previewIncrementalPatch: (...args: Parameters<typeof previewIncrementalPatch>) => previewIncrementalPatch(...args),
-    applyIncrementalPatch: (args: IncrementalPatchApply) => applyIncrementalPatch(args),
-    importPatch: (path: string, password: string | null) => importPatch(path, password),
+    listVariantVersions: (...args: unknown[]) => listVariantVersions(...args),
+    previewVariantVersion: (...args: unknown[]) => previewVariantVersion(...args),
+    manageVariantVersion: (...args: unknown[]) => manageVariantVersion(...args),
+    importPatch: (...args: unknown[]) => importPatch(...args),
     pickPackage: () => pickPackage(),
     pickPackageFolder: () => Promise.resolve(null),
   },
@@ -158,6 +160,7 @@ const variant = { id: "v", name: "装好的" } as unknown as Variant;
 const mounted: Array<() => Promise<void>> = [];
 const notify = vi.fn<(kind: "info" | "success" | "warning" | "error", message: string) => void>();
 const onInstalled = vi.fn<(slot: string) => void>();
+const newMod = vi.fn<(slot: string, id: string) => void>();
 
 afterEach(async () => {
   for (const unmount of mounted.splice(0)) await unmount();
@@ -169,11 +172,13 @@ beforeEach(() => {
   importPackageWith.mockReset();
   pickPackage.mockReset();
   inspectIncrementalPatch.mockReset().mockResolvedValue(null);
-  previewIncrementalPatch.mockReset();
-  applyIncrementalPatch.mockReset().mockResolvedValue(undefined);
+  listVariantVersions.mockReset().mockResolvedValue({ current: { id: "current", version: "1.0" } });
+  previewVariantVersion.mockReset();
+  manageVariantVersion.mockReset().mockResolvedValue([]);
   importPatch.mockReset().mockResolvedValue(undefined);
   notify.mockClear();
   onInstalled.mockClear();
+  newMod.mockClear();
   progressHandlers.clear();
 });
 
@@ -186,7 +191,7 @@ async function flush(times = 4): Promise<void> {
   }
 }
 
-async function mount(paths: string[]): Promise<void> {
+async function mount(paths: string[], available = slots): Promise<void> {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -194,12 +199,13 @@ async function mount(paths: string[]): Promise<void> {
     root.render(
       createElement(InstallView, {
         entry: "campaign" as const,
-        slots,
+        slots: available,
         droppedPackages: paths,
         consumeDropped: () => undefined,
         notify,
         onBack: () => undefined,
         onInstalled,
+        onNewMod: newMod,
       }),
     );
   });
@@ -244,6 +250,7 @@ describe("批量安装", () => {
     expect(importPackageWith).toHaveBeenCalledWith("good.zip", "hots", "overwrite", null, null);
     // 有失败就不回来源页（留在这一页让用户看见哪几行红了）
     expect(onInstalled).not.toHaveBeenCalled();
+    expect(newMod).toHaveBeenCalledExactlyOnceWith("hots", variant.id);
     // toast 说清是哪个包、为什么
     const warning = notify.mock.calls.find((call) => call[0] === "warning");
     expect(warning).toBeTruthy();
@@ -264,6 +271,7 @@ describe("批量安装", () => {
 
     expect(importPackageWith).toHaveBeenCalledTimes(3);
     expect(notify).toHaveBeenCalledWith("success", "已导入 3 个包");
+    expect(newMod).toHaveBeenCalledExactlyOnceWith("hots", variant.id);
     expect(onInstalled).toHaveBeenCalledTimes(1);
     expect(onInstalled).toHaveBeenCalledWith("hots");
   });
@@ -590,50 +598,103 @@ describe("加密包", () => {
   });
 });
 
-it("增量包默认预览最高目标，切换目标后按新体积确认备份", async () => {
+it("增量包允许已启用目标，切换目标后只按确认的版本更新并保留旧版", async () => {
   inspectIncrementalPatch.mockResolvedValue({
     mod_name: "演示战役",
     available_from_versions: ["1.0"],
     targets: [{ slot: "hots", variant_id: "v", variant_name: "演示战役", current_version: "1.0", target_versions: ["2.0", "10.0"] }],
   });
-  previewIncrementalPatch.mockImplementation(async (_path, _slot, _id, version) => ({
-    from_version: "1.0", to_version: version, write_count: 3, delete_count: 1,
-    backup_bytes: version === "10.0" ? 49_999_999 : 50_000_000,
+  previewVariantVersion.mockImplementation(async (_slot, _id, _path, version) => ({
+    incremental: true, name: "演示战役", version, writes: 3, deletes: 1, bytes: 1000,
   }));
 
-  await mount(["incremental.zip"]);
+  await mount(["incremental.zip"], targets);
   expect(prepareImport).not.toHaveBeenCalled();
-  expect(previewIncrementalPatch).toHaveBeenLastCalledWith("incremental.zip", "hots", "v", "10.0");
+  expect(previewVariantVersion).toHaveBeenLastCalledWith("hots", "v", "incremental.zip", "10.0");
   const confirm = document.querySelector<HTMLButtonElement>(".install__foot .btn-primary");
   expect(confirm?.disabled).toBe(false);
-  expect(document.body.textContent).toContain("将自动保留版本备份");
-
+  expect(document.body.textContent).toContain("将保留当前版本");
+  expect(document.body.textContent).toContain("更新后保持此 Mod 启用");
   const version = document.querySelector<HTMLButtonElement>('[aria-label="目标版本"]');
   await act(async () => version?.click());
   const option = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find((item) => item.textContent === "2.0");
   expect(option).toBeDefined();
   await act(async () => option?.click());
-  expect(previewIncrementalPatch).toHaveBeenLastCalledWith("incremental.zip", "hots", "v", "2.0");
-  expect(document.body.textContent).toContain("50,000,000 字节");
-  expect(confirm?.disabled).toBe(true);
-  await act(async () => document.querySelector<HTMLInputElement>('input[value="skip"]')?.click());
+  expect(previewVariantVersion).toHaveBeenLastCalledWith("hots", "v", "incremental.zip", "2.0");
   expect(confirm?.disabled).toBe(false);
-
   await clickPrimary();
-  expect(applyIncrementalPatch).toHaveBeenCalledWith({
-    path: "incremental.zip", slot: "hots", variantId: "v", targetVersion: "2.0",
-    expectedFrom: "1.0", expectedBackupBytes: 50_000_000, keepBackup: false,
+  expect(newMod).not.toHaveBeenCalled();
+  expect(manageVariantVersion).toHaveBeenCalledWith({
+    path: "incremental.zip", slot: "hots", variantId: "v", expected: "current",
+    action: { kind: "import", preview: expect.objectContaining({ incremental: true, version: "2.0" }) },
   });
   expect(onInstalled).toHaveBeenCalledWith("hots");
 });
 
-it("旧式覆盖补丁走原有补丁库导入", async () => {
-  const base = preview("overlay.zip", null, "覆盖补丁");
-  prepareImport.mockResolvedValue({ ...base, inspection: { ...base.inspection, kind: "patch" } });
-  await mount(["overlay.zip"]);
-  expect(document.querySelector(".install__row-select")).toBeNull();
+const targets = slots.map((slot) => ({ ...slot, variants: [variant], enabled_variants: ["v"] }));
+
+async function selectMod(row: number, target: string) {
+  const select = document.querySelectorAll<HTMLSelectElement>(".install__row-select")[row];
+  await act(async () => {
+    select.value = target;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+function mockOverlay() {
+  prepareImport.mockImplementation(async (path) => {
+    const base = preview(path, "hots", "覆盖补丁");
+    return { ...base, inspection: { ...base.inspection, kind: "patch" } };
+  });
+}
+
+it("普通补丁即便预检带槽位也必须选择目标 Mod", async () => {
+  mockOverlay();
+  await mount(["overlay.zip"], targets);
+  expect(document.querySelector<HTMLSelectElement>(".install__row-select")?.value).toBe("");
   expect(document.body.textContent).not.toContain("模组随战役一起导入");
   await clickPrimary();
-  expect(importPatch).toHaveBeenCalledWith("overlay.zip", null);
+  expect(importPatch).not.toHaveBeenCalled();
+  await selectMod(0, "hots/v");
+  expect(document.body.textContent).toContain("自动应用补丁变更");
+  await clickPrimary();
+  expect(newMod).not.toHaveBeenCalled();
+  expect(importPatch).toHaveBeenCalledWith("overlay.zip", null, "hots", "v", null);
   expect(importPackageWith).not.toHaveBeenCalled();
+  expect(onInstalled).toHaveBeenCalledWith("hots");
+});
+
+it("批量导入逐个选目标，未选的一行保留在页面，不重复导入成功项", async () => {
+  mockOverlay();
+  await mount(["first.zip", "second.zip"], targets);
+  await selectMod(1, "custom/v");
+  await clickPrimary();
+  expect(importPatch).toHaveBeenCalledTimes(1);
+  expect(importPatch).toHaveBeenCalledWith("second.zip", null, "custom", "v", null);
+  expect(onInstalled).not.toHaveBeenCalled();
+  await selectMod(0, "hots/v");
+  await clickPrimary();
+  expect(importPatch).toHaveBeenCalledTimes(2);
+  expect(importPatch).toHaveBeenLastCalledWith("first.zip", null, "hots", "v", null);
+  expect(onInstalled).toHaveBeenCalledWith("hots");
+});
+
+it("没有已导入的 Mod 时不会将普通补丁导入全库", async () => {
+  mockOverlay();
+  await mount(["overlay.zip"]);
+  expect(document.body.textContent).toContain("请先导入目标 Mod");
+  await clickPrimary();
+  expect(importPatch).not.toHaveBeenCalled();
+});
+
+it("安装失败、仅覆盖已有包都不会触发首次管理引导", async () => {
+  prepareImport.mockImplementation(async (path) => preview(path, "hots", "演示包"));
+  importPackageWith.mockRejectedValueOnce(new Error("文件占用")).mockResolvedValue({ variant, warnings: [] });
+  await mount(["替换.zip"], targets);
+  expect(newMod).not.toHaveBeenCalled();
+  await clickPrimary();
+  expect(newMod).not.toHaveBeenCalled();
+  await clickPrimary();
+  expect(importPackageWith).toHaveBeenCalledTimes(2);
+  expect(newMod).not.toHaveBeenCalled();
 });

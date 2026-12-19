@@ -19,13 +19,18 @@ pub(super) fn run(op: &str, args: &Value, context: &Context) -> Result<Value, St
             let slot = text(args, "slot")?;
             let variant = text(args, "variantId")?;
             let backup = text(args, "backupId")?;
-            let operation = if op == "rollback_incremental_patch" {
-                patch::restore_backup
+            if op == "rollback_incremental_patch" {
+                patch::restore_for_installation(
+                    &context.library,
+                    Some(&context.installation),
+                    &slot,
+                    &variant,
+                    &backup,
+                )
             } else {
-                patch::delete_backup
-            };
-            operation(&context.library, &slot, &variant, &backup)
-                .map_err(|error| error.to_string())?;
+                patch::delete_backup(&context.library, &slot, &variant, &backup)
+            }
+            .map_err(|error| error.to_string())?;
         }
         _ => return Err(format!("未知操作：{op}")),
     }
@@ -45,7 +50,12 @@ mod tests {
             "update_variant",
             "update_variant_from_package",
             "delete_variant",
+            "manage_variant_version",
             "import_patch",
+            "bind_patch",
+            "unbind_patch",
+            "configure_patch",
+            "update_patch",
             "delete_patch",
             "apply_incremental_patch",
             "rollback_incremental_patch",
@@ -71,6 +81,11 @@ mod tests {
             "merge_status",
             "launch_game",
             "import_mod",
+            "inspect_incremental_patch",
+            "preview_incremental_patch",
+            "list_incremental_patch_backups",
+            "list_variant_versions",
+            "preview_variant_version",
             "remove_mod",
         ] {
             assert!(!known(gone), "{gone} 不该由提权助手执行");

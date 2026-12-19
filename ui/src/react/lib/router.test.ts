@@ -33,7 +33,7 @@ describe("parseRoute", () => {
     expect(parseRoute("?noupdate=1&theme=dark", "", false)).toMatchObject({ noupdate: "1", theme: "dark" });
   });
 
-  it("开发者房间两条入口都要开发者模式", () => {
+  it("开发者房间两条入口都要增强模式", () => {
     // 新写法
     expect(parseRoute("?view=room", "", true).view).toBe("room");
     expect(parseRoute("?view=room", "", false).view).toBe("campaigns");

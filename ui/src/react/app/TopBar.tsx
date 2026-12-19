@@ -10,7 +10,6 @@ const TABS: { id: ViewId; label: string }[] = [
   // 自制战役是**另一个顶层选项**，不是「战役」里的一个分组 ——
   // 两类的玩法根本不同（一个由游戏驱动，一个得用编辑器打开）
   { id: "custom", label: "自制战役" },
-  // 快捷键设置：演示页，档位只存前端（见 views/hotkeys）。
   { id: "hotkeys", label: "快捷键设置" },
   { id: "catalog", label: "战役库" },
   { id: "wheel", label: "转盘" },
@@ -116,7 +115,7 @@ export function TopBar({ preview }: { preview: boolean }) {
         <span className="tab tab--active">预览</span>
       ) : (
         <nav className="tabs" data-tauri-drag-region>
-          {TABS.map((tab) => (
+          {TABS.filter(tab => app.nav.enhanced || (tab.id !== "wheel" && tab.id !== "mods" && tab.id !== "saves")).map((tab) => (
             <button
               key={tab.id}
               className={"tab" + (app.nav.view === tab.id ? " tab--active" : "")}
@@ -127,7 +126,7 @@ export function TopBar({ preview }: { preview: boolean }) {
             </button>
           ))}
           {/* 开发者页是独立入口（整页跳过去），不是这个 SPA 里的视图 */}
-          <button
+          {app.nav.enhanced && <button
             className="tab tab--dev"
             type="button"
             title="开发者页（实验）：扫描游戏目录、查看文件、记录版本"
@@ -135,7 +134,7 @@ export function TopBar({ preview }: { preview: boolean }) {
           >
             开发
             <span className="tab__badge">实验</span>
-          </button>
+          </button>}
         </nav>
       )}
 

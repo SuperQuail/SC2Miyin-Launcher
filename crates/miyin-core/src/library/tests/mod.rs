@@ -3,6 +3,7 @@
 //! 按域拆成多个文件，共享夹具在 `fixture`。
 
 mod activate;
+mod author_notes;
 mod cleanup;
 mod data_root;
 mod export;
@@ -15,4 +16,6 @@ mod mod_import;
 mod mods;
 mod packages;
 mod patch;
+mod patch_live;
 mod version;
+mod versions;

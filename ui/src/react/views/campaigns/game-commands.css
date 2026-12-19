@@ -1,0 +1,131 @@
+/* 沿用管理页的标题栏和列表，只为指令、效果和复制动作分列。 */
+.ve-commands .ve-panelhead {
+  flex-wrap: wrap;
+}
+
+.ve-commands .ve-panelhead h2 {
+  margin-right: auto;
+}
+
+.ve-commands .field {
+  margin: 0;
+  width: min(258px, 42%);
+}
+
+.ve-commands input {
+  color: var(--on-surface);
+  background: var(--surface-1);
+}
+
+.ve-commands input::placeholder {
+  color: var(--on-surface-variant);
+}
+
+.ve-commands-status,
+.ve-commands-warning {
+  margin: 0;
+  padding: 12px 18px;
+  font-size: 13px;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.ve-command-groups {
+  display: grid;
+  gap: 10px;
+  padding: 12px 18px 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ve-command-groups .disclosure__summary {
+  font-size: 14px;
+  padding: 10px 14px;
+}
+
+.ve-commands-count {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+
+.ve-command-groups .disclosure__body {
+  padding: 0 14px 6px;
+}
+
+.ve-command-groups .ve-commands-warning {
+  padding: 0 0 0 14px;
+}
+
+.ve-command-groups .ve-command {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.45fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 6px 8px 14px;
+  border-top: 1px solid color-mix(in srgb, var(--outline) 32%, transparent);
+  border-bottom: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.ve-command-name,
+.ve-command-effect {
+  min-width: 0;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+.ve-command-name code {
+  padding: 0;
+  font: 600 13.5px/1.5 Consolas, ui-monospace, monospace;
+  color: color-mix(in srgb, var(--accent) 58%, var(--on-surface));
+  background: none;
+  white-space: inherit;
+}
+
+.ve-command-usage,
+.ve-command-unknown,
+.ve-command-scope,
+.ve-command-aliases {
+  color: var(--on-surface-variant);
+  font-size: 12px;
+}
+
+.ve-command-scope {
+  display: block;
+}
+
+.ve-command-aliases {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ve-command-aliases .btn {
+  height: auto;
+  min-height: 22px;
+  padding: 0 6px;
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: Consolas, ui-monospace, monospace;
+}
+
+@media (max-width: 720px) {
+  .ve-command-groups .ve-command {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 10px;
+    padding-left: 6px;
+  }
+
+  .ve-command > .btn {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+
+  .ve-command-effect {
+    grid-column: 1;
+  }
+}

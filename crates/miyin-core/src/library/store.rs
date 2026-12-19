@@ -11,9 +11,13 @@ use crate::safety;
 use crate::sc2::Installation;
 use walkdir::WalkDir;
 
+mod removal;
 mod transaction;
+use removal::{deactivate_locked, remove_locked};
+pub use removal::{remove_variant, remove_variant_with};
+pub mod versions;
 
-use super::install::{AbortOnBusy, BusyDecision, Manifest, Owner};
+use super::install::{AbortOnBusy, BusyDecision};
 use super::{ImportMode, Library, Variant, binding_key, now_seconds, require_slot};
 
 /// 导入时补依赖：**作者没声明任何模组**时，默认把包里带的模组全算依赖。
@@ -97,8 +101,30 @@ pub(super) fn import_package(
     name: Option<&str>,
     update: Option<Update<'_>>,
 ) -> Result<Replaced> {
-    let slot_kind = require_slot(slot_slug)?;
     let inspection = package::inspect_with_password(package, password)?;
+    let _guard = super::incremental_patch::edit()?;
+    import_inspected(
+        library,
+        package,
+        slot_slug,
+        mode,
+        (password, name),
+        update,
+        inspection,
+    )
+}
+
+fn import_inspected(
+    library: &Library,
+    package: &Path,
+    slot_slug: &str,
+    mode: ImportMode,
+    options: (Option<&str>, Option<&str>),
+    update: Option<Update<'_>>,
+    inspection: package::PackageInspection,
+) -> Result<Replaced> {
+    let (password, name) = options;
+    let slot_kind = require_slot(slot_slug)?;
     if inspection.has_blocking_issue() {
         let reason = inspection
             .issues
@@ -107,6 +133,12 @@ pub(super) fn import_package(
             .map(|issue| issue.message.clone())
             .unwrap_or_else(|| "未知原因".to_string());
         return Err(Error::PackageRejected(reason));
+    }
+
+    if inspection.kind == crate::campaign::metadata::PackageKind::Patch {
+        return Err(Error::PackageRejected(
+            "普通补丁不能替换战役，请在补丁管理中导入并选择目标 Mod".into(),
+        ));
     }
 
     // 显示名：用户填的优先，其次元数据标题，最后来源的文件名 / 目录名
@@ -138,7 +170,7 @@ pub(super) fn import_package(
                 .ok_or_else(|| Error::CampaignNotFound(id.to_string()))?,
         ),
         None if mode == ImportMode::Overwrite => {
-            find_existing(&slot.variants, inspection.id.as_deref(), &display_name)
+            find_existing(&slot.variants, inspection.id.as_deref(), &display_name)?
         }
         None => None,
     };
@@ -209,15 +241,21 @@ pub(super) fn import_package(
         map_count: inspection.map_count,
         mod_count: inspection.mod_count,
         size_bytes: stats.bytes,
-        main_map: inspection.main_map.clone(),
+        main_map: inspection.main_map.clone().filter(|path| {
+            super::incremental_patch::validate_patch_target(&path.replace('\\', "/")).is_ok()
+        }),
         // 不写清单 = 还没配过 = 全挂（见 Variant::mounted_mods）
         mounted_mods: None,
         declared_mods: declared_mods_of(&inspection),
         doc: resolve_doc(&staged, inspection.doc.as_deref()),
+        note_files: super::author_notes::collect(&staged),
         target_sub,
         cover,
         tags: inspection.tags.clone(),
-        registration_id: inspection.id.clone(),
+        registration_id: inspection
+            .id
+            .clone()
+            .or_else(|| old.and_then(|v| v.registration_id.clone())),
         save_identity: old.map(crate::saves::identity_of),
         kind: inspection.kind,
         payloads: inspection.payloads.clone(),
@@ -225,7 +263,7 @@ pub(super) fn import_package(
         companion: inspection.companion.clone(),
     };
 
-    let replacing = old.is_some();
+    let previous = old.cloned();
     let mut added_mods = Vec::new();
     if let Some(old) = old {
         if explicit_id.is_some() {
@@ -244,12 +282,18 @@ pub(super) fn import_package(
         slot.variants.retain(|v| v.id != id);
     }
     slot.variants.insert(0, variant.clone());
-    if !replacing {
-        super::patch::attach_all_patches_to_variant(&mut index, slot_slug, &id);
+    if previous.is_none() {
+        index.bindings.remove(&binding_key(slot_slug, &id));
     }
 
-    let warnings = transaction::publish(work, &target, &staged, || {
-        if replacing && let Some(context) = update {
+    let archive = previous
+        .as_ref()
+        .map(|old| versions::archive(library, slot_slug, old))
+        .transpose()?;
+    let warnings = transaction::publish(work, &target, &staged, archive, || {
+        if previous.is_some()
+            && let Some(context) = update
+        {
             return transaction::reinstall(library, &index, slot_slug, &variant, context);
         }
         library.save_index(&index)?;
@@ -262,79 +306,48 @@ pub(super) fn import_package(
     })
 }
 
-/// 删除库中的一个版本。若它正在启用，会先切回原版战役。
-pub fn remove_variant(
+/// 变更文件时仅刷新所选的已安装战役，保留其他自制战役和当前存档组。
+pub(super) fn sync_variant(
     library: &Library,
     installation: &Installation,
-    slot_slug: &str,
-    variant_id: &str,
-) -> Result<Vec<String>> {
-    remove_variant_with(
+    index: &super::LibraryIndex,
+    slot: &str,
+    id: &str,
+) -> Result<()> {
+    let variant = index
+        .slots
+        .get(slot)
+        .and_then(|entry| entry.variants.iter().find(|v| v.id == id))
+        .ok_or_else(|| Error::CampaignNotFound(id.to_owned()))?;
+    transaction::reinstall(
         library,
-        installation,
-        slot_slug,
-        variant_id,
-        &mut AbortOnBusy,
-    )
+        index,
+        slot,
+        variant,
+        Update {
+            installation,
+            decision: &mut AbortOnBusy,
+            explicit_id: Some(id),
+        },
+    )?;
+    Ok(())
 }
 
-/// 同 [`remove_variant`]，但把「删不掉的文件怎么办」交给 `decision`。
-pub fn remove_variant_with(
+pub(super) fn publish_restored(
     library: &Library,
-    installation: &Installation,
-    slot_slug: &str,
-    variant_id: &str,
-    decision: &mut dyn BusyDecision,
-) -> Result<Vec<String>> {
-    require_slot(slot_slug)?;
-
-    let mut index = library.index();
-    let slot = index.slots.get(slot_slug).cloned().unwrap_or_default();
-
-    if !slot.variants.iter().any(|variant| variant.id == variant_id) {
-        return Err(Error::CampaignNotFound(variant_id.to_string()));
-    }
-
-    // **「装着没」看安装清单，不看 `slot.active`** —— 后者只记「最后选中的那个」：
-    // 历史上多装的那几部、上次激活半途失败的、手改过索引的都不在里面。
-    // 按 `active` 判会直接删库目录，把游戏目录里的文件和清单记录一起落下 ——
-    // 从此没人认领（R4）。
-    let manifest = Manifest::load_migrating(library.root(), installation);
-    let owner = Owner::Campaign {
-        slot: slot_slug.to_string(),
-        variant: variant_id.to_string(),
-    };
-    let mut warnings = Vec::new();
-    if !manifest.of(&owner).is_empty() {
-        // 只撤**这一份**，不碰同槽位别的版本（`activate(None)` 会整槽撤掉）。
-        // remove_owner 会自己保存索引，所以这里要把本地那份重新读一遍。
-        warnings.extend(super::activation::remove_owner_with(
-            library,
-            installation,
-            &owner,
-            decision,
-        )?);
-        index = library.index();
-    }
-
-    let slot_dir = library.slot_dir(slot_slug);
-    let dir = safety::ensure_within(&slot_dir, &slot_dir.join(variant_id))?;
-    if dir.is_dir() {
-        std::fs::remove_dir_all(&dir)?;
-    }
-
-    if let Some(slot) = index.slots.get_mut(slot_slug) {
-        slot.variants.retain(|variant| variant.id != variant_id);
-    }
-    index.bindings.remove(&binding_key(slot_slug, variant_id));
-    library.save_index(&index)?;
-    if let Err(error) =
-        super::incremental_patch::delete_variant_backups(library, slot_slug, variant_id)
-    {
-        warnings.push(format!("无法清理该改版的版本备份：{error}"));
-    }
-
-    Ok(warnings)
+    slot: &str,
+    old: &Variant,
+    work: tempfile::TempDir,
+    target: &Path,
+    staged: &Path,
+    save: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let archive = versions::archive(library, slot, old)?;
+    transaction::publish(work, target, staged, Some(archive), || {
+        save()?;
+        Ok(Vec::new())
+    })?;
+    Ok(())
 }
 
 /// 允许用户修改的元数据字段；`None` 表示这一项不动。
@@ -446,26 +459,34 @@ pub fn update_variant(
     Ok(updated)
 }
 
-/// 找出要覆盖的已有版本：先按注册 ID，再按名字。
+/// 自动覆盖只能命中唯一的注册 ID，缺少 ID 时才按唯一名称匹配。
 fn find_existing<'a>(
     variants: &'a [Variant],
     incoming_id: Option<&str>,
     incoming_name: &str,
-) -> Option<&'a Variant> {
-    let by_id = incoming_id.and_then(|incoming| {
-        variants.iter().find(|variant| {
-            variant
-                .registration_id
-                .as_deref()
-                .is_some_and(|existing| existing.eq_ignore_ascii_case(incoming))
-        })
+) -> Result<Option<&'a Variant>> {
+    let by_id = |v: &Variant| {
+        incoming_id
+            .zip(v.registration_id.as_deref())
+            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+    };
+    let registered = variants.iter().any(by_id);
+    let mut matched = variants.iter().filter(|v| {
+        if registered {
+            by_id(v)
+        } else {
+            v.name.eq_ignore_ascii_case(incoming_name)
+        }
     });
-
-    by_id.or_else(|| {
-        variants
-            .iter()
-            .find(|variant| variant.name.eq_ignore_ascii_case(incoming_name))
-    })
+    let first = matched.next();
+    if matched.next().is_some()
+        || (!registered
+            && incoming_id.is_some()
+            && first.is_some_and(|v| v.registration_id.is_some()))
+    {
+        return Err(Error::PackageRejected("同名包的注册 ID 不符或匹配到多个改版。请在目标改版的版本管理中核对，其他 Mod 请重命名后导入。".into()));
+    }
+    Ok(first)
 }
 
 /// 在槽位内生成唯一的版本目录名。
@@ -553,12 +574,28 @@ fn find_doc(root: &Path) -> Option<String> {
 
 /// 把包内声明的相对路径解析成版本目录内的相对路径；越界或不存在都返回 `None`。
 fn relative_file(root: &Path, declared: &str) -> Option<String> {
+    super::incremental_patch::validate_patch_target(&declared.replace('\\', "/")).ok()?;
     let candidate = root.join(declared.replace('\\', "/"));
     let resolved = safety::ensure_within(root, &candidate).ok()?;
     if !resolved.is_file() {
         return None;
     }
-    relative_to(root, &resolved)
+    // ensure_within 返回规范路径，去前缀时根目录也要规范化（例如 Windows 的目录大小写）。
+    relative_to(&safety::resolve(root).ok()?, &resolved)
+}
+
+#[test]
+fn declared_doc_uses_the_same_normalized_root_as_the_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let child = temp.path().join("child");
+    std::fs::create_dir(&child).unwrap();
+    std::fs::write(temp.path().join("手册.txt"), "原文").unwrap();
+    let root = child.join("..");
+    assert_eq!(
+        resolve_doc(&root, Some("手册.txt")).as_deref(),
+        Some("手册.txt")
+    );
+    assert_eq!(resolve_doc(&root, Some("../手册.txt")), None);
 }
 
 /// 按文件名特征在版本目录里找封面图。
@@ -703,7 +740,7 @@ pub fn find_target_for_package_with_password(
         .unwrap_or_default();
     let index = library.index();
     let existing = index.slots.get(slot_slug).cloned().unwrap_or_default();
-    Ok(find_existing(&existing.variants, inspection.id.as_deref(), &display_name).cloned())
+    Ok(find_existing(&existing.variants, inspection.id.as_deref(), &display_name)?.cloned())
 }
 
 #[derive(Debug, Clone, serde::Serialize)]

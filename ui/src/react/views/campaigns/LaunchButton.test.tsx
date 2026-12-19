@@ -1,0 +1,64 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { SlotView } from "../../../api/types";
+import { LaunchButton } from "./LaunchButton";
+
+const { isolation } = vi.hoisted(() => ({ isolation: vi.fn() }));
+vi.mock("../../../api/bridge", () => ({ api: { saveIsolation: isolation } }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const notify = vi.fn(), launch = vi.fn();
+let root: ReturnType<typeof createRoot>;
+
+function button(label: string) {
+  return [...document.querySelectorAll("button")].find((b) => b.textContent === label)!;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  root = createRoot(el);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.innerHTML = "";
+});
+
+async function press(active: string | null = null) {
+  const slots = [{ slug: "wol", display_name: "自由之翼", active, variants: [{ id:"a", name:"重生" }] }] as SlotView[];
+  await act(async () => root.render(<LaunchButton host={{ slots, notify, launch, busy: false, loading: false }} />));
+  await act(async () => button("开始游戏").click());
+}
+
+it.each([
+  { enabled: false, assignments: { x: "wol/a" } },
+  { enabled: true, assignments: {} },
+])("隔离关闭或首次无分组时不增加选择步骤", async (state) => {
+  isolation.mockResolvedValue(state);
+  await press();
+  expect(launch).toHaveBeenCalledExactlyOnceWith();
+  expect(document.querySelector(".campaign-launch")).toBeNull();
+});
+
+it("首页选择时显示已启用 Mod 名称，明确传入战役", async () => {
+  isolation.mockResolvedValue({ enabled:true, assignments:{} });
+  await press("a");
+  const item = document.querySelector<HTMLButtonElement>(".campaign-launch button")!;
+  expect(item.textContent).toContain("重生");
+  expect(launch).not.toHaveBeenCalled();
+  await act(async () => item.click());
+  expect(launch).toHaveBeenCalledExactlyOnceWith("wol");
+});
+
+it("有存档组时取消不启动，状态异常时拒绝盲启动", async () => {
+  isolation.mockResolvedValue({ enabled:true, assignments:{ x:"wol" } });
+  await press();
+  await act(async () => button("取消").click());
+  expect(launch).not.toHaveBeenCalled();
+  isolation.mockResolvedValue({ warning: "存档归属不明确" });
+  await press();
+  expect(launch).not.toHaveBeenCalled();
+  expect(notify).toHaveBeenCalledWith("error","存档归属不明确");
+});

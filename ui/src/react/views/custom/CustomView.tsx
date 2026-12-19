@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 
+import { errorText } from "../../../api/errors";
+import { usePermissionGate } from "../../state/usePermission";
+import { deactivateMod } from "../campaigns/deactivateMod";
 import type { DocInfo, Variant } from "../../../api/types";
 import { DocViewer } from "../../components/DocViewer";
 import { VariantCard } from "../../components/VariantCard";
 import { copyText } from "../../lib/clipboard";
-import { Button, Sheet } from "../../ui";
+import { DeleteVariantSheet } from "../campaigns/slot-menu/DeleteVariantSheet";
 import { setParams, useRoute } from "../../lib/router";
 import { ActivationPreviewDialog } from "../campaigns/ActivationPreviewDialog";
 import { CustomCampaignPanel } from "../campaigns/CustomCampaignPanel";
 import { ExportSheet } from "../campaigns/slot-menu/ExportSheet";
-import { VariantEditSheet } from "../campaigns/slot-menu/VariantEditSheet";
+import { VariantEditorView } from "../campaigns/VariantEditorView";
 import { variantPath } from "../campaigns/host";
 import type { CustomHost } from "./host";
 import "./custom.css";
@@ -26,14 +29,18 @@ import "./custom.css";
  */
 export function CustomView(host: CustomHost) {
   const route = useRoute();
+  const permission = usePermissionGate();
   /** 正在看哪一部自制战役（页内选择，这轮不进 URL）。 */
-  const [opened, setOpened] = useState<string | null>(null);
+  const [opened, setOpened] = useState<string | null>(route.slot === "custom" ? route.guideMod || null : null);
   /** 正在读的说明文档。 */
   const [openedDoc, setOpenedDoc] = useState<DocInfo | null>(null);
   /** 等待确认删除的那个版本 —— 删战役是不可逆的，先问一句。 */
   const [confirming, setConfirming] = useState<Variant | null>(null);
-  /** 正在编辑元数据的版本。 */
-  const [editing, setEditing] = useState<Variant | null>(null);
+  const [managing, setManaging] = useState(false);
+  function manage(id: string) {
+    setOpened(id);
+    setManaging(true);
+  }
   /** 正在导出向导里的版本。 */
   const [exportTarget, setExportTarget] = useState<Variant | null>(null);
 
@@ -48,8 +55,15 @@ export function CustomView(host: CustomHost) {
    * （语义都是"开着哪一部"）。页内的变体选择这一轮仍留在页面里。
    */
   useEffect(() => {
-    if (route.slot !== "custom") setParams({ slot: "custom" });
+    if (route.slot !== "custom") setParams({ slot: "custom", variant: "", guideMod: "" });
   }, [route.slot]);
+
+  useEffect(() => {
+    if (route.slot === "custom" && route.guideMod) {
+      setOpened(route.guideMod);
+      setManaging(false);
+    }
+  }, [route.guideMod, route.slot]);
 
   const customSlot = host.slots.find((slot) => slot.slug === "custom") ?? null;
   // 保住数组身份：顺序 hook 的依赖里有它，每次新建数组会让键盘监听反复重挂
@@ -57,11 +71,22 @@ export function CustomView(host: CustomHost) {
   const openedVariant = variants.find((item) => item.id === opened) ?? null;
   /** 自制战役的版本卡片顺序（和各个官方战役各记各的）。 */
 
-  /** 启用 / 停用某部自制战役。 */
+  const installed = (id: string) => customSlot?.enabled_variants?.includes(id) ?? customSlot?.active === id;
+
   async function toggleActive(variant: Variant): Promise<void> {
-    const active = customSlot?.active === variant.id;
-    const ok = await host.activate("custom", active ? null : variant.id);
-    if (ok) host.notify("success", active ? "已停用" : "已启用");
+    if (host.busy) return;
+    if (!installed(variant.id)) {
+      await host.activate("custom", variant.id);
+      return;
+    }
+    try {
+      const warnings = await deactivateMod(permission, "custom", variant.id);
+      await host.refresh();
+      if (warnings?.length) host.notify("info", warnings.join("\n"));
+      else host.notify("success", "已停用「" + variant.name + "」");
+    } catch (error) {
+      host.notify("error", errorText(error));
+    }
   }
 
   /**
@@ -77,17 +102,17 @@ export function CustomView(host: CustomHost) {
         { id: "open", label: opened === variant.id ? "已打开" : "打开（查看地图与模组）" },
         {
           id: "toggle",
-          label: customSlot?.active === variant.id ? "停用" : "启用",
+          label: installed(variant.id) ? "停用" : "启用",
         },
-        { id: "edit", label: "编辑信息…", separatorBefore: true },
+        { id: "edit", label: "管理此 Mod", separatorBefore: true },
         { id: "export", label: "导出战役包…" },
         { id: "copy", label: "复制版本目录路径", separatorBefore: true },
-        { id: "drop", label: "从战役库删除", danger: true, separatorBefore: true },
+        { id: "drop", label: "删除整个 Mod", danger: true, separatorBefore: true },
       ],
       (id) => {
         if (id === "open") setOpened(variant.id);
         if (id === "toggle") void toggleActive(variant);
-        if (id === "edit") setEditing(variant);
+        if (id === "edit") manage(variant.id);
         if (id === "export") setExportTarget(variant);
         if (id === "copy") void copyVariantPath(variant);
         if (id === "drop") setConfirming(variant);
@@ -122,7 +147,7 @@ export function CustomView(host: CustomHost) {
     host.showMenu(
       event,
       [
-        { id: "import", label: "导入战役包…" },
+        { id: "import", label: "从压缩包导入…" },
         { id: "importFolder", label: "从文件夹导入…" },
         { id: "cheats", label: "作弊码查询", separatorBefore: true },
         { id: "reload", label: "重新读取战役库" },
@@ -148,6 +173,20 @@ export function CustomView(host: CustomHost) {
         if (id === "cheats") host.openCheats();
         if (id === "reload") host.refresh();
       },
+    );
+  }
+
+  if (managing && customSlot && openedVariant) {
+    return (
+      <div className="campaigns-page">
+        <VariantEditorView
+          slot={customSlot}
+          variantId={openedVariant.id}
+          host={host}
+          onBack={() => setManaging(false)}
+          onSwitch={manage}
+        />
+      </div>
     );
   }
 
@@ -187,7 +226,7 @@ export function CustomView(host: CustomHost) {
               type="button"
               onClick={() => host.openInstall()}
             >
-              ＋ 导入战役包
+              ＋ 从压缩包导入
             </button>
           </div>
         </section>
@@ -200,11 +239,18 @@ export function CustomView(host: CustomHost) {
                 key={item.id}
                 slot={customSlot}
                 variant={item}
-                active={customSlot.active === item.id}
+                active={installed(item.id)}
                 selected={opened === item.id}
                 onPick={() => setOpened(item.id)}
                 onActivate={() => void host.activate(customSlot.slug, item.id)}
                 onDrop={() => setConfirming(item)}
+                removal={confirming?.id === item.id ? (
+                  <DeleteVariantSheet
+                    variant={item}
+                    onClose={() => setConfirming(null)}
+                    onConfirm={() => void confirmDrop()}
+                  />
+                ) : null}
                 onMenu={(event) => showVariantMenu(event, item)}
                 notify={host.notify}
                 onCompanion={() => void host.companionOpen(customSlot.slug, item.id)}
@@ -225,7 +271,7 @@ export function CustomView(host: CustomHost) {
           <section className="empty">
             <p className="empty__title">暂无自制战役</p>
             <p className="empty__text">
-              点击「＋ 导入战役包」选择压缩包。通过此页导入的战役包均归为自制战役。
+              选择压缩包或已解压的文件夹。通过此页导入的战役均归为自制战役。
             </p>
           </section>
         )}
@@ -236,11 +282,12 @@ export function CustomView(host: CustomHost) {
             key={openedVariant.id}
             slot={customSlot.slug}
             variant={openedVariant}
-            active={customSlot.active === openedVariant.id}
+            active={installed(openedVariant.id)}
             refresh={host.refresh}
             notify={host.notify}
             showMenu={host.showMenu}
             onOpenDoc={setOpenedDoc}
+            onManage={() => manage(openedVariant.id)}
             activate={host.activate}
             onCompanion={host.companionOpen}
           />
@@ -253,17 +300,6 @@ export function CustomView(host: CustomHost) {
             doc={openedDoc}
             onClose={() => setOpenedDoc(null)}
             notify={host.notify}
-          />
-        )}
-
-        {/* 编辑元数据 */}
-        {editing && (
-          <VariantEditSheet
-            slot="custom"
-            variant={editing}
-            notify={host.notify}
-            refresh={host.refresh}
-            onClose={() => setEditing(null)}
           />
         )}
 
@@ -287,27 +323,6 @@ export function CustomView(host: CustomHost) {
           onConfirm={() => void host.confirmActivation()}
           onCancel={host.cancelActivation}
         />
-      )}
-
-      {/* 删版本：先确认 */}
-      {confirming && (
-        <Sheet
-          title={"删除「" + confirming.name + "」？"}
-          onClose={() => setConfirming(null)}
-          actions={
-            <>
-              <Button onClick={() => setConfirming(null)}>取消</Button>
-              <Button variant="primary" onClick={() => void confirmDrop()}>
-                删除
-              </Button>
-            </>
-          }
-        >
-          <p className="sheet__text">
-            将从战役库删除此版本，并从游戏目录移除它写入的地图与模组。
-            <strong>删除后需重新导入。</strong>
-          </p>
-        </Sheet>
       )}
     </div>
   );

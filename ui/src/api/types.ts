@@ -4,6 +4,7 @@
 
 export * from "./types/bridge";
 export * from "./types/campaign";
+export * from "./types/versions";
 export * from "./types/install";
 export * from "./types/incrementalPatch";
 export * from "./types/mod";

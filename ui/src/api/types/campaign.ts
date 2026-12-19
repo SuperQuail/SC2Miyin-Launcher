@@ -55,6 +55,8 @@ export interface Variant {
   declared_mods: string[];
   /** 版本自带的说明文档（PDF）；没有就是 null。 */
   doc: string | null;
+  /** 导入时登记的文本候选路径，旧索引可能缺失。 */
+  note_files?: string[];
   /** 战役自带控制面板的声明；没有就是 null。 */
   companion?: CompanionInfo | null;
 }
@@ -387,6 +389,27 @@ export interface EditorLaunch {
   map: string;
   /** 用户接下来要自己做什么，界面照着念。 */
   guidance: string;
+}
+
+/** 版本目录内的说明原文，或索引中已有的版本简介。 */
+export interface AuthorNote {
+  source: string;
+  text: string;
+}
+
+/** 从当前 Mod 的聊天触发器中识别出的指令。参数提示不属于指令本身。 */
+export interface GameCommand {
+  command: string;
+  aliases: string[];
+  description: string;
+  developer: boolean;
+  scope: string;
+  usage: string;
+}
+
+export interface GameCommands {
+  commands: GameCommand[];
+  partial: boolean;
 }
 
 /** 版本自带的说明文档。 */

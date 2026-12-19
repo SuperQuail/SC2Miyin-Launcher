@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::invalid;
 use crate::error::Result;
+use crate::safety::is_link;
 
 pub(super) fn relative(path: &str) -> Result<()> {
     for part in path.split('/') {
@@ -53,7 +54,7 @@ pub(crate) fn patch_target(path: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn component(name: &str) -> Result<()> {
+pub(in crate::library) fn component(name: &str) -> Result<()> {
     relative(name)?;
     if name.contains('/') {
         return Err(invalid(format!("库标识无效：{name}")));
@@ -86,7 +87,7 @@ impl<'a> PathSet<'a> {
     }
 }
 
-pub(super) fn metadata(path: &Path) -> Result<Option<Metadata>> {
+pub(in crate::library) fn metadata(path: &Path) -> Result<Option<Metadata>> {
     match fs::symlink_metadata(path) {
         Ok(meta) if is_link(&meta) || (!meta.is_file() && !meta.is_dir()) => Err(invalid(format!(
             "补丁路径包含链接或特殊文件：{}",
@@ -98,17 +99,7 @@ pub(super) fn metadata(path: &Path) -> Result<Option<Metadata>> {
     }
 }
 
-fn is_link(meta: &Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        meta.file_attributes() & 0x400 != 0
-    }
-    #[cfg(not(windows))]
-    meta.file_type().is_symlink()
-}
-
-pub(super) fn root(path: &Path) -> Result<PathBuf> {
+pub(in crate::library) fn root(path: &Path) -> Result<PathBuf> {
     if !metadata(path)?.is_some_and(|meta| meta.is_dir()) {
         return Err(invalid(format!("目录不存在：{}", path.display())));
     }
@@ -116,7 +107,11 @@ pub(super) fn root(path: &Path) -> Result<PathBuf> {
 }
 
 /// Validate every ancestor, including those in a library-controlled directory tree.
-pub(super) fn lookup(root: &Path, path: &str, directory: bool) -> Result<Option<Metadata>> {
+pub(in crate::library) fn lookup(
+    root: &Path,
+    path: &str,
+    directory: bool,
+) -> Result<Option<Metadata>> {
     relative(path)?;
     let mut parts = path.split('/').peekable();
     let mut current = root.to_owned();

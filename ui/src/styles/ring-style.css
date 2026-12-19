@@ -59,9 +59,27 @@ html[data-style="ring"] body {
 }
 
 html[data-style="ring"] .topbar {
+  color: var(--on-surface);
   border-bottom: 1px solid var(--outline);
   background: var(--topbar);
   box-shadow: none;
+}
+
+html[data-style="ring"] :is(.themectl, .winctl__btn:not(.winctl__btn--close:hover)) {
+  color: var(--on-surface);
+}
+
+html[data-style="ring"] :is(.themectl, .winctl__btn:not(.winctl__btn--close)):hover {
+  background: var(--surface-3);
+}
+
+html[data-style="ring"] .tag--demo {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+@media (max-width: 720px) {
+  html[data-style="ring"] .tabs .tab { padding-inline: 6px; }
 }
 
 html[data-style="ring"] .tabs {

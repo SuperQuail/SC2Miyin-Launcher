@@ -149,6 +149,29 @@ fn fresh_install_uses_the_new_root_without_migrating() {
     assert!(plan.legacy.is_none(), "没有旧数据时不该报 legacy");
 }
 
+#[test]
+fn restart_before_import_preserves_isolation_and_original_progress() {
+    let base = tempfile::tempdir().unwrap();
+    let game = installation(base.path());
+    let root = new_root(base.path());
+    let docs = base.path().join("docs");
+    std::fs::create_dir_all(docs.join("Saves")).unwrap();
+    std::fs::write(docs.join("Saves/a.SC2Save"), "原版").unwrap();
+    crate::saves::set_isolation(&root, &docs.join("Banks"), true).unwrap();
+    crate::saves::set_isolation(&root, &docs.join("Banks"), false).unwrap();
+    assert!(!root.join("library.json").exists());
+    let plan = crate::library::resolve_data_root(&game, &exe(base.path()), None);
+    assert!(
+        !crate::saves::initialize_isolation(&plan.root, Some(&docs))
+            .unwrap()
+            .enabled
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("save-original/Saves/a.SC2Save")).unwrap(),
+        "原版"
+    );
+}
+
 /// 旧数据要**搬过去**，而且内容一个不少（搬完旧的不在原处）。
 #[test]
 fn migration_moves_legacy_data_and_keeps_the_content() {

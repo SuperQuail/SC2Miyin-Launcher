@@ -78,9 +78,9 @@ export function SavesView({
   const kb = (bytes: number) => (bytes / 1024).toFixed(0) + " KB";
 
   return (
-    <div className="page">
+    <div className="page saves">
 
-      <section className="rounded-lg border border-[color-mix(in_srgb,var(--outline)_45%,transparent)] bg-surface p-5 shadow-sm">
+      <section className="card panel">
         <div className="mb-3 flex items-center justify-between gap-4">
           <h2 className="m-0 text-base font-semibold text-on-surface">存档</h2>
           <div className="flex gap-1.5">
@@ -90,6 +90,9 @@ export function SavesView({
           </div>
         </div>
 
+        <p className="my-3 rounded-lg bg-[var(--warning-soft)] p-3 text-sm" role="note">
+          <strong className="text-[var(--warning)]">存档隔离仍在测试中。分组错误可能损坏进度，切换前请退出游戏并另行备份。</strong>
+        </p>
         <p className="mb-3 max-w-[720px] text-[13px] leading-relaxed text-muted">
           此处列出游戏实际使用的存档文件（位于{" "}
           <code>Documents/StarCraft II/Accounts/&lt;账号&gt;/&lt;地域&gt;/Saves</code> 的{" "}
@@ -119,39 +122,39 @@ export function SavesView({
         )}
       </section>
 
-      <section className="flex flex-col gap-2">
+      <section className="card panel saves__panel">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-baseline gap-2">
             <h3 className="m-0 text-[13.5px] font-semibold text-on-surface">存档列表</h3>
             <span className="text-[11.5px] text-muted">{shown.length} 份</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] text-muted">账号</span>
-            <span className="inline-block w-[11rem]">
-            <Select
-              value={account}
-              placeholder="全部账号"
-              ariaLabel="按账号筛选"
-              options={[
-                { value: "all", label: "全部账号" },
-                ...(inventory?.accounts ?? []).map((id) => ({ value: id, label: id })),
-              ]}
-              onChange={setAccount}
-            />
-            </span>
-            <span className="text-[12px] text-muted">位置</span>
-            <span className="inline-block w-[13rem]">
-            <Select
-              value={folder}
-              placeholder="全部位置"
-              ariaLabel="按存档位置筛选"
-              options={[
-                { value: "all", label: "全部位置" },
-                ...folders.map((name) => ({ value: name, label: name })),
-              ]}
-              onChange={setFolder}
-            />
-            </span>
+          <div className="saves__filters">
+            <div>
+              <span>账号</span>
+              <Select
+                value={account}
+                placeholder="全部账号"
+                ariaLabel="按账号筛选"
+                options={[
+                  { value: "all", label: "全部账号" },
+                  ...(inventory?.accounts ?? []).map((id) => ({ value: id, label: id })),
+                ]}
+                onChange={setAccount}
+              />
+            </div>
+            <div>
+              <span>位置</span>
+              <Select
+                value={folder}
+                placeholder="全部位置"
+                ariaLabel="按存档位置筛选"
+                options={[
+                  { value: "all", label: "全部位置" },
+                  ...folders.map((name) => ({ value: name, label: name })),
+                ]}
+                onChange={setFolder}
+              />
+            </div>
           </div>
         </div>
 
@@ -185,13 +188,11 @@ export function SavesView({
             </div>
           ))
         )}
+        <p className="saves__foot">
+          按战役分组依据存档文件名识别（如「虚空之遗 …」「LotV …」）。无法识别的归入「未归类」。
+          存档组管理（备份 / 切换 / 修改归属）在设置页的「存档」卡片里。
+        </p>
       </section>
-
-
-      <p className="saves__foot">
-        分组依据存档文件名识别（如「虚空之遗 …」「LotV …」），无法识别的归入「未归类」。
-        存档组管理（备份 / 切换 / 修改归属）位于设置页的「存档」卡片。
-      </p>
     </div>
   );
 }

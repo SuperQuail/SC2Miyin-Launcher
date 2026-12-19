@@ -1,4 +1,4 @@
-/* 改版独立编辑页：整页玻璃面板，页面内切改版、启用、开始游戏。 */
+/* Mod 管理页的卡片和页签。玻璃滤镜独立于弹窗的定位容器。 */
 
 .ve-page {
   width: 100%;
@@ -10,16 +10,28 @@
   display: flex;
   flex-direction: column;
   height: calc(100vh - var(--header-height) - 64px);
-  min-height: 620px;
+  min-height: 368px;
+  position: relative;
+  isolation: isolate;
+  color: var(--on-surface);
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
   border-radius: 22px;
-  background:
-    linear-gradient(135deg, rgba(70, 105, 180, 0.08), transparent 46%),
-    color-mix(in srgb, var(--surface-1) 66%, transparent);
-  backdrop-filter: blur(28px) saturate(1.25);
   box-shadow: var(--shadow-2);
   animation: ve-in 0.32s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.ve-shell::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(125deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 48%),
+    color-mix(in srgb, var(--surface-1) 88%, transparent);
+  backdrop-filter: blur(26px) saturate(1.2);
+  pointer-events: none;
 }
 
 .ve-head {
@@ -28,7 +40,7 @@
   gap: 11px;
   flex: none;
   min-height: 78px;
-  padding: 11px 15px;
+  padding: 16px 22px;
   border-bottom: 1px solid color-mix(in srgb, var(--outline) 42%, transparent);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), transparent);
 }
@@ -36,11 +48,11 @@
 .ve-back {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   flex: none;
   border-radius: 50%;
-  color: var(--on-surface-variant);
+  color: color-mix(in srgb, var(--on-surface) 20%, var(--on-surface-variant));
   font-size: 16px;
 }
 
@@ -50,8 +62,8 @@
 }
 
 .ve-cover {
-  width: 52px;
-  height: 44px;
+  width: 100px;
+  height: 66px;
   flex: none;
   overflow: hidden;
   border-radius: 10px;
@@ -71,8 +83,8 @@
 
 .ve-campaign {
   margin: 0 0 1px;
-  color: var(--on-surface-variant);
-  font-size: 10px;
+  color: color-mix(in srgb, var(--on-surface) 20%, var(--on-surface-variant));
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.4px;
 }
@@ -104,7 +116,9 @@
   text-align: left;
 }
 
-.ve-select__button:hover {
+.ve-select__button:disabled { cursor: default; }
+
+.ve-select__button:not(:disabled):hover {
   border-color: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
@@ -119,7 +133,7 @@
 
 .ve-chevron {
   flex: none;
-  color: var(--on-surface-variant);
+  color: color-mix(in srgb, var(--on-surface) 20%, var(--on-surface-variant));
   font-size: 12px;
 }
 
@@ -128,8 +142,11 @@
   top: calc(100% + 6px);
   left: 0;
   z-index: 50;
-  width: 330px;
-  max-width: min(330px, 80vw);
+  width: max-content;
+  min-width: 240px;
+  max-width: min(480px, 66vw);
+  max-height: min(350px, 46vh);
+  overflow-y: auto;
   padding: 5px;
   border: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
   border-radius: 13px;
@@ -155,7 +172,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -171,7 +188,7 @@
 .ve-check {
   flex: none;
   color: var(--accent);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .ve-status {
@@ -179,8 +196,8 @@
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface-2) 65%, transparent);
-  color: var(--on-surface-variant);
-  font-size: 10px;
+  color: color-mix(in srgb, var(--on-surface) 20%, var(--on-surface-variant));
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -194,8 +211,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--on-surface-variant);
-  font-size: 10px;
+  color: color-mix(in srgb, var(--on-surface) 20%, var(--on-surface-variant));
+  font-size: 12px;
 }
 
 .ve-actions {
@@ -208,12 +225,11 @@
 .ve-shell .btn {
   height: 32px;
   padding: 0 12px;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .ve-shell .btn-primary {
-  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  background: color-mix(in srgb, var(--accent) 78%, transparent);
+  background: var(--accent);
 }
 
 .ve-shell .btn-primary:not(:disabled):hover {
@@ -230,16 +246,18 @@
   align-items: center;
   gap: 2px;
   flex: none;
-  padding: 0 13px;
+  padding: 0 20px;
+  overflow-x: auto;
   border-bottom: 1px solid color-mix(in srgb, var(--outline) 42%, transparent);
 }
 
 .ve-tab {
-  padding: 11px 10px 9px;
+  padding: 13px 16px 11px;
+  white-space: nowrap;
   margin-bottom: -1px;
   border-bottom: 2px solid transparent;
-  color: var(--on-surface-variant);
-  font-size: 11.5px;
+  color: color-mix(in srgb, var(--on-surface) 20%, var(--on-surface-variant));
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -254,6 +272,7 @@
 
 .ve-main {
   flex: 1;
+  scrollbar-gutter: stable;
   min-height: 0;
   overflow-y: auto;
 }
@@ -261,7 +280,7 @@
 .ve-panel {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  min-width: 0;
 }
 
 .ve-panel--patches {
@@ -280,13 +299,13 @@
 
 .ve-panelhead h2 {
   margin: 0;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
 }
 
 .ve-panelhead > span {
-  color: var(--on-surface-variant);
-  font-size: 10px;
+  color: color-mix(in srgb, var(--on-surface) 20%, var(--on-surface-variant));
+  font-size: 12px;
 }
 
 .ve-list {
@@ -304,7 +323,7 @@
   min-height: 48px;
   padding: 10px 18px;
   border-bottom: 1px solid color-mix(in srgb, var(--outline) 26%, transparent);
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .ve-list__row:hover {
@@ -320,8 +339,8 @@
 }
 
 .ve-list__meta {
-  color: var(--on-surface-variant);
-  font-size: 9.5px;
+  color: color-mix(in srgb, var(--on-surface) 20%, var(--on-surface-variant));
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -334,8 +353,8 @@
   padding: 2px 7px;
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface-2) 65%, transparent);
-  color: var(--on-surface-variant);
-  font-size: 9px;
+  color: color-mix(in srgb, var(--on-surface) 20%, var(--on-surface-variant));
+  font-size: 12px;
 }
 
 .ve-badge.is-on {
@@ -346,39 +365,163 @@
 .ve-state {
   margin: 0;
   padding: 40px 18px;
-  color: var(--on-surface-variant);
-  font-size: 11px;
+  color: color-mix(in srgb, var(--on-surface) 20%, var(--on-surface-variant));
+  font-size: 13px;
   text-align: center;
+}
+
+.ve-overview {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(275px, 32%);
+  gap: 18px;
+  padding: 22px;
+}
+
+.ve-card {
+  min-width: 0;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-1) 87%, transparent);
+  border: 1px solid color-mix(in srgb, var(--outline) 60%, transparent);
+  box-shadow: 0 4px 16px rgb(12 28 57 / 4%);
+}
+
+.ve-intro { min-height: min(290px, 40vh); }
+
+.ve-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.ve-card__head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.ve-byline {
+  margin: 5px 0 0;
+  font-size: 13px;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.ve-description {
+  margin: 18px 0 0;
+  padding-top: 15px;
+  border-top: 1px solid var(--outline);
+  font-size: 14px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.ve-muted,
+.ve-info dt,
+.ve-path {
+  color: var(--on-surface-variant);
+}
+
+.ve-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.ve-tags span {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  color: var(--on-surface);
+  background: var(--accent-soft);
+  overflow-wrap: anywhere;
+  font-size: 12px;
 }
 
 .ve-info {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
-  gap: 7px 12px;
-  margin: 0;
-  padding: 16px 18px;
-  font-size: 11px;
-}
-
-.ve-info dt {
-  color: var(--on-surface-variant);
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 12px 10px;
+  margin: 16px 0 0;
+  font-size: 13px;
 }
 
 .ve-info dd {
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: 600;
+  user-select: text;
+}
+
+.ve-folder {
+  margin-top: 18px;
+  border-top: 1px solid var(--outline);
 }
 
 .ve-path {
-  font-weight: 500;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  user-select: text;
 }
 
-.ve-foot {
-  padding: 0 18px 16px;
+.ve-legacy {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 18px;
 }
+
+@media (max-width: 900px) {
+  .ve-overview { padding: 14px; gap: 12px; }
+  .ve-card { padding: 14px 16px; }
+  .ve-cover { width: 78px; height: 58px; }
+  .ve-head { padding: 12px; }
+  .ve-tab { padding-inline: 12px; }
+}
+
+@media (max-width: 720px) {
+  .ve-overview { grid-template-columns: minmax(0, 1fr); }
+  .ve-intro { min-height: 0; }
+  .ve-cover { display: none; }
+  .ve-tabs { padding-inline: 4px; }
+  .ve-select__label { font-size: 18px; }
+  .ve-status { display: none; }
+}
+
+.ve-drop-tip {
+  margin: 12px 18px 6px;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--on-surface);
+  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 10px;
+}
+
+.ve-page .ve-tab.is-on,
+.ve-page .ve-panel .btn-text,
+.ve-legacy .btn-text,
+.ve-page .ve-overview .btn-tonal,
+.ve-page .ve-panel .btn-tonal,
+.campaigns-menu.slot-menu .actions .actions__edit {
+  color: var(--mod-action, #214db8);
+}
+
+[data-theme="dark"] .ve-page,
+[data-theme="dark"] .campaigns-menu.slot-menu {
+  --mod-action: #b6d0ff;
+}
+
+.ve-page .version-panel .ve-list__row > .btn-text { color: var(--danger); }
+.dropzone__card { max-width: calc(100vw - 56px); overflow-wrap: anywhere; }
+[data-theme="dark"] .dropzone__card .dropzone__title { color: #b6d0ff; }
 
 /* 补丁面板接管：整页里不再是一张带边框的小卡 */
 
@@ -405,7 +548,7 @@
 
 .ve-page .patches__count {
   background: color-mix(in srgb, var(--surface-2) 65%, transparent);
-  color: var(--on-surface-variant);
+  color: color-mix(in srgb, var(--on-surface) 20%, var(--on-surface-variant));
 }
 
 .ve-page .plist {
@@ -452,14 +595,14 @@
 }
 
 .ve-page .pitem .btn-text {
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .ve-page .patches__empty {
   margin: 0;
   padding: 18px;
-  color: var(--on-surface-variant);
-  font-size: 11px;
+  color: color-mix(in srgb, var(--on-surface) 20%, var(--on-surface-variant));
+  font-size: 13px;
 }
 
 @keyframes ve-in {

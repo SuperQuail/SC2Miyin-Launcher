@@ -93,16 +93,13 @@ export const patchesDemo = {
         .filter((patch) => !(keyOf(slot, variant) in patch.bindings))
         .map((patch) => bound(patch, slot, variant)),
     ),
-  importPatch: () =>
+  importPatch: (_path, _password, slot, variant, name) =>
     delay(
       (() => {
         const id = nextDemoCounter();
-        const allVariants = demoslots.flatMap((slot) =>
-          slot.variants.map((variant) => keyOf(slot.slug, variant.id)),
-        );
         const created: DemoPatch = {
           id: "补丁-" + id,
-          name: "导入的补丁 v" + id,
+          name: name ?? "导入的补丁 v" + id,
           author: "未知作者",
           version: "1.0",
           description: null,
@@ -113,9 +110,7 @@ export const patchesDemo = {
           imported_at: 1790000200,
           size_bytes: 200_000,
           mod_count: 1,
-          bindings: Object.fromEntries(
-            allVariants.map((key) => [key, { enabled: false, priority: 100 }]),
-          ),
+          bindings: { [keyOf(slot, variant)]: { enabled: true, priority: 100 } },
         };
         demopatches.push(created);
         return created;
@@ -178,6 +173,9 @@ export const patchesDemo = {
     delay(
       (() => {
         const index = demopatches.findIndex((item) => item.id === patchId);
+        if (index >= 0 && Object.keys(demopatches[index].bindings).length > 0) {
+          throw new Error("仍有 Mod 使用此补丁，请先解除绑定");
+        }
         if (index >= 0) demopatches.splice(index, 1);
       })(),
     ),

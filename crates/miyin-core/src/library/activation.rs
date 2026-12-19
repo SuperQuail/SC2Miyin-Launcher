@@ -94,34 +94,8 @@ fn clear_slot(
     Ok(warnings)
 }
 
-/// 启用及直接启动已安装的战役都先核对存档组；切换失败不得带着上一组继续。
-pub fn switch_saves(
-    library: &Library,
-    installation: &Installation,
-    slot_slug: &str,
-    variant_id: Option<&str>,
-) -> Result<()> {
-    require_slot(slot_slug)?;
-    let state = crate::saves::isolation(library.root())?;
-    if let Some(warning) = state.warning {
-        return Err(Error::PackageRejected(warning));
-    }
-    if !state.enabled {
-        return Ok(());
-    }
-    let documents = installation
-        .documents_root
-        .as_deref()
-        .ok_or_else(|| Error::PackageRejected("未找到星际争霸 II 文档目录，无法切换存档".into()))?;
-    let roots = crate::saves::SavesRoots::discover(documents);
-    if slot_slug == "custom" && variant_id.is_none() {
-        return crate::saves::leave_custom(library.root(), &roots);
-    }
-    let key = crate::saves::isolation_key(library, slot_slug, variant_id);
-    let label = crate::saves::group_label(library, &key);
-    crate::saves::ensure_for_slot_paths(library.root(), &roots, &key, &label)?;
-    Ok(())
-}
+mod saves;
+pub use saves::{prepare_launch_saves, switch_saves};
 
 /// 启用某个版本；`variant_id` 传 `None` 表示**切回原版**。
 ///

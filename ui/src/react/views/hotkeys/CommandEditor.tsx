@@ -11,6 +11,7 @@ export function CommandEditor({
   showQuickCast,
   showAppend = true,
   editing,
+  disabled,
   live,
   onEditKey,
   onAppend,
@@ -26,6 +27,7 @@ export function CommandEditor({
   showQuickCast: boolean;
   showAppend?: boolean;
   editing: boolean;
+  disabled: boolean;
   live: string;
   onEditKey: (index: number) => void;
   onAppend: () => void;
@@ -63,6 +65,7 @@ export function CommandEditor({
             <span className="ct__combo" key={combo}>
               <button
                 className="ct__key-hit"
+                disabled={disabled}
                 type="button"
                 title="重新设定此按键"
                 onClick={() => onEditKey(index)}
@@ -71,6 +74,7 @@ export function CommandEditor({
               </button>
               <button
                 className="ct__key-remove"
+                disabled={disabled || editing}
                 type="button"
                 title="删除此按键"
                 aria-label="删除此按键"
@@ -88,24 +92,24 @@ export function CommandEditor({
         )}
       </div>
       <div className="ct__editor-actions">
-        <Button variant="outline" onClick={() => onEditKey(0)}>
+        <Button variant="outline" disabled={disabled} onClick={() => onEditKey(0)}>
           修改按键
         </Button>
         {showAppend && (
-          <Button variant="outline" onClick={onAppend}>
+          <Button variant="outline" disabled={disabled} onClick={onAppend}>
             添加按键
           </Button>
         )}
         {showQuickCast && (
           <Button
             variant={inQuickCast ? "text" : "outline"}
-            disabled={!canQuickCast}
+            disabled={disabled || editing || !canQuickCast}
             onClick={onQuickCast}
           >
             {inQuickCast ? "取消快捷施法" : "设置快捷施法"}
           </Button>
         )}
-        <Button variant="text" onClick={onClear}>
+        <Button variant="text" disabled={disabled || editing} onClick={onClear}>
           清除按键
         </Button>
       </div>

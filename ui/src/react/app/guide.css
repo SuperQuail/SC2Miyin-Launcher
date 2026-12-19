@@ -1,0 +1,51 @@
+.tour.card {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 9;
+  width: min(348px, calc(100vw - 40px));
+  max-height: calc(100vh - var(--header-height) - 40px);
+  padding: 18px;
+  box-shadow: var(--shadow-3);
+  border-top: 4px solid var(--accent);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--on-surface);
+}
+
+.tour.tour--left { left: 20px; right: auto; }
+.tour.tour--top { top: calc(var(--header-height) + 20px); bottom: auto; }
+.tour h3 { margin: 6px 0; font-size: 17px; }
+.tour small { color: var(--on-surface-variant); font-size: 13px; }
+.tour p { margin: 0 0 14px; font-size: 14px; line-height: 1.75; }
+.tour footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tour footer .btn:first-child { margin-right: auto; }
+.tour button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tour__example {
+  display: inline-block;
+  margin: 2px 0 8px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-softer);
+  font-size: 13px;
+}
+
+.tour-target {
+  outline: 3px solid var(--tour-ring) !important;
+  outline-offset: 2px;
+  scroll-margin: 10px;
+}
+
+.atlas-row.tour-target,
+.hotkeys__race.tour-target { outline-offset: -3px; }
+
+[data-guide-mod].tour-target {
+  outline-offset: -4px;
+  border-radius: var(--radius-lg);
+}
+
+@media (max-width: 1050px), (max-height: 560px) {
+  .tour.card { width: clamp(272px, 30vw, 304px); padding: 12px; }
+  .tour p { font-size: 13px; line-height: 1.6; }
+  .tour footer .btn { padding-inline: 12px; }
+}

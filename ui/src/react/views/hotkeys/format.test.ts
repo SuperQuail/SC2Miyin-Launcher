@@ -36,6 +36,13 @@ describe(".SC2Hotkeys 文本", () => {
     expect(toSc2Combo("Ctrl+A,鼠标侧后退")).toBe("Control+A,BackMouseButton");
   });
 
+  it("保留逗号和翻页键作为备用键", () => {
+    const keys = "Control+Comma,PageUp,PageDown,Comma";
+    expect(formatCombo(["ctrl", "comma"])).toBe("Ctrl+Comma");
+    expect(splitCombos(fromSc2Combo(keys))).toEqual(["Ctrl+Comma", "PgUp", "PgDn", "Comma"]);
+    expect(toSc2Combo(fromSc2Combo(keys))).toBe(keys);
+  });
+
   it("导入导出能往返", () => {
     const text = buildProfile([
       ["Barracks/TrainMarine", "A"],

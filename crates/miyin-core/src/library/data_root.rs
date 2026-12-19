@@ -142,12 +142,19 @@ pub struct DataRootPlan {
     pub note: String,
 }
 
-/// 一个数据根算不算「完整」—— 有 `library.json` 才算。
+/// 首次导入前可能只有存档和开关。不可把这些数据当成迁移残留移走。
 ///
 /// 为什么不能只看目录在不在：跨盘搬迁搬到一半断电，新根会留下**半份**目录。
 /// 把它当完整库用，界面上就是「库空了」，而完整的旧数据就在旁边（verifier 实测过）。
 fn is_complete(root: &Path) -> bool {
-    root.is_dir() && root.join("library.json").is_file()
+    root.is_dir()
+        && (root.join("library.json").is_file()
+            || ["saves", "save-games", "save-original"]
+                .iter()
+                .any(|name| match std::fs::read_dir(root.join(name)) {
+                    Ok(mut entries) => entries.next().is_some(),
+                    Err(err) => err.kind() != std::io::ErrorKind::NotFound,
+                }))
 }
 
 /// 搬迁中转目录：先整个搬到这里，成了再改名过去 —— 改名是原子的。

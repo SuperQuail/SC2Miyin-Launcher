@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { viewFromSearch, wantsRoom, type ViewId as FlagsViewId } from "../state/flags";
-import { isDevMode } from "./devMode";
+import { isEnhancedMode } from "./devMode";
 
 /**
  * 导航：**URL 即状态**（见 docs/navigation.md）。
@@ -32,7 +32,7 @@ export function parseRoute(search: string, hash: string, devMode: boolean): Rout
   for (const [key, value] of params) {
     if (key !== "view" && value) route[key] = value;
   }
-  // 进房间的两条入口都要开发者模式：?view=room 是新写法，#room 留着兼容（截图脚本在用）
+  // 进房间的两条入口都要增强模式：?view=room 是新写法，#room 留着兼容（截图脚本在用）
   const room = params.get("view") === "room" || wantsRoom(hash, devMode);
   const explicit = params.get("view");
   route.view = room && devMode ? "room" : explicit === "saves" ? "saves" : viewFromSearch(search);
@@ -70,7 +70,7 @@ let cached: Route | null = null;
 let cachedKey = "";
 
 function read(): Route {
-  return parseRoute(location.search, location.hash, isDevMode());
+  return parseRoute(location.search, location.hash, isEnhancedMode());
 }
 
 /** 现在的 route。没变就返回**同一个对象** —— useSyncExternalStore 靠它判断要不要重渲染。 */

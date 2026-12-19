@@ -1,0 +1,48 @@
+.version-panel .ve-panelhead > .btn {
+  margin-left: auto;
+}
+
+.version-panel__notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  margin: 12px 18px 0;
+  color: var(--on-surface-variant);
+  font-size: 12px;
+}
+
+.version-panel .ve-list__name {
+  font-size: 13px;
+}
+
+.version-panel .ve-list__meta,
+.version-panel .ve-badge {
+  font-size: 11px;
+}
+
+.version-panel__label {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+
+.version-panel__label .ve-list__meta {
+  overflow: hidden;
+  margin-left: 0;
+  text-overflow: ellipsis;
+}
+
+.version-panel .ve-list__row > .btn {
+  flex: none;
+}
+
+.version-panel .sheet__text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

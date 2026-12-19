@@ -23,7 +23,7 @@ pub(super) fn state_file(root: &Path) -> PathBuf {
     root.join("saves").join("state.json")
 }
 
-/// 读隔离状态。没写过就是默认（关着）。
+/// 只读查询。尚未初始化的目录不允许隐式接管进度。
 ///
 /// 状态文件**读不出来**时不静默当成「关着」：那等于把用户的组绑定全丢掉还不吭声。
 /// 现在返回同样的默认值，但带上 `warning`（界面在隔离卡里原样展示）。
@@ -54,7 +54,7 @@ pub(super) fn write_isolation(root: &Path, state: &Isolation) -> Result<()> {
     if let Ok(old) = std::fs::read_to_string(&file)
         && serde_json::from_str::<Isolation>(&old).is_err()
     {
-        let _ = std::fs::rename(&file, dir.join(format!("state.json.corrupt-{}", stamp())));
+        std::fs::rename(&file, dir.join(format!("state.json.corrupt-{}", stamp())))?;
     }
     // warning 只是这一趟读出来的提示，不落盘
     let clean = Isolation {
@@ -87,6 +87,9 @@ pub fn set_isolation(root: &Path, banks: &Path, enabled: bool) -> Result<Isolati
 pub fn set_isolation_paths(root: &Path, roots: &SavesRoots, enabled: bool) -> Result<Isolation> {
     let _lock = transaction::lock(root)?;
     let mut state = isolation(root)?;
+    if enabled || state.active.is_some() {
+        super::startup::require_idle()?;
+    }
     let mut tx = Transaction::default();
     if !enabled && state.enabled && state.manage_saves && state.active.is_some() {
         let layout = roots.layout()?;
@@ -97,11 +100,21 @@ pub fn set_isolation_paths(root: &Path, roots: &SavesRoots, enabled: bool) -> Re
     if !enabled || !state.enabled {
         state.active = None;
     }
-    if enabled && state.active.is_none() {
-        state.active = original(roots, &roots.layout()?, root, true)?;
-    }
     state.enabled = enabled;
     state.manage_saves = enabled;
+    state.warning = None;
+    if enabled && state.active.is_none() {
+        super::startup::check_save_paths(root, roots.documents())?;
+        if state.assignments.is_empty() {
+            // 首次快照与隔离偏好一起提交。空目录则先保存偏好，等第一次切组再备份。
+            super::startup::prepare_original(root, roots, &mut state)?;
+            if state.active.is_some() {
+                return Ok(state);
+            }
+        } else {
+            state.active = original(roots, &roots.layout()?, root, true)?;
+        }
+    }
     tx.commit(|| write_isolation(root, &state))?;
     Ok(state)
 }
@@ -134,6 +147,7 @@ fn stage_current(
     };
     let dir = group_dir(root, name)?;
     let (missing, files) = roots.files_in(banks)?;
+    tx.track_banks(roots, &files)?;
     let (absent_group, previous) = SavesRoots::single(&dir).files()?;
     let prefixes: Vec<_> = banks
         .iter()
@@ -220,7 +234,10 @@ pub fn switch(root: &Path, banks: &Path, name: &str) -> Result<Isolation> {
 /// 再把目标组按账号 / 地域层级铺回每一个根。
 pub fn switch_paths(root: &Path, roots: &SavesRoots, name: &str) -> Result<Isolation> {
     let _lock = transaction::lock(root)?;
-    switch_to(root, roots, name, isolation(root)?)
+    super::startup::require_idle()?;
+    let mut state = isolation(root)?;
+    super::startup::prepare_original(root, roots, &mut state)?;
+    switch_to(root, roots, name, state)
 }
 
 fn switch_to(
@@ -688,6 +705,13 @@ pub fn ensure_for_slot_paths(
     if !state.enabled || key == "custom" {
         return Ok(None);
     }
+    if key.trim().is_empty() || key.ends_with('/') {
+        return Err(crate::error::Error::PackageRejected(
+            "未指定战役，请选择目标版本再切换存档。".into(),
+        ));
+    }
+    super::startup::require_idle()?;
+    super::startup::prepare_original(root, roots, &mut state)?;
     if let Some(name) = state
         .assignments
         .iter()
@@ -757,6 +781,7 @@ pub(crate) fn leave_custom(root: &Path, roots: &SavesRoots) -> Result<()> {
             .and_then(|name| state.assignments.get(name))
             .is_some_and(|key| key.starts_with(CUSTOM_PREFIX))
     {
+        super::startup::require_idle()?;
         let group = match original_group(root)? {
             Some(name) => name,
             None => fresh_group(root, ORIGINAL)?,

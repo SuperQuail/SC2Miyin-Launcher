@@ -6,6 +6,7 @@ import { errorText } from "../../../api/errors";
 import type { ImportMode, ImportPreview, PackageInspection } from "../../../api/types";
 import { usePermissionGate } from "../../state/usePermission";
 import { Button } from "../../ui";
+import { importOverlay, patchTarget, PatchTargetSelect, reapplyHint, type PatchSlot } from "./PatchTarget";
 import { PasswordSheet } from "./PasswordSheet";
 import "./import-dialog.css";
 
@@ -42,7 +43,7 @@ export function ImportDialog({
   variantId?: string;
   /** 每次 +1 就打开一次文件选择器（外壳按钮的入口）。 */
   importNonce?: number;
-  slots: { slug: string; display_name: string }[];
+  slots: PatchSlot[];
   /** 被拖进窗口的包路径。 */
   droppedPackage: string | null;
   consumeDropped: () => void;
@@ -168,7 +169,7 @@ export function ImportDialog({
       setPending({
         preview: result,
         // 更新模式：目标优先用调用方点明的；否则采信识别结果。自制战役入口由入口定死。
-        slot: slot || (isCustomEntry ? "custom" : (result.slot ?? "")),
+        slot: result.inspection.kind === "patch" ? "" : slot || (isCustomEntry ? "custom" : (result.slot ?? "")),
         mode: "rename",
       });
       if (result.inspection.needs_password) {
@@ -220,23 +221,16 @@ export function ImportDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [droppedPackage]);
 
-  /** 补丁包不进战役：导入补丁库，之后到对应战役里挂载。 */
+  const targetMod = isPatch && pending ? patchTarget(slots, pending.slot) : null;
   async function confirmPatchImport(): Promise<void> {
-    const current = pending;
-    if (!current) return;
+    if (!pending || !targetMod) return;
     setImporting(true);
     try {
-      const patch = await permission.run(
-        () => api.importPatch(current.preview.path, password),
-        { op: "import_patch", args: { path: current.preview.path, password } },
-      );
+      await importOverlay(permission, pending.preview.path, password, targetMod.slot, targetMod.variant);
       setPending(null);
-      notify(
-        "success",
-        patch
-          ? "补丁「" + patch.name + "」已导入补丁库，可在对应战役中启用"
-          : "补丁已导入补丁库，可在对应战役中启用",
-      );
+      notify("success", "补丁已导入。" + (targetMod.active ? "已同步应用到此 Mod。" : ""));
+      refresh();
+      onImported(targetMod.slot);
     } catch (error) {
       notify("error", errorText(error));
     } finally {
@@ -332,7 +326,7 @@ export function ImportDialog({
           <div className="import__head">
             <div>
               <div className="import__title">
-                {isUpdate ? "将更新：" : "将导入："}
+                {isUpdate && !isPatch ? "将更新：" : "将导入："}
                 {pendingName}
                 {inspection?.version && <span className="tag">v{inspection.version}</span>}
                 <span className={"tag" + (isPatch ? " tag--patch" : "")}>
@@ -346,7 +340,7 @@ export function ImportDialog({
             </div>
 
             {/* 来源与依据。**自制战役入口不显示这些** —— 归属是用户自己定的。 */}
-            {isCustomEntry ? (
+            {isPatch ? null : isCustomEntry ? (
               <div className="import__target">
                 <div className="import__source">按自制战役导入</div>
                 <div className="import__evidence">此页导入的包均归为自制战役</div>
@@ -361,10 +355,12 @@ export function ImportDialog({
 
           {/* 补丁包走另一条路 */}
           {isPatch ? (
-            <p className="import__note">
-              这是<strong>补丁包</strong>，不归属任何战役。导入后到对应战役菜单中启用；
-              可同时启用多个并调整优先级。
-            </p>
+            <div className="import__field">
+              <span className="import__label">目标 Mod</span>
+              <PatchTargetSelect slots={slots} value={pending.slot} disabled={importing} name={pendingName}
+                onChange={(value) => setPending({ ...pending, slot: value })} />
+              {targetMod?.active && <span className="import__note">{reapplyHint}</span>}
+            </div>
           ) : (
             <>
               {/* 自制战役入口 / 更新：归属已定，不显示选择器 */}
@@ -444,7 +440,7 @@ export function ImportDialog({
           )}
 
           <div className="import__actions">
-            {isUpdate && (
+            {isUpdate && !isPatch && (
               <p className="import__note">
                 更新时将<strong>删除现有{entryNoun}并安装新{entryNoun}</strong>。若当前已启用，需先切换为原版战役，
                 安装完成后启用新{entryNoun}。
@@ -458,10 +454,10 @@ export function ImportDialog({
             {isPatch ? (
               <Button
                 variant="primary"
-                disabled={importing || !inspection?.installable}
+                disabled={importing || !targetMod || !inspection?.installable}
                 onClick={() => void confirmPatchImport()}
               >
-                {importing ? "导入中…" : "导入到补丁库"}
+                {importing ? "导入中…" : "导入补丁"}
               </Button>
             ) : (
               <Button

@@ -13,7 +13,7 @@ describe("调试开关", () => {
     expect(viewFromSearch("?view=settings")).toBe("settings");
     expect(viewFromSearch("?view=wheel")).toBe("wheel");
     expect(viewFromSearch("?view=custom")).toBe("custom");
-    // room 不在页签里，只能从设置页的开发者模式进
+    // room 不在页签里，仅供增强模式调试
     expect(viewFromSearch("?view=room")).toBe("campaigns");
     expect(viewFromSearch("?view=nope")).toBe("campaigns");
     expect(viewFromSearch("")).toBe("campaigns");
@@ -31,7 +31,7 @@ describe("调试开关", () => {
     expect(skipsAutoUpdate("?view=mods")).toBe(false);
   });
 
-  it("#room 仍要求开发者模式开着", () => {
+  it("#room 仍要求增强模式开着", () => {
     expect(wantsRoom("#room", true)).toBe(true);
     expect(wantsRoom("#room", false)).toBe(false);
     expect(wantsRoom("", true)).toBe(false);

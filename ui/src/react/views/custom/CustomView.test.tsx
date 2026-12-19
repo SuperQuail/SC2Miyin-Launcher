@@ -17,6 +17,7 @@ import type { SlotView, Variant } from "../../../api/types";
  * 没有 @testing-library/react（也不许装），所以自己用 createRoot + act 挂。
  */
 
+const deactivate = vi.fn(async (_args: unknown) => []);
 const removeVariant = vi.fn(async (_slot: string, _variantId: string) => true);
 const activate = vi.fn(async (_slot: string, _variantId: string | null) => true);
 
@@ -33,6 +34,8 @@ const showMenu = vi.fn(
 vi.mock("../../../api/bridge", () => ({
   api: {
     variantCover: async () => null,
+    listVariantVersions: async () => ({ current: { id: "current" } }),
+    manageVariantVersion: (args: unknown) => deactivate(args),
     variantMods: async () => [],
   },
 }));
@@ -75,6 +78,13 @@ const customSlot = {
 
 function makeHost(overrides?: Partial<CustomHost>): CustomHost {
   return {
+    installation: null,
+    reveal: () => undefined,
+    chooseGameDirectory: () => undefined,
+    droppedPackage: null,
+    consumeDropped: () => undefined,
+    launch: () => undefined,
+    openSettings: () => undefined,
     openInstall: () => undefined,
     openInstallFolder: () => undefined,
     slots: [customSlot],
@@ -107,6 +117,7 @@ afterEach(async () => {
 });
 
 beforeEach(() => {
+  deactivate.mockClear();
   removeVariant.mockClear();
   activate.mockClear();
   showMenu.mockClear();
@@ -146,14 +157,10 @@ describe("自制战役页的卡片接线", () => {
     expect(drop, "应当渲染出一张版本卡片").not.toBeNull();
     await fire(drop as Element, "click");
 
-    // 删之前要弹确认框
-    const sheet = document.querySelector(".sheet");
-    expect(sheet, "删战役要先确认").not.toBeNull();
-
-    const confirm = [...(sheet as Element).querySelectorAll(".sheet__actions button")].find(
-      (button) => button.textContent === "删除",
-    );
-    expect(confirm, "确认框里要有「删除」按钮").not.toBeUndefined();
+    expect(document.querySelector(".sheet")).toBeNull();
+    expect(removeVariant).not.toHaveBeenCalled();
+    const confirm = view.querySelector(".variant__remove-all");
+    expect(confirm?.textContent).toBe("删除整个 Mod");
     await fire(confirm as Element, "click");
 
     expect(removeVariant).toHaveBeenCalledWith("custom", "scmr");
@@ -169,6 +176,8 @@ describe("自制战役页的卡片接线", () => {
     await act(async () => {
       lastPick?.("edit");
     });
+    expect(document.body.textContent).toContain("基本信息");
+    await fire(view.querySelector(".ve-edit") as Element, "click");
     expect(document.body.textContent).toContain("编辑「SCMR8.0」");
   });
 
@@ -186,7 +195,7 @@ describe("自制战役页的卡片接线", () => {
     expect(document.body.textContent).toContain("弥音包格式");
   });
 
-  it("卡片的右键真的会弹菜单，菜单里的删除也走确认框", async () => {
+  it("卡片的右键真的会弹菜单，可在卡片上取消删除", async () => {
     const view = await mountView(makeHost());
 
     const card = view.querySelector("article.variant");
@@ -200,6 +209,27 @@ describe("自制战役页的卡片接线", () => {
     await act(async () => {
       lastPick?.("drop");
     });
-    expect(document.querySelector(".sheet"), "从菜单删除同样要先确认").not.toBeNull();
+    expect(document.querySelector(".sheet")).toBeNull();
+    const cancel = view.querySelector(".variant__removal button");
+    await fire(cancel as Element, "click");
+    expect(view.querySelector(".variant__removal")).toBeNull();
+    expect(removeVariant).not.toHaveBeenCalled();
   });
+});
+
+
+it("停用一部自制战役时保留同槽位的其他战役", async () => {
+  const host = makeHost({
+    slots: [{ ...customSlot, active: "other", enabled_variants: [variant.id, "other"],
+      variants: [variant, { ...variant, id: "other", name: "第二部" }] }],
+  });
+  const view = await mountView(host);
+  const card = view.querySelector("article.variant");
+  await fire(card as Element, "contextmenu");
+  expect(lastItems?.find((item) => item.id === "toggle")?.label).toBe("停用");
+  await act(async () => { lastPick?.("toggle"); });
+  expect(deactivate).toHaveBeenCalledExactlyOnceWith({
+    slot: "custom", variantId: variant.id, action: { kind: "deactivate" }, expected: "current",
+  });
+  expect(activate).not.toHaveBeenCalled();
 });

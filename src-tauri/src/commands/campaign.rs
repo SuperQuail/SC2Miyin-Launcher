@@ -615,12 +615,8 @@ pub(crate) fn launch_game(slot: Option<String>, state: State<'_, AppState>) -> R
         "没有找到暴雪战网客户端。请先安装战网，或手动打开战网再启动星际争霸 II。".to_string()
     })?;
 
-    if let Some(slot) = slot {
-        let index = state.library.index();
-        let active = index.slots.get(&slot).and_then(|v| v.active.as_deref());
-        library::activation::switch_saves(&state.library, &installation, &slot, active)
-            .map_err(|e| e.to_string())?;
-    }
+    library::activation::prepare_launch_saves(&state.library, &installation, slot.as_deref())
+        .map_err(|e| e.to_string())?;
     std::process::Command::new(&battle_net)
         .spawn()
         .map_err(|error| format!("启动暴雪战网失败：{error}"))?;

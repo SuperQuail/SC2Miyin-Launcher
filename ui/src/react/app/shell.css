@@ -172,7 +172,7 @@
 
 .tag--app {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--on-surface);
   font-weight: 700;
 }
 
@@ -371,6 +371,12 @@
   .brand__text { display: none; }
 }
 
+@media (max-width: 720px) {
+  .tabs { gap: 2px; margin-left: 0; }
+  .tab { padding-inline: 5px; }
+  .winctl__btn { width: 36px; }
+}
+
 /* 权限对话框里那行"提权失败"：与正文分开看 */
 .permission__failure {
   color: var(--danger);
@@ -520,4 +526,13 @@
   .ctx {
     animation: none;
   }
+}
+
+/* 操作文字与填充按钮分色，避免主题蓝在相近底色上失去对比。 */
+html[data-theme] :is(.settings, .saves, .tour) :is(.btn-text, .btn-tonal, .release__version, .progress__percent) {
+  color: color-mix(in srgb, var(--accent) 62%, var(--on-surface));
+}
+
+html[data-theme="dark"] :is(.settings, .saves, .tour) :is(.btn-text, .btn-tonal, .release__version, .progress__percent) {
+  color: color-mix(in srgb, var(--accent) 30%, var(--on-surface));
 }
