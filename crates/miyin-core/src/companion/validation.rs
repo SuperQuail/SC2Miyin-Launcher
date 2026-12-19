@@ -140,6 +140,7 @@ pub(crate) fn validate_static(manifest: &CompanionManifest, port: u16) -> Result
                 runtime.kind
             )));
         }
+        reject_runtime_on_macos()?;
         relative_path(&runtime.root, "runtime.root", false)?;
     }
 
@@ -255,11 +256,16 @@ fn validate_requirements(manifest: &CompanionManifest) -> Result<()> {
             match os.trim().to_ascii_lowercase().as_str() {
                 "windows" | "win" if cfg!(windows) => matched = true,
                 "windows" | "win" => {}
+                "macos" | "darwin" if cfg!(target_os = "macos") => matched = true,
+                "macos" | "darwin" => {}
                 _ => return Err(Error::Companion(format!("未知 requirements.os：{os}"))),
             }
         }
         if !matched {
-            return Err(Error::Companion("面板只支持 Windows".into()));
+            return Err(Error::Companion(format!(
+                "面板只支持 {}",
+                requirements.os.join("/")
+            )));
         }
     }
     if !requirements.arch.is_empty() {
@@ -279,6 +285,19 @@ fn validate_requirements(manifest: &CompanionManifest) -> Result<()> {
         if !matched {
             return Err(Error::Companion("面板不支持当前架构".into()));
         }
+    }
+    Ok(())
+}
+
+/// macOS 不带面板运行时：portable-python 只提供 Windows 构建，
+/// 没有对等的 mac 资产（docs/macos-port.md §2.4）。
+fn reject_runtime_on_macos() -> Result<()> {
+    if cfg!(target_os = "macos") {
+        return Err(Error::Companion(
+            "面板运行时不支持 macOS：portable-python 只提供 Windows 构建，\
+             请改用自带运行时解释器的面板"
+                .into(),
+        ));
     }
     Ok(())
 }
@@ -507,6 +526,92 @@ mod tests {
         for root in ["../outside", "/absolute", "C:/absolute", "//server/share"] {
             value.content.root = root.into();
             assert!(content_root(&value).is_err(), "{root}");
+        }
+    }
+
+    /// requirements.os 认 macOS，且未知写法要报「未知 requirements.os」。
+    #[test]
+    fn requirements_os_recognizes_macos_and_rejects_unknown_names() {
+        let mut value = manifest();
+        let requirements = crate::companion::CompanionRequirements {
+            os: vec!["macos".into()],
+            arch: Vec::new(),
+            sc2_min_version: None,
+            network: None,
+        };
+        value.requirements = Some(requirements.clone());
+        let result = validate_requirements(&value);
+        if cfg!(target_os = "macos") {
+            assert!(result.is_ok(), "macOS 上 requirements.os=[macos] 应通过");
+        } else {
+            let error = result.expect_err("非 macOS 平台必须拒绝 macos 要求");
+            assert!(error.to_string().contains("面板只支持"), "{error}");
+        }
+
+        // 旧写法 darwin 与 macos 等价
+        value.requirements = Some(crate::companion::CompanionRequirements {
+            os: vec!["darwin".into()],
+            arch: Vec::new(),
+            sc2_min_version: None,
+            network: None,
+        });
+        assert_eq!(
+            validate_requirements(&value).is_ok(),
+            cfg!(target_os = "macos")
+        );
+
+        // 「mac」不是认得的写法，不能静默放过
+        value.requirements = Some(crate::companion::CompanionRequirements {
+            os: vec!["mac".into()],
+            arch: Vec::new(),
+            sc2_min_version: None,
+            network: None,
+        });
+        let error = validate_requirements(&value).expect_err("「mac」必须报未知 requirements.os");
+        assert!(
+            error.to_string().contains("未知 requirements.os"),
+            "{error}"
+        );
+
+        // Windows 专属清单在 macOS 上给明确拒绝
+        value.requirements = Some(crate::companion::CompanionRequirements {
+            os: vec!["windows".into()],
+            arch: Vec::new(),
+            sc2_min_version: None,
+            network: None,
+        });
+        let result = validate_requirements(&value);
+        if cfg!(windows) {
+            assert!(
+                result.is_ok(),
+                "Windows 上 windows 专属清单应通过：{result:?}"
+            );
+        } else {
+            // macOS 与其它平台都拒绝，文案点明面板要求的系统
+            let error = result.expect_err("非 Windows 平台必须拒绝 windows 专属清单");
+            assert!(error.to_string().contains("面板只支持 windows"), "{error}");
+        }
+        let _ = requirements;
+    }
+
+    /// macOS 上 portable-python 运行时必须给出明确错误（资产只有 Windows 构建）。
+    #[test]
+    fn portable_python_runtime_is_rejected_on_macos() {
+        let mut value = manifest();
+        value.runtime = Some(crate::companion::CompanionRuntime {
+            kind: "portable-python".into(),
+            root: "runtime".into(),
+            required: true,
+        });
+        let result = validate_static(&value, 1234);
+        if cfg!(target_os = "macos") {
+            let error = result.expect_err("macOS 必须拒绝面板运行时");
+            assert!(
+                error.to_string().contains("面板运行时不支持 macOS"),
+                "{error}"
+            );
+        } else {
+            assert!(result.is_ok());
         }
     }
 }

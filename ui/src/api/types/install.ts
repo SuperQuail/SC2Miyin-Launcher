@@ -40,6 +40,10 @@ export interface ToolStatus {
   auto_failed: boolean;
   /** 上次自动安装失败的原因。 */
   auto_error: string | null;
+  /** 当前平台是否支持这个工具（不支持时界面禁用安装并说明原因）。 */
+  supported: boolean;
+  /** 不支持的原因（supported == false 时给出）。 */
+  unsupported_reason: string | null;
 }
 
 /** 一个工具的可安装版本。 */
@@ -61,6 +65,8 @@ export interface SevenZipStatus {
   checks: string[];
   /** 可用时的 7z.exe 路径。 */
   console: string | null;
+  /** 有没有内嵌的「7-Zip 解压工具」窗口（只有 Windows 有；macOS 只有命令行）。 */
+  file_manager: boolean;
 }
 
 /** 自动安装可选工具的结果。 */

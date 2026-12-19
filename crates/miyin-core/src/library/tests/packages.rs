@@ -5,6 +5,10 @@ use crate::library::{MapEntry, activate, import, remove_variant, resolve_main_ma
 
 #[test]
 fn a_custom_campaign_lands_in_custom_campaigns() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     // 踩过的坑：require_slot 多加了 is_main() 过滤，custom 被挡在门外，
     // 导入自制战役直接报「未知的战役槽位：custom」。
     // 自制战役是独立的一类，**不该**再判断它属于哪部原版战役。
@@ -141,6 +145,10 @@ fn expanded_map_is_listed_and_resolves_to_the_installed_directory() {
 
 #[test]
 fn an_explicit_slot_always_beats_auto_detection() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     // 「用户说了算」的底线：从自制战役页点导入时传的是 custom，
     // 那就**必须**是自制战役 —— 包内声明了什么、识别链认出了什么都不算数。
     //
@@ -291,6 +299,10 @@ fn a_package_shaped_like_the_game_root_keeps_map_folders() {
 
 #[test]
 fn deleting_one_slots_variant_leaves_the_other_slot_alone() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     // 踩过：remove_variant 里为了「删正在启用的版本」调了 deactivate，
     // 而统一安装引擎之后 deactivate 的含义变成了「撤掉**所有**战役」——
     // 于是删自由之翼的一个版本，把虫群之心也一起卸了。

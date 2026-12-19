@@ -2084,6 +2084,8 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "ignore",
+ "libc",
+ "miyin-core",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

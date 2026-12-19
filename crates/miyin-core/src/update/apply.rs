@@ -12,6 +12,9 @@ use serde::Serialize;
 
 use crate::error::{Error, Result};
 use crate::update::Reporter;
+#[cfg(target_os = "macos")]
+use crate::update::check::ReleaseAsset;
+#[cfg(not(target_os = "macos"))]
 use crate::update::check::{self, ReleaseAsset};
 use crate::update::net::NetworkSettings;
 
@@ -44,6 +47,25 @@ pub fn updates_dir(data_dir: &Path) -> PathBuf {
 /// 因为 release 里那个 exe 叫 `SC2Miyin Launcher.exe`，
 /// 而用户机器上可能是任意名字（甚至被改过名），不能写死。
 pub fn stage(
+    asset: &ReleaseAsset,
+    settings: &NetworkSettings,
+    data_dir: &Path,
+    version: &str,
+    reporter: Reporter<'_>,
+) -> Result<Staged> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (asset, settings, data_dir, version, reporter);
+        Err(macos_apply_unsupported())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        stage_windows_like(asset, settings, data_dir, version, reporter)
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn stage_windows_like(
     asset: &ReleaseAsset,
     settings: &NetworkSettings,
     data_dir: &Path,
@@ -83,11 +105,13 @@ pub fn stage(
 }
 
 /// 暂存目录的守卫：失败时删掉半成品。
+#[cfg(not(target_os = "macos"))]
 struct StagingGuard {
     root: PathBuf,
     keep: bool,
 }
 
+#[cfg(not(target_os = "macos"))]
 impl Drop for StagingGuard {
     fn drop(&mut self) {
         if !self.keep {
@@ -96,6 +120,7 @@ impl Drop for StagingGuard {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 fn unpack_payload(archive: &Path, unpacked: &Path) -> Result<(PathBuf, Vec<PathBuf>)> {
     std::fs::create_dir_all(unpacked)?;
     crate::archive::extract(archive, unpacked, None)?;
@@ -105,6 +130,7 @@ fn unpack_payload(archive: &Path, unpacked: &Path) -> Result<(PathBuf, Vec<PathB
 /// 在解开的目录里找 exe 与其它要一起换掉的文件。
 ///
 /// 只在**顶层**找，兼容只有 exe 或附带文档的平铺更新包。
+#[cfg(not(target_os = "macos"))]
 fn find_payload(root: &Path) -> Result<(PathBuf, Vec<PathBuf>)> {
     let mut executable: Option<PathBuf> = None;
     let mut extras: Vec<PathBuf> = Vec::new();
@@ -145,6 +171,24 @@ pub fn apply(
     data_dir: &Path,
     reporter: Reporter<'_>,
 ) -> Result<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (staged, current_exe, data_dir, reporter);
+        Err(macos_apply_unsupported())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        apply_windows_like(staged, current_exe, data_dir, reporter)
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn apply_windows_like(
+    staged: &Staged,
+    current_exe: &Path,
+    data_dir: &Path,
+    reporter: Reporter<'_>,
+) -> Result<PathBuf> {
     let script = updates_dir(data_dir).join("apply-update.cmd");
     let content = build_script(staged, current_exe)?;
     std::fs::write(&script, content)?;
@@ -165,7 +209,16 @@ pub fn apply(
     Ok(script)
 }
 
+/// macOS 第一阶段不做应用内替换：.app 里没有 .cmd 那套重试脚本的对等物，
+/// 替换运行中的 .app 还牵扯签名与 LaunchServices，交给用户拿 dmg 手动装
+/// （docs/macos-port.md §2.5、§6）。
+#[cfg(target_os = "macos")]
+fn macos_apply_unsupported() -> Error {
+    Error::UpdateUnsupported("macOS 暂不支持应用内替换，请打开下载页获取 dmg 安装包".into())
+}
+
 /// 生成替换脚本的内容。
+#[cfg(not(target_os = "macos"))]
 fn build_script(staged: &Staged, current_exe: &Path) -> Result<String> {
     let install_dir = current_exe
         .parent()
@@ -215,7 +268,7 @@ fn build_script(staged: &Staged, current_exe: &Path) -> Result<String> {
     Ok(lines.join("\r\n"))
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "macos")))]
 mod tests {
     use super::*;
 
@@ -412,5 +465,56 @@ mod tests {
         std::fs::write(dir.path().join("miyin-cli.exe"), b"stub").expect("write");
         let outcome = find_payload(dir.path());
         assert!(outcome.is_err(), "只有 CLI 的包必须拒绝，不能当成启动器");
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod macos_tests {
+    use super::*;
+
+    /// macOS：第一阶段不做应用内替换，stage / apply 都给明确错误。
+    #[test]
+    fn mac_stage_and_apply_are_rejected_with_a_clear_error() {
+        let data = tempfile::tempdir().expect("tempdir");
+        let asset = crate::update::check::ReleaseAsset {
+            name: "SC2Miyin-Launcher-0.1.0-macos-arm64.zip".into(),
+            size: 1,
+            download_url: "https://example.invalid/pkg.zip".into(),
+            sha256: None,
+            api_url: None,
+        };
+        let error = stage(
+            &asset,
+            &NetworkSettings::default(),
+            data.path(),
+            "0.1.0",
+            Reporter::silent(),
+        )
+        .expect_err("macOS 必须拒绝 stage");
+        assert!(
+            error.to_string().contains("macOS 暂不支持应用内替换"),
+            "{error}"
+        );
+
+        let staged = Staged {
+            version: "0.1.0".into(),
+            archive: data.path().join("package.zip"),
+            root: data.path().join("staging"),
+            executable: data.path().join("SC2Miyin Launcher.app"),
+            extras: Vec::new(),
+            url: "https://example.invalid/pkg.zip".into(),
+            bytes: 1,
+        };
+        let error = apply(
+            &staged,
+            std::path::Path::new("/Applications/SC2Miyin Launcher.app"),
+            data.path(),
+            Reporter::silent(),
+        )
+        .expect_err("macOS 必须拒绝 apply");
+        assert!(
+            error.to_string().contains("macOS 暂不支持应用内替换"),
+            "{error}"
+        );
     }
 }

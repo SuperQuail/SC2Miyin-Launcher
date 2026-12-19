@@ -60,6 +60,10 @@ fn fixture(base: &Path) -> (Library, PathBuf) {
 
 #[test]
 fn aggregate_prefix_counts_each_original_file_once_and_backup_restores_it() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let temp = tempfile::tempdir().unwrap();
     let (library, root) = fixture(temp.path());
     fs::write(root.join("keep.txt"), b"unchanged").unwrap();
@@ -130,6 +134,10 @@ fn aggregate_prefix_counts_each_original_file_once_and_backup_restores_it() {
 
 #[test]
 fn exactly_fifty_mb_requires_choice_and_discard_leaves_no_backup() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let temp = tempfile::tempdir().unwrap();
     let (library, root) = fixture(temp.path());
     File::create(root.join("large.txt"))
@@ -158,6 +166,10 @@ fn exactly_fifty_mb_requires_choice_and_discard_leaves_no_backup() {
 
 #[test]
 fn rejects_tampered_payload_and_restores_files_when_index_write_fails() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let temp = tempfile::tempdir().unwrap();
     let (library, root) = fixture(temp.path());
     fs::write(root.join("original.txt"), b"old").unwrap();
@@ -229,6 +241,10 @@ fn regular_zip_provides_the_listing_for_campaign_inspection() {
 
 #[test]
 fn complete_package_update_rejects_incremental_zip_before_removing_existing_version() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     use crate::sc2::{DiscoverySource, Installation};
 
     let temp = tempfile::tempdir().unwrap();
@@ -236,7 +252,7 @@ fn complete_package_update_rejects_incremental_zip_before_removing_existing_vers
     fs::write(root.join("original.txt"), b"original").unwrap();
     let game = temp.path().join("game");
     fs::create_dir(&game).unwrap();
-    fs::write(game.join("StarCraft II.exe"), b"").unwrap();
+    crate::sc2::test_support::write_install_markers(&game);
     let installation = Installation::from_root(&game, DiscoverySource::Manual).unwrap();
     let patch = temp.path().join("patch.zip");
     bundle(&patch, "1.0.0", "1.1.0", &[("New.SC2Map", b"map")], &[]);

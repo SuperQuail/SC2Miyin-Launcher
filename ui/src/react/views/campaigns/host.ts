@@ -7,6 +7,7 @@
  */
 import type { MouseEvent as ReactMouseEvent } from "react";
 
+import { joinPath } from "../../../api/paths";
 import type { CompanionRunning, Installation, Preview, SlotView } from "../../../api/types";
 
 /** 一条右键菜单项（和外壳那里的形状一致）。 */
@@ -84,9 +85,9 @@ export interface CampaignsHost extends CampaignActions {
 /** 当前选中的版本；`__vanilla__` 是「原版战役」那张卡片的哨兵值。 */
 export const VANILLA = "__vanilla__";
 
-/** 版本目录的绝对路径（复制到剪贴板用）。 */
+/** 版本目录的绝对路径（复制到剪贴板、在访达/资源管理器里打开都用它）。 */
 export function variantPath(libraryRoot: string, slot: string, variantId: string): string {
-  return libraryRoot + "\\campaigns\\" + slot + "\\" + variantId;
+  return joinPath(libraryRoot, "campaigns", slot, variantId);
 }
 
 /** 区域标签：国服 / 其他。 */

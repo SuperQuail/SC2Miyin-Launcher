@@ -267,6 +267,10 @@ fn imported_mods_keep_their_original_folder_shape() {
 
 #[test]
 fn importing_a_campaign_archive_picks_the_mod_inside() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     use std::io::Write;
 
     use crate::library::mods::{self, ModKind};
@@ -321,6 +325,10 @@ fn importing_a_campaign_archive_picks_the_mod_inside() {
 
 #[test]
 fn a_package_with_several_mods_imports_all_of_them() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     use std::io::Write;
 
     use crate::library::mods::{self, ModKind};

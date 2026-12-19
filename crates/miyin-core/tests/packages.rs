@@ -55,7 +55,7 @@ impl Sandbox {
         let work = tempfile::tempdir().expect("临时目录");
         let game = work.path().join("game");
         std::fs::create_dir_all(&game).expect("建游戏目录");
-        std::fs::write(game.join("StarCraft II.exe"), b"stub").expect("marker");
+        miyin_core::sc2::test_support::write_install_markers(&game);
         std::fs::write(
             game.join(".build.info"),
             "Branch!STRING:0|Active!DEC:1|Version!STRING:0\ncn|1|5.0.16.97579\n",
@@ -139,6 +139,10 @@ impl Sandbox {
 /// **不能被当成分类目录拍平**。
 #[test]
 fn a_package_laid_out_like_the_game_root_keeps_its_folders() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let package = build_zip(
         sandbox._work.path(),
@@ -176,6 +180,10 @@ fn a_package_laid_out_like_the_game_root_keeps_its_folders() {
 /// 包根一层包名目录，下面 `Maps/` 是战役地图、`Mods/` 里塞了三个模组。
 #[test]
 fn a_package_with_several_mods_installs_all_of_them_with_their_folders() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let package = build_zip(
         sandbox._work.path(),
@@ -210,6 +218,10 @@ fn a_package_with_several_mods_installs_all_of_them_with_their_folders() {
 /// 同一个包走「独立模组」入口：包里的模组各自成为库记录。
 #[test]
 fn the_same_package_works_as_standalone_mods() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let package = build_zip(
         sandbox._work.path(),
@@ -248,6 +260,10 @@ fn the_same_package_works_as_standalone_mods() {
 /// 没元数据的散装战役包走 `custom` 槽位：地图进 CustomCampaigns。
 #[test]
 fn a_loose_campaign_package_installs_into_custom_campaigns() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let package = build_zip(
         sandbox._work.path(),
@@ -283,6 +299,10 @@ fn a_loose_campaign_package_installs_into_custom_campaigns() {
 /// 改元数据、删版本 —— 库这边的完整来回。
 #[test]
 fn a_variant_can_be_edited_then_removed_cleanly() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     use miyin_core::library::{VariantChanges, remove_variant, update_variant};
 
     let sandbox = Sandbox::new();
@@ -339,6 +359,10 @@ fn a_variant_can_be_edited_then_removed_cleanly() {
 /// 启用再切回原版，游戏目录要回到原样（官方文件一个都不能少）。
 #[test]
 fn switching_back_restores_the_vanilla_files() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
 
     // 先摆一个「官方地图」，模拟游戏自带的东西

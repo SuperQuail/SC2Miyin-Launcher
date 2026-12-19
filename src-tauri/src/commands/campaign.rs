@@ -415,18 +415,15 @@ pub(crate) fn open_map_in_editor(
         }
     };
 
-    std::process::Command::new(&editor)
-        .arg(&path)
-        .spawn()
-        .map_err(|error| format!("启动编辑器失败：{error}"))?;
+    crate::launch::launch_editor_process(&editor, &path)?;
 
     let mut guidance = match stale {
         // 账实对不上：库里那份在游戏目录之外，得说清楚为什么可能打不开
         Some(reason) => format!(
             "{reason}。已改用战役库中的副本打开。该副本位于游戏目录之外，可能无法打开；请在战役页重新启用该版本以修复。"
         ),
-        None if switched => "编辑器已打开此地图。按 Ctrl+F9（菜单「测试文档」）开始游戏。注意：该地图此前不在游戏目录中，因此已安装其所属版本；当前启用的战役已随之变更。".to_string(),
-        None => "编辑器已打开此地图。按 Ctrl+F9（菜单「测试文档」）开始游戏。".to_string(),
+        None if switched => crate::launch::editor_guidance(true),
+        None => crate::launch::editor_guidance(false),
     };
     for line in warnings {
         guidance.push(' ');
@@ -621,9 +618,8 @@ pub(crate) fn launch_game(slot: Option<String>, state: State<'_, AppState>) -> R
         library::activation::switch_saves(&state.library, &installation, &slot, active)
             .map_err(|e| e.to_string())?;
     }
-    std::process::Command::new(&battle_net)
-        .spawn()
-        .map_err(|error| format!("启动暴雪战网失败：{error}"))?;
+    // macOS 上战网是 .app 包目录，解析细节在 launch.rs。
+    crate::launch::launch_battle_net_process(&battle_net)?;
 
     Ok(())
 }
@@ -665,11 +661,11 @@ pub(crate) fn launch_game_with_map(
     let (installation, path, stale, warnings) = prepared_map(&state, &slot, &variant_id, &map)?;
 
     // 工作目录必须是游戏根 —— 切换器靠它找 .build.info 与 Versions/
-    std::process::Command::new(installation.preferred_launcher())
-        .current_dir(&installation.root)
-        .arg(&path)
-        .spawn()
-        .map_err(|error| format!("启动游戏失败：{error}"))?;
+    crate::launch::launch_sc2_process(
+        installation.preferred_launcher(),
+        &installation.root,
+        &path,
+    )?;
 
     let mut guidance = match stale {
         // 账实对不上：库里那份在游戏目录之外，星际争霸多半加载不了

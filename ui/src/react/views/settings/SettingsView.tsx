@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { MIYIN } from "../../../api/art";
 import { api } from "../../../api/bridge";
+import { isMac } from "../../../api/webview";
 import type {
   InstalledCampaign,
   Installation,
@@ -188,7 +189,9 @@ export function SettingsView(props: SettingsViewProps) {
         <p className="path">{props.libraryRoot || "（未初始化）"}</p>
         <p className="hint">
           每个导入的版本都完整保存在战役库中，与游戏目录分离。
-          数据目录默认位于游戏安装目录同级，也可设置在其他位置；
+          {isMac
+            ? "数据目录默认位于「文稿/Miyin Launcher」，也可设置在其他位置；"
+            : "数据目录默认位于游戏安装目录同级，也可设置在其他位置；"}
           更改后需重启启动器生效。
           同一战役可并存多个版本，切换时仅启用选中的版本。
         </p>

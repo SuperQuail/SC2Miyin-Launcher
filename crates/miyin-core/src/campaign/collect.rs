@@ -89,7 +89,7 @@ mod tests {
     fn lists_only_directories_under_custom_campaigns() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let root = tmp.path();
-        std::fs::write(root.join("StarCraft II.exe"), b"stub").expect("marker");
+        crate::sc2::test_support::write_install_markers(root);
         let installation =
             Installation::from_root(root, crate::sc2::DiscoverySource::Manual).expect("安装");
 

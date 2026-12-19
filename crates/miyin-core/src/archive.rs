@@ -86,7 +86,20 @@ fn checked(path: PathBuf) -> Result<PathBuf> {
 ///
 /// PATH 只在这一条里出现，而且只在调试构建：仓库里的资产是 Windows 可执行文件，
 /// Linux 上跑不了，那里用发行版的 p7zip 跑测试。release 构建没有这条（见下）。
-#[cfg(debug_assertions)]
+/// macOS 先探 PATH 里的 7zz / 7z（`brew install sevenzip`），没有再退回仓库里的 aarch64
+/// `7zz` 资产（`src-tauri/assets/7zip-mac/7zz`，与 Windows 用仓库里的 7z.exe 对等）。
+#[cfg(all(debug_assertions, target_os = "macos"))]
+fn debug_asset() -> Option<PathBuf> {
+    // macOS：先探 PATH 里的 7zz / 7z（Homebrew 7-Zip / p7zip 的可执行名，docs/macos-port.md §2.6），
+    // 都没有再退回仓库里的 7zz 资产（I2 落盘，见 [`macos_bundled_asset`]）。
+    if let Some(found) = ["7zz", "7z"].iter().find_map(|name| probe_path(name)) {
+        return Some(found);
+    }
+    let bundled = macos_bundled_asset();
+    bundled.is_file().then_some(bundled)
+}
+
+#[cfg(all(debug_assertions, not(target_os = "macos")))]
 fn debug_asset() -> Option<PathBuf> {
     // 仓库资产是 Windows 可执行文件：Linux 上文件虽然也在，但跑不了
     // （直接执行会得到 Permission denied，而不是「找不到」）。
@@ -488,6 +501,14 @@ fn run(args: &[OsString]) -> Result<Output> {
         .map_err(|error| Error::SevenZip(format!("无法启动内置 7-Zip：{error}")))
 }
 
+/// 跑一次 `i` 子命令确认这个可执行名真的能用；跑不起来就不算数。
+/// 只给调试构建的 [`debug_asset`] 用：release 构建没有 PATH 探测。
+#[cfg(all(target_os = "macos", debug_assertions))]
+fn probe_path(name: &str) -> Option<PathBuf> {
+    let output = Command::new(name).arg("i").output().ok()?;
+    output.status.success().then(|| PathBuf::from(name))
+}
+
 /// 测试用：内置 7z.exe 的路径（资产不在就返回 None，别把测试变成环境检查）。
 ///
 /// 只有 Windows 上的测试会用 —— 7-Zip 资产是 Windows 的可执行文件。
@@ -502,6 +523,37 @@ pub(crate) fn bundled_for_tests() -> Option<PathBuf> {
 
 /// 测试用：把 MIYIN_7Z 指向给定路径（调用方自己保证串行）。
 #[cfg(all(test, windows))]
+pub(crate) fn use_for_tests(path: &Path) {
+    // SAFETY: 调用方都持有 LOCK，测试里没有并发读这个变量。
+    unsafe { std::env::set_var("MIYIN_7Z", path) };
+}
+
+/// 仓库里的 aarch64 7zz 资产路径（调试构建与测试共用同一处定位）：
+/// `CARGO_MANIFEST_DIR/../../src-tauri/assets/7zip-mac/7zz`（见 docs/macos-port.md §2.6）。
+/// 只算路径不查存在性，由调用方决定「退回」还是「跳过」。
+#[cfg(all(target_os = "macos", any(debug_assertions, test)))]
+fn macos_bundled_asset() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/assets/7zip-mac/7zz")
+}
+
+/// macOS (aarch64) 测试用：内嵌 aarch64 7zz 的路径。
+///
+/// 本机没有这份资产时返回 None —— 那些归档测试只做「跳过」，不失败。
+#[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+// 只有带 aarch64 7zz 资产的 CI 机器会用到；本地没有资产时没人调用，但留着给 CI。
+#[allow(dead_code)]
+pub(crate) fn bundled_for_tests() -> Option<PathBuf> {
+    macos_bundled_asset()
+        .canonicalize()
+        .ok()
+        .filter(|path| path.is_file())
+}
+
+/// 测试用：把 MIYIN_7Z 指向给定路径（调用方自己保证串行）。
+// 归档读写测试目前只在有 7zz 资产的机器上跑（调用方按 cfg 挑）；
+// 没有 7zz 的开发机上这两个函数就是没人调 —— 留着给 CI 用，不是死代码。
+#[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+#[allow(dead_code)]
 pub(crate) fn use_for_tests(path: &Path) {
     // SAFETY: 调用方都持有 LOCK，测试里没有并发读这个变量。
     unsafe { std::env::set_var("MIYIN_7Z", path) };
@@ -627,6 +679,22 @@ fn parse_listing(text: &str) -> Vec<RawEntry> {
     }
 
     entries
+}
+
+/// 测试支撑（非公共 API，`#[doc(hidden)]`）：归档类测试在本机是否真的可跑。
+///
+/// 先把测试资产接到 MIYIN_7Z（单测构建里有的话），再确认 7-Zip 可用；
+/// 本机没有 7zz（例如没带 aarch64 资产的 macOS 开发机）时返回 false，
+/// 归档类测试据此跳过 —— 约定与 [`crate::campaign::contents`] 的测试一致；
+/// 带了资产的机器（Windows、CI）上这些测试照常真跑。
+/// 集成测试链接的是不带 `cfg(test)` 的库，所以这条不能被 cfg(test) 门控。
+#[doc(hidden)]
+pub fn test_sevenzip_available() -> bool {
+    #[cfg(all(test, any(windows, target_os = "macos")))]
+    if let Some(path) = bundled_for_tests() {
+        use_for_tests(&path);
+    }
+    program().is_ok()
 }
 
 #[cfg(test)]

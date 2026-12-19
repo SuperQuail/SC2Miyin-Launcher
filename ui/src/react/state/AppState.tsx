@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 
 import { isDesktop } from "../../api/bridge";
 import { useBusy } from "./useBusy";
+import { CapabilitiesProvider } from "./useCapabilities";
 import { useCompanion, type CompanionApi } from "./useCompanion";
 import { useInstallation, type InstallationApi } from "./useInstallation";
 import { useLibrary, type LibraryApi } from "./useLibrary";
@@ -101,7 +102,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     ensureTools,
   };
 
-  return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
+  // 平台能力挂在最外层：各入口（原生启动器托管 / 提权 / 自动更新 / 工具）按能力隐藏
+  return (
+    <CapabilitiesProvider>
+      <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>
+    </CapabilitiesProvider>
+  );
 }
 
 export function useAppState(): AppState {

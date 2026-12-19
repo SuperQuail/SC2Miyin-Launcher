@@ -8,9 +8,14 @@
 //! 模块分工：`protocol` 帧编解码、`win` Win32 原语、`client` / `server` 两端会话、
 //! `ops` 白名单与核心库调用。读操作永远在 UI 进程，这里一律不碰。
 
-use serde_json::{Map, Value};
+#[cfg(windows)]
+use serde_json::Map;
+use serde_json::Value;
 
+// ops / protocol 只被 Windows 的提权助手用到；其它平台不编译，免得整片 dead_code。
+#[cfg(windows)]
 mod ops;
+#[cfg(windows)]
 mod protocol;
 
 #[cfg(windows)]
@@ -43,7 +48,7 @@ pub(crate) fn run_if_requested() -> bool {
     #[cfg(not(windows))]
     {
         let _ = (&invocation.pipe, &invocation.nonce);
-        eprintln!("[miyin] 提权助手只在 Windows 上支持");
+        eprintln!("[miyin] 提权助手只在 Windows 上支持；macOS 不需要它，写不进去时请检查目录权限");
     }
 
     true

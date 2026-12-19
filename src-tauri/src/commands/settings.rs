@@ -84,7 +84,13 @@ pub(crate) fn pick_data_root() -> Option<String> {
 /// 记住用户选的数据目录；**重启后生效**（库在启动时打开，运行中不搬家）。
 #[tauri::command(async)]
 pub(crate) fn set_data_root(path: Option<String>) -> Result<(), String> {
-    let dir = crate::config_dir().ok_or_else(|| "未找到配置目录（%APPDATA%）".to_string())?;
+    let dir = crate::config_dir().ok_or_else(|| {
+        if cfg!(windows) {
+            "未找到配置目录（%APPDATA%）".to_string()
+        } else {
+            "未找到配置目录（~/Library/Application Support）".to_string()
+        }
+    })?;
     std::fs::create_dir_all(&dir).map_err(|error| format!("无法创建配置目录：{error}"))?;
     let file = dir.join("config.json");
     let mut config = crate::load_config(&file);
@@ -299,6 +305,10 @@ pub(crate) async fn download_update(
     window: tauri::Window,
     state: State<'_, AppState>,
 ) -> Result<Staged, String> {
+    if !cfg!(windows) {
+        let _ = (version, window, &state);
+        return Err("自动更新目前只支持 Windows；macOS 请到发布页下载新的 dmg。".to_string());
+    }
     let settings = state
         .network
         .lock()
