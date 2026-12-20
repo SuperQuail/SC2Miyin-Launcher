@@ -63,6 +63,47 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn worker_installs_and_detaches_file_overlays_without_replacing_the_map() {
+        use miyin_core::library::{ImportMode, activate, import};
+        use miyin_core::sc2::{DiscoverySource, Installation};
+        use std::fs;
+        let work = tempfile::tempdir().unwrap();
+        let game = work.path().join("StarCraft II");
+        let data = work.path().join(DATA_DIR_NAME);
+        fs::create_dir(&game).unwrap();
+        fs::write(game.join("StarCraft II.exe"), b"simulation").unwrap();
+        let mut installation = Installation::from_root(&game, DiscoverySource::Manual).unwrap();
+        installation.documents_root = None;
+        let lib = Library::new(&data);
+        let base = work.path().join("base");
+        let update = work.path().join("update");
+        let map = "Maps/Campaign/A.SC2Map";
+        for (root, text) in [(&base, "base"), (&update, "new")] {
+            fs::create_dir_all(root.join(map)).unwrap();
+            fs::write(root.join(map).join("MapScript.galaxy"), text).unwrap();
+        }
+        fs::write(base.join("metadata.txt"), "title=原版\ncampaign=WOL").unwrap();
+        fs::write(base.join(map).join("MapInfo"), "keep").unwrap();
+        let v = import(&lib, &base, "wol", ImportMode::Rename).unwrap();
+        activate(&lib, &installation, "wol", Some(&v.id)).unwrap();
+        let mut args =
+            json!({"gameRoot":game,"dataRoot":data,"path":update,"slot":"wol","variant":v.id});
+        let result = run("import_patch", &args).unwrap();
+        assert_eq!(result["file_overlay"], true);
+        assert_eq!(fs::read(game.join(map).join("MapInfo")).unwrap(), b"keep");
+        assert_eq!(
+            fs::read(game.join(map).join("MapScript.galaxy")).unwrap(),
+            b"new"
+        );
+        args["patchId"] = result["id"].clone();
+        run("unbind_patch", &args).unwrap();
+        assert_eq!(
+            fs::read(game.join(map).join("MapScript.galaxy")).unwrap(),
+            b"base"
+        );
+    }
+
+    #[test]
     fn worker_replays_scoped_import_configuration_and_removal() {
         let work = tempfile::tempdir().unwrap();
         let game = work.path().join("StarCraft II");

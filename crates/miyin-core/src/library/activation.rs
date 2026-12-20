@@ -440,7 +440,13 @@ pub fn sync_mods_with(
             continue;
         }
 
-        let plan = composed_plan(library, &index, &slot, variant, &kind, "Mods/");
+        let plan = match composed_plan(library, &index, &slot, variant, &kind, "Mods/") {
+            Ok(plan) => plan,
+            Err(error) => {
+                warnings.push(format!("「{}」的模组自动启用失败：{error}", variant.name));
+                continue;
+            }
+        };
 
         // 自动挂载是**无人在场**的操作，不能悄悄抢别人的位置：
         // - 目标归另一个战役 / 一个独立模组：两边每次启动会互相 takeover + 重拷；
@@ -499,12 +505,12 @@ fn composed_plan(
     variant: &super::Variant,
     kind: &crate::campaign::CampaignType,
     scope: &str,
-) -> Plan {
+) -> Result<Plan> {
     let sub = variant
         .target_sub
         .as_deref()
         .or_else(|| kind.sub_directory());
-    let composition = compose::compose_with_index(library, index, slot_slug, variant, sub);
+    let composition = compose::compose_with_index(library, index, slot_slug, variant, sub)?;
 
     let mut plan = Plan::new(Owner::Campaign {
         slot: slot_slug.to_string(),
@@ -512,10 +518,14 @@ fn composed_plan(
     });
     for item in composition.files {
         if item.target.starts_with(scope) {
-            plan.push(item.source, item.target);
+            plan.items.push(super::Item {
+                source: item.source,
+                target: item.target,
+                tree: item.tree,
+            });
         }
     }
-    plan
+    Ok(plan)
 }
 
 /// 攒出「启用这个版本」要铺的那份计划。`activate` 与 `preview` 共用同一份 ——
@@ -527,7 +537,7 @@ pub(super) fn plan_for(
     variant: &super::Variant,
     kind: &crate::campaign::CampaignType,
 ) -> Result<Plan> {
-    let plan = composed_plan(library, index, slot_slug, variant, kind, "");
+    let plan = composed_plan(library, index, slot_slug, variant, kind, "")?;
     if plan.is_empty() {
         return Err(Error::PackageRejected(
             "该版本中没有可用的地图或模组".to_string(),

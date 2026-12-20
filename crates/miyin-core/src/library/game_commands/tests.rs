@@ -1,4 +1,5 @@
 //! 聊天指令的只读验收。样本库必须显式指定，缓存始终写到独立的临时目录。
+use std::fs;
 use std::time::Instant;
 
 use super::*;
@@ -357,6 +358,33 @@ fn scoped_localized_maps_and_versions_only_read_whitelisted_files() {
     assert_eq!(other.commands.len(), 1);
     assert_eq!(other.commands[0].command, "-other");
     assert_eq!(before, fs::read(lib.index_path()).unwrap());
+}
+
+#[test]
+fn overlay_replaces_only_the_selected_script_and_keeps_other_commands() {
+    let (_temp, lib) = fixture();
+    put(
+        &lib.slot_dir("wol")
+            .join(ID)
+            .join(MOD)
+            .join("Base.SC2Data/LibB.galaxy"),
+        trigger("keep", "-keep", "DoIt();"),
+    );
+    let folder = _temp.path().join("局部补丁");
+    put(
+        &folder.join(MOD).join(SCRIPT),
+        trigger("changed", "-patched", MINERALS),
+    );
+    let patch =
+        crate::library::patch::import_patch_for(&lib, &folder, None, "wol", ID, None).unwrap();
+    assert!(patch.file_overlay);
+    let result = read(&lib);
+    assert!(!result.partial);
+    assert_eq!(result.commands.len(), 2, "{result:?}");
+    get(&result, "-patched");
+    get(&result, "-keep");
+    crate::library::patch::unbind(&lib, "wol", ID, &patch.id).unwrap();
+    get(&read(&lib), "-base");
 }
 
 #[test]

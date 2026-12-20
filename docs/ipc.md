@@ -65,6 +65,8 @@ Tauri 自动把 `campaignId` 映射到 `campaign_id`；**不要**在 TS 侧手�
 
 `list_available_patches` 列出当前改版尚未绑定的补丁。管理页使用 `bind_patch`、`unbind_patch` 和 `configure_patch` 管理当前改版，三者均传 `slot`、`variant`、`patchId`。重命名使用 `update_patch`，补丁库和引用方共用显示名。旧 `delete_patch` 仅允许移除无绑定的记录，原件改名备份。以上写操作均支持提权重放。
 
+包预检与补丁记录中的 `file_overlay` 为真时，表示该补丁逐文件合成到现有的展开目录。旧索引缺少该字段时按原规则处理。`preview_composition` 返回的 `overridden` 包含实际被覆盖的文件路径，对应的 `files` 项给出胜出层。安装清单和占用检查仍按整张地图或整个模组记录。目标未启用时也会在写入绑定前做兼容性检查。
+
 ### 存档隔离
 
 桌面启动时由后端初始化，两种界面模式共用同一份偏好。`save_isolation` 返回 `enabled`、`manage_saves`、`active`、`assignments` 和 `warning`。前端读取时不调用 `set_save_isolation`。只有用户操作开关时才写入选择。启动时备份受阻的提示通过 `take_mount_warnings` 一并送达。已有分组归属或已启用其他战役时，`launch_game` 需要明确的战役槽位，避免从首页误用其他组。

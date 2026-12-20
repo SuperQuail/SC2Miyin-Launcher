@@ -17,8 +17,7 @@ use crate::error::Result;
 use crate::library::{Library, Variant};
 
 use super::{
-    ExportLoss, Plan, PlanFile, Written, add_path, find_by_source, loss, main_map_source,
-    write_text,
+    ExportLoss, Plan, PlanFile, Written, find_by_source, loss, main_map_source, write_text,
 };
 
 /// SCNexus `metadata.json` 里的一条地图/模组。
@@ -289,7 +288,7 @@ pub(super) fn write(staging: &Staging, variant: &Variant, plan: &Plan) -> Result
         if file.expanded {
             expanded.push(name.clone());
         }
-        add_path(staging, &file.source, &name, &mut files)?;
+        file.add_to(staging, &name, &mut files)?;
     }
 
     Ok(Written { files, expanded })

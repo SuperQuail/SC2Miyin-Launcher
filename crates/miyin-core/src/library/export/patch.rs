@@ -44,7 +44,13 @@ pub fn export_patch(library: &Library, patch: &Patch, destination: &Path) -> Res
         let raw = payload.source.rsplit('/').next().unwrap_or(&payload.source);
         let name = crate::campaign::sanitize::sanitize_dir_name(raw)
             .ok_or_else(|| Error::PackageRejected(format!("文件名不可用：{}", payload.source)))?;
-        let name = unique_name(&mut used, &name);
+        let name = if patch.file_overlay {
+            // 展开地图可能分属不同子目录，平铺会让原版无法匹配。
+            crate::library::incremental_patch::validate_patch_target(&payload.source)?;
+            payload.source.clone()
+        } else {
+            unique_name(&mut used, &name)
+        };
 
         let source = root.join(payload.source.replace('/', std::path::MAIN_SEPARATOR_STR));
         if !source.exists() {
@@ -94,6 +100,9 @@ pub fn export_patch(library: &Library, patch: &Patch, destination: &Path) -> Res
 /// 补丁的 `patch.txt`（CCM 风格键=值）。
 fn patch_metadata(patch: &Patch) -> String {
     let mut out = String::new();
+    if patch.file_overlay {
+        out.push_str("kind=patch\n");
+    }
     out.push_str(&format!("name={}\n", patch.name));
     if let Some(description) = &patch.description {
         out.push_str(&format!("desc={}\n", one_line(description)));

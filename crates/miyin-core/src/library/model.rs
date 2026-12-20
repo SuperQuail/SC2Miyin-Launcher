@@ -252,6 +252,9 @@ impl MainMapChoice {
 /// 叠加规则见 [`crate::library::compose`]。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Patch {
+    /// 逐文件覆盖只合成匹配的展开目录。旧索引继续沿用整件替换。
+    #[serde(default)]
+    pub file_overlay: bool,
     /// 库内目录名（补丁的本地唯一键）。
     pub id: String,
     /// 显示名。

@@ -45,6 +45,7 @@ pub mod store;
 pub use store::versions;
 
 mod author_notes;
+mod cache;
 mod conflict;
 mod data_root;
 mod game_commands;

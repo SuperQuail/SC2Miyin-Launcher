@@ -175,37 +175,45 @@ pub(crate) fn copy_tree(from: &Path, to: &Path, mut created: impl FnMut(&Path)) 
         } else {
             files.push((entry.into_path(), dest));
             if files.len() == 512 {
-                copy_batch(&files)?;
+                copy_batch(&mut files)?;
                 files.clear();
             }
         }
     }
-    copy_batch(&files)
+    copy_batch(&mut files)
 }
 
-// 小目录不启动线程。即使某批失败，也要等其它写入全部结束后才能回滚或清理暂存区。
-pub(crate) fn copy_batch(files: &[(PathBuf, PathBuf)]) -> Result<()> {
-    let copy = |batch: &[(PathBuf, PathBuf)]| -> std::io::Result<()> {
-        for (from, to) in batch {
-            std::fs::copy(from, to)?;
-        }
+pub(crate) fn copy_batch(files: &mut [(PathBuf, PathBuf)]) -> Result<()> {
+    process_batch(files, |(from, to)| {
+        std::fs::copy(from, to)?;
         Ok(())
-    };
-    if files.len() < 8 {
-        return Ok(copy(files)?);
+    })
+}
+
+/// 独立的文件任务可并行，失败时也必须等其他线程结束后再回滚或清理暂存区。
+pub(crate) fn process_batch<T: Send>(
+    items: &mut [T],
+    handle: impl Fn(&mut T) -> Result<()> + Sync,
+) -> Result<()> {
+    let run = |batch: &mut [T]| batch.iter_mut().try_for_each(&handle);
+    if items.len() < 8 {
+        return run(items);
     }
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
         .min(8);
+    if threads == 1 {
+        return run(items);
+    }
     std::thread::scope(|scope| {
         let mut workers = Vec::new();
-        for batch in files.chunks(files.len().div_ceil(threads)) {
-            workers.push(std::thread::Builder::new().spawn_scoped(scope, move || copy(batch))?);
+        for batch in items.chunks_mut(items.len().div_ceil(threads)) {
+            workers.push(std::thread::Builder::new().spawn_scoped(scope, move || run(batch))?);
         }
         for worker in workers {
             worker
                 .join()
-                .map_err(|_| std::io::Error::other("组件文件复制线程异常退出"))??;
+                .map_err(|_| std::io::Error::other("组件文件处理线程异常退出"))??;
         }
         Ok(())
     })

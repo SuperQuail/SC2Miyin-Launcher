@@ -314,16 +314,29 @@ pub(super) fn sync_variant(
     slot: &str,
     id: &str,
 ) -> Result<()> {
+    sync_binding(library, installation, index, slot, id, None)
+}
+
+/// 只有修改逐文件补丁绑定时，才可复用已校验计划并尝试局部更新。
+pub(super) fn sync_binding(
+    library: &Library,
+    installation: &Installation,
+    index: &super::LibraryIndex,
+    slot: &str,
+    id: &str,
+    overlay: Option<&super::Plan>,
+) -> Result<()> {
     let variant = index
         .slots
         .get(slot)
         .and_then(|entry| entry.variants.iter().find(|v| v.id == id))
         .ok_or_else(|| Error::CampaignNotFound(id.to_owned()))?;
-    transaction::reinstall(
+    transaction::refresh(
         library,
         index,
         slot,
         variant,
+        overlay,
         Update {
             installation,
             decision: &mut AbortOnBusy,

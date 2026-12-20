@@ -94,9 +94,7 @@ function VariantPatches({ slot, variant, host, notify }: Props) {
       const source = path ?? await api.pickModSource(kind);
       if (!source) return false;
       if (kind === "file" && !/\.sc2mod$/i.test(source)) {
-        if (!password && await api.inspectIncrementalPatch(source)) {
-          throw new Error("这是弥音增量更新包，请切换到「版本管理」再导入。");
-        }
+        // 后端预检一次列包即可排除增量包并识别是否需要密码。
         const { inspection } = await api.prepareImport(source, "campaign", password);
         if (inspection.needs_password) {
           setLocked({ path: source, wrong: password !== null });
@@ -131,7 +129,9 @@ function VariantPatches({ slot, variant, host, notify }: Props) {
             <li key={item.id} className={"pitem" + (item.enabled ? "" : " pitem--off")}>
               <input className="pitem__check" type="checkbox" checked={item.enabled} disabled={busy}
                 aria-label={"启用 " + item.name} onChange={(event) => configure(item.id, event.target.checked, null)} />
-              <span className="pitem__name" title={item.id}>{item.name}</span>
+              <span className="pitem__name" title={item.id}>
+                {item.name}{item.file_overlay && " · 逐文件覆盖"}
+              </span>
               <label className="pitem__priority">
                 优先级
                 <input type="number" className="pitem__input" defaultValue={item.priority}
@@ -159,6 +159,7 @@ function VariantPatches({ slot, variant, host, notify }: Props) {
         {choosing && (
           <Sheet title="导入补丁" onClose={() => setChoosing(false)} actions={<Button onClick={() => setChoosing(false)}>取消</Button>}>
             <p className="sheet__text">选择来源，或拖入一个补丁。只为「{name}」启用。</p>
+            <p className="sheet__text">逐文件覆盖补丁需要对应的展开地图或模组。未涉及的文件会保留。</p>
             <div className="patch-panel__sources">
               <Button variant="tonal" onClick={() => void pick("file")}>压缩包或 .SC2Mod 文件</Button>
               <Button variant="outline" onClick={() => void pick("folder")}>文件夹</Button>
@@ -168,7 +169,7 @@ function VariantPatches({ slot, variant, host, notify }: Props) {
               <ul className="patch-panel__available">
                 {available.map((item) => (
                   <li key={item.id}>
-                    <span>{item.name}{item.id !== item.name && "（" + item.id + "）"}{item.matched && " · 依赖匹配"}</span>
+                    <span>{item.name}{item.id !== item.name && "（" + item.id + "）"}{item.file_overlay && " · 逐文件覆盖"}{item.matched && " · 依赖匹配"}</span>
                     <Button onClick={() => attach(item, true)}>启用</Button>
                   </li>
                 ))}

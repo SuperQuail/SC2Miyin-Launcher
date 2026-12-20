@@ -40,6 +40,8 @@ pub(super) struct Package {
     map: bool,
     archive: Option<Stamp>,
     members: BTreeMap<String, Stamp>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    selected: BTreeMap<String, (PathBuf, String)>,
 }
 
 fn script(name: &str) -> bool {
@@ -126,6 +128,7 @@ fn package(
             None
         },
         members: BTreeMap::new(),
+        selected: BTreeMap::new(),
     })
 }
 
@@ -180,6 +183,35 @@ fn loose(pkg: &mut Package, left: &mut usize, partial: &mut bool) -> Option<()> 
     Some(())
 }
 
+// 保留原来的脚本与语言表白名单，只替换每个文件的实际读取来源。
+fn merged(
+    lib: &Library,
+    pkg: &mut Package,
+    tree: super::compose::Tree,
+    left: &mut usize,
+) -> Option<()> {
+    for member in tree.entries.into_values().filter(|m| !m.dir) {
+        let path = member.relative;
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", &path));
+        let allowed = script_dir(&dir.to_ascii_lowercase()) && script(name)
+            || TABLES.iter().any(|table| path.eq_ignore_ascii_case(table));
+        if !allowed {
+            continue;
+        }
+        *left = left.checked_sub(1)?;
+        let source = member
+            .source
+            .strip_prefix(lib.root())
+            .ok()?
+            .to_str()?
+            .replace('\\', "/");
+        let (_, meta) = checked(lib.root(), &source)?;
+        pkg.members.insert(path.clone(), stamp(&meta)?);
+        pkg.selected.insert(path, (lib.root().to_owned(), source));
+    }
+    Some(())
+}
+
 pub(super) fn inventory(
     lib: &Library,
     slot: &str,
@@ -197,11 +229,15 @@ pub(super) fn inventory(
     *partial |= files.len() > MAX_PACKAGES;
     let mut left = MAX_ENTRIES;
     let mut result = Vec::new();
-    for file in files.into_iter().take(MAX_PACKAGES) {
+    for mut file in files.into_iter().take(MAX_PACKAGES) {
+        let tree = file.tree.take();
         if let Some(mut pkg) = package(lib, slot, id, root, file) {
-            if pkg.archive.is_none() && loose(&mut pkg, &mut left, partial).is_none() {
-                *partial = true;
-            }
+            let scanned = match tree {
+                Some(tree) => merged(lib, &mut pkg, tree, &mut left),
+                None if pkg.archive.is_none() => loose(&mut pkg, &mut left, partial),
+                None => Some(()),
+            };
+            *partial |= scanned.is_none();
             result.push(pkg);
         } else {
             *partial = true;
@@ -239,8 +275,13 @@ impl Reader<'_> {
                 .find(|(n, _)| n.eq_ignore_ascii_case(name))?;
             let limit = MAX_MEMBER.min(*self.remaining);
             let mut data = Vec::new();
+            let (root, source) = self
+                .pkg
+                .selected
+                .get(name)
+                .map_or((&self.pkg.root, name), |(root, source)| (root, source));
             if stamp.0 > limit as u64
-                || !checked(&self.pkg.root, name).is_some_and(|(path, meta)| {
+                || !checked(root, source).is_some_and(|(path, meta)| {
                     meta.is_file()
                         && fs::File::open(path)
                             .and_then(|file| file.take(limit as u64 + 1).read_to_end(&mut data))

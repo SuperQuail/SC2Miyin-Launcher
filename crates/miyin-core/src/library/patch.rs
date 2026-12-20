@@ -144,14 +144,45 @@ impl<'a> Target<'a> {
         }
     }
 
-    fn commit(self, index: &LibraryIndex) -> Result<()> {
+    fn commit(self, index: &LibraryIndex, changed: &str) -> Result<()> {
+        // 停用的 Mod 不会触发重铺，提交绑定前也须核对所有局部补丁的目标。
+        let overlay = index.patches.get(changed).is_some_and(|p| p.file_overlay);
+        let plan = if overlay
+            || index
+                .bindings
+                .get(&binding_key(self.slot, self.variant))
+                .into_iter()
+                .flatten()
+                .any(|b| {
+                    b.enabled
+                        && index
+                            .patches
+                            .get(&b.patch_id)
+                            .is_some_and(|p| p.file_overlay)
+                }) {
+            let variant = index
+                .slots
+                .get(self.slot)
+                .and_then(|s| s.variants.iter().find(|v| v.id == self.variant))
+                .ok_or_else(|| Error::CampaignNotFound(self.variant.into()))?;
+            Some(super::activation::plan_for(
+                self.library,
+                index,
+                self.slot,
+                variant,
+                &super::require_slot(self.slot)?,
+            )?)
+        } else {
+            None
+        };
         match self.installation {
-            Some(installation) => super::store::sync_variant(
+            Some(installation) => super::store::sync_binding(
                 self.library,
                 installation,
                 index,
                 self.slot,
                 self.variant,
+                plan.as_ref().filter(|_| overlay),
             ),
             None => self.library.save_index(index),
         }
@@ -263,6 +294,7 @@ fn import_into(
     }
     let id = unique_patch_id(&patches_dir, &index, &display_name);
     let patch = Patch {
+        file_overlay: inspection.file_overlay,
         id: id.clone(),
         name: display_name,
         author: inspection.author.clone(),
@@ -292,7 +324,10 @@ fn import_into(
     let dir = safety::ensure_within(&patches_dir, &patches_dir.join(&id))?;
     index.patches.insert(id, patch.clone());
     std::fs::rename(staging.path(), &dir)?;
-    if let Err(error) = target.map_or_else(|| library.save_index(&index), |t| t.commit(&index)) {
+    if let Err(error) = target.map_or_else(
+        || library.save_index(&index),
+        |t| t.commit(&index, &patch.id),
+    ) {
         // 暂存区仅清理本次提取的文件，回退失败时保留已解包的原件。
         let _ = std::fs::rename(&dir, staging.path());
         return Err(error);
@@ -354,7 +389,7 @@ impl Target<'_> {
             enabled: true,
         });
 
-        self.commit(&index)
+        self.commit(&index, patch_id)
     }
 
     /// 解绑（不影响补丁本身，补丁还在库里）。
@@ -372,7 +407,7 @@ impl Target<'_> {
         if let Some(bindings) = index.bindings.get_mut(&key) {
             bindings.retain(|binding| binding.patch_id != patch_id);
         }
-        self.commit(&index)
+        self.commit(&index, patch_id)
     }
 
     /// 改挂载设置：启用状态 / 优先级。
@@ -409,7 +444,7 @@ impl Target<'_> {
         }
 
         let updated = binding.clone();
-        self.commit(&index)?;
+        self.commit(&index, patch_id)?;
         Ok(updated)
     }
 }

@@ -45,7 +45,7 @@ pub(crate) fn list_bindings(
         .and_then(|campaign| campaign.variants.iter().find(|item| item.id == variant))
         .cloned();
 
-    library::compose::bindings_of(&state.library, &slot, &variant)
+    library::compose::bindings_with_index(&index, &slot, &variant)
         .into_iter()
         .map(|(binding, patch)| BoundPatch {
             matched: variant_record
@@ -66,7 +66,7 @@ pub(crate) fn list_available_patches(
     state: State<'_, AppState>,
 ) -> Vec<BoundPatch> {
     let index = state.library.index();
-    let bound: Vec<String> = library::compose::bindings_of(&state.library, &slot, &variant)
+    let bound: Vec<String> = library::compose::bindings_with_index(&index, &slot, &variant)
         .into_iter()
         .map(|(binding, _)| binding.patch_id)
         .collect();
@@ -235,10 +235,7 @@ pub(crate) fn preview_composition(
         .clone()
         .or_else(|| kind.sub_directory().map(str::to_string));
 
-    Ok(library::compose::compose(
-        &state.library,
-        &slot,
-        &variant,
-        sub.as_deref(),
-    ))
+    library::compose::compose_with_index(&state.library, &index, &slot, &variant, sub.as_deref())
+        .map(|composition| composition.into_preview())
+        .map_err(|error| error.to_string())
 }

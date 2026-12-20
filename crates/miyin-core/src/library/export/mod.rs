@@ -178,6 +178,7 @@ pub fn export(
 /// 一个计划写进包里的顶层内容文件。
 #[derive(Debug, Clone)]
 pub(super) struct PlanFile {
+    tree: Option<compose::Tree>,
     /// 游戏目录内的相对落点（一律正斜杠）。
     target: String,
     /// 库里的来源文件或目录。
@@ -252,7 +253,7 @@ fn plan(
     let mut full = variant.clone();
     full.mounted_mods = None;
 
-    let composition = compose::compose(library, slot_slug, &full, sub.as_deref());
+    let composition = compose::compose(library, slot_slug, &full, sub.as_deref())?;
     if composition.files.is_empty() {
         return Err(Error::PackageRejected("此版本没有可导出的内容".to_string()));
     }
@@ -266,7 +267,7 @@ fn plan(
             slot_slug,
             &full,
             sub.as_deref(),
-        );
+        )?;
         base.files.iter().collect()
     } else {
         composition
@@ -294,6 +295,11 @@ fn plan(
             .ok_or_else(|| Error::PackageRejected(format!("文件名不可用：{}", item.target)))?;
         let flat_name = unique_name(&mut used, &name);
         files.push(PlanFile {
+            tree: if merge_patches {
+                item.tree.clone()
+            } else {
+                None
+            },
             target: item.target.clone(),
             source: item.source.clone(),
             expanded: item.expanded,
@@ -358,6 +364,24 @@ pub(super) fn loss(kind: &str, label: &str, detail: impl Into<String>) -> Export
 /// 写一个文本条目。
 pub(super) fn write_text(staging: &Staging, name: &str, content: &str) -> Result<()> {
     staging.write_text(name, content)
+}
+
+impl PlanFile {
+    fn add_to(&self, staging: &Staging, name: &str, files: &mut usize) -> Result<()> {
+        if let Some(tree) = &self.tree {
+            for member in tree.entries.values() {
+                let path = format!("{name}/{}", member.relative);
+                if member.dir {
+                    staging.add_dir(&path)?;
+                } else {
+                    add_path(staging, &member.source, &path, files)?;
+                }
+            }
+            Ok(())
+        } else {
+            add_path(staging, &self.source, name, files)
+        }
+    }
 }
 
 /// 把一个文件或目录树放进包里的 `name` 下（写进去的文件数记进 `files`）。

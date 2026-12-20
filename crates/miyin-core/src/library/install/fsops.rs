@@ -9,6 +9,37 @@ use crate::safety;
 use crate::sc2::Installation;
 
 impl super::Item {
+    pub(super) fn append_dirs(&self, target: &str, needed: &mut Vec<String>) {
+        if let Some(tree) = &self.tree {
+            needed.extend(
+                tree.entries
+                    .values()
+                    .filter(|m| m.dir)
+                    .map(|m| format!("{target}/{}", m.relative)),
+            );
+            return;
+        }
+        for entry in walkdir::WalkDir::new(&self.source)
+            .min_depth(1)
+            .into_iter()
+            .flatten()
+        {
+            if entry.file_type().is_dir() {
+                if let Ok(relative) = entry.path().strip_prefix(&self.source) {
+                    let relative = relative.to_string_lossy().replace('\\', "/");
+                    needed.push(format!("{target}/{relative}"));
+                }
+            }
+        }
+    }
+
+    pub(super) fn copy_tree(&self, staged: &Path, created: impl FnMut(&Path)) -> Result<()> {
+        match &self.tree {
+            Some(tree) => tree.copy_to(staged, created),
+            None => crate::platform::copy_tree(&self.source, staged, created),
+        }
+    }
+
     pub(super) fn installed(
         &self,
         data: &Path,
@@ -95,6 +126,10 @@ pub(super) fn matches_payloads(installation: &Installation, items: &[super::Item
         .min(8);
     let mut jobs = Vec::new();
     for item in items {
+        // 逐文件合成包含多个来源，不能只比较本体目录后复用旧安装。
+        if item.tree.is_some() {
+            return Ok(false);
+        }
         let target = resolve(installation, &item.target)?;
         if !target.try_exists()? || !collect_pairs(&item.source, &target, limit, &mut jobs)? {
             return Ok(false);
@@ -222,9 +257,9 @@ fn collect_pairs(
 }
 
 /// 目录载荷整棵复制成功后再放入目标位置，避免失败时与还原的原件合并。
-pub(super) fn copy_entry(source: &Path, target: &Path) -> Result<()> {
-    if !source.is_dir() {
-        return crate::platform::copy_path(source, target);
+pub(super) fn copy_entry(item: &super::Item, target: &Path) -> Result<()> {
+    if item.tree.is_none() && !item.source.is_dir() {
+        return crate::platform::copy_path(&item.source, target);
     }
     let parent = target
         .parent()
@@ -233,7 +268,7 @@ pub(super) fn copy_entry(source: &Path, target: &Path) -> Result<()> {
         .prefix(".miyin-copy-")
         .tempdir_in(parent)?;
     let staged = temp.path().join("content");
-    crate::platform::copy_path(source, &staged)?;
+    item.copy_tree(&staged, |_| {})?;
     std::fs::rename(staged, target)?;
     Ok(())
 }

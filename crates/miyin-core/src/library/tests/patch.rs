@@ -51,7 +51,7 @@ fn patch_overlays_the_campaign_and_can_be_toggled() {
         // 先看合成清单：补丁的模组应当出现在里面
         let index = fixture.library.index();
         let variant_now = index.slots["wol"].variants[0].clone();
-        compose::compose(&fixture.library, "wol", &variant_now, Some(""))
+        compose::compose(&fixture.library, "wol", &variant_now, Some("")).unwrap()
     };
     assert_eq!(
         composition.patched_count(),
@@ -620,7 +620,12 @@ fn targeted_import_is_scoped_and_unbinding_never_destroys_an_original() {
     assert!(dir.join("Mods/单个.sC2Mod").is_file());
     assert!(dir.join(&p.payloads[0].source).is_file());
     assert!(!dir.join("Mods/other.SC2Mod").exists());
-    assert_eq!(compose::compose(lib, "wol", &a, None).patched_count(), 1);
+    assert_eq!(
+        compose::compose(lib, "wol", &a, None)
+            .unwrap()
+            .patched_count(),
+        1
+    );
     let c = import(lib, &base, "wol", ImportMode::Rename).unwrap();
     for other in [&b, &c] {
         assert!(compose::bindings_of(lib, "wol", &other.id).is_empty());
@@ -734,7 +739,7 @@ fn zip_and_folder_import_only_attach_to_the_selected_variant_and_preview_conflic
     assert!(!top.requires.is_empty());
     assert_eq!(compose::bindings_of(lib, "wol", &a.id).len(), 2);
     assert!(compose::bindings_of(lib, "wol", &b.id).is_empty());
-    let preview = compose::compose(lib, "wol", &a, None);
+    let preview = compose::compose(lib, "wol", &a, None).unwrap();
     assert_eq!(preview.overridden.len(), 1);
     assert_eq!(preview.patched_count(), 1);
     let winner = preview

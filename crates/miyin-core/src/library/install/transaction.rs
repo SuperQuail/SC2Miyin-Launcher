@@ -100,6 +100,7 @@ impl Manifest {
         data: &Path,
         installation: &Installation,
         plan: &Plan,
+        previous: Option<(&Plan, &crate::library::Variant)>,
         decision: &mut dyn BusyDecision,
         save_index: impl FnOnce() -> Result<()>,
     ) -> Result<Vec<String>> {
@@ -116,18 +117,30 @@ impl Manifest {
             parked: Some((&game, work.path())),
             undo: Vec::new(),
         };
-        let result = self
-            .apply_inner(data, installation, plan, "", decision, &mut changes)
-            .and_then(|warnings| {
-                save_index()?;
-                Ok(warnings)
-            });
+        let mut full = false;
+        let result = (|| {
+            let applied = if let Some(old) = previous {
+                self.refresh_overlay(data, installation, old, plan, work.path(), &mut changes)?
+            } else {
+                false
+            };
+            let warnings = if applied {
+                Vec::new()
+            } else {
+                full = true;
+                self.apply_inner(data, installation, plan, "", decision, &mut changes)?
+            };
+            save_index()?;
+            Ok(warnings)
+        })();
         let Err(error) = result else {
             work.disable_cleanup(false);
             return result;
         };
         let rollback = changes.rollback().and_then(|()| {
-            self.prune_dirs(installation, "");
+            if full {
+                self.prune_dirs(installation, "");
+            }
             let original = fs::read_to_string(&snapshot)?;
             if fs::read_to_string(&path).ok().as_ref() != Some(&original) {
                 crate::library::write_atomic(&path, &original)?;

@@ -118,6 +118,17 @@ pub(super) fn reinstall(
     variant: &Variant,
     update: Update<'_>,
 ) -> Result<Vec<String>> {
+    refresh(library, index, slot, variant, None, update)
+}
+
+pub(super) fn refresh(
+    library: &Library,
+    index: &LibraryIndex,
+    slot: &str,
+    variant: &Variant,
+    overlay: Option<&crate::library::Plan>,
+    update: Update<'_>,
+) -> Result<Vec<String>> {
     let save_index = || library.save_index(index);
     let data = library.root();
     let manifest = match fs::read(Manifest::path(data)) {
@@ -143,7 +154,14 @@ pub(super) fn reinstall(
         ));
     }
     // 原版本仍然启用，只刷新它自己的文件。保持当前选中的自制战役及存档组不变。
-    let plan = activation::plan_for(library, index, slot, variant, &require_slot(slot)?)?;
+    let kind = require_slot(slot)?;
+    let full;
+    let plan = if let Some(prepared) = overlay {
+        prepared
+    } else {
+        full = activation::plan_for(library, index, slot, variant, &kind)?;
+        &full
+    };
     if let Some(item) = plan.items.iter().find(|item| !item.source.exists()) {
         return Err(Error::PackageRejected(format!(
             "更新前检查未找到 {} 所需的文件 {}，已保留现有安装。",
@@ -185,10 +203,17 @@ pub(super) fn reinstall(
             }
         }
     }
+    // 持有编辑锁，磁盘索引仍是本次改动前的选择。旧来源损坏时仍允许完整重铺。
+    let previous = if overlay.is_some() {
+        activation::plan_for(library, &library.read_index()?, slot, variant, &kind).ok()
+    } else {
+        None
+    };
     manifest.reinstall(
         data,
         update.installation,
-        &plan,
+        plan,
+        previous.as_ref().map(|plan| (plan, variant)),
         update.decision,
         save_index,
     )

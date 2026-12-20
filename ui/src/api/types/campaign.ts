@@ -132,6 +132,8 @@ export interface PackageInspection {
   campaign_type: CampaignType;
   /** 包类型：战役本体还是覆盖层补丁。 */
   kind: PackageKind;
+  /** 仅替换展开地图和模组中指定的文件。 */
+  file_overlay?: boolean;
   /** 注册 ID（补丁靠它引用战役）。 */
   id: string | null;
   /** 补丁依赖的战役；为空表示只能手动指定。 */
@@ -270,6 +272,8 @@ export interface CampaignProfile {
 }
 
 export interface Patch {
+  /** 逐文件覆盖展开目录，其余内容沿用本体。 */
+  file_overlay?: boolean;
   id: string;
   name: string;
   author: string | null;
