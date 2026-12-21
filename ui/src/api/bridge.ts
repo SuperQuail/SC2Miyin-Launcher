@@ -222,6 +222,7 @@ const desktop: LauncherApi = {
   windowIsMaximized: () => invoke<boolean>("window_is_maximized"),
 
   listTools: () => invoke<ToolStatus[]>("list_tools"),
+  installMiyinCursor: () => invoke<string>("install_miyin_cursor"),
   diagnoseSevenZip: () => invoke<SevenZipStatus>("diagnose_sevenzip"),
   repairSevenZip: () => invoke<SevenZipStatus>("repair_sevenzip"),
   ensureTool: (id) => invoke<ToolEnsure>("ensure_tool", { id }),

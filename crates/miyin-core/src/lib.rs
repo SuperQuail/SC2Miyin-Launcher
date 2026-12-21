@@ -13,6 +13,7 @@ pub mod archive;
 pub mod campaign;
 pub mod campaign_hotkeys;
 pub mod companion;
+pub mod cursor;
 pub mod dev;
 pub mod error;
 pub mod hotkeys;

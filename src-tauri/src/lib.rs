@@ -583,6 +583,7 @@ pub fn run() {
             campaign::preview_export_variant,
             campaign::pick_export_path,
             settings::app_version,
+            settings::install_miyin_cursor,
             settings::network_settings,
             settings::set_network_settings,
             settings::detected_proxy,

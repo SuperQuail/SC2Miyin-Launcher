@@ -47,6 +47,8 @@ export const installDemo = {
     } as ToolStatus),
   uninstallTool: () => delay(undefined),
   openToolRepo: () => delay(undefined),
+  installMiyinCursor: () =>
+    delay("演示模式：已模拟安装「Miyin Crimson Air v0.1.0」鼠标指针（17 项光标）。"),
   diagnoseSevenZip: () =>
     delay({
       ok: true,
