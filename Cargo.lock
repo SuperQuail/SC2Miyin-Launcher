@@ -2067,7 +2067,7 @@ dependencies = [
 
 [[package]]
 name = "miyin-cli"
-version = "1.0.2-alpha.2"
+version = "1.0.2-alpha.3"
 dependencies = [
  "miyin-core",
  "serde",
@@ -2078,7 +2078,7 @@ dependencies = [
 
 [[package]]
 name = "miyin-core"
-version = "1.0.2-alpha.2"
+version = "1.0.2-alpha.3"
 dependencies = [
  "dirs",
  "encoding_rs",
@@ -2098,7 +2098,7 @@ dependencies = [
 
 [[package]]
 name = "miyin-launcher"
-version = "1.0.2-alpha.2"
+version = "1.0.2-alpha.3"
 dependencies = [
  "miyin-core",
  "rfd",
