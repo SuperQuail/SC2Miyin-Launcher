@@ -93,13 +93,9 @@ CI 在 `main` 上跑，见 [.github/workflows/ci.yml](.github/workflows/ci.yml)�
 | `main` | 唯一长期分支：日常开发 + 稳定发布 |
 | `feat/*` `fix/*` `chore/*` `docs/*` | 短分支，PR 到 main，合并后删除 |
 
-打 tag 触发发行（**tag 用紧凑写法**，且文件名要与 tag 完全对应）：
-
-```bash
-git tag -a v0.1.0a7 origin/main -m "0.1.0a7" && git push origin v0.1.0a7
-```
-
-CI 会拿 `docs/release-notes/v0.1.0a7.md` 当 Release 正文 —— 名字对不上就没有正文。
+发布由 [QuailEgg](https://github.com/SuperQuail/QuailEgg) 自动完成：PR 里附上
+`.changes/*.md` 变更记录，合入 `main` 后工作流会创建发布 PR；合并发布 PR 后自动升版本、
+打 tag、构建 Windows 绿色版与 CLI 压缩包，并创建（预）发行 Release。详见 AGENTS.md §7.3。
 
 ## 项目结构
 

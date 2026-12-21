@@ -47,11 +47,13 @@ jobs:
           BASE: ${{ github.event.pull_request.base.ref }}
           HEAD: ${{ github.event.pull_request.head.ref }}
         run: |
-          # 单主线：短分支 -> main；不许把 main/release 倒灌回 main
+          # 单主线：短分支 -> main；不许把 main 倒灌回 main。
+          # `release` 是 QuailEgg 自动维护的发布 PR 分支（chore(release): bump versions），
+          # 它合入 main 正是发布流程的一环，放行。
           case "${BASE}" in
             main)
-              if [[ "${HEAD}" == "main" || "${HEAD}" == "release" ]]; then
-                echo "::error::不要把 main/release 合回 main"
+              if [[ "${HEAD}" == "main" ]]; then
+                echo "::error::不要把 main 合回 main"
                 exit 1
               fi
               ;;
