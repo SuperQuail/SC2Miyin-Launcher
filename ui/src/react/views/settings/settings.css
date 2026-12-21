@@ -69,10 +69,54 @@
   height: 15px;
 }
 
+/* 自定义模式：按顶栏的样子列出标签页，点亮的保留、点暗的隐藏 */
 .tabpick {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 18px;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.tabpick__tab {
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
+  border-radius: var(--radius-pill);
+  background: var(--surface-1);
+  color: var(--on-surface-variant);
+  font-size: 12.5px;
+  font-weight: 600;
+  opacity: 0.55;
+  cursor: pointer;
+  transition: background var(--duration) var(--ease), color var(--duration) var(--ease),
+    border-color var(--duration) var(--ease), opacity var(--duration) var(--ease);
+}
+
+.tabpick__tab:hover {
+  opacity: 0.85;
+  border-color: var(--outline-strong);
+}
+
+.tabpick__tab--on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  opacity: 1;
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.tabpick__tab--on:hover {
+  background: color-mix(in srgb, var(--accent) 88%, #fff);
+  opacity: 1;
+}
+
+.tabpick__tab--locked {
+  cursor: default;
+}
+
+.tabpick__tab--locked:hover {
+  opacity: 1;
+  border-color: var(--accent);
 }
 
 .pitem--save {

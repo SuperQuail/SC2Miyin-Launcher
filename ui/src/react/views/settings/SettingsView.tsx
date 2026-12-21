@@ -190,18 +190,26 @@ export function SettingsView(props: SettingsViewProps) {
           onChange={tabMode.setMode}
         />
         {tabMode.mode === "custom" && (
-          <div className="isolation tabpick">
-            {TAB_DEFS.map((tab) => (
-              <label key={tab.id} className="isolation__switch">
-                <input
-                  type="checkbox"
-                  checked={tab.required || tabMode.custom.includes(tab.id)}
+          <div className="tabpick" role="group" aria-label="显示的标签页">
+            {TAB_DEFS.map((tab) => {
+              const shown = tab.required || tabMode.custom.includes(tab.id);
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={
+                    "tabpick__tab" +
+                    (shown ? " tabpick__tab--on" : "") +
+                    (tab.required ? " tabpick__tab--locked" : "")
+                  }
+                  aria-pressed={shown}
                   disabled={tab.required}
-                  onChange={(event) => tabMode.setTab(tab.id, event.target.checked)}
-                />
-                <span>{tab.label}</span>
-              </label>
-            ))}
+                  onClick={() => tabMode.setTab(tab.id, !shown)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
         )}
       </section>

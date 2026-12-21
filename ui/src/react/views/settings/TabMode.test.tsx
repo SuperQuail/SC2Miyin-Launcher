@@ -88,11 +88,15 @@ function radio(label: string): HTMLInputElement {
   return item?.querySelector("input") as HTMLInputElement;
 }
 
-function check(label: string): HTMLInputElement {
-  const item = [...tabSection().querySelectorAll<HTMLElement>(".isolation__switch")].find(
-    (row) => (row.textContent ?? "").trim() === label,
-  );
-  return item?.querySelector("input") as HTMLInputElement;
+function tabButton(label: string): HTMLButtonElement {
+  return [...tabSection().querySelectorAll<HTMLButtonElement>(".tabpick__tab")].find(
+    (button) => (button.textContent ?? "").trim() === label,
+  ) as HTMLButtonElement;
+}
+
+function isOn(label: string): boolean {
+  const button = tabButton(label);
+  return button.getAttribute("aria-pressed") === "true" && button.classList.contains("tabpick__tab--on");
 }
 
 describe("设置页 · 标签页模式", () => {
@@ -110,21 +114,25 @@ describe("设置页 · 标签页模式", () => {
     expect(tabSection().querySelector(".tabpick")).toBeTruthy();
   });
 
-  it("自定义模式下必选三项已勾选且禁用，其余可自由勾选", async () => {
+  it("自定义模式下标签以亮 / 暗呈现，必选三项常亮且不可点暗", async () => {
     await mount();
     await act(async () => radio("自定义模式").click());
 
     for (const label of ["战役", "自制战役", "设置"]) {
-      expect(check(label).checked).toBe(true);
-      expect(check(label).disabled).toBe(true);
+      expect(isOn(label)).toBe(true);
+      expect(tabButton(label).disabled).toBe(true);
     }
     for (const label of ["快捷键设置", "战役库", "转盘", "模组", "存档", "开发"]) {
-      expect(check(label).checked).toBe(false);
-      expect(check(label).disabled).toBe(false);
+      expect(isOn(label)).toBe(false);
+      expect(tabButton(label).disabled).toBe(false);
     }
 
-    await act(async () => check("模组").click());
-    expect(check("模组").checked).toBe(true);
+    await act(async () => tabButton("模组").click());
+    expect(isOn("模组")).toBe(true);
     expect(JSON.parse(localStorage.getItem("miyin.tabCustom") ?? "[]")).toContain("mods");
+
+    await act(async () => tabButton("模组").click());
+    expect(isOn("模组")).toBe(false);
+    expect(JSON.parse(localStorage.getItem("miyin.tabCustom") ?? "[]")).not.toContain("mods");
   });
 });
