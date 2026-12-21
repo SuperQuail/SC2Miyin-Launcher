@@ -231,13 +231,20 @@ mod tests {
     /// 方案字符串是 17 个路径按标准顺序用逗号拼起来的一行。
     #[test]
     fn scheme_value_follows_the_standard_order() {
-        let dir = Path::new("C:\\Cursors\\Test");
-        let value = scheme_value(dir);
+        // 用 Path::join 拼期望值：路径分隔符随平台变（Windows `\`、Unix `/`）。
+        let dir = Path::new("Cursors").join("Test");
+        let value = scheme_value(&dir);
         let parts: Vec<&str> = value.split(',').collect();
         assert_eq!(parts.len(), 17);
-        assert_eq!(parts[0], "C:\\Cursors\\Test\\Normal Select.ani");
-        assert_eq!(parts[1], "C:\\Cursors\\Test\\Help Select.ani");
-        assert_eq!(parts[16], "C:\\Cursors\\Test\\Person Select.ani");
+        assert_eq!(
+            parts[0],
+            dir.join("Normal Select.ani").display().to_string()
+        );
+        assert_eq!(parts[1], dir.join("Help Select.ani").display().to_string());
+        assert_eq!(
+            parts[16],
+            dir.join("Person Select.ani").display().to_string()
+        );
     }
 
     /// 落盘：17 个文件全部写出且内容与内嵌字节一致，重复执行可覆盖。
