@@ -34,4 +34,6 @@ windows = { workspace = true, features = [
   "Win32_System_JobObjects",
   # JOBOBJECT_EXTENDED_LIMIT_INFORMATION 与进程句柄类型在这个 feature 后面。
   "Win32_System_Threading",
+  # SystemParametersInfoW(SPI_SETCURSORS)：安装鼠标指针后让系统重新加载光标（cursor.rs）。
+  "Win32_UI_WindowsAndMessaging",
 ] }

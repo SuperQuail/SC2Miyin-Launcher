@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 
+import { applyInitialCursor } from "../api/customCursor";
 import { installWebviewGuards } from "../api/webview";
 
 import { IdeApp } from "./IdeApp";
@@ -47,6 +48,9 @@ addEventListener("storage", (event) => {
 // （曾经因为两个入口共用一个构建，用户侧也执行到了这里，白屏。）
 // 别让它像浏览器：拦掉刷新/打印/缩放/中键/拖放导航这些默认行为
 installWebviewGuards({ allow: ["Ctrl+F", "F12", "Ctrl+Shift+I", "Ctrl+R", "F5"] });
+
+// 启动器的界面偏好对开发者页同样生效：默认开启自定义鼠标指针
+applyInitialCursor();
 
 const host = document.getElementById("ide");
 if (host) {

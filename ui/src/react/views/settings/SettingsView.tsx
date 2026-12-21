@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { MIYIN } from "../../../api/art";
 import { api } from "../../../api/bridge";
+import { CUSTOM_CURSOR_REPO } from "../../../api/customCursor";
 import type {
   InstalledCampaign,
   Installation,
@@ -13,6 +14,7 @@ import type {
   UpdateCheck,
   UpdateProgress,
 } from "../../../api/types";
+import { useCustomCursor } from "../../lib/customCursor";
 import { useDevMode } from "../../lib/devMode";
 import { useSupportTimer } from "../../lib/supportTimer";
 import { usePermissionGate } from "../../state/usePermission";
@@ -82,6 +84,9 @@ export function SettingsView(props: SettingsViewProps) {
   const [styleMode, setStyleMode] = useStyleMode();
   const [devMode, setDevMode] = useDevMode();
   const [supportTimer, setSupportTimer] = useSupportTimer();
+  const [customCursor, setCustomCursor] = useCustomCursor();
+  /** 「安装弥音鼠标指针」正在写文件 / 注册方案。 */
+  const [installingCursor, setInstallingCursor] = useState(false);
   /** 提权闸门：「全部停用」也是写盘动作。 */
   const permission = usePermissionGate();
   /** 开启隔离要二次确认：它会按战役整套替换 Banks。 */
@@ -112,6 +117,24 @@ export function SettingsView(props: SettingsViewProps) {
     } catch (error) {
       props.notify("error", String(error));
     }
+  }
+
+  /** 把内置的弥音鼠标指针装到当前用户并立即启用（后端写注册表，不需要管理员权限）。 */
+  async function installMiyinCursor(): Promise<void> {
+    setInstallingCursor(true);
+    try {
+      const message = await api.installMiyinCursor();
+      props.notify("success", message);
+    } catch (error) {
+      props.notify("error", String(error));
+    } finally {
+      setInstallingCursor(false);
+    }
+  }
+
+  /** 在系统浏览器里打开指针项目的 GitHub 仓库。 */
+  function openCursorRepo(): void {
+    void api.openUrl(CUSTOM_CURSOR_REPO).catch((error) => props.notify("error", String(error)));
   }
 
   const rows = [
@@ -148,6 +171,28 @@ export function SettingsView(props: SettingsViewProps) {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="card panel">
+        <header className="panel__head">
+          <h3 className="panel__title">鼠标指针</h3>
+        </header>
+        <div className="isolation">
+          <label className="isolation__switch">
+            <input
+              type="checkbox"
+              checked={customCursor}
+              onChange={(event) => setCustomCursor(event.target.checked)}
+            />
+            <span>启动器内使用自定义鼠标指针</span>
+          </label>
+        </div>
+        <p className="about__actions">
+          <Button variant="tonal" disabled={installingCursor} onClick={() => void installMiyinCursor()}>
+            {installingCursor ? "正在安装…" : "安装弥音鼠标指针"}
+          </Button>
+          <Button onClick={openCursorRepo}>打开 GitHub 仓库</Button>
+        </p>
       </section>
 
       <section className="card panel">

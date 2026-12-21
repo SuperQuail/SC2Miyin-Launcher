@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 
 import { installWebviewGuards } from "./api/webview";
+import { applyInitialCursor } from "./api/customCursor";
 
 import { App } from "./react/app/App";
 import { installStartupGuards } from "./react/app/startup";
@@ -20,6 +21,8 @@ installStartupGuards();
 applyInitialTheme(location.search);
 // 同上：样式也要在首帧之前贴到 <html> 上
 applyInitialStyle(location.search);
+// 自定义鼠标指针：默认开启，在首帧之前把样式表里的 cursor 规则换掉，避免闪一下系统指针
+applyInitialCursor();
 
 const container = document.getElementById("app");
 if (!container) throw new Error("找不到挂载点 #app");

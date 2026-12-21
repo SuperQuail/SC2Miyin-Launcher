@@ -218,6 +218,20 @@ pub(crate) fn app_version() -> String {
     miyin_core::update::current_version().to_string()
 }
 
+/// 把内置的弥音鼠标指针安装到当前用户并立即启用。
+///
+/// 只写当前用户目录与 `HKCU`，不需要管理员权限；返回一句可直接展示的结果说明。
+#[tauri::command(async)]
+pub(crate) fn install_miyin_cursor() -> Result<String, String> {
+    let installed = miyin_core::cursor::install().map_err(|error| error.to_string())?;
+    Ok(format!(
+        "已安装并启用「{}」鼠标指针（{} 项光标）：{}",
+        installed.scheme_name,
+        installed.count,
+        installed.directory.display()
+    ))
+}
+
 /// 当前生效的网络设置。
 #[tauri::command(async)]
 pub(crate) fn network_settings(state: State<'_, AppState>) -> Result<NetworkSettings, String> {

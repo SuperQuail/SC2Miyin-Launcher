@@ -103,6 +103,10 @@ pub enum Error {
     /// 战役自带控制面板的清单或启动参数不安全 / 不可用。
     #[error("控制面板启动失败：{0}")]
     Companion(String),
+
+    /// 鼠标指针安装失败（写文件、注册方案或让系统重新加载光标）。
+    #[error("鼠标指针安装失败：{0}")]
+    Cursor(String),
 }
 
 impl Error {
