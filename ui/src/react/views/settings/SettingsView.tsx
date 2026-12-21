@@ -17,9 +17,10 @@ import type {
 import { useCustomCursor } from "../../lib/customCursor";
 import { useDevMode } from "../../lib/devMode";
 import { useSupportTimer } from "../../lib/supportTimer";
+import { TAB_DEFS, useTabMode } from "../../lib/tabMode";
 import { usePermissionGate } from "../../state/usePermission";
 import { useStyleMode } from "../../state/useStyle";
-import { Button, Sheet } from "../../ui";
+import { Button, Choice, Sheet } from "../../ui";
 import { IncrementalPatchBackups } from "./IncrementalPatchBackups";
 import { ToolsPanel } from "./ToolsPanel";
 import { UpdatePanel } from "./UpdatePanel";
@@ -85,6 +86,7 @@ export function SettingsView(props: SettingsViewProps) {
   const [devMode, setDevMode] = useDevMode();
   const [supportTimer, setSupportTimer] = useSupportTimer();
   const [customCursor, setCustomCursor] = useCustomCursor();
+  const tabMode = useTabMode();
   /** 「安装弥音鼠标指针」正在写文件 / 注册方案。 */
   const [installingCursor, setInstallingCursor] = useState(false);
   /** 提权闸门：「全部停用」也是写盘动作。 */
@@ -171,6 +173,37 @@ export function SettingsView(props: SettingsViewProps) {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="card panel">
+        <header className="panel__head">
+          <h3 className="panel__title">标签页模式</h3>
+        </header>
+        <Choice
+          name="tab-mode"
+          value={tabMode.mode}
+          options={[
+            { value: "simple" as const, label: "精简模式" },
+            { value: "standard" as const, label: "标准模式" },
+            { value: "custom" as const, label: "自定义模式" },
+          ]}
+          onChange={tabMode.setMode}
+        />
+        {tabMode.mode === "custom" && (
+          <div className="isolation tabpick">
+            {TAB_DEFS.map((tab) => (
+              <label key={tab.id} className="isolation__switch">
+                <input
+                  type="checkbox"
+                  checked={tab.required || tabMode.custom.includes(tab.id)}
+                  disabled={tab.required}
+                  onChange={(event) => tabMode.setTab(tab.id, event.target.checked)}
+                />
+                <span>{tab.label}</span>
+              </label>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="card panel">

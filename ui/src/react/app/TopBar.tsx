@@ -1,23 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { MIYIN } from "../../api/art";
 import { api } from "../../api/bridge";
+import { TAB_DEFS, useTabMode, type TabId } from "../lib/tabMode";
 import { useAppState } from "../state/AppState";
 import type { ViewId } from "../lib/router";
 
-const TABS: { id: ViewId; label: string }[] = [
-  { id: "campaigns", label: "战役" },
-  // 自制战役是**另一个顶层选项**，不是「战役」里的一个分组 ——
-  // 两类的玩法根本不同（一个由游戏驱动，一个得用编辑器打开）
-  { id: "custom", label: "自制战役" },
-  // 快捷键设置：演示页，档位只存前端（见 views/hotkeys）。
-  { id: "hotkeys", label: "快捷键设置" },
-  { id: "catalog", label: "战役库" },
-  { id: "wheel", label: "转盘" },
-  { id: "mods", label: "模组" },
-  // 存档单独一页：各组存档的归属 / 切换 / 存回，和"按战役隔离"的开关分开放
-  { id: "saves", label: "存档" },
-  { id: "settings", label: "设置" },
+/** 能作为顶栏视图的标签页（`dev` 是独立入口，不是 SPA 视图）。 */
+const TAB_VIEWS: ViewId[] = [
+  "campaigns",
+  "custom",
+  "hotkeys",
+  "catalog",
+  "wheel",
+  "mods",
+  "saves",
+  "settings",
 ];
 
 /** 主题两档的图标：日间 = 太阳，夜间 = 月亮。 */
@@ -46,6 +44,14 @@ function ThemeIcon({ theme }: { theme: string }) {
 export function TopBar({ preview }: { preview: boolean }) {
   const app = useAppState();
   const [maximized, setMaximized] = useState(false);
+  const tabMode = useTabMode();
+  const tabsRef = useRef<HTMLElement | null>(null);
+  const visibleKey = tabMode.visible.join(",");
+  const visibleTabs = TAB_DEFS.filter(
+    (tab): tab is (typeof TAB_DEFS)[number] & { id: ViewId } =>
+      tab.id !== "dev" && tabMode.visible.includes(tab.id as TabId),
+  );
+  const showDev = tabMode.visible.includes("dev");
 
   async function syncMaximized(): Promise<void> {
     try {
@@ -98,6 +104,26 @@ export function TopBar({ preview }: { preview: boolean }) {
     })();
   }
 
+  // 当前页被模式隐藏了（切模式 / 改自定义）：回到战役页。
+  useEffect(() => {
+    if (TAB_VIEWS.includes(app.nav.view) && !tabMode.visible.includes(app.nav.view as TabId)) {
+      app.nav.setView("campaigns");
+    }
+  }, [app.nav.view, visibleKey]);
+
+  // 选中的标签页滚进可视区（窄窗横向滚动时不能让它藏在外边）。
+  useEffect(() => {
+    const active = tabsRef.current?.querySelector<HTMLElement>(".tab--active");
+    active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [app.nav.view, visibleKey]);
+
+  /** 顶栏窄到横向溢出时，鼠标滚轮也能左右滚标签页。 */
+  function scrollTabs(event: React.WheelEvent<HTMLElement>): void {
+    const el = event.currentTarget;
+    if (el.scrollWidth <= el.clientWidth) return;
+    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) el.scrollLeft += event.deltaY;
+  }
+
   const themeTitle = app.theme.mode === "light" ? "日间（切换为夜间）" : "夜间（切换为日间）";
 
   return (
@@ -115,8 +141,8 @@ export function TopBar({ preview }: { preview: boolean }) {
       {preview ? (
         <span className="tab tab--active">预览</span>
       ) : (
-        <nav className="tabs" data-tauri-drag-region>
-          {TABS.map((tab) => (
+        <nav className="tabs" data-tauri-drag-region ref={tabsRef} onWheel={scrollTabs}>
+          {visibleTabs.map((tab) => (
             <button
               key={tab.id}
               className={"tab" + (app.nav.view === tab.id ? " tab--active" : "")}
@@ -127,15 +153,17 @@ export function TopBar({ preview }: { preview: boolean }) {
             </button>
           ))}
           {/* 开发者页是独立入口（整页跳过去），不是这个 SPA 里的视图 */}
-          <button
-            className="tab tab--dev"
-            type="button"
-            title="开发者页（实验）：扫描游戏目录、查看文件、记录版本"
-            onClick={app.nav.openDevPage}
-          >
-            开发
-            <span className="tab__badge">实验</span>
-          </button>
+          {showDev && (
+            <button
+              className="tab tab--dev"
+              type="button"
+              title="开发者页（实验）：扫描游戏目录、查看文件、记录版本"
+              onClick={app.nav.openDevPage}
+            >
+              开发
+              <span className="tab__badge">实验</span>
+            </button>
+          )}
         </nav>
       )}
 
