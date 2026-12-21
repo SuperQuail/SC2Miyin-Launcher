@@ -5,9 +5,17 @@ import { Support } from "./Support";
 import { SlotMenu } from "./SlotMenu";
 import { VariantEditorView } from "./VariantEditorView";
 import { SlotCard } from "../../components/SlotCard";
+import { useLayoutMode } from "../../state/useLayout";
+import { HubCampaignsView } from "./HubCampaignsView";
 import { findSlot, officialSlots, useCampaigns } from "./useCampaigns";
 import { regionLabel, type CampaignsHost } from "./host";
 import "./campaigns.css";
+
+/** 战役页：按界面样式分两种布局，业务数据与动作完全共用。 */
+export function CampaignsView(host: CampaignsHost) {
+  const [layout] = useLayoutMode();
+  return layout === "hub" ? <HubCampaignsView host={host} /> : <ClassicCampaignsView {...host} />;
+}
 
 /**
  * 战役列表页（React 版，从 `views/CampaignsView.vue` 整块迁过来）。
@@ -15,7 +23,7 @@ import "./campaigns.css";
  * 一整块都在这棵 React 树里：列表 → 某个战役的菜单 → 导入 / 更新 / 补丁。
  * 外壳只递数据（安装信息、槽位、库根目录）和几个动作（见 `host.ts`）。
  */
-export function CampaignsView(host: CampaignsHost) {
+function ClassicCampaignsView(host: CampaignsHost) {
   const view = useCampaigns(host);
   const openSlot = findSlot(host.slots, view.opened);
   const openVariant = openSlot?.variants.find((variant) => variant.id === view.openedVariant) ?? null;

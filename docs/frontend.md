@@ -38,7 +38,6 @@ ui/src/
   另有机翻版时保留 `translationUrl`。只在用户点击时复制对应的公开资源提取码。
 - `librarySearch.ts` 在本地建立索引。输入搜索词会重新查全库，再点左栏可缩小范围。
   搜索框监听 `input`，以兼容启动器右键粘贴时直接更新输入值的方式。
-- `StartupAnnouncements` 在用户关闭版本公告时才记录已读。自动更新弹窗优先。
 - `views/campaigns/Support.tsx` 按北京时间显示晚间提醒。点击时调用 `latest_sc2_video`，
   仅查询 UID 32724316 的公开投稿。无法查询时提示用户并转到该用户的投稿列表。
 
@@ -75,9 +74,18 @@ ui/src/
 | 开关 | 作用 |
 | --- | --- |
 | `?theme=dark` | 固定深色主题 |
+| `?layout=hub` | 固定枢纽布局（左侧导航栏 + 页头标题），不写偏好 |
 | `?view=settings` | 直接进某个视图 |
 | `#slot=wol` / `#room` / `#room=dev` | 直接进某个战役 / 开发者房间的两页 |
 | `?noupdate=1` | 跳过启动时的自动更新检查 —— 不跳过的话 6 秒后会自动下载，公告与「重启安装」弹窗把内容区挡死 |
+
+## 界面样式与控件样式
+
+设置页把两件事分开：
+
+- **界面样式**（页面布局）：`默认样式`（顶栏页签）与 `枢纽样式`（左侧 160px 导航栏、56px 页头标题、居中的 1024px 内容区，布局参考 scnexus 的 AppLayout / AppSidebar）。状态在 `react/state/useLayout.ts`（`miyin.layout`，贴为 `html[data-layout]`），外壳切换在 `react/app/TopBar.tsx` 与 `AppShell.tsx`，样式在 `styles/hub-layout.css`。枢纽样式的卡片外观适配只在战役与自制战役页（`styles/hub-cards.css`）：沿用 1px 描边、10px 圆角和更紧的内边距，材质仍是半透明玻璃，壁纸照常显示。
+  - 枢纽样式下战役与自制战役换成独立版式（`views/campaigns/HubCampaignsView.tsx`、`views/custom/HubCustomView.tsx`，样式 `styles/hub-pages.css`），布局参考 scnexus 的战役 / 自制作品页：顶部「总览 / 改版」切页与刷新，战役总览是 2×2 战役卡 + 底部「开始游戏」与来源卡，改版视图复用 `SlotMenu` 并在上方加战役分类切换；自制战役是说明行 + 来源卡 + 两列卡片，地图与模组面板放在宽弹窗里。默认样式继续使用原 `CampaignsView` / `CustomView` 版式。
+- **控件样式**（原有）：`经典` / `Ring UI`，沿用 `react/state/useStyle.ts`（`html[data-style]`）。两者互不覆盖，可自由组合。
 
 ## 状态与组件规矩
 

@@ -38,6 +38,7 @@ vi.mock("../../../api/bridge", () => ({
 }));
 
 import type { CampaignMenuItem } from "../campaigns/host";
+import { setLayoutMode } from "../../state/useLayout";
 import { CustomView } from "./CustomView";
 import type { CustomHost } from "./host";
 
@@ -103,6 +104,7 @@ const mounted: Array<() => Promise<void>> = [];
 
 afterEach(async () => {
   for (const unmount of mounted.splice(0)) await unmount();
+  setLayoutMode("default");
   document.body.innerHTML = "";
 });
 
@@ -201,5 +203,42 @@ describe("自制战役页的卡片接线", () => {
       lastPick?.("drop");
     });
     expect(document.querySelector(".sheet"), "从菜单删除同样要先确认").not.toBeNull();
+  });
+});
+
+describe("自制战役页的枢纽布局", () => {
+  it("枢纽样式渲染新版卡片，详情、启用、卸载照常接线", async () => {
+    setLayoutMode("hub");
+    const view = await mountView(makeHost());
+    expect(view.querySelector(".variant")).toBeNull();
+    const card = view.querySelector("article.hub-vcard");
+    expect(card, "应当渲染出一张枢纽样式卡片").not.toBeNull();
+
+    await act(async () => {
+      (card as Element)
+        .querySelector(".hub-vcard__pick")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(document.querySelector(".hub-sheet .campaigns-custom")).not.toBeNull();
+
+    const enable = [...(card as Element).querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "启用",
+    );
+    await fire(enable as Element, "click");
+    expect(activate).toHaveBeenCalledWith("custom", "scmr");
+
+    const drop = [...(card as Element).querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "卸载",
+    );
+    await fire(drop as Element, "click");
+    expect(document.querySelector(".sheet"), "卸载仍要先确认").not.toBeNull();
+  });
+
+  it("枢纽布局下的右键菜单照常可用", async () => {
+    setLayoutMode("hub");
+    const view = await mountView(makeHost());
+    const card = view.querySelector("article.hub-vcard");
+    await fire(card as Element, "contextmenu");
+    expect((lastItems as CampaignMenuItem[]).some((item) => item.id === "drop")).toBe(true);
   });
 });

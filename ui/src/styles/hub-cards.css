@@ -1,0 +1,415 @@
+/* ============================================================
+ * 枢纽样式 · 战役 / 自制战役卡片外观
+ *
+ * 只作用于 html[data-layout="hub"] 下的战役页（.campaigns-page）、战役详情
+ * （.campaigns-menu）、自制战役页（.custom-page / .campaigns-custom）。
+ * 参考枢纽（Nuxt UI UCard）的卡片结构：小圆角、1px 描边、更紧的内边距；
+ * 材质仍沿用我们自己的半透明液态玻璃（底色 + backdrop blur + 柔和投影）。
+ * 其他页面不在此适配，配色只走令牌，深浅主题各自成立。
+ * ============================================================ */
+
+html[data-layout="hub"] .campaigns-page,
+html[data-layout="hub"] .campaigns-menu,
+html[data-layout="hub"] .custom-page,
+html[data-layout="hub"] .campaigns-custom {
+  --hub-card-radius: 10px;
+  --hub-glass-bg: color-mix(in srgb, var(--surface-1) 58%, transparent);
+  --hub-glass-border: color-mix(in srgb, var(--outline) 42%, transparent);
+  --hub-glass-blur: blur(18px) saturate(1.15);
+}
+
+/* ---------- 通用卡片 / 版式 ---------- */
+
+html[data-layout="hub"] .campaigns-page .card,
+html[data-layout="hub"] .custom-page .card {
+  border: 1px solid var(--hub-glass-border);
+  border-radius: var(--hub-card-radius);
+  background: var(--hub-glass-bg);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: var(--hub-glass-blur);
+}
+
+html[data-layout="hub"] .campaigns-page .page,
+html[data-layout="hub"] .custom-page .page {
+  gap: 14px;
+}
+
+html[data-layout="hub"] .campaigns-page .grid,
+html[data-layout="hub"] .custom-page .grid,
+html[data-layout="hub"] .campaigns-menu .grid {
+  gap: 12px;
+}
+
+html[data-layout="hub"] .campaigns-page .grid,
+html[data-layout="hub"] .custom-page .grid {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+/* ---------- 战役页：状态卡（看板娘） ---------- */
+
+html[data-layout="hub"] .campaigns-page .hero {
+  align-items: center;
+  padding: 16px 18px;
+  border: 1px solid var(--hub-glass-border);
+  border-radius: var(--hub-card-radius);
+  background:
+    radial-gradient(
+      360px 280px at 86% 74%,
+      color-mix(in srgb, var(--accent) 22%, transparent),
+      transparent 72%
+    ),
+    var(--hub-glass-bg);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: var(--hub-glass-blur);
+}
+
+html[data-layout="hub"] .campaigns-page .hero__eyebrow {
+  margin-bottom: 2px;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+}
+
+html[data-layout="hub"] .campaigns-page .hero__title {
+  font-size: 21px;
+  font-weight: 600;
+}
+
+html[data-layout="hub"] .campaigns-page .hero__path {
+  margin-top: 4px;
+  font-size: 11.5px;
+}
+
+html[data-layout="hub"] .campaigns-page .hero__actions {
+  gap: 8px;
+  margin-top: 12px;
+}
+
+html[data-layout="hub"] .campaigns-page .hero__stats {
+  gap: 22px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
+}
+
+html[data-layout="hub"] .campaigns-page .stat dt {
+  font-size: 11.5px;
+}
+
+html[data-layout="hub"] .campaigns-page .stat dd {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+html[data-layout="hub"] .campaigns-page .hero__kanban {
+  width: 180px;
+  margin: -16px -8px -16px 0;
+}
+
+/* ---------- 战役页 / 战役详情：分节标题 ---------- */
+
+html[data-layout="hub"] .campaigns-page .section-head__title,
+html[data-layout="hub"] .campaigns-menu .section-head__title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+html[data-layout="hub"] .campaigns-page .section-head__count,
+html[data-layout="hub"] .campaigns-menu .section-head__count {
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+
+html[data-layout="hub"] .campaigns-page .empty {
+  padding: 32px 24px 36px;
+}
+
+html[data-layout="hub"] .campaigns-page .import {
+  padding: 12px 14px;
+  border: 1px solid var(--hub-glass-border);
+  border-radius: var(--hub-card-radius);
+  background: var(--hub-glass-bg);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: var(--hub-glass-blur);
+}
+
+html[data-layout="hub"] .campaigns-page .import__title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---------- 战役卡片（.slot） ---------- */
+
+html[data-layout="hub"] .slot {
+  background: var(--hub-glass-bg);
+  border: 1px solid var(--hub-glass-border);
+  border-radius: var(--hub-card-radius);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: var(--hub-glass-blur);
+}
+
+html[data-layout="hub"] .slot__cover {
+  aspect-ratio: 16 / 7;
+}
+
+html[data-layout="hub"] .slot__badge,
+html[data-layout="hub"] .slot__count {
+  top: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+html[data-layout="hub"] .slot__badge {
+  left: 8px;
+}
+
+html[data-layout="hub"] .slot__count {
+  right: 8px;
+}
+
+html[data-layout="hub"] .slot__body {
+  gap: 2px;
+  padding: 10px 12px 12px;
+}
+
+html[data-layout="hub"] .slot__name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+html[data-layout="hub"] .slot__status {
+  font-size: 12px;
+}
+
+/* ---------- 改版卡片（.variant） ---------- */
+
+html[data-layout="hub"] .variant {
+  background: var(--hub-glass-bg);
+  border: 1px solid var(--hub-glass-border);
+  border-radius: var(--hub-card-radius);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: blur(20px) saturate(1.15);
+}
+
+html[data-layout="hub"] .variant--selected,
+html[data-layout="hub"] .variant--selected:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-2);
+}
+
+html[data-layout="hub"] .variant--selected:hover {
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-3);
+}
+
+html[data-layout="hub"] .variant__cover {
+  aspect-ratio: 16 / 7;
+}
+
+html[data-layout="hub"] .variant__check {
+  top: 8px;
+  left: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+html[data-layout="hub"] .variant__badge {
+  top: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+html[data-layout="hub"] .variant__badge--left {
+  left: 8px;
+}
+
+html[data-layout="hub"] .variant--active .variant__badge--left {
+  left: 38px;
+}
+
+html[data-layout="hub"] .variant__badge--right {
+  right: 8px;
+}
+
+html[data-layout="hub"] .variant__body {
+  gap: 2px;
+  padding: 10px 12px 12px;
+}
+
+html[data-layout="hub"] .variant__name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+html[data-layout="hub"] .variant__meta {
+  font-size: 11.5px;
+}
+
+html[data-layout="hub"] .variant__tag {
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+html[data-layout="hub"] .variant__drop {
+  border-radius: 6px;
+}
+
+html[data-layout="hub"] .sortable:has(:focus-visible) {
+  border-radius: var(--hub-card-radius);
+}
+
+/* ---------- 战役详情（.campaigns-menu） ---------- */
+
+html[data-layout="hub"] .campaigns-menu .menu {
+  gap: 14px;
+}
+
+html[data-layout="hub"] .campaigns-menu .back {
+  border-radius: var(--radius-sm);
+}
+
+html[data-layout="hub"] .campaigns-menu .banner {
+  min-height: 124px;
+  padding: 16px 18px;
+  border: 1px solid var(--hub-glass-border);
+  border-radius: var(--hub-card-radius);
+  box-shadow: var(--shadow-2);
+}
+
+html[data-layout="hub"] .campaigns-menu .banner__title {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+html[data-layout="hub"] .campaigns-menu .banner__sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+}
+
+html[data-layout="hub"] .campaigns-menu .patches {
+  padding: 12px 14px;
+  border: 1px solid var(--hub-glass-border);
+  border-radius: var(--hub-card-radius);
+  background: var(--hub-glass-bg);
+  box-shadow: var(--shadow-1);
+  backdrop-filter: var(--hub-glass-blur);
+}
+
+html[data-layout="hub"] .campaigns-menu .patches__title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+html[data-layout="hub"] .campaigns-menu .patches__count,
+html[data-layout="hub"] .campaigns-menu .tag {
+  border-radius: 6px;
+}
+
+html[data-layout="hub"] .campaigns-menu .pitem,
+html[data-layout="hub"] .campaigns-menu .reqmod {
+  border-radius: 6px;
+}
+
+html[data-layout="hub"] .campaigns-menu .actions {
+  border: 1px solid var(--hub-glass-border);
+  border-radius: 12px;
+  background: var(--hub-glass-bg);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: var(--hub-glass-blur);
+}
+
+/* 详情页底部工具条固定悬浮：居中到内容区（让开左侧 160px 侧栏） */
+html[data-layout="hub"] .campaigns-menu.slot-menu .actions {
+  left: calc(50% + 80px);
+  width: min(1000px, calc(100vw - 200px));
+  border: 1px solid color-mix(in srgb, var(--outline) 50%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-1) 70%, transparent);
+  box-shadow: var(--shadow-3);
+  backdrop-filter: blur(22px) saturate(1.2);
+}
+
+/* ---------- 自制战役页 ---------- */
+
+html[data-layout="hub"] .custom-page .hero {
+  padding: 16px 18px;
+  border: 1px solid var(--hub-glass-border);
+  border-radius: var(--hub-card-radius);
+  background: var(--hub-glass-bg);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: var(--hub-glass-blur);
+}
+
+html[data-layout="hub"] .custom-page .hero__eyebrow {
+  margin-bottom: 2px;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+}
+
+html[data-layout="hub"] .custom-page .hero__title {
+  margin-bottom: 4px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+html[data-layout="hub"] .custom-page .hero__text {
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+html[data-layout="hub"] .custom-page .empty {
+  padding: 20px 18px;
+  border: 1px solid var(--hub-glass-border);
+  border-radius: var(--hub-card-radius);
+  background: color-mix(in srgb, var(--surface-1) 70%, transparent);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: blur(14px) saturate(1.15);
+}
+
+/* ---------- 自制战役面板（.campaigns-custom） ---------- */
+
+html[data-layout="hub"] .campaigns-custom .custom {
+  border: 1px solid var(--hub-glass-border);
+  border-radius: var(--hub-card-radius);
+  background: var(--hub-glass-bg);
+  box-shadow: var(--shadow-1);
+  backdrop-filter: var(--hub-glass-blur);
+}
+
+html[data-layout="hub"] .campaigns-custom .banner {
+  min-height: 112px;
+  padding: 16px;
+  border-radius: var(--hub-card-radius);
+}
+
+html[data-layout="hub"] .campaigns-custom .custom__main,
+html[data-layout="hub"] .campaigns-custom .custom__warn {
+  border-radius: 8px;
+}
+
+html[data-layout="hub"] .campaigns-custom .mount {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--outline) 38%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-2) 62%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+html[data-layout="hub"] .campaigns-custom .mod {
+  border: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface-1) 50%, transparent);
+}
+
+html[data-layout="hub"] .campaigns-custom .mod__status,
+html[data-layout="hub"] .campaigns-custom .map__badge {
+  border-radius: 5px;
+}
+
+html[data-layout="hub"] .campaigns-custom .group__head {
+  border-radius: 6px;
+}

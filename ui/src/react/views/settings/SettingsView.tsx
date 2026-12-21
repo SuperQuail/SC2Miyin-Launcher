@@ -20,6 +20,7 @@ import { useSupportTimer } from "../../lib/supportTimer";
 import { TAB_DEFS, useTabMode } from "../../lib/tabMode";
 import { usePermissionGate } from "../../state/usePermission";
 import { useStyleMode } from "../../state/useStyle";
+import { useLayoutMode } from "../../state/useLayout";
 import { Button, Choice, Sheet } from "../../ui";
 import { IncrementalPatchBackups } from "./IncrementalPatchBackups";
 import { ToolsPanel } from "./ToolsPanel";
@@ -82,6 +83,7 @@ export interface SettingsViewProps {
  */
 export function SettingsView(props: SettingsViewProps) {
   const { installation, saves, saveIsolation, saveBackups, busy, actions } = props;
+  const [layoutMode, setLayoutMode] = useLayoutMode();
   const [styleMode, setStyleMode] = useStyleMode();
   const [devMode, setDevMode] = useDevMode();
   const [supportTimer, setSupportTimer] = useSupportTimer();
@@ -155,6 +157,29 @@ export function SettingsView(props: SettingsViewProps) {
       <section className="card panel stylepick">
         <header className="panel__head">
           <h3 className="panel__title">界面样式</h3>
+        </header>
+        <div className="stylepick__options">
+          {[
+            { id: "default" as const, name: "默认样式", hint: "顶部页签导航，原有布局" },
+            { id: "hub" as const, name: "枢纽样式", hint: "左侧导航栏、页头标题与居中内容区" },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={"stylepick__item" + (layoutMode === item.id ? " stylepick__item--on" : "")}
+              aria-pressed={layoutMode === item.id}
+              onClick={() => setLayoutMode(item.id)}
+            >
+              <span className="stylepick__name">{item.name}</span>
+              <span className="stylepick__hint">{item.hint}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="card panel stylepick">
+        <header className="panel__head">
+          <h3 className="panel__title">控件样式</h3>
         </header>
         <div className="stylepick__options">
           {[

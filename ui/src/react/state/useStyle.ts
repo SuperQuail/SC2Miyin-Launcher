@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-/** 界面样式：经典（现有） / Ring UI（JetBrains 紧凑）。 */
+/** 控件样式：经典（现有） / Ring UI（JetBrains 紧凑）。页面布局另见 useLayout.ts。 */
 export type StyleMode = "classic" | "ring";
 
 export const STYLE_KEY = "miyin.style";

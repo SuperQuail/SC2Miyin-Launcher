@@ -16,6 +16,7 @@ vi.mock("../../api/bridge", () => ({
 }));
 
 import { setCustomTab, setTabMode } from "../lib/tabMode";
+import { setLayoutMode } from "../state/useLayout";
 import { TopBar } from "./TopBar";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -26,6 +27,7 @@ afterEach(async () => {
   if (unmount) await unmount();
   unmount = undefined;
   document.body.innerHTML = "";
+  setLayoutMode("default");
   localStorage.clear();
   setTabMode("standard");
   setCustomTab("mods", false);
@@ -92,5 +94,38 @@ describe("顶栏标签页模式", () => {
     const { setView } = await mount("mods");
     await act(async () => undefined);
     expect(setView).toHaveBeenCalledWith("campaigns");
+  });
+});
+
+describe("枢纽布局的侧栏与页头", () => {
+  it("侧栏与页头取代顶栏，导航仍按可见标签页渲染", async () => {
+    setLayoutMode("hub");
+    const { setView } = await mount("settings");
+    expect(document.querySelector(".topbar")).toBeNull();
+    expect(document.querySelector(".hub-side")).toBeTruthy();
+    expect(document.querySelector(".hub-head .hub-head__title")?.textContent).toBe("设置");
+    expect(document.querySelector(".hub-head .winctl")).toBeTruthy();
+    expect(
+      [...document.querySelectorAll(".hub-nav__item .hub-nav__label")].map(
+        (item) => item.textContent,
+      ),
+    ).toEqual(["战役", "自制战役", "快捷键设置", "战役库", "转盘", "设置"]);
+
+    const wheel = [...document.querySelectorAll<HTMLButtonElement>(".hub-nav__item")].find(
+      (button) => button.textContent?.includes("转盘"),
+    );
+    await act(async () => wheel?.click());
+    expect(setView).toHaveBeenCalledWith("wheel");
+  });
+
+  it("在标签页模式里隐藏的页面不会出现在侧栏", async () => {
+    setLayoutMode("hub");
+    await mount();
+    await act(async () => setTabMode("simple"));
+    expect(
+      [...document.querySelectorAll(".hub-nav__item .hub-nav__label")].map(
+        (item) => item.textContent,
+      ),
+    ).toEqual(["战役", "自制战役", "设置"]);
   });
 });

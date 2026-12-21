@@ -3,6 +3,9 @@
 .slot {
   display: flex;
   flex-direction: column;
+  /* button 的 UA 默认 align-items 是 flex-start，不拉伸会让封面宽度塌成 0、徽标叠字 */
+  align-items: stretch;
+  width: 100%;
   padding: 0;
   overflow: hidden;
   text-align: left;
@@ -24,6 +27,7 @@
 .slot__cover {
   position: relative;
   display: block;
+  width: 100%;
   aspect-ratio: 16 / 8.2;
   background-color: #131a2c;
   background-size: cover;

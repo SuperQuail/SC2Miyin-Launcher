@@ -2,9 +2,9 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, type ComponentType 
 
 import { BACKDROP } from "../../api/art";
 import { api } from "../../api/bridge";
-import { StartupAnnouncements } from "../announcements/StartupAnnouncements";
 import { showContextMenu } from "../lib/contextMenu";
 import { useAppState } from "../state/AppState";
+import { useLayoutMode } from "../state/useLayout";
 import { Toast } from "../ui";
 import { ActivationConflictDialog } from "../views/campaigns/ActivationConflictDialog";
 import { CampaignsView } from "../views/campaigns/CampaignsView";
@@ -57,6 +57,7 @@ const PreviewView = previewLoader ? lazy(previewLoader) : null;
  */
 export function AppShell() {
   const app = useAppState();
+  const [layout] = useLayoutMode();
   const { dragging } = useShellEffects();
   const hasPreview = PreviewView !== null;
 
@@ -197,14 +198,9 @@ export function AppShell() {
   useLayoutEffect(() => {
     if (content.current) content.current.scrollTop = 0;
   }, [view]);
-  const pauseStartup = Boolean(
-    app.merge.status || app.library.pendingConflict || app.nav.cheatsOpen ||
-    app.update.updateNoticeVisible || app.update.showRestartPrompt ||
-    app.sites.sitePending || app.companion.quitPrompt
-  );
 
   return (
-    <div className="app">
+    <div className={"app" + (layout === "hub" ? " app--hub" : "")}>
       <div className="app-backdrop" />
       <div className="app-wallpaper" style={{ backgroundImage: "url(" + BACKDROP + ")" }} />
 
@@ -342,9 +338,6 @@ export function AppShell() {
       )}
 
       <Dialogs preview={hasPreview} />
-      {!hasPreview && !app.loading && (
-        <StartupAnnouncements paused={pauseStartup} notify={app.notify} />
-      )}
     </div>
   );
 }
