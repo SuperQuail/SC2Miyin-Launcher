@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "version": "1.0.2-alpha.3",
-  "created_at": "2026-12-21T10:27:21.281282879Z",
+  "version": "1.0.2-alpha.4",
+  "created_at": "2026-12-21T13:52:51.006492305Z",
   "mode": "pr",
   "channel": "alpha",
-  "fingerprint": "sha256:8feb57a4e004f99514168cb14670813df08a1289c62032453b74294f408a78ee",
+  "fingerprint": "sha256:4236fea891a38a995579285c7efa6483dc83a8e280153bbe6dbcfe11d6d5ee39",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -16,55 +16,55 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2026-12-21T10:27:21.281283481Z"
+    "at": "2026-12-21T13:52:51.0064929Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.2-alpha.2",
-      "next": "1.0.2-alpha.3",
+      "current": "1.0.2-alpha.3",
+      "next": "1.0.2-alpha.4",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.3",
+      "tag": "v1.0.2-alpha.4",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.2-alpha.2",
-      "next": "1.0.2-alpha.3",
+      "current": "1.0.2-alpha.3",
+      "next": "1.0.2-alpha.4",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.3",
+      "tag": "v1.0.2-alpha.4",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.2-alpha.2",
-      "next": "1.0.2-alpha.3",
+      "current": "1.0.2-alpha.3",
+      "next": "1.0.2-alpha.4",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.3",
+      "tag": "v1.0.2-alpha.4",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.2-alpha.2",
-      "next": "1.0.2-alpha.3",
+      "current": "1.0.2-alpha.3",
+      "next": "1.0.2-alpha.4",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.3",
+      "tag": "v1.0.2-alpha.4",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.2-alpha.3",
-      "tag": "v1.0.2-alpha.3",
-      "previous_tag": "v1.0.2-alpha.2",
+      "version": "1.0.2-alpha.4",
+      "tag": "v1.0.2-alpha.4",
+      "previous_tag": "v1.0.2-alpha.3",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
@@ -160,6 +160,36 @@
       "author": "Tang-Tian-dev"
     },
     {
+      "file": ".changes/layout-style.md",
+      "type": "feat",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "Add a layout style setting with default and hub layouts (sidebar navigation, header title and scnexus-style campaign / custom campaign pages), and rename the existing style picker to control style.",
+      "commit": "fbc9f2de9f2b2e949bf5c9c0ac198ea465f0f1c5",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/fbc9f2de9f2b2e949bf5c9c0ac198ea465f0f1c5",
+      "pull_number": 84,
+      "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/84",
+      "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/record-tab-mode.md",
+      "type": "feat",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "Add horizontal scrolling to the top bar tabs and simple, standard and custom tab visibility modes in settings.",
+      "commit": "fbc9f2de9f2b2e949bf5c9c0ac198ea465f0f1c5",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/fbc9f2de9f2b2e949bf5c9c0ac198ea465f0f1c5",
+      "pull_number": 84,
+      "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/84",
+      "author": "Tang-Tian-dev"
+    },
+    {
       "file": ".changes/remove-guide-tour.md",
       "type": "fix",
       "scope": "ui",
@@ -172,6 +202,21 @@
       "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2",
       "pull_number": 76,
       "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76",
+      "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/remove-startup-announcements.md",
+      "type": "fix",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "Remove the startup announcement overlay and its configuration, docs and tests.",
+      "commit": "fbc9f2de9f2b2e949bf5c9c0ac198ea465f0f1c5",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/fbc9f2de9f2b2e949bf5c9c0ac198ea465f0f1c5",
+      "pull_number": 84,
+      "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/84",
       "author": "Tang-Tian-dev"
     },
     {
@@ -237,6 +282,7 @@
   ],
   "previous_changes": [
     ".changes/add-a-settings.md",
+    ".changes/add-change-record.md",
     ".changes/formalize-copy.md",
     ".changes/import-community-campaign.md",
     ".changes/keep-every-save.md",
