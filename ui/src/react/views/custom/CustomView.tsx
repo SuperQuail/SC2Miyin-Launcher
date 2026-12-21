@@ -6,11 +6,13 @@ import { VariantCard } from "../../components/VariantCard";
 import { copyText } from "../../lib/clipboard";
 import { Button, Sheet } from "../../ui";
 import { setParams, useRoute } from "../../lib/router";
+import { useLayoutMode } from "../../state/useLayout";
 import { ActivationPreviewDialog } from "../campaigns/ActivationPreviewDialog";
 import { CustomCampaignPanel } from "../campaigns/CustomCampaignPanel";
 import { ExportSheet } from "../campaigns/slot-menu/ExportSheet";
 import { VariantEditSheet } from "../campaigns/slot-menu/VariantEditSheet";
 import { variantPath } from "../campaigns/host";
+import { HubCustomView } from "./HubCustomView";
 import type { CustomHost } from "./host";
 import "./custom.css";
 
@@ -23,8 +25,14 @@ import "./custom.css";
  *
  * 这一整块（列表 + 导入对话框 + 地图/模组面板 + 说明阅读器）都在同一棵 React 树里，
  * 外壳只递数据（槽位 / 库根目录 / 读取中）和几个动作（见 `host.ts`）。
+ * 枢纽样式下由 HubCustomView 接管版式，业务动作不变。
  */
 export function CustomView(host: CustomHost) {
+  const [layout] = useLayoutMode();
+  return layout === "hub" ? <HubCustomView host={host} /> : <ClassicCustomView {...host} />;
+}
+
+function ClassicCustomView(host: CustomHost) {
   const route = useRoute();
   /** 正在看哪一部自制战役（页内选择，这轮不进 URL）。 */
   const [opened, setOpened] = useState<string | null>(null);

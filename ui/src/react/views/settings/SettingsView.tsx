@@ -17,9 +17,11 @@ import type {
 import { useCustomCursor } from "../../lib/customCursor";
 import { useDevMode } from "../../lib/devMode";
 import { useSupportTimer } from "../../lib/supportTimer";
+import { TAB_DEFS, useTabMode } from "../../lib/tabMode";
 import { usePermissionGate } from "../../state/usePermission";
 import { useStyleMode } from "../../state/useStyle";
-import { Button, Sheet } from "../../ui";
+import { useLayoutMode } from "../../state/useLayout";
+import { Button, Choice, Sheet } from "../../ui";
 import { IncrementalPatchBackups } from "./IncrementalPatchBackups";
 import { ToolsPanel } from "./ToolsPanel";
 import { UpdatePanel } from "./UpdatePanel";
@@ -81,10 +83,12 @@ export interface SettingsViewProps {
  */
 export function SettingsView(props: SettingsViewProps) {
   const { installation, saves, saveIsolation, saveBackups, busy, actions } = props;
+  const [layoutMode, setLayoutMode] = useLayoutMode();
   const [styleMode, setStyleMode] = useStyleMode();
   const [devMode, setDevMode] = useDevMode();
   const [supportTimer, setSupportTimer] = useSupportTimer();
   const [customCursor, setCustomCursor] = useCustomCursor();
+  const tabMode = useTabMode();
   /** 「安装弥音鼠标指针」正在写文件 / 注册方案。 */
   const [installingCursor, setInstallingCursor] = useState(false);
   /** 提权闸门：「全部停用」也是写盘动作。 */
@@ -156,6 +160,29 @@ export function SettingsView(props: SettingsViewProps) {
         </header>
         <div className="stylepick__options">
           {[
+            { id: "default" as const, name: "默认样式", hint: "顶部页签导航，原有布局" },
+            { id: "hub" as const, name: "枢纽样式", hint: "左侧导航栏、页头标题与居中内容区" },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={"stylepick__item" + (layoutMode === item.id ? " stylepick__item--on" : "")}
+              aria-pressed={layoutMode === item.id}
+              onClick={() => setLayoutMode(item.id)}
+            >
+              <span className="stylepick__name">{item.name}</span>
+              <span className="stylepick__hint">{item.hint}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="card panel stylepick">
+        <header className="panel__head">
+          <h3 className="panel__title">控件样式</h3>
+        </header>
+        <div className="stylepick__options">
+          {[
             { id: "classic" as const, name: "经典", hint: "现有配色、圆角与留白" },
             { id: "ring" as const, name: "Ring UI", hint: "JetBrains 紧凑控件风格" },
           ].map((item) => (
@@ -171,6 +198,45 @@ export function SettingsView(props: SettingsViewProps) {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="card panel">
+        <header className="panel__head">
+          <h3 className="panel__title">标签页模式</h3>
+        </header>
+        <Choice
+          name="tab-mode"
+          value={tabMode.mode}
+          options={[
+            { value: "simple" as const, label: "精简模式" },
+            { value: "standard" as const, label: "标准模式" },
+            { value: "custom" as const, label: "自定义模式" },
+          ]}
+          onChange={tabMode.setMode}
+        />
+        {tabMode.mode === "custom" && (
+          <div className="tabpick" role="group" aria-label="显示的标签页">
+            {TAB_DEFS.map((tab) => {
+              const shown = tab.required || tabMode.custom.includes(tab.id);
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={
+                    "tabpick__tab" +
+                    (shown ? " tabpick__tab--on" : "") +
+                    (tab.required ? " tabpick__tab--locked" : "")
+                  }
+                  aria-pressed={shown}
+                  disabled={tab.required}
+                  onClick={() => tabMode.setTab(tab.id, !shown)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <section className="card panel">
