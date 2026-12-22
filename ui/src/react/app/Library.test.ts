@@ -17,9 +17,9 @@ describe("战役库与投稿提醒", () => {
   });
 
   it("各版本有独立介绍，实况与资源是两条分别核对的链接", () => {
-    expect(catalog).toHaveLength(269);
-    expect(catalog.filter(x => x.videoUrl)).toHaveLength(217);
-    expect(new Set(catalog.map(x => x.videoUrl).filter(Boolean)).size).toBe(199);
+    expect(catalog).toHaveLength(334);
+    expect(catalog.filter(x => x.videoUrl)).toHaveLength(288);
+    expect(new Set(catalog.map(x => x.videoUrl).filter(Boolean)).size).toBe(269);
     expect(new Set(catalog.map(x => x.id)).size).toBe(catalog.length);
     expect(new Set(catalog.map(x => x.description)).size).toBe(catalog.length);
     for (const x of catalog) {
@@ -43,6 +43,21 @@ describe("战役库与投稿提醒", () => {
           .toContain(page.hostname);
       }
     }
+  });
+
+  it("实况补录按作品和分支匹配，合集中的同名资源分开选择", () => {
+    const entry = (name: string) => catalog.find(x => x.name === name)!;
+    expect(searchLibrary("感染人之翼")[0]?.id).toBe(185);
+    expect(searchLibrary("感染之翼·新生")[0]?.id).toBe(56);
+    expect(entry("扎针之遗").videoUrl).toContain("BV1wuhnzdEpT");
+    expect(entry("扎针之遗").shareUrl).toContain("23347101ce74");
+    expect(entry("合体之翼").shareNote).toContain("Jogress wol.zip");
+    expect(entry("合体之遗").shareNote).toContain("Jogress lotv.zip");
+    expect(entry("合体之翼").videoUrl).not.toBe(entry("合体之遗").videoUrl);
+    expect(entry("扎加拉之心 2.55").shareNote).toContain("扎心2.55.zip");
+    expect(entry("原始泽鲁斯之心 3.6").shareUrl).not.toBe(entry("原始泽鲁斯之心重制版 0.9").shareUrl);
+    expect(entry("星际一复刻战役 · 7.2").videoUrl).not.toBe(entry("星际一复刻战役 · 8.0.1").videoUrl);
+    expect(searchLibrary("清道夫之翼")).toEqual([]);
   });
 
   it("Synergy 的四部换族战役各有两版，可按群文件名、别名或作者和系列搜索", () => {

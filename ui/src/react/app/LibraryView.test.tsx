@@ -104,19 +104,19 @@ describe("战役库界面", () => {
     expect(labels()).toEqual(expect.arrayContaining(["Amith", "梅莉", "Kit", "Hags50", "坚果", "星辰爱吸猫"]));
     expect(document.querySelector("aside button svg, aside button img")).toBeNull();
     expect(document.querySelectorAll("aside button small")).toHaveLength(labels().length);
-    expect(button("aside button", "Kit").querySelector("small")?.textContent).toBe("5");
+    expect(button("aside button", "Kit").querySelector("small")?.textContent).toBe("6");
     act(() => button("aside button", "Kit").click());
-    expect(document.querySelector("[role=status]")?.textContent).toBe("5 项");
+    expect(document.querySelector("[role=status]")?.textContent).toBe("6 项");
     expect(document.querySelector(".atlas-list")?.textContent).toContain("因子之翼");
     input("因子之翼");
     expect(button("aside button", "Kit").querySelector("small")?.textContent).toBe("1");
     input("");
-    expect(button("aside button", "Kit").querySelector("small")?.textContent).toBe("5");
+    expect(button("aside button", "Kit").querySelector("small")?.textContent).toBe("6");
     act(() => modes[2].click());
     expect(labels()).toContain("换族");
     expect(labels().filter(label => label?.includes("肉鸽"))).toEqual(["肉鸽"]);
     act(() => button("aside button", "肉鸽").click());
-    expect(document.querySelector("[role=status]")?.textContent).toBe("13 项");
+    expect(document.querySelector("[role=status]")?.textContent).toBe("19 项");
     expect(document.querySelector(".atlas-versions")?.textContent).toMatch(/Hags50.*Redfrog.*疯狂星期四/);
     input("真实比例虫心");
     expect(document.querySelector("[role=status]")?.textContent).toBe("找到 2 项");
@@ -144,9 +144,9 @@ describe("战役库界面", () => {
     const group = button(".atlas-list button", "帝国之翼");
     act(() => group.click());
     expect(document.querySelector("article h2")?.textContent).toBe("帝国之翼");
-    expect(document.querySelectorAll(".atlas-list .atlas-versions button")).toHaveLength(3);
+    expect(document.querySelectorAll(".atlas-list .atlas-versions button")).toHaveLength(4);
     expect([...document.querySelectorAll(".atlas-versions small")].map(node => node.textContent))
-      .toEqual(["子神", "Misuki", "星辰爱吸猫、坚果"]);
+      .toEqual(["子神", "Misuki", "星辰爱吸猫、坚果", "jddhsn"]);
     expect(document.querySelector("article .atlas-versions")).toBeNull();
     act(() => button(".atlas-list .atlas-versions button", "轻享版").click());
     expect(document.querySelector(".atlas-info")?.textContent).toContain("噩梦关卡");
@@ -191,7 +191,7 @@ describe("战役库界面", () => {
     key("ArrowUp");
     expect(document.activeElement).toBe(field);
     key("Escape");
-    expect(document.querySelector("[role=status]")?.textContent).toBe("269 项");
+    expect(document.querySelector("[role=status]")?.textContent).toBe("334 项");
   });
 
   it("苏联之翼的正式版、两种生命倍率及旧改版分列，点击打开各自资源", async () => {
