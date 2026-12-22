@@ -624,16 +624,22 @@ pub(crate) fn launch_game(slot: Option<String>, state: State<'_, AppState>) -> R
     Ok(())
 }
 
-/// 弹出文件选择框，返回用户选中的战役包路径。
+/// 将同目录分卷归为一个可预检的包。
+#[tauri::command(async)]
+pub(crate) fn package_groups(paths: Vec<PathBuf>) -> Vec<miyin_core::archive::volumes::Group> {
+    miyin_core::archive::volumes::groups(paths)
+}
+
 #[tauri::command(async)]
 pub(crate) fn pick_package() -> Option<String> {
     rfd::FileDialog::new()
         .set_title("选择战役包 / 补丁包")
-        // 后端统一用内置 7-Zip 读包，它认一大片格式，
-        // 所以对话框里就该把它们都列出来，而不是只给个 zip 让人以为不支持。
         .add_filter(
             "压缩包",
-            &["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "zst", "cab", "iso"],
+            &[
+                "zip", "7z", "rar", "7z.*", "zip.*", "z??", "r??", "tar", "gz", "tgz", "bz2", "xz",
+                "zst", "cab", "iso",
+            ],
         )
         .add_filter("所有文件", &["*"])
         .pick_file()

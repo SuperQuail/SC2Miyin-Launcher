@@ -1,3 +1,4 @@
+import { packageGroups, verifyGroup, VolumeInfo, type PackageGroup } from "../../../lib/volumes";
 import { createPortal } from "react-dom";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -36,6 +37,7 @@ function VariantPatches({ slot, variant, host, notify }: Props) {
   const [editing, setEditing] = useState<BoundPatch | null>(null);
   const [removing, setRemoving] = useState<BoundPatch | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [group, setGroup] = useState<PackageGroup>();
   const [locked, setLocked] = useState<{ path: string; wrong: boolean } | null>(null);
   const [busy, setBusy] = useState(true);
   const current = host?.slots.find((item) => item.slug === slot);
@@ -91,8 +93,12 @@ function VariantPatches({ slot, variant, host, notify }: Props) {
   function pick(kind: "file" | "folder", path?: string, password: string | null = null) {
     setChoosing(false);
     return guard(async () => {
-      const source = path ?? await api.pickModSource(kind);
-      if (!source) return false;
+      const input = path ?? await api.pickModSource(kind);
+      if (!input) return false;
+      const [pack] = await packageGroups([input]);
+      setGroup(pack);
+      if (pack.error) throw new Error(pack.error);
+      const source = pack.path;
       if (kind === "file" && !/\.sc2mod$/i.test(source)) {
         // 后端预检一次列包即可排除增量包并识别是否需要密码。
         const { inspection } = await api.prepareImport(source, "campaign", password);
@@ -100,9 +106,13 @@ function VariantPatches({ slot, variant, host, notify }: Props) {
           setLocked({ path: source, wrong: password !== null });
           return false;
         }
+        const broken = inspection.issues?.find(issue => issue.level === "broken");
+        if (pack.stamp && broken) throw new Error(broken.message);
       }
       setLocked(null);
+      await verifyGroup(pack);
       await importOverlay(permission, source, password, slot, variant);
+      setGroup(undefined);
     }, "补丁已导入并为当前 Mod 启用");
   }
 
@@ -121,6 +131,7 @@ function VariantPatches({ slot, variant, host, notify }: Props) {
       <p className="ve-drop-tip">
         可直接拖入一个补丁压缩包、文件夹或 .SC2Mod 文件。导入后仅对此 Mod 自动启用。
       </p>
+      <VolumeInfo group={group} busy={busy} retry={() => void pick("file", group?.path)} />
       {active && <p className="patch-panel__note">{reapplyHint}</p>}
       {composition && <PatchConflicts composition={composition} />}
       {patches.length ? (

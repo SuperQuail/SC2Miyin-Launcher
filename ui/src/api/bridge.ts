@@ -107,7 +107,7 @@ const desktop: LauncherApi = {
     invoke<string[]>("activate_variant", { slot, variantId }),
   deactivateAll: () => invoke<string[]>("deactivate_all_campaigns"),
   listVariantVersions: (slot, variantId) => invoke("list_variant_versions", { slot, variantId }),
-  previewVariantVersion: (slot, variantId, path, targetVersion) => invoke("preview_variant_version", { slot, variantId, path, targetVersion }),
+  previewVariantVersion: (slot, variantId, path, targetVersion, password) => invoke("preview_variant_version", { slot, variantId, path, targetVersion, password }),
   manageVariantVersion: (request) => invoke("manage_variant_version", { ...request }),
   deleteVariant: (slot, variantId) => invoke<string[]>("delete_variant", { slot, variantId }),
   launchGame: (slot) => invoke<void>("launch_game", { slot: slot ?? null }),
@@ -231,6 +231,7 @@ const desktop: LauncherApi = {
   windowIsMaximized: () => invoke<boolean>("window_is_maximized"),
 
   listTools: () => invoke<ToolStatus[]>("list_tools"),
+  installMiyinCursor: () => invoke<string>("install_miyin_cursor"),
   diagnoseSevenZip: () => invoke<SevenZipStatus>("diagnose_sevenzip"),
   repairSevenZip: () => invoke<SevenZipStatus>("repair_sevenzip"),
   ensureTool: (id) => invoke<ToolEnsure>("ensure_tool", { id }),

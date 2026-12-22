@@ -1,15 +1,18 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import type { SlotView } from "../../api/types";
 import { navigate, setParams, useRoute, type ViewId } from "../lib/router";
 import { Button } from "../ui";
+import type { EditorPage } from "../views/campaigns/host";
 import { guides, type GuideId, type GuideStep } from "./guideSteps";
 import "./guide.css";
 
 function initialStep(id: GuideId) {
   try {
-    // 旧的八步引导覆盖导入、战役库和快捷键。首次成功导入后的管理引导是新增内容。
-    const legacy = id !== "manage" && localStorage.getItem("miyin.guide.complete");
+    // 旧的八步引导只覆盖导入、战役库和快捷键。
+    const legacy = (id === "campaigns" || id === "catalog" || id === "hotkeys")
+      && localStorage.getItem("miyin.guide.complete");
     return legacy || localStorage.getItem(`miyin.guide.${id}.complete`) ? -1 : 0;
   } catch {
     return 0;
@@ -18,17 +21,19 @@ function initialStep(id: GuideId) {
 
 /** 进度由外壳保留，刷新战役库或临时打开弹窗不会重置步骤。 */
 export function useGuides(slots: SlotView[]) {
-  const [sample, setSample] = useState(-1);
+  const [sample, setSample] = useState<{ id: "manage" | "editor"; index: number } | null>(null);
+  const [editor, setEditor] = useState<EditorPage | null>(null);
   const [automatic, setAutomatic] = useState(() => {
-    try { return localStorage.getItem("miyin.guide.auto") === "1"; }
-    catch { return false; }
+    try { return localStorage.getItem("miyin.guide.auto") !== "0"; }
+    catch { return true; }
   });
   const initial = (enabled: boolean) => enabled ? ({
     campaigns: initialStep("campaigns"),
     manage: initialStep("manage"),
+    editor: initialStep("editor"),
     catalog: initialStep("catalog"),
     hotkeys: initialStep("hotkeys"),
-  }) : { campaigns: -1, manage: -1, catalog: -1, hotkeys: -1 };
+  }) : { campaigns: -1, manage: -1, editor: -1, catalog: -1, hotkeys: -1 };
   const [progress, setProgress] = useState(() => initial(automatic));
 
   function toggleAutomatic(enabled: boolean) {
@@ -39,8 +44,12 @@ export function useGuides(slots: SlotView[]) {
   }
 
   function move(id: GuideId, index: number) {
-    if (id === "manage" && sample >= 0) {
-      setSample(index);
+    if (sample?.id === id) {
+      setSample(index < 0 ? null : { id, index });
+      return;
+    }
+    if (id === "editor" && editor && index >= 0) {
+      editor.select(index);
       return;
     }
     if (index < 0) {
@@ -54,23 +63,27 @@ export function useGuides(slots: SlotView[]) {
   }
 
   function replay(id: GuideId) {
-    const slot = id === "manage" ? slots.find(item => item.variants.length) : undefined;
-    setSample(id === "manage" && !slot ? 0 : -1);
-    if (id !== "manage" || slot) setProgress(current => ({ ...current, [id]: 0 }));
-    if (id === "campaigns" || id === "manage") {
+    const needsMod = id === "manage" || id === "editor";
+    const slot = needsMod ? slots.find(item => item.variants.length) : undefined;
+    const variant = slot?.variants[0].id;
+    setSample(needsMod && !slot ? { id, index: 0 } : null);
+    if (!needsMod || slot) setProgress(current => ({ ...current, [id]: 0 }));
+    if (id === "campaigns" || needsMod) {
       navigate({
         view: slot?.slug === "custom" ? "custom" : "campaigns",
-        slot: slot?.slug, variant: "", guideMod: slot?.variants[0].id,
+        slot: slot?.slug,
+        variant: id === "editor" ? variant : "",
+        guideMod: id === "manage" ? variant : "",
       });
     } else {
       navigate({ view: id });
     }
   }
 
-  return { progress, move, replay, sample, automatic, toggleAutomatic };
+  return { progress, move, replay, sample, editor, setEditor, automatic, toggleAutomatic };
 }
 
-const blockers = '.sheet, dialog[open], [aria-modal="true"], .ctx, [role="listbox"], .hk-recorder';
+const blockers = '.sheet, dialog[open], [aria-modal="true"], .ctx, .ve-menu, [role="listbox"], .hk-recorder';
 
 function findTarget(step: GuideStep, selected: HTMLElement | null) {
   if (selected && !step.targets.length) return selected;
@@ -79,10 +92,10 @@ function findTarget(step: GuideStep, selected: HTMLElement | null) {
     if (!targets.length) continue;
     if (!selected) return targets[0];
     // 自制战役可能同时显示多张卡片。仅指向本卡片内的入口或选中后唯一的操作栏入口。
-    const card = selected.closest(".variant");
+    const card = selected.closest(".variant, .hub-vcard");
     const own = card?.querySelector<HTMLElement>(selector);
     if (own) return own;
-    if (targets.length === 1 && !targets[0].closest(".variant")) return targets[0];
+    if (targets.length === 1 && !targets[0].closest(".variant, .hub-vcard")) return targets[0];
   }
   return null;
 }
@@ -136,25 +149,36 @@ export function Guide({ paused, view, guides: state }: {
   const home = view === "campaigns" && (!route.slot || route.slot === "custom");
   const modId = route.slot && (route.slot === "custom" ? view === "custom" : view === "campaigns")
     ? route.guideMod : undefined;
-  const sample = home && state.sample >= 0;
-  const id = modId || sample ? "manage"
+  const sample = home ? state.sample : null;
+  const editor = state.editor;
+  const id = editor ? "editor" : modId ? "manage" : sample ? sample.id
     : view === "catalog" || view === "hotkeys" || home ? view : null;
-  const index = sample ? state.sample : id ? state.progress[id] : -1;
+  const index = editor && state.progress.editor >= 0 ? editor.index
+    : sample ? sample.index : id ? state.progress[id] : -1;
   const guide = id && guides[id];
   const step = !paused && guide ? guide.steps[index] : undefined;
-  const { anchor, blocked } = useTarget(step, paused ? undefined : modId);
+  const { anchor, blocked } = useTarget(step, paused || editor ? undefined : modId);
 
   useLayoutEffect(() => {
-    if (!sample && state.sample >= 0) state.move("manage", -1);
-    if (paused || blocked || !modId) return;
+    if (!sample && state.sample) state.move(state.sample.id, -1);
+    if (paused || !modId) return;
+    // 在导入引导中直接点击了「管理此 Mod」，返回列表时不再重复介绍入口。
+    if (editor) {
+      if (editor.variantId === modId) {
+        if (state.progress.manage >= 0) state.move("manage", -1);
+        setParams({ guideMod: "" });
+      }
+      return;
+    }
+    if (blocked) return;
     // 直接跟随导入操作时，不再回放尚未点完的导入步骤。
     if (state.progress.campaigns >= 0) state.move("campaigns", -1);
     if (state.progress.manage < 0) setParams({ guideMod: "" });
-  }, [paused, blocked, modId, sample, state]);
+  }, [paused, blocked, modId, sample, editor, state]);
 
   useLayoutEffect(() => {
     const element = card.current;
-    if (!element || !anchor) return;
+    if (!element || !anchor || editor) return;
     const position = () => {
       const rect = anchor.getBoundingClientRect();
       element.classList.toggle("tour--left", rect.left + rect.width / 2 > innerWidth / 2);
@@ -167,11 +191,11 @@ export function Guide({ paused, view, guides: state }: {
       window.removeEventListener("resize", position);
       window.removeEventListener("scroll", position, true);
     };
-  }, [anchor, step, blocked]);
+  }, [anchor, step, blocked, editor]);
 
   if (!id || !step || !guide || blocked) return null;
   const last = index === guide.steps.length - 1;
-  return (
+  const content = (
     <aside className="card tour" aria-label={guide.name + "引导"} ref={card}>
       <div aria-live="polite" aria-atomic="true">
         <small>{guide.name}　{index + 1} / {guide.steps.length}</small>
@@ -188,4 +212,6 @@ export function Guide({ paused, view, guides: state }: {
       </footer>
     </aside>
   );
+  // 管理页的按钮和列表分布在两侧，把讲解放在页签下方，避免小窗口遮挡操作。
+  return editor ? createPortal(content, editor.outlet) : content;
 }

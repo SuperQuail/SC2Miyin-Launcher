@@ -24,10 +24,98 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.actor != 'github-actions[bot]'
+    outputs:
+      phase: ${{ steps.plan.outputs.phase }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.26', cache: true }
+      - name: Install qegg
+        run: go install github.com/SuperQuail/QuailEgg/cmd/qegg@v0.12.0
+      - name: Plan
+        id: plan
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          qegg plan --json > "$RUNNER_TEMP/plan.json"
+          phase="$(jq -r .phase "$RUNNER_TEMP/plan.json")"
+          case "$phase" in
+            none|version|publish) ;;
+            *) echo "unexpected phase: $phase" >&2; exit 1 ;;
+          esac
+          echo "phase=$phase" >> "$GITHUB_OUTPUT"
+  build-windows:
+    needs: plan
+    if: needs.plan.outputs.phase == 'publish'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - name: 前端产物
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          pnpm -C ui install --frozen-lockfile
+          pnpm -C ui build
+      - name: 构建 release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo build --release -p miyin-launcher --features custom-protocol
+          cargo build --release -p miyin-cli
+      - name: 打包绿色版
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content ui/package.json -Raw | ConvertFrom-Json).version
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $tauri = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($cargo -ne $version -or $tauri -ne $version) {
+            throw "版本号不一致（ui=$version cargo=$cargo tauri=$tauri），拒绝打包"
+          }
+          $stage = "SC2Miyin-Launcher-$version-win64"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item 'target/release/miyin-launcher.exe' "$stage/SC2Miyin-Launcher.exe"
+          Copy-Item 'docs/metadata.md' "$stage/"
+          Compress-Archive -LiteralPath "$stage/SC2Miyin-Launcher.exe", "$stage/metadata.md" -DestinationPath "$stage.zip" -Force
+          $cli = "miyin-cli-$version"
+          New-Item -ItemType Directory -Path $cli -Force | Out-Null
+          Copy-Item 'target/release/miyin-cli.exe' "$cli/"
+          Compress-Archive -Path "$cli/*" -DestinationPath "$cli.zip" -Force
+          Write-Host "打包完成: $stage.zip / $cli.zip ($version)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qegg-assets-windows
+          if-no-files-found: error
+          path: |
+            SC2Miyin-Launcher-*-win64.zip
+            miyin-cli-*.zip
+  version:
+    needs:
+      - plan
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    if: github.actor != 'github-actions[bot]'
+    if: needs.plan.outputs.phase == 'version'
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -43,6 +131,35 @@ jobs:
       - run: 'sudo apt-get update && sudo apt-get install -y p7zip-full'
       - name: Release
         run: qegg release --yes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+  publish:
+    needs:
+      - plan
+      - build-windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: needs.plan.outputs.phase == 'publish'
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.26', cache: true }
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install qegg
+        run: go install github.com/SuperQuail/QuailEgg/cmd/qegg@v0.12.0
+      - run: 'sudo apt-get update && sudo apt-get install -y p7zip-full'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qegg-assets-*
+          path: .quailegg/assets/downloaded
+      - name: Release
+        run: qegg release --yes --assets-dir .quailegg/assets/downloaded
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

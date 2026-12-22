@@ -1,0 +1,305 @@
+/* ============================================================
+ * 界面样式：枢纽（默认之外的第二套页面布局）
+ *
+ * 布局参考 reference/scnexus/packages/app-renderer-v2 的 AppLayout / AppSidebar：
+ * 左侧导航栏（160px，可收起到 64px）+ 右侧页头标题（56px）+ 居中的内容区。
+ * 只影响页面骨架，控件样式（html[data-style="classic|ring"]）照常独立生效；
+ * 顶栏与侧栏的具体结构在 react/app/TopBar.tsx 里按 data-layout 切换。
+ * ============================================================ */
+
+/* 壁纸与氛围底仍由 app-backdrop / app-wallpaper 绘制，这里只摆骨架 */
+
+.app--hub {
+  /* 页头比默认顶栏高 8px；.sheet 的起点跟着这个变量走 */
+  --header-height: 56px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: var(--header-height) minmax(0, 1fr);
+  grid-template-areas:
+    "side head"
+    "side content";
+  background: transparent;
+}
+
+/* ---------- 左侧导航栏 ---------- */
+
+.hub-side {
+  position: relative;
+  z-index: 2;
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  width: 160px;
+  min-height: 0;
+  border-right: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
+  background: color-mix(in srgb, var(--surface-1) 58%, transparent);
+  box-shadow: var(--shadow-2);
+  backdrop-filter: blur(18px) saturate(1.15);
+  transition: width var(--duration) var(--ease);
+}
+
+.hub-side--collapsed {
+  width: 64px;
+}
+
+.hub-brand {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--header-height);
+  padding: 0 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
+}
+
+.hub-brand__avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: var(--shadow-1);
+}
+
+/* 立绘自带白底，与白色头像框无缝衔接（同 .brand__avatar） */
+.hub-brand__avatar img {
+  width: 118%;
+  height: 118%;
+  object-fit: cover;
+  object-position: center 42%;
+}
+
+.hub-brand__name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-nav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.hub-nav__item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--on-surface-variant);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  transition: background var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.hub-nav__item:hover {
+  background: var(--surface-3);
+  color: var(--on-surface);
+}
+
+.hub-nav__item--on,
+.hub-nav__item--on:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.hub-nav__item--dev {
+  border: 1px dashed color-mix(in srgb, var(--outline-strong) 70%, transparent);
+}
+
+.hub-nav__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-nav__badge {
+  margin-left: auto;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--on-surface-variant);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.hub-side--collapsed .hub-nav__item {
+  justify-content: center;
+  padding: 0;
+}
+
+.hub-nav__item:focus-visible,
+.hub-side__toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.hub-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hub-side__foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
+}
+
+.hub-side--collapsed .hub-side__foot {
+  justify-content: center;
+}
+
+.hub-side__version {
+  padding-left: 4px;
+  overflow: hidden;
+  color: var(--on-surface-variant);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-side__toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  color: var(--on-surface-variant);
+}
+
+.hub-side__toggle:hover {
+  background: var(--surface-3);
+  color: var(--on-surface);
+}
+
+/* ---------- 页头（同时是标题栏） ---------- */
+
+.hub-head {
+  position: relative;
+  z-index: 3;
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 6px 0 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
+  background: color-mix(in srgb, var(--surface-1) 58%, transparent);
+  box-shadow: var(--shadow-1);
+  backdrop-filter: blur(18px) saturate(1.15);
+}
+
+.hub-head__title {
+  flex: none;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.hub-head__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+/* 顶栏右侧那组在渐变上用的浅色，在页头的普通底色上要换成令牌色 */
+.hub-head .themectl {
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  color: var(--on-surface);
+}
+
+.hub-head .themectl:hover {
+  background: var(--surface-3);
+}
+
+.hub-head .tag {
+  background: var(--surface-3);
+  color: var(--on-surface-variant);
+  white-space: nowrap;
+}
+
+.hub-head .tag--app {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.hub-head .tag--demo {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.hub-head .update-badge {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.hub-head .update-badge:hover {
+  background: var(--accent-soft);
+  filter: brightness(0.97);
+}
+
+.hub-head .winctl {
+  margin-left: 2px;
+}
+
+.hub-head .winctl__btn {
+  color: var(--on-surface-variant);
+}
+
+.hub-head .winctl__btn:hover {
+  background: var(--surface-3);
+  color: var(--on-surface);
+}
+
+.hub-head .winctl__btn--close:hover {
+  background: #d13438;
+  color: #fff;
+}
+
+/* ---------- 内容区 ---------- */
+
+.app--hub .content {
+  grid-area: content;
+  min-width: 0;
+  padding: 12px 12px 36px;
+  background: transparent;
+}
+
+/* 参考枢纽的 mx-auto max-w-5xl（1024px）+ p-3 */
+.app--hub .view {
+  width: 100%;
+  max-width: 1024px;
+  margin: 0 auto;
+}

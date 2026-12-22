@@ -30,7 +30,7 @@ ui/src/
 普通模式默认显示「战役」「自制战役」「快捷键设置」「战役库」「设置」。
 「设置」顶部的「增强模式」开关即时显示或隐藏「转盘」「模组」「存档」和「开发」及存档隔离管理。
 偏好只存于本机的 `miyin.enhancedMode`。旧的开发者开关不会自动开启增强模式。
-普通模式访问转盘、模组或存档的历史地址时显示设置页。切换模式不改变隔离状态、存档服务和异常警示。
+普通模式沿用上游精简、标准或自定义标签页偏好，标准模式显示五栏。增强模式显示全部入口。普通模式访问未勾选的转盘、模组或存档地址时显示设置页。切换模式不改变隔离状态、存档服务和异常警示。
 
 设置和存档页使用主题卡片承载更新面板、筛选和分组标题，筛选控件按可用宽度换行。
 切换页签时重置内容滚动位置。控件展台保留增强模式下的 `?view=room` 和 `#room` 调试入口。
@@ -51,14 +51,15 @@ ui/src/
   中栏按作品归组，展开后版本名下只显示作者，缺少署名时省略该行。收起时保留所选版本，右栏介绍、实况和资源入口随版本切换。
   网盘名称显示在下载按钮的悬停提示中。有提取码的资源在按钮右端提供独立的复制图标。
   搜索框监听 `input`，以兼容启动器右键粘贴时直接更新输入值的方式。
-- `StartupAnnouncements` 在用户关闭版本公告时才记录已读。自动更新弹窗优先，公告结束后才允许显示引导。
-  自动分步引导默认关闭。可在设置中主动开启（`miyin.guide.auto` 为 `1`），也可单独重看任意一项。
+- `StartupAnnouncements` 只在关闭一次性致谢后记录已读。作者的话及反馈渠道归属社区版作者。致谢不包含更新列表，不改变官方更新来源。
+- 自动分步引导默认开启。可在设置中关闭（`miyin.guide.auto` 为 `0`），也可单独重看任意一项。
   `Guide.tsx` 以真实入口为目标。弹窗、菜单和按键录制期间暂停，关闭后继续。缺少相应控件时显示示意。
 - 「导入 Mod」在首次打开战役首页时介绍压缩包和文件夹导入。战役库和快捷键设置各在首次进入时单独引导。
-  「管理 Mod」等待成功导入后的回跳。地址包含 `slot` 和 `guideMod`，所选卡片的 `data-guide-mod`
+  「选择与启用 Mod」等待成功导入后的回跳。地址包含 `slot` 和 `guideMod`，所选卡片的 `data-guide-mod`
   必须等于 `guideMod` 且 `aria-pressed="true"`。后两步使用 `data-guide="activate-mod"` 和
   `data-guide="manage-mod"`。结束后只清除 `guideMod`，保留当前页面与选择。
-- 跳过或完成后写入 `miyin.guide.<id>.complete`，分别对应 `campaigns`、`manage`、`catalog` 和 `hotkeys`。
+- 首次进入「管理此 Mod」时，`editorTabs` 的五个页签与引导共用索引。未安装改版时重看示意不会消耗实际首次进入的引导。
+- 跳过或完成后写入 `miyin.guide.<id>.complete`，分别对应 `campaigns`、`manage`、`editor`、`catalog` 和 `hotkeys`。
   旧版 `miyin.guide.complete` 继续覆盖原有三页。设置顶部可分别重看，未安装 Mod 时重看管理示意不影响首次成功导入。
   本地存储不可用时，完成状态保留至当前会话结束。
 - `views/campaigns/Support.tsx` 在定时器开启时按北京时间 18:01 到次日 18:00 显示提醒。
@@ -109,9 +110,18 @@ GameCommandsPanel 按 developer 分组，默认展开玩家指令、折叠调试
 | 开关 | 作用 |
 | --- | --- |
 | `?theme=dark` | 固定深色主题 |
+| `?layout=hub` | 固定枢纽布局（左侧导航栏 + 页头标题），不写偏好 |
 | `?view=settings` | 直接进某个视图 |
 | `#slot=wol` / `#room` / `#room=dev` | 直接进某个战役 / 开发者房间的两页 |
 | `?noupdate=1` | 跳过启动时的自动更新检查 —— 不跳过的话 6 秒后会自动下载，公告与「重启安装」弹窗把内容区挡死 |
+
+## 界面样式与控件样式
+
+设置页把两件事分开：
+
+- **界面样式**（页面布局）：`默认样式`（顶栏页签）与 `枢纽样式`（左侧 160px 导航栏、56px 页头标题、居中的 1024px 内容区，布局参考 scnexus 的 AppLayout / AppSidebar）。状态在 `react/state/useLayout.ts`（`miyin.layout`，贴为 `html[data-layout]`），外壳切换在 `react/app/TopBar.tsx` 与 `AppShell.tsx`，样式在 `styles/hub-layout.css`。枢纽样式的卡片外观适配只在战役与自制战役页（`styles/hub-cards.css`）：沿用 1px 描边、10px 圆角和更紧的内边距，材质仍是半透明玻璃，壁纸照常显示。
+  - 枢纽样式下战役与自制战役换成独立版式（`views/campaigns/HubCampaignsView.tsx`、`views/custom/HubCustomView.tsx`，样式 `styles/hub-pages.css`），布局参考 scnexus 的战役 / 自制作品页：顶部「总览 / 改版」切页与刷新，战役总览是 2×2 战役卡 + 底部「开始游戏」与来源卡，改版视图复用 `SlotMenu` 并在上方加战役分类切换；自制战役是说明行 + 来源卡 + 两列卡片，地图与模组面板放在宽弹窗里。默认样式继续使用原 `CampaignsView` / `CustomView` 版式。
+- **控件样式**（原有）：`经典` / `Ring UI`，沿用 `react/state/useStyle.ts`（`html[data-style]`）。两者互不覆盖，可自由组合。
 
 ## 状态与组件规矩
 

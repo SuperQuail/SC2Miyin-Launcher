@@ -437,3 +437,96 @@ fn active_index_write_failure_preserves_installed_files_and_saved_history() {
     assert_eq!(history_id(&f, &id, "1.0"), old);
     assert_eq!(versions::list(lib, "wol", &id).unwrap().history.len(), 1);
 }
+
+#[test]
+fn split_full_version_and_overlay() {
+    let (f, id) = setup();
+    let split = |path: PathBuf| {
+        for (i, chunk) in fs::read(&path).unwrap().chunks(100).enumerate() {
+            fs::write(path.with_extension(format!("zip.{:03}", i + 1)), chunk).unwrap();
+        }
+        crate::archive::volumes::groups(vec![path.with_extension("zip.002")])
+            .remove(0)
+            .path
+    };
+    let path = split(package_for(&f, "2.0", "abc", "wol"));
+    let preview = versions::preview(&f.library, "wol", &id, &path).unwrap();
+    manage(&f, &id, Action::Import { preview }, Some(&path)).unwrap();
+    let list = versions::list(&f.library, "wol", &id).unwrap();
+    assert_eq!(list.current.version.as_deref(), Some("2.0"));
+    manage(
+        &f,
+        &id,
+        Action::Switch {
+            id: list.history[0].id.clone(),
+        },
+        None,
+    )
+    .unwrap();
+    let overlay = split(build_zip(
+        f.work.path(),
+        "patch.zip",
+        &[("Mods/Test.SC2Mod", "patch")],
+    ));
+    let p = library::patch::import_patch_for(&f.library, &overlay, None, "wol", &id, None).unwrap();
+    assert!(
+        library::compose::bindings_of(&f.library, "wol", &id)
+            .iter()
+            .any(|(b, _)| b.patch_id == p.id && b.enabled)
+    );
+}
+
+#[test]
+fn encrypted_split_full_update() {
+    let f = fixture();
+    let base = encrypted_package(&f, "secret.zip", "sample-password", "测试改版");
+    let (other, other_id) = {
+        let mut other = fixture();
+        other.installation.documents_root = None;
+        let v = import(
+            &other.library,
+            &package_for(&other, "2.0", "abc", "wol"),
+            "wol",
+            ImportMode::Rename,
+        )
+        .unwrap();
+        (other, v.id)
+    };
+    for (i, chunk) in fs::read(&base).unwrap().chunks(128).enumerate() {
+        fs::write(base.with_extension(format!("zip.{:03}", i + 1)), chunk).unwrap();
+    }
+    let path = base.with_extension("zip.001");
+    let preview = |pw| {
+        versions::preview_selected_with_password(&other.library, "wol", &other_id, &path, None, pw)
+    };
+    assert!(matches!(
+        preview(Some("bad")),
+        Err(crate::Error::PasswordRequired(_))
+    ));
+    let password = Some("sample-password");
+    let action = Action::Import {
+        preview: preview(password).unwrap(),
+    };
+    let expected = versions::list(&other.library, "wol", &other_id)
+        .unwrap()
+        .current
+        .id;
+    versions::manage_with_password(
+        &other.library,
+        &other.installation,
+        "wol",
+        &other_id,
+        &expected,
+        action,
+        (Some(&path), password),
+    )
+    .unwrap();
+    assert_eq!(
+        versions::list(&other.library, "wol", &other_id)
+            .unwrap()
+            .current
+            .version
+            .as_deref(),
+        Some("1.0")
+    );
+}

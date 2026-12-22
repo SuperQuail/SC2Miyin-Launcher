@@ -38,7 +38,7 @@ async function mount() {
   await act(async () => {
     root.render(
       createElement(SettingsView, {
-        enhanced: false, autoGuide: false, notify: noop,
+        enhanced: false, libraryLoading: false, autoGuide: false, notify: noop,
         installation: null,
         libraryRoot: "C:/lib",
         isDesktop: false,

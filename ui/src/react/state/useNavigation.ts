@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 
+import { useTabMode } from "../lib/tabMode";
 import { useEnhancedMode } from "../lib/devMode";
 import { back, navigate, useRoute, type ViewId } from "../lib/router";
 
@@ -33,6 +34,7 @@ export interface NavigationApi {
 export function useNavigation(): NavigationApi {
   const [enhanced, setEnhanced] = useEnhancedMode();
   const route = useRoute();
+  const { visible } = useTabMode();
   const [cheatsOpen, setCheatsOpen] = useState(false);
 
   /** 切页是**页面级**跳转：push，能 back 回上一页。 */
@@ -52,7 +54,7 @@ export function useNavigation(): NavigationApi {
 
   return {
     // 历史记录和深链也遵循界面模式。存档服务始终由 AppState 持有。
-    view: !enhanced && ["wheel", "mods", "saves", "room"].includes(route.view) ? "settings" : route.view,
+    view: !enhanced && (route.view === "room" || ((route.view === "wheel" || route.view === "mods" || route.view === "saves") && !visible.includes(route.view))) ? "settings" : route.view,
     setView,
     cheatsOpen,
     openCheats,

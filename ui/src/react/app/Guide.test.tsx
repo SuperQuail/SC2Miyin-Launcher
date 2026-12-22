@@ -43,18 +43,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("默认不主动显示引导，仍可按需重看", () => {
-  localStorage.removeItem("miyin.guide.auto");
+it("关闭自动引导后仍可按需重看", () => {
+  localStorage.setItem("miyin.guide.auto", "0");
   act(() => root.render(<Demo />));
   expect(query(".tour")).toBeNull();
   click(".replay");
   expect(content()).toContain("导入 Mod");
 });
 
-it("主动开启后按页引导，关闭后不再自动显示", () => {
+it("默认按页引导，关闭后不再自动显示", () => {
   localStorage.removeItem("miyin.guide.auto");
   act(() => root.render(<Demo />));
-  click(".automatic");
   expect(content()).toContain("导入 Mod");
   go("catalog");
   expect(content()).toContain("战役库");

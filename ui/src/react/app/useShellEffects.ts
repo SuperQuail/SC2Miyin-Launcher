@@ -188,7 +188,7 @@ export function useShellEffects() {
                 // 通用导入仍支持批量，已在安装页时直接追加，保留自制战役归属。
                 if (app.nav.view !== "install") app.nav.openInstall(app.nav.view === "custom" ? "custom" : "campaign");
                 app.library.setDroppedPackages(paths);
-              }, (message) => app.notify("warning", message));
+              }, (message) => app.notify("warning", message), () => receiver.current);
               started = undefined;
             }
           })

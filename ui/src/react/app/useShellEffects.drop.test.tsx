@@ -108,3 +108,18 @@ it("管理页之外仍可批量拖入，保留自制战役归属，在安装页�
   expect(mocks.nav.openInstall).toHaveBeenCalledOnce();
   expect(mocks.library.setDroppedPackages).toHaveBeenLastCalledWith(["c.zip"]);
 });
+
+it("整组乱序分卷按一个更新包接收，混入另一包则拒绝", async () => {
+  const volumes = await import("../lib/volumes");
+  const resolve = vi.spyOn(volumes, "packageGroups").mockResolvedValueOnce([
+    { path: "包.7z.001", bytes: 100, count: 2, stamp: "1", error: null },
+  ]);
+  await show("分卷测试");
+  await emit({ type: "enter" });
+  await emit({ type: "drop", paths: ["包.7z.002", "包.7z.001"] });
+  expect(receive).toHaveBeenCalledExactlyOnceWith("分卷测试", "包.7z.001");
+  await emit({ type: "drop", paths: ["包.zip", "其他.zip"] });
+  expect(receive).toHaveBeenCalledOnce();
+  expect(mocks.notify).toHaveBeenCalledOnce();
+  resolve.mockRestore();
+});

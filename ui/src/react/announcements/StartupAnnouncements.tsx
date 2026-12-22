@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { MIYIN } from "../../api/art";
 import { api } from "../../api/bridge";
@@ -13,14 +13,14 @@ import "./startup-announcements.css";
 const announcements = parseStartupAnnouncements(config);
 
 export function StartupAnnouncements({ paused, notify, children }: {
-  children?: React.ReactNode;
   paused: boolean;
   notify: Notify;
+  children?: ReactNode;
 }) {
   const [queue, setQueue] = useState(() => startupQueue(announcements, version));
   const announcement = queue[0];
+  if (!announcement) return children;
   if (paused) return null;
-  if (!announcement) return children ?? null;
   return (
     <AnnouncementDialog
       key={announcement.id}

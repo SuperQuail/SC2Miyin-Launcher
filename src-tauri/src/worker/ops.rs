@@ -171,14 +171,14 @@ pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
             } else {
                 None
             };
-            value(library::versions::manage(
+            value(library::versions::manage_with_password(
                 &context.library,
                 &context.installation,
                 &text(args, "slot")?,
                 &text(args, "variantId")?,
                 &text(args, "expected")?,
                 action,
-                path.as_deref(),
+                (path.as_deref(), optional_text(args, "password").as_deref()),
             ))
         }
         "delete_variant" => {

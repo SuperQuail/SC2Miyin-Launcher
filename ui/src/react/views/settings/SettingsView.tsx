@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { MIYIN } from "../../../api/art";
 import { api } from "../../../api/bridge";
+import { CUSTOM_CURSOR_REPO } from "../../../api/customCursor";
 import type {
   InstalledCampaign,
   Installation,
@@ -13,11 +14,14 @@ import type {
   UpdateProgress,
 } from "../../../api/types";
 import type { GuideId } from "../../app/guideSteps";
+import { useCustomCursor } from "../../lib/customCursor";
 import { useSupportTimer } from "../../lib/supportTimer";
+import { TAB_DEFS, useTabMode } from "../../lib/tabMode";
 import { usePermissionGate } from "../../state/usePermission";
 import type { SaveIsolationState } from "../../state/useSaves";
 import { useStyleMode } from "../../state/useStyle";
-import { Button, Checkbox, Sheet } from "../../ui";
+import { useLayoutMode } from "../../state/useLayout";
+import { Button, Checkbox, Choice, Sheet } from "../../ui";
 import { IncrementalPatchBackups } from "./IncrementalPatchBackups";
 import { ToolsPanel } from "./ToolsPanel";
 import { UpdatePanel } from "./UpdatePanel";
@@ -38,6 +42,7 @@ export interface SettingsViewProps {
   /** 隔离状态文件读不出来时的提示（后端 `Isolation.warning`），没有就是 null。 */
   saveIsolationWarning?: string | null;
   slots: SlotView[];
+  libraryLoading: boolean;
   busy: boolean;
   launcherVersion: string;
   update: {
@@ -82,8 +87,13 @@ export interface SettingsViewProps {
  */
 export function SettingsView(props: SettingsViewProps) {
   const { installation, saves, saveIsolation, saveBackups, busy, actions } = props;
+  const [layoutMode, setLayoutMode] = useLayoutMode();
   const [styleMode, setStyleMode] = useStyleMode();
   const [supportTimer, setSupportTimer] = useSupportTimer();
+  const [customCursor, setCustomCursor] = useCustomCursor();
+  const tabMode = useTabMode();
+  /** 「安装弥音鼠标指针」正在写文件 / 注册方案。 */
+  const [installingCursor, setInstallingCursor] = useState(false);
   /** 提权闸门：「全部停用」也是写盘动作。 */
   const permission = usePermissionGate();
   /** 开启隔离要二次确认：它会按战役整套替换 Banks。 */
@@ -116,6 +126,24 @@ export function SettingsView(props: SettingsViewProps) {
     }
   }
 
+  /** 把内置的弥音鼠标指针装到当前用户并立即启用（后端写注册表，不需要管理员权限）。 */
+  async function installMiyinCursor(): Promise<void> {
+    setInstallingCursor(true);
+    try {
+      const message = await api.installMiyinCursor();
+      props.notify("success", message);
+    } catch (error) {
+      props.notify("error", String(error));
+    } finally {
+      setInstallingCursor(false);
+    }
+  }
+
+  /** 在系统浏览器里打开指针项目的 GitHub 仓库。 */
+  function openCursorRepo(): void {
+    void api.openUrl(CUSTOM_CURSOR_REPO).catch((error) => props.notify("error", String(error)));
+  }
+
   const rows = [
     { label: "安装根目录", value: installation?.root },
     { label: "游戏启动器", value: installation?.executable },
@@ -134,7 +162,7 @@ export function SettingsView(props: SettingsViewProps) {
           <Checkbox name="enhanced" checked={props.enhanced} onChange={actions.setEnhanced}>
             增强模式
           </Checkbox>
-          <span className="version">{props.enhanced ? "已显示" : "已隐藏"}转盘、模组、存档和开发入口</span>
+          <span className="version">{props.enhanced ? "已显示全部入口，关闭后恢复标签页偏好" : "开启后显示转盘、模组、存档和开发入口"}</span>
         </div>
         <div className="panel__head">
           <Checkbox name="autoGuide" checked={props.autoGuide} onChange={actions.setAutoGuide}>
@@ -145,7 +173,8 @@ export function SettingsView(props: SettingsViewProps) {
           <h3 className="panel__title">重看引导</h3>
           <div className="panel__actions">
             <Button variant="tonal" onClick={() => actions.replayGuide("campaigns")}>导入 Mod</Button>
-            <Button variant="tonal" onClick={() => actions.replayGuide("manage")}>管理 Mod</Button>
+            <Button variant="tonal" disabled={props.libraryLoading} onClick={() => actions.replayGuide("manage")}>选择与启用 Mod</Button>
+            <Button variant="tonal" disabled={props.libraryLoading} onClick={() => actions.replayGuide("editor")}>管理此 Mod</Button>
             <Button variant="tonal" onClick={() => actions.replayGuide("catalog")}>战役库</Button>
             <Button variant="tonal" onClick={() => actions.replayGuide("hotkeys")}>快捷键设置</Button>
           </div>
@@ -155,6 +184,29 @@ export function SettingsView(props: SettingsViewProps) {
       <section className="card panel stylepick">
         <header className="panel__head">
           <h3 className="panel__title">界面样式</h3>
+        </header>
+        <div className="stylepick__options">
+          {[
+            { id: "default" as const, name: "默认样式", hint: "顶部页签导航，原有布局" },
+            { id: "hub" as const, name: "枢纽样式", hint: "左侧导航栏、页头标题与居中内容区" },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={"stylepick__item" + (layoutMode === item.id ? " stylepick__item--on" : "")}
+              aria-pressed={layoutMode === item.id}
+              onClick={() => setLayoutMode(item.id)}
+            >
+              <span className="stylepick__name">{item.name}</span>
+              <span className="stylepick__hint">{item.hint}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="card panel stylepick">
+        <header className="panel__head">
+          <h3 className="panel__title">控件样式</h3>
         </header>
         <div className="stylepick__options">
           {[
@@ -173,6 +225,73 @@ export function SettingsView(props: SettingsViewProps) {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="card panel">
+        <header className="panel__head">
+          <h3 className="panel__title">标签页模式</h3>
+        </header>
+        <Choice
+          name="tab-mode"
+          value={tabMode.mode}
+          options={[
+            { value: "simple" as const, label: "精简模式" },
+            { value: "standard" as const, label: "标准模式" },
+            { value: "custom" as const, label: "自定义模式" },
+          ]}
+          onChange={(mode) => {
+            if (props.enhanced) actions.setEnhanced(false);
+            tabMode.setMode(mode);
+          }}
+        />
+        {tabMode.mode === "custom" && (
+          <div className="tabpick" role="group" aria-label="显示的标签页">
+            {TAB_DEFS.map((tab) => {
+              const shown = tab.required || tabMode.custom.includes(tab.id);
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={
+                    "tabpick__tab" +
+                    (shown ? " tabpick__tab--on" : "") +
+                    (tab.required ? " tabpick__tab--locked" : "")
+                  }
+                  aria-pressed={shown}
+                  disabled={tab.required}
+                  onClick={() => {
+                    if (props.enhanced) actions.setEnhanced(false);
+                    tabMode.setTab(tab.id, !shown);
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="card panel">
+        <header className="panel__head">
+          <h3 className="panel__title">鼠标指针</h3>
+        </header>
+        <div className="isolation">
+          <label className="isolation__switch">
+            <input
+              type="checkbox"
+              checked={customCursor}
+              onChange={(event) => setCustomCursor(event.target.checked)}
+            />
+            <span>启动器内使用自定义鼠标指针</span>
+          </label>
+        </div>
+        <p className="about__actions">
+          <Button variant="tonal" disabled={installingCursor} onClick={() => void installMiyinCursor()}>
+            {installingCursor ? "正在安装…" : "安装弥音鼠标指针"}
+          </Button>
+          <Button onClick={openCursorRepo}>打开 GitHub 仓库</Button>
+        </p>
       </section>
 
       <section className="card panel">

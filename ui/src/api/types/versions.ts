@@ -31,4 +31,5 @@ export interface VersionRequest {
   expected: string;
   action: VersionAction;
   path?: string;
+  password?: string;
 }

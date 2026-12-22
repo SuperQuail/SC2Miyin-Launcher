@@ -7,6 +7,7 @@ import { PackageDropContext } from "../lib/packageDrop";
 import { currentRoute } from "../lib/router";
 import { showContextMenu } from "../lib/contextMenu";
 import { useAppState } from "../state/AppState";
+import { useLayoutMode } from "../state/useLayout";
 import { Toast } from "../ui";
 import { ActivationConflictDialog } from "../views/campaigns/ActivationConflictDialog";
 import { CampaignsView } from "../views/campaigns/CampaignsView";
@@ -64,6 +65,7 @@ export function AppShell() {
   const guides = useGuides(app.library.slots);
   const recordMod = useFirstMod(app.library.slots, guides.progress.manage < 0);
   const { dragging, receiver } = useShellEffects();
+  const [layout] = useLayoutMode();
   const hasPreview = PreviewView !== null;
 
   // 后端启动时自动挂载模组，没挂全的提示攒着等这里取一次（失败静默）。
@@ -94,6 +96,7 @@ export function AppShell() {
   }
 
   const campaignsHost: CampaignsHost = {
+    onEditorChange: guides.setEditor,
     installation: app.installation.installation,
     slots: app.library.slots,
     libraryRoot: app.installation.libraryRoot,
@@ -153,6 +156,7 @@ export function AppShell() {
     // 状态文件读不出来时不静默当关闭：设置页的隔离卡要把这条提示摆出来
     saveIsolationWarning: app.saves.saveIsolation.warning ?? null,
     slots: app.library.slots,
+    libraryLoading: app.loading,
     busy: app.busy,
     launcherVersion: app.installation.launcherVersion,
     update: {
@@ -202,11 +206,13 @@ export function AppShell() {
   );
 
   return (
-    <div className="app">
+    <div className={"app" + (layout === "hub" ? " app--hub" : "")}>
       <div className="app-backdrop" />
       <div className="app-wallpaper" style={{ backgroundImage: "url(" + BACKDROP + ")" }} />
 
-      <TopBar preview={hasPreview} />
+      <TopBar preview={hasPreview}
+        guideView={(view === "catalog" || view === "hotkeys") && guides.progress[view] >= 0 ? view : undefined}
+      />
 
       {/* 拖拽导入 */}
       {dragging && (

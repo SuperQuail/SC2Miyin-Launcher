@@ -156,7 +156,7 @@ export interface ImportProgressEvent {
 
 export interface LauncherApi {
   listVariantVersions(slot: string, variantId: string): Promise<VariantVersions>;
-  previewVariantVersion(slot: string, variantId: string, path: string, targetVersion?: string): Promise<VersionPreview>;
+  previewVariantVersion(slot: string, variantId: string, path: string, targetVersion?: string, password?: string): Promise<VersionPreview>;
   manageVariantVersion(request: VersionRequest): Promise<string[]>;
   detectInstallation(): Promise<Installation | null>;
   /** 拉起（或复用）管理员助手；返回是否已就绪（用户取消 UAC 时是 false）。 */
@@ -432,6 +432,8 @@ export interface LauncherApi {
 
   /** 可选工具的清单与安装状态。 */
   listTools(): Promise<ToolStatus[]>;
+  /** 把内置的弥音鼠标指针安装到当前用户并立即启用；返回结果说明。 */
+  installMiyinCursor(): Promise<string>;
   /** 最小化窗口。 */
   windowMinimize(): Promise<void>;
   /** 最大化 / 还原；返回操作后是不是最大化。 */

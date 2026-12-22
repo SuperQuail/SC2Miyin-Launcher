@@ -1,3 +1,4 @@
+import { packageGroups, verifyGroup, VolumeInfo, type PackageGroup } from "../../lib/volumes";
 import { useEffect, useRef, useState } from "react";
 
 import { formatBytes, formatDate } from "../../../api/art";
@@ -7,6 +8,7 @@ import { useModDrop } from "../../lib/packageDrop";
 import { useCommand } from "../../lib/useCommand";
 import { usePermissionGate } from "../../state/usePermission";
 import { Button, Select, Sheet } from "../../ui";
+import { PasswordSheet } from "./PasswordSheet";
 import { deactivateMod } from "./deactivateMod";
 import type { CampaignsHost } from "./host";
 import "./variant-editor.css";
@@ -26,6 +28,7 @@ interface Pending {
   message: string;
   confirm: string;
   path?: string;
+  password?: string;
 }
 
 function label(row: VersionRow) {
@@ -43,6 +46,7 @@ function VersionList({ slot, variant, host, onRemoved, initialPackagePath }: Pro
   const id = variant.id;
   const enabled = slot.enabled_variants?.includes(id) ?? slot.active === id;
   const [versions, setVersions] = useState<VariantVersions>();
+  const [group, setGroup] = useState<PackageGroup>();
   const [pending, setPending] = useState<Pending>();
   const list = useCommand(() => api.listVariantVersions(slug, id), { onDone: setVersions });
   const load = list.run;
@@ -51,18 +55,29 @@ function VersionList({ slot, variant, host, onRemoved, initialPackagePath }: Pro
     void load();
   }, [load, variant.version, variant.imported_at]);
 
-  const preview = useCommand(async (initial?: string, selected?: string) => {
-    const path = initial ?? await api.pickPackage();
-    if (!path || !versions) return;
+  const [locked, setLocked] = useState<boolean>();
+  const preview = useCommand(async (initial?: string, selected?: string, password?: string) => {
+    const input = initial ?? await api.pickPackage();
+    if (!input || !versions) return;
+    const [source] = await packageGroups([input]);
+    setGroup(source);
+    setPending(undefined);
+    if (source.error) throw new Error(source.error);
+    const path = source.path;
     if (/\.sc2mod$/i.test(path)) throw new Error("单个 .SC2Mod 文件请在「补丁管理」中导入。");
-    const info = selected ? await api.previewVariantVersion(slug, id, path, selected)
-      : await api.previewVariantVersion(slug, id, path);
+    setLocked(undefined);
+    const info = await (password ? api.previewVariantVersion(slug, id, path, selected, password) : selected ? api.previewVariantVersion(slug, id, path, selected)
+      : api.previewVariantVersion(slug, id, path)).catch(error => {
+        if (String(error) !== "VERSION_PASSWORD") throw error;
+        setLocked(!!password);
+      });
+    if (!info) return;
     const change = info.incremental
       ? `弥音增量 · 写入 ${info.writes} 项 · 删除 ${info.deletes} 项`
       : `完整包 · ${info.registration_id || "按名称匹配"}`;
     const target = info.name === variant.name ? info.name : `${variant.name}（包名：${info.name}）`;
     setPending({
-      action: { kind: "import", preview: info }, path,
+      action: { kind: "import", preview: info }, path, password,
       title: "导入更新包", confirm: "导入并切换",
       message: `${target} · ${label(versions.current)} → ${info.version}\n${change} · ${formatBytes(info.bytes)}\n当前版本将保留，可随时切回。`,
     });
@@ -90,11 +105,13 @@ function VersionList({ slot, variant, host, onRemoved, initialPackagePath }: Pro
   const apply = useCommand(async () => {
     if (!pending || !versions) return;
     const { action, path } = pending;
-    const request = { slot: slug, variantId: id, expected: versions.current.id, action, path };
+    if (path) await verifyGroup(group);
+    const request = { slot: slug, variantId: id, expected: versions.current.id, action, path, ...(pending.password ? { password: pending.password } : {}) };
     const warnings = await permission.run(() => api.manageVariantVersion(request), {
       op: "manage_variant_version", args: request,
     });
     setPending(undefined);
+    setGroup(undefined);
     await host.refresh();
     if (action.kind === "delete_last") onRemoved();
     else await load();
@@ -152,6 +169,10 @@ function VersionList({ slot, variant, host, onRemoved, initialPackagePath }: Pro
           loading={preview.loading} onClick={() => void preview.run()}>导入更新包</Button>
       </header>
       <p className="ve-drop-tip">可直接拖入完整更新包或弥音增量包。确认后保留当前版本，随时可以切回。</p>
+      {locked !== undefined && group && <PasswordSheet source={group.path.split(/[\\/]/).pop() || group.path}
+        wrong={locked} onCancel={() => setLocked(undefined)}
+        onSubmit={async password => { await inspect(group.path, undefined, password); }} />}
+      <VolumeInfo group={group} busy={busy} retry={() => void inspect(group?.path)} status={preview.error || (pending?.path ? "预检通过" : undefined)} />
       {enabled && !pending && (
         <div className="version-panel__notice">
           <span>更新或切换版本后会保持启用。操作前请退出游戏。</span>

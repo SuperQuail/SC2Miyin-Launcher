@@ -22,16 +22,21 @@ pub(crate) fn preview_variant_version(
     variant_id: String,
     path: String,
     target_version: Option<String>,
+    password: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Preview, String> {
-    versions::preview_selected(
+    versions::preview_selected_with_password(
         &state.library,
         &slot,
         &variant_id,
         Path::new(&path),
         target_version.as_deref(),
+        password.as_deref(),
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| match e {
+        miyin_core::Error::PasswordRequired(_) => "VERSION_PASSWORD".into(),
+        _ => e.to_string(),
+    })
 }
 
 /// 停用、替换或删除当前版本时关闭它的控制面板。
@@ -42,21 +47,23 @@ pub(crate) fn manage_variant_version(
     expected: String,
     action: Action,
     path: Option<String>,
+    password: Option<String>,
     app: tauri::AppHandle,
-    state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
+    use tauri::Manager;
+    let state = app.state::<AppState>();
     let installation = require_installation(&state)?;
     if !matches!(action, Action::Delete { .. }) {
         state.companion.stop(&app, &slot, &variant_id);
     }
-    versions::manage(
+    versions::manage_with_password(
         &state.library,
         &installation,
         &slot,
         &variant_id,
         &expected,
         action,
-        path.as_deref().map(Path::new),
+        (path.as_deref().map(Path::new), password.as_deref()),
     )
     .map_err(|e| e.to_string())
 }

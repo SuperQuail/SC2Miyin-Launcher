@@ -34,7 +34,8 @@ pub(crate) fn pick_mod_source(kind: String) -> Option<String> {
         .add_filter(
             "模组包",
             &[
-                "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "sc2mod",
+                "zip", "7z", "rar", "7z.*", "zip.*", "z??", "r??", "tar", "gz", "tgz", "bz2", "xz",
+                "sc2mod",
             ],
         )
         .add_filter("所有文件", &["*"])

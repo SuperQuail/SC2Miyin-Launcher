@@ -28,6 +28,7 @@ use crate::error::{Error, Result};
 
 mod parallel;
 mod staging;
+pub mod volumes;
 
 pub(crate) use parallel::extract_campaign;
 pub use staging::Staging;
@@ -121,6 +122,7 @@ pub struct RawEntry {
     pub encrypted: bool,
     /// 链接或其他非常规文件。
     pub(crate) special: bool,
+    unsafe_entry: bool,
 }
 
 /// 列出包里的条目（不解压）。
@@ -169,6 +171,7 @@ fn listing(
     password: Option<&str>,
     verify: bool,
 ) -> Result<(Vec<RawEntry>, Option<parallel::Format>)> {
+    let _guard = volumes::lock(archive)?;
     let output = run(&[
         "l".into(),
         "-slt".into(),
@@ -182,6 +185,16 @@ fn listing(
         return Err(classify(&failure_text(&stdout, &output), password));
     }
 
+    if volumes::numbered_entry(archive)
+        && !stdout
+            .lines()
+            .take_while(|line| *line != "----------")
+            .any(|line| matches!(line, "Type = 7z" | "Type = zip"))
+    {
+        return Err(Error::PackageRejected(
+            "分卷没有完整的 7z 或 ZIP 目录，请检查尾卷、下载状态及文件完整性。".into(),
+        ));
+    }
     let entries = parse_listing(&stdout);
     if verify && entries.iter().any(|entry| entry.encrypted) {
         match password {
@@ -268,6 +281,7 @@ pub fn extract_entry(
 /// `-bsp1` 让 7-Zip 把百分比写到 stdout，经 `progress::report` 报给界面。
 /// 进度只是装饰：解析不出来照常解压，出错时仍然用整段输出归因。
 pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Result<()> {
+    let _guard = volumes::lock(archive)?;
     checked_entries(archive, password)?;
     extract_files(archive, destination, password, None, report_percent)
 }
@@ -278,7 +292,7 @@ fn checked_entries(
 ) -> Result<(Vec<RawEntry>, Option<parallel::Format>)> {
     let (entries, format) = listing(archive, password, true)?;
     for entry in &entries {
-        if !is_safe_name(&entry.name) {
+        if entry.unsafe_entry || !is_safe_name(&entry.name) {
             return Err(Error::PackageRejected(format!(
                 "压缩包内存在越界路径条目，已拒绝安装：{}",
                 entry.name
@@ -528,6 +542,23 @@ fn failure_text(stdout: &str, output: &Output) -> String {
 /// 把 7-Zip 的输出归成两类：密码问题，或者包本身读不了。
 fn classify(text: &str, password: Option<&str>) -> Error {
     let lower = text.to_lowercase();
+    if let Some((_, name)) = text.lines().find_map(|s| s.split_once("Missing volume : ")) {
+        return Error::PackageRejected(format!("缺少分卷：{name}"));
+    }
+    if lower.contains("unexpected end") {
+        return Error::PackageRejected(
+            "压缩包提前结束，可能缺少尾卷、下载未完成或文件损坏，请核对原包。".into(),
+        );
+    }
+    if lower.contains("not enough space")
+        || lower.contains("disk full")
+        || text.contains("空间不足")
+    {
+        return Error::PackageRejected("剩余空间不足，请检查临时目录和战役库所在磁盘。".into());
+    }
+    if lower.contains("crc failed") && !lower.contains("encrypted") {
+        return Error::PackageRejected("压缩包校验失败，文件损坏或分卷不匹配。".into());
+    }
     let about_password =
         lower.contains("password") || lower.contains("encrypted") || text.contains("密码");
     if about_password {
@@ -538,6 +569,12 @@ fn classify(text: &str, password: Option<&str>) -> Error {
         };
     }
 
+    if lower.contains("data error")
+        || lower.contains("headers error")
+        || lower.contains("cannot open the file as")
+    {
+        return Error::PackageRejected("压缩包损坏、格式不符或分卷不完整，请核对原包。".into());
+    }
     let detail = text
         .lines()
         .map(str::trim)
@@ -576,6 +613,7 @@ fn parse_listing(text: &str) -> Vec<RawEntry> {
         let mut folder = false;
         let mut dir_attr = false;
         let mut encrypted = false;
+        let mut dependent = false;
         let mut special = false;
 
         for line in block.lines() {
@@ -599,11 +637,8 @@ fn parse_listing(text: &str) -> Vec<RawEntry> {
                     });
                 }
                 "Symbolic Link" | "Hard Link" | "Copy Link" if !value.is_empty() => special = true,
-                "Solid" | "Split Before" | "Split After" | "Alternate Stream"
-                    if value.trim() != "-" =>
-                {
-                    special = true
-                }
+                "Solid" | "Split Before" | "Split After" if value.trim() != "-" => dependent = true,
+                "Alternate Stream" if value.trim() != "-" => special = true,
                 "Encrypted" => encrypted = value.trim() == "+",
                 _ => {}
             }
@@ -622,7 +657,8 @@ fn parse_listing(text: &str) -> Vec<RawEntry> {
             name,
             size,
             encrypted,
-            special,
+            special: special || dependent,
+            unsafe_entry: special,
         });
     }
 

@@ -305,6 +305,15 @@ fn rejects_conflicts_and_private_panel_paths() {
 
 #[test]
 fn versions_reject_wrong_baseline_and_preserve_both_directions() {
+    exercise_versions(false);
+}
+
+#[test]
+fn split_zip_versions_round_trip() {
+    exercise_versions(true);
+}
+
+fn exercise_versions(split: bool) {
     use crate::library::versions::{self as history, Action};
     use crate::sc2::{DiscoverySource, Installation};
     let tmp = tempfile::tempdir().unwrap();
@@ -328,6 +337,16 @@ fn versions_reject_wrong_baseline_and_preserve_both_directions() {
         &[("replace.SC2Map", b"new"), ("manual.pdf", b"manual")],
         &["delete.txt"],
     );
+    let path = if split {
+        let data = fs::read(&path).unwrap();
+        for (i, chunk) in data.chunks(128).enumerate() {
+            fs::write(path.with_extension(format!("zip.{:03}", i + 1)), chunk).unwrap();
+        }
+        path.with_extension("zip.001")
+    } else {
+        path
+    };
+    let inspect = || history::preview(&lib, "custom", "fixture", &path);
     let preview = inspect().unwrap();
     assert!(preview.incremental);
     assert_eq!((preview.writes, preview.deletes), (2, 1));

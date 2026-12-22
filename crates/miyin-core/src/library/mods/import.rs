@@ -598,6 +598,9 @@ fn unique_version(wanted: &str, taken: &[String], action: &mut ModImportAction) 
 
 /// 是不是压缩包（按扩展名粗判）。
 fn is_archive(path: &Path) -> bool {
+    if crate::archive::volumes::numbered_entry(path) {
+        return true;
+    }
     const EXTS: &[&str] = &["zip", "rar", "7z", "tar", "gz", "bz2", "xz"];
     path.extension()
         .map(|ext| ext.to_string_lossy().to_ascii_lowercase())

@@ -36,6 +36,38 @@ fn partial(f: &Fixture) -> std::path::PathBuf {
 }
 
 #[test]
+fn split_overlay_requires_all_volumes_and_only_changes_target_members() {
+    let mut f = fixture();
+    f.installation.documents_root = None;
+    let lib = &f.library;
+    let id = base(&f);
+    activate(lib, &f.installation, "wol", Some(&id)).unwrap();
+    let target = patch::Target::new(lib, &f.installation, "wol", &id);
+    let map = f.installation.campaign_maps_root.join("A.SC2Map");
+    let first = f.work.path().join("patch.zip.001");
+    let last = f.work.path().join("patch.zip.002");
+    let bytes = fs::read(partial(&f)).unwrap();
+    let (a, b) = bytes.split_at(bytes.len() / 2);
+    fs::write(&last, b).unwrap();
+    let group = || crate::archive::volumes::groups(vec![last.clone()]).remove(0);
+    assert!(group().error.is_some());
+    assert!(lib.index().patches.is_empty());
+    assert_eq!(fs::read(map.join("MapScript.galaxy")).unwrap(), b"base");
+
+    fs::write(&first, a).unwrap();
+    let pack = group();
+    assert!(pack.error.is_none());
+    assert_eq!(pack.path, first);
+    assert_eq!(pack.count, 2);
+    let patch = target.import(&pack.path, None, None).unwrap();
+    assert!(patch.file_overlay);
+    assert_eq!(fs::read(map.join("MapScript.galaxy")).unwrap(), b"new");
+    assert_eq!(fs::read(map.join("MapInfo")).unwrap(), b"must stay");
+    target.unbind(&patch.id).unwrap();
+    assert_eq!(fs::read(map.join("MapScript.galaxy")).unwrap(), b"base");
+}
+
+#[test]
 fn loose_archive_preserves_components_on_install_refresh_and_removal() {
     let mut f = fixture();
     f.installation.documents_root = None;

@@ -1,3 +1,4 @@
+import { packageGroups } from "./volumes";
 import { createContext, useContext, useLayoutEffect, useRef, type MutableRefObject } from "react";
 
 export type ModDropTarget = {
@@ -51,6 +52,7 @@ export function routePackageDrop(
   current: DropBinding,
   generic: (paths: string[]) => void,
   warn: (message: string) => void,
+  active = () => current,
 ) {
   const nonempty = paths.filter((path) => path.trim());
   if (!nonempty.length) return;
@@ -61,6 +63,14 @@ export function routePackageDrop(
   const reason = blocked(current);
   if (reason) return warn(reason);
   if (!current) return generic(nonempty);
-  if (nonempty.length !== 1) return warn("请一次拖入一个" + (current.current.kind === "patch" ? "补丁" : "更新包") + "。");
+  if (nonempty.length !== 1) {
+    const target = current.current;
+    void packageGroups(nonempty).then(groups => {
+      if (active() !== current || current.current.kind !== target.kind || current.current.name !== target.name || blocked(current)) return warn("页面已变动，请重新拖入。");
+      if (groups.length === 1) return current.current.accept(groups[0].path);
+      return warn("请一次拖入一个" + (current.current.kind === "patch" ? "补丁" : "更新包") + "。");
+    }).catch(error => warn(String(error)));
+    return;
+  }
   current.current.accept(nonempty[0]);
 }

@@ -25,6 +25,7 @@ pub(super) struct Package {
     routes: BTreeMap<Version, (&'static str, Vec<usize>)>,
     labels: BTreeMap<Version, String>,
     _temp: TempDir,
+    _volumes: Vec<File>,
 }
 
 struct Edge {
@@ -122,10 +123,16 @@ pub(super) fn open(source: &Path) -> Result<Option<Package>> {
     if !zip_listing(source)?.is_some_and(|entries| has_marker(&entries)) {
         return Ok(None);
     }
-    // Give all subsequent 7-Zip passes a private, stable copy of the selected ZIP.
+    // Single ZIPs use a private snapshot. Keep split originals read-locked across passes.
     let temp = TempDir::new("incremental-patch")?;
-    let zip = temp.path().join("source.zip");
-    fs::copy(source, &zip)?;
+    let volumes = archive::volumes::lock(source)?;
+    let zip = if volumes.is_empty() {
+        let zip = temp.path().join("source.zip");
+        fs::copy(source, &zip)?;
+        zip
+    } else {
+        source.to_owned()
+    };
     let mut files = listing(&zip)?;
     let single = files.contains_key(PATCH_MANIFEST);
     let aggregate = files.contains_key(AGGREGATE_MANIFEST);
@@ -140,6 +147,7 @@ pub(super) fn open(source: &Path) -> Result<Option<Package>> {
                 routes: BTreeMap::from([(from, ("", vec![0]))]),
                 edges: vec![Edge { manifest, zip }],
                 _temp: temp,
+                _volumes: volumes,
             }))
         }
         (false, true) => Ok(Some(aggregate_package(temp, &zip, &mut files)?)),
@@ -148,7 +156,7 @@ pub(super) fn open(source: &Path) -> Result<Option<Package>> {
 }
 
 pub(super) fn zip_listing(source: &Path) -> Result<Option<Vec<archive::RawEntry>>> {
-    if !source.is_file() || !zip_magic(source)? {
+    if !source.is_file() || !zip_magic(source)? && !archive::volumes::split_zip(source) {
         return Ok(None);
     }
     // 读不到文件名时交回普通预检，保留损坏包和密码错误的提示。
@@ -166,7 +174,7 @@ fn is_marker(name: &str) -> bool {
 type Files = BTreeMap<String, u64>;
 
 fn listing(zip: &Path) -> Result<Files> {
-    if !zip_magic(zip)? {
+    if !zip_magic(zip)? && !archive::volumes::split_zip(zip) {
         return Err(invalid("增量补丁必须使用 ZIP 格式"));
     }
     let entries = archive::list(zip, None)?;
@@ -319,6 +327,7 @@ fn aggregate_package(temp: TempDir, zip: &Path, files: &mut Files) -> Result<Pac
         routes,
         labels,
         _temp: temp,
+        _volumes: vec![],
     })
 }
 

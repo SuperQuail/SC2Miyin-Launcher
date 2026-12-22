@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { packageGroups, verifyGroup, VolumeInfo, type PackageGroup } from "../../lib/volumes";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
@@ -74,11 +75,11 @@ export function InstallView({
   const [asking, setAsking] = useState<{ id: number; wrong: boolean } | null>(null);
 
   /** 新的一行。 */
-  function makeRow(path: string): Row {
+  function makeRow(group: PackageGroup): Row {
     rowSeq.current += 1;
     return {
       id: rowSeq.current,
-      path,
+      group, path: group.path,
       preview: null,
       incremental: null,
       error: null,
@@ -103,6 +104,7 @@ export function InstallView({
    */
   async function inspect(row: Row): Promise<ImportPreview | null> {
     try {
+      if (row.group?.error) throw new Error(row.group.error);
       const incremental = await api.inspectIncrementalPatch(row.path);
       if (incremental) {
         patch(row.id, { preview: null });
@@ -111,9 +113,12 @@ export function InstallView({
         return null;
       }
       const preview = await api.prepareImport(row.path, entry, row.password);
+      if (row.group?.stamp && !preview.inspection.needs_password && !preview.inspection.installable) {
+        throw new Error(preview.inspection.issues.find(issue => issue.level === "broken")?.message || "分卷无法读取，请检查文件是否完整。");
+      }
       patch(row.id, { preview, target: preview.inspection.kind === "patch" ? "" : preview.slot ?? "", error: null });
       if (preview.inspection.needs_password) {
-        setAsking({ id: row.id, wrong: row.password !== null });
+        setAsking(previous => previous ?? { id: row.id, wrong: row.password !== null });
       }
       return preview;
     } catch (error) {
@@ -154,7 +159,7 @@ export function InstallView({
 
     patch(row.id, { password });
     const preview = await inspect({ ...row, password });
-    if (preview && !preview.inspection.needs_password) {
+    if (!preview || !preview.inspection.needs_password) {
       setAsking(null);
     } else {
       setAsking({ id: row.id, wrong: true });
@@ -163,12 +168,15 @@ export function InstallView({
 
   /** 逐个预检；一个包无法识别不影响别的包。 */
   async function inspectAll(paths: string[]): Promise<void> {
-    const fresh = paths.map((path) => makeRow(path));
-    setRows(fresh);
-    setMode("overwrite");
     setChecking(true);
     try {
+      const fresh = (await packageGroups(paths)).map(makeRow);
+      setAsking(null);
+      setRows(fresh);
+      setMode("overwrite");
       for (const row of fresh) await inspect(row);
+    } catch (error) {
+      notify("error", errorText(error));
     } finally {
       setChecking(false);
     }
@@ -195,7 +203,9 @@ export function InstallView({
   }
 
   async function addPath(path: string): Promise<void> {
-    const row = makeRow(path);
+    const [group] = await packageGroups([path]);
+    if (group.stamp && rows.some(row => row.path === group.path)) return;
+    const row = makeRow(group);
     setRows((current) => [...current, row]);
     setChecking(true);
     try {
@@ -203,6 +213,21 @@ export function InstallView({
     } finally {
       setChecking(false);
     }
+  }
+
+  function volumes(row: Row) {
+    return <VolumeInfo group={row.group} busy={busy || checking}
+      status={row.error || row.failure ? "检测失败" : row.preview?.inspection.needs_password ? "等待密码" :
+        row.preview || row.incremental?.preview ? "预检通过" : "正在检测"}
+      retry={async () => {
+        setChecking(true);
+        try {
+          const [group] = await packageGroups([row.path]);
+          const next = { ...makeRow(group), id: row.id };
+          patch(row.id, next);
+          await inspect(next);
+        } finally { setChecking(false); }
+      }} />;
   }
 
   function remove(id: number): void {
@@ -263,6 +288,12 @@ export function InstallView({
       for (let index = 0; index < queue.length; index += 1) {
         const row = queue[index];
         const name = customName(row) ?? autoName(row);
+        try { await verifyGroup(row.group); } catch (error) {
+          const failure = errorText(error);
+          failures.push(name + "：" + failure);
+          patch(row.id, { state: "failed", failure });
+          continue;
+        }
 
         if (row.incremental) {
           const selected = row.incremental;
@@ -394,7 +425,7 @@ export function InstallView({
           <button className="install__drop" type="button" onClick={() => void add()} disabled={busy}>
             <span className="install__drop-title">点击选择压缩包，或将压缩包拖到这里</span>
             <span className="install__drop-hint">
-              支持 ZIP、7z、RAR，可一次导入多个压缩包。加密包会提示输入密码。
+              支持 ZIP、7z、RAR。分卷放在同一文件夹，任选一卷或整组拖入，可混选多个包。加密包会提示输入密码。
               确认导入前只做检查。
             </span>
           </button>
@@ -408,7 +439,7 @@ export function InstallView({
 
       {/* 只有一个包：居中属性表（用户选的「A · 对齐 HMCL」那版） */}
       {single && (
-        <SingleCard
+        <>{volumes(single)}<SingleCard
           patchOptions={patchOptions(single)}
           row={single}
           slots={slots}
@@ -422,7 +453,7 @@ export function InstallView({
           onReplace={() => remove(single.id)}
           onUnlock={() => setAsking({ id: single.id, wrong: single.password !== null })}
           onInstall={() => void install()}
-        />
+        /></>
       )}
 
       {/* 两个及以上：清单 */}
@@ -441,7 +472,7 @@ export function InstallView({
 
             <div className="install__list">
               {rows.map((row) => (
-                <BatchRow
+                <Fragment key={row.id}>{volumes(row)}<BatchRow
                   patchOptions={patchOptions(row)}
                   key={row.id}
                   row={row}
@@ -451,7 +482,7 @@ export function InstallView({
                   onName={(name) => patch(row.id, { name })}
                   onRemove={() => remove(row.id)}
                   onUnlock={() => setAsking({ id: row.id, wrong: row.password !== null })}
-                />
+                /></Fragment>
               ))}
             </div>
           </div>

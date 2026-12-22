@@ -51,6 +51,7 @@ html[data-style] .btn.startup-announcement__close,
 }
 
 .startup-announcement__body {
+  user-select: text;
   font-size: 14px;
   line-height: 1.75;
   overflow-wrap: anywhere;
@@ -61,6 +62,12 @@ html[data-style] .btn.startup-announcement__close,
   margin: 0 0 10px;
   font-size: 16px;
   font-weight: 700;
+}
+
+.startup-announcement__body p + h3 {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--outline);
 }
 
 .startup-announcement__body p,

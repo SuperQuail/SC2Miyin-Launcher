@@ -1,5 +1,7 @@
+import { editorTabs } from "../views/campaigns/editorTabs";
+
 /** 按页面独立引导。入口缺失时只显示示意，不把高亮移到无关的按钮。 */
-export type GuideId = "campaigns" | "manage" | "catalog" | "hotkeys";
+export type GuideId = "campaigns" | "manage" | "editor" | "catalog" | "hotkeys";
 
 export type GuideStep = {
   title: string;
@@ -29,7 +31,7 @@ export const guides: Record<GuideId, { name: string; steps: GuideStep[] }> = {
     ],
   },
   manage: {
-    name: "管理 Mod",
+    name: "选择与启用 Mod",
     steps: [
       {
         title: "选择 Mod",
@@ -45,11 +47,15 @@ export const guides: Record<GuideId, { name: string; steps: GuideStep[] }> = {
       },
       {
         title: "管理此 Mod",
-        text: "在「管理此 Mod」里可编辑基本信息、查看文件详情。「说明与指令」可查看作者说明、复制游戏指令。普通补丁拖入「补丁管理」，只对此 Mod 生效。更新包拖入「版本管理」，更新后可切回旧版。",
+        text: "首次打开「管理此 Mod」会逐页介绍基本信息、补丁管理、版本管理、说明与指令和文件详情。普通补丁只对当前 Mod 生效，作者说明和游戏指令也在这里查看。",
         targets: ['[data-guide="manage-mod"]'],
         example: "管理此 Mod",
       },
     ],
+  },
+  editor: {
+    name: "管理此 Mod",
+    steps: editorTabs.map(({ id, ...step }) => ({ ...step, targets: ['[data-guide="editor-' + id + '"]'] })),
   },
   catalog: {
     name: "战役库",

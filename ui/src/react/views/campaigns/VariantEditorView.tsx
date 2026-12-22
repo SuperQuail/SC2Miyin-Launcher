@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { formatBytes, formatDate, slotArt } from "../../../api/art";
 import { api } from "../../../api/bridge";
@@ -7,6 +7,7 @@ import type { MapEntry, ModEntry, SlotView, Variant } from "../../../api/types";
 import { Button } from "../../ui";
 import { ActivationPreviewDialog } from "./ActivationPreviewDialog";
 import { AuthorNotesPanel } from "./AuthorNotesPanel";
+import { editorTabs } from "./editorTabs";
 import { IncrementalPatchRollback } from "./IncrementalPatchRollback";
 import { VersionPanel } from "./VersionPanel";
 import { PatchPanel } from "./slot-menu/PatchPanel";
@@ -14,15 +15,6 @@ import { VariantEditSheet } from "./slot-menu/VariantEditSheet";
 import { variantPath, type CampaignsHost } from "./host";
 import "./slot-menu.css";
 import "./variant-editor.css";
-
-const tabs = [
-  ["info", "基本信息"],
-  ["patches", "补丁管理"],
-  ["versions", "版本管理"],
-  ["notes", "说明与指令"],
-  ["files", "文件详情"],
-] as const;
-type Tab = (typeof tabs)[number][0];
 
 interface ModProps {
   slot: SlotView;
@@ -41,9 +33,19 @@ export function VariantEditorView({
   onSwitch: (variantId: string) => void;
 }) {
   const variant = slot.variants.find((item) => item.id === variantId);
-  const [tab, setTab] = useState<Tab>("info");
+  const [index, setIndex] = useState(0);
+  const tab = editorTabs[index].id;
   const [menuOpen, setMenuOpen] = useState(false);
   const [cover, setCover] = useState<string | null>(null);
+  const outlet = useRef<HTMLDivElement>(null);
+  const { onEditorChange } = host;
+  const currentId = variant?.id;
+
+  useLayoutEffect(() => {
+    if (!onEditorChange || !currentId || !outlet.current) return;
+    onEditorChange({ variantId: currentId, outlet: outlet.current, index, select: setIndex });
+    return () => onEditorChange(null);
+  }, [onEditorChange, currentId, index]);
 
   useEffect(() => {
     setCover(null);
@@ -102,7 +104,7 @@ export function VariantEditorView({
                         title={[item.name, item.author, item.version].filter(Boolean).join(" · ")}
                         onClick={() => {
                           setMenuOpen(false);
-                          setTab("info");
+                          setIndex(0);
                           if (item.id !== variant.id) onSwitch(item.id);
                         }}
                       >
@@ -128,13 +130,14 @@ export function VariantEditorView({
           )}
         </header>
         <nav className="ve-tabs" aria-label="管理此 Mod">
-          {tabs.map(([id, label]) => (
+          {editorTabs.map(({ id, title }, i) => (
             <button key={id} className={"ve-tab" + (tab === id ? " is-on" : "")} type="button"
-              aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
-              {label}
+              data-guide={"editor-" + id} aria-current={tab === id ? "page" : undefined} onClick={() => setIndex(i)}>
+              {title}
             </button>
           ))}
         </nav>
+        <div className="ve-guide" ref={outlet} />
 
         <main className="ve-main" key={variant.id + "/" + tab}>
           {tab === "info" && <ModInfo {...props} />}

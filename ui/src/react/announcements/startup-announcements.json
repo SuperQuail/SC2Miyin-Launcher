@@ -1,46 +1,37 @@
 [
   {
-    "id": "maintenance-pause-2026-12",
-    "title": "【暂停维护公告】",
-    "titleColor": "#F06A70",
+    "id": "community-thanks-and-help",
+    "title": "致谢",
     "frequency": "once",
-    "minVersion": "1.0.1",
-    "maxVersion": "1.0.1",
-    "blocks": [
-      { "type": "paragraph", "spans": [{ "text": "回顾来看，这或许确实是一个失败的项目。大量 AI 生成的代码质量低下、美术设计粗糙，加之诸多更新缺乏充分测试便匆忙上线，使其在许多细节与兼容性上的表现都难以令人满意。" }] },
-      { "type": "paragraph", "spans": [{ "text": "出于各方面原因与现实考量，我决定自即日起，正式暂停对本启动器的更新与日常维护。" }] },
-      { "type": "paragraph", "spans": [
-        { "text": "本项目已在 " },
-        { "text": "GitHub", "href": "https://github.com/SuperQuail/SC2Miyin-Launcher" },
-        { "text": " 上基于 MIT 协议完全开源。如有需要，可自由 Fork、修改并发布改版，后续所有代码成果均归改版作者所有。" }
-      ] },
-      { "type": "paragraph", "spans": [{ "text": "不过，总会有更出色的软件诞生，也一定会涌现出更加专业、负责任的开发者，未来会越来越好。" }] },
-      { "type": "paragraph", "spans": [{ "text": "人生有梦，各自精彩，诸位有缘再见。" }] },
-      { "type": "paragraph", "align": "end", "spans": [{ "text": "—— 唐天" }] }
-    ]
-  },
-  {
-    "id": "campaign-library-and-saves",
-    "title": "弥音启动器新功能",
-    "frequency": "once",
-    "minVersion": "1.0.1",
     "blocks": [
       {
-        "type": "heading",
-        "spans": [{ "text": "更新说明" }]
-      },
-      {
-        "type": "list",
-        "items": [
-          [{ "text": "性能优化　", "bold": true }, { "text": "减少解压和安装时的重复读写，加快战役包的导入和启用。" }],
-          [{ "text": "战役库重构　", "bold": true }, { "text": "按战役、系列或作者浏览 269 个条目。展开同名作品可比较版本，右侧可查看玩法、资源链接和 SC2绝迹 的实况。" }],
-          [{ "text": "全库搜索　", "bold": true }, { "text": "在战役库按 Ctrl + F，输入名称、作者、版本或玩法，例如「真实比例虫心」或「Kit」。" }],
-          [{ "text": "存档隔离　", "bold": true }, { "text": "开启后，切换存档组时，Banks 与可加载存档随组完整切换，所有 .SC2Save 都按组保存。" }, { "text": "启用前请备份。", "bold": true }]
-        ]
+        "type": "paragraph",
+        "spans": [{ "text": "感谢弥音启动器的原作者" }, { "text": "唐天", "bold": true }, { "text": "，让我们能更方便地安装和切换战役。" }]
       },
       {
         "type": "paragraph",
-        "spans": [{ "text": "感谢原作者" }, { "text": "唐天", "bold": true }, { "text": "开发弥音启动器，也感谢每一位战役制作者和玩家。" }]
+        "spans": [{ "text": "感谢 " }, { "text": "SC2绝迹", "bold": true }, { "text": "，通过一部部实况视频，让更多人发现这些战役。" }]
+      },
+      {
+        "type": "paragraph",
+        "spans": [{ "text": "感谢" }, { "text": "每一位制作 Mod 的作者", "bold": true }, { "text": "，让我们一次次回到《星际争霸 II》，总有新的故事和玩法可以体验。" }]
+      },
+      {
+        "type": "heading",
+        "spans": [{ "text": "社区版作者的话" }]
+      },
+      {
+        "type": "paragraph",
+        "spans": [{ "text": "每次更新上线前，我都会在本地做大量测试。如果弥音报错，按我的经验，问题很可能与电脑的运行环境有关。建议先按下面的步骤排查。" }]
+      },
+      {
+        "type": "list",
+        "ordered": true,
+        "items": [
+          [{ "text": "保存好正在处理的文件，" }, { "text": "先关机，再重新开机", "bold": true }, { "text": "，看看问题是否解决。" }],
+          [{ "text": "如果仍然报错，可以下载 " }, { "text": "WorkBuddy、DeepSeek Harness", "bold": true }, { "text": " 等本地 AI 工具，利用可用的免费额度，尝试根据报错信息自行排查。" }],
+          [{ "text": "如果怀疑是弥音本身的问题，请通过社区版作者的 " }, { "text": "QQ 1767154893", "bold": true }, { "text": " 联系我，此为社区版反馈渠道。如果你有改进建议，也欢迎给我发邮件。" }]
+        ]
       }
     ]
   }

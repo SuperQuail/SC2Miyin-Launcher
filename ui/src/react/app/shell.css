@@ -92,16 +92,28 @@
   display: flex;
   gap: 4px;
   margin-left: 4px;
-  /* 宽度不够时**先让它缩**（缩到一定程度会横向滚，滚动条藏起来）——
-     绝不能让右边那组把窗口按钮顶出窗口：系统边框已经关掉，按钮没了就没法关窗。 */
-  flex: 0 1 auto;
+  /* 只占剩余空间：绝不让右侧那组（更新提示 / 版本 / 窗口按钮）被挤出去。
+     flex-basis 为 0 也避免它按内容宽度撑开后再与右侧重叠。 */
+  flex: 1 1 0;
   min-width: 0;
   overflow-x: auto;
-  scrollbar-width: none;
+  overflow-y: hidden;
+  /* 出界时才出现横向滚动条（不溢出时原生自动隐藏） */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.4) transparent;
 }
 
 .tabs::-webkit-scrollbar {
-  display: none;
+  height: 4px;
+}
+
+.tabs::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+}
+
+.tabs::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .tab {

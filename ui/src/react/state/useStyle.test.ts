@@ -7,7 +7,7 @@ beforeEach(() => {
   document.documentElement.dataset.style = "";
 });
 
-describe("界面样式", () => {
+describe("控件样式", () => {
   it("?style=ring 只强制当次，不写偏好", () => {
     applyInitialStyle("?style=ring");
     expect(document.documentElement.dataset.style).toBe("ring");

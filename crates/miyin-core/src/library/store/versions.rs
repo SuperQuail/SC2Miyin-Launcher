@@ -221,6 +221,17 @@ pub fn preview_selected(
     path: &Path,
     target_version: Option<&str>,
 ) -> Result<Preview> {
+    preview_selected_with_password(library, slot, variant_id, path, target_version, None)
+}
+
+pub fn preview_selected_with_password(
+    library: &Library,
+    slot: &str,
+    variant_id: &str,
+    path: &Path,
+    target_version: Option<&str>,
+    password: Option<&str>,
+) -> Result<Preview> {
     let _guard = patch::edit()?;
     let mut index = library.read_index()?;
     let old = patch::find(&mut index, slot, variant_id)?.clone();
@@ -228,7 +239,13 @@ pub fn preview_selected(
     let result = match patch::version_update(path, &old, &root, target_version, None)? {
         Some(p) => delta_preview(&index, slot, &old, &p)?,
         None if target_version.is_some() => return Err(invalid("更新包类型已变化，请重新预览。")),
-        None => full_preview(&index, slot, &old, &package::inspect(path)?)?,
+        None => {
+            let info = package::inspect_with_password(path, password)?;
+            if info.needs_password {
+                return Err(Error::PasswordRequired("请输入更新包密码".into()));
+            }
+            full_preview(&index, slot, &old, &info)?
+        }
     };
     check_new(library, slot, &old, &result)?;
     Ok(result)
@@ -244,6 +261,27 @@ pub fn manage(
     action: Action,
     path: Option<&Path>,
 ) -> Result<Vec<String>> {
+    manage_with_password(
+        library,
+        installation,
+        slot,
+        variant_id,
+        expected,
+        action,
+        (path, None),
+    )
+}
+
+pub fn manage_with_password(
+    library: &Library,
+    installation: &Installation,
+    slot: &str,
+    variant_id: &str,
+    expected: &str,
+    action: Action,
+    source: (Option<&Path>, Option<&str>),
+) -> Result<Vec<String>> {
+    let (path, password) = source;
     let _guard = patch::edit()?;
     let mut index = library.read_index()?;
     let old = patch::find(&mut index, slot, variant_id)?.clone();
@@ -281,7 +319,7 @@ pub fn manage(
             let path = path.ok_or_else(|| invalid("请选择更新包。"))?;
             check_new(library, slot, &old, &preview)?;
             if !preview.incremental {
-                let inspection = package::inspect(path)?;
+                let inspection = package::inspect_with_password(path, password)?;
                 if full_preview(&index, slot, &old, &inspection)? != preview {
                     return Err(changed());
                 }
@@ -290,7 +328,7 @@ pub fn manage(
                     path,
                     slot,
                     ImportMode::Overwrite,
-                    (None, None),
+                    (password, None),
                     Some(Update {
                         installation,
                         decision: &mut AbortOnBusy,

@@ -228,39 +228,29 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 
 **要求**：一个提交只做一件事；**禁止**把格式化改动与功能改动混在同一提交里；主题行不超过 72 字符。
 
-### 7.3 发布
+### 7.3 发布（QuailEgg 自动化）
 
-版本号遵循 SemVer；预发行用 **紧凑写法** `0.1.0a2`（内部是 `0.1.0-alpha.2`，见 §15.1）。
+版本与发布由 QuailEgg（`.quailegg.toml`）管理，预发行通道为 `alpha`。
+版本号（`Cargo.toml` / `ui/package.json` / `src-tauri/tauri.conf.json`）与
+`Cargo.lock` 由工具统一改写，不手工编辑。
 
-发版流程：
+1. 功能 / 修复 PR 里附一条变更记录（用 `qegg commit` 生成，或手写 `.changes/*.md`），
+   并在 PR 中写清用户可见的变化。
+2. PR 合入 `main` 后，`QuailEgg Release` 工作流自动按阶段执行：
 
-1. 改版本号，**三处必须一致**：
-   `Cargo.toml` 的 `[workspace.package] version`、`ui/package.json`、
-   `src-tauri/tauri.conf.json`。
-2. 写发行说明 `docs/release-notes/v<版本>.md` —— CI 会把它作为 Release 正文，
-   **文件名必须与 tag 完全对应**（`v0.1.0a2` 对 `v0.1.0a2.md`）。
-3. 更新 `CHANGELOG.md`。
-4. 发版准备开一个短分支 → `main` 的 PR（`main` 受保护，推不上去）：
+   | 阶段 | 触发 | 动作 |
+   | --- | --- | --- |
+   | `version` | 功能 PR 合入 `main` | 升版本、更新 `release` 分支并创建 / 刷新发布 PR「chore(release): bump versions」；不打包 |
+   | `publish` | 发布 PR 合入 `main` | `build-windows` job 在 `windows-latest` 构建前端与 release exe，打出 `SC2Miyin-Launcher-<version>-win64.zip` 与 `miyin-cli-<version>.zip`；`publish` job 打 tag `v<version>`、创建 GitHub Release（版本号带字母自动标预发行）并上传 zip 与 `checksums.txt` |
 
-   ```bash
-   gh pr create --base main --head chore/release-0.1.0a4 --title "chore(release): 版本升到 0.1.0a4"
-   ```
-
-5. 合并后**从 `main` 打 tag** 并推送，`.github/workflows/release.yml` 会自动构建
-   Windows 绿色版并附到 Release。版本号里带字母的（`0.1.0a2` / `0.1.0-alpha.2`）
-   会**自动标成预发行**：
-
-   ```bash
-   git fetch origin
-   git tag -a v0.1.0a4 origin/main -m "0.1.0a4"
-   git push origin v0.1.0a4
-   ```
-
-不再有 `dev` / `release` 推进 PR；squash 也不会再制造两条长期分支的分叉。
-
-⚠️ **改完版本号务必确认文件仍是 UTF-8**：PowerShell 的 `Set-Content` 默认按 ANSI 写盘，
-会把中文写成非法字节 —— `cargo` 会直接报 `path was not valid utf-8`。
-用编辑器以 UTF-8 保存，或用 Python 脚本改（踩过一次）。
+3. 发布 PR 合入后就结束了 —— **不再需要手动打 tag 或手动触发工作流**。旧的
+   `.github/workflows/release.yml` 已移除；`docs/release-notes/` 只保留历史存档，
+   自动化发布不再读取它。
+4. 发布 PR 由 `github-actions[bot]` 创建，GitHub 默认把该 PR 上的 CI 置为
+   「等待批准」（`action_required`）；需要复核时在 PR 页面批准工作流运行，
+   或按仓库既定流程合并。
+5. 构建 job 定义在 `.quailegg.toml` 的 `[[release.build]]`；改它之后要重跑
+   `qegg init --force --no-input --no-add-packages` 刷新生成的工作流。
 
 ### 7.4 仓库卫生
 
@@ -721,7 +711,7 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
     **只放启动器的单独 exe**：`dist/SC2Miyin-Launcher.exe`（由 `target/release/miyin-launcher.exe` 改名/复制而来）。
     **不放 zip、CLI、预览图、临时包或其它文件。** exe 名不能带空格 —— wry 把 exe 名传给
     WebView2，带空格会让 msedgewebview2 启动即崩。CI 发布物（两个 zip）由
-    `.github/workflows/release.yml` 生成，与本地 `dist/` 不是一回事。
+    `QuailEgg Release` 工作流的 `build-windows` job 生成（见 §7.3），与本地 `dist/` 不是一回事。
     它**不会自动更新** —— 要测最新版时重新构建后复制 exe 进来。
 
 #### 14.9.1 绿色版首次在没有 WebView2 的机器上启动

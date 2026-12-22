@@ -698,3 +698,25 @@ it("安装失败、仅覆盖已有包都不会触发首次管理引导", async (
   expect(importPackageWith).toHaveBeenCalledTimes(2);
   expect(newMod).not.toHaveBeenCalled();
 });
+it("分卷缺失只显示一行，补齐后重新预检并只导入一次", async () => {
+  const invoke = vi.fn();
+  vi.stubGlobal("__TAURI_INTERNALS__", { invoke });
+  const group = { path: "包.7z.001", bytes: 4096, count: 3, stamp: "ready", error: null };
+  invoke.mockResolvedValueOnce([
+    { ...group, count: 2, error: "缺少分卷：包.7z.002" },
+  ]).mockResolvedValue([group]);
+  prepareImport.mockImplementation(async path => preview(path, "hots", "分卷战役"));
+  importPackageWith.mockResolvedValue({ variant, warnings: [] });
+  await mount(["包.7z.003", group.path]);
+  expect(document.body.textContent).toContain("缺少分卷：包.7z.002");
+  expect(prepareImport).not.toHaveBeenCalled();
+  const retry = [...document.querySelectorAll("button")].find(b => b.textContent === "重新检测")!;
+  await act(async () => retry.click());
+  await flush();
+  expect(document.body.textContent).toContain("已找到 3 卷");
+  expect(prepareImport).toHaveBeenCalledOnce();
+  await clickPrimary();
+  expect(importPackageWith).toHaveBeenCalledOnce();
+  expect(invoke).toHaveBeenCalledTimes(3);
+  vi.unstubAllGlobals();
+});

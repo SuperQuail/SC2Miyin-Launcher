@@ -3,6 +3,10 @@
 > 前端 `ui/src/api/` ↔ 桌面壳 `src-tauri/src/commands/`。
 > 本文只写**约定**；命令清单以代码为准，一致性由 `scripts/check-ipc.py` 检查。
 
+### 分卷预检
+
+`package_groups({ paths })` 返回按卷组去重的 `path`、`count`、`bytes`、`stamp` 和 `error`。任选其中一卷会解析到入口卷。缺卷、空卷和不可用路径在导入前提示。补齐后重新检测，预检后卷组变化时重新确认。该接口不写入游戏目录。
+
 ## 1 形状
 
 ```text

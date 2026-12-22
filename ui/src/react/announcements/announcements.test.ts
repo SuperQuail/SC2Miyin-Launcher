@@ -24,39 +24,43 @@ function matches(minVersion: string | undefined, maxVersion: string | undefined,
 }
 
 describe("startup announcement eligibility", () => {
-  it("shows the shipped maintenance notice once and only in 1.0.1", async () => {
-    const config = parseStartupAnnouncements(shippedAnnouncements);
-    const id = "maintenance-pause-2026-12";
-    expect(shippedAnnouncements.find((notice) => notice.id === id)).toMatchObject({
-      minVersion: "1.0.1",
-      maxVersion: "1.0.1",
-      frequency: "once",
-    });
-    const { startupQueue, recordShown } = await import("./startupQueue");
-    for (const version of ["1.0.0", "1.0.1a4", "1.0.1-rc.1", "1.0.2"]) {
-      expect(startupQueue(config, version).some((notice) => notice.id === id)).toBe(false);
-    }
-    const notice = startupQueue(config, "1.0.1").find((entry) => entry.id === id);
-    expect(notice).toBeDefined();
-    recordShown(notice!);
+  it("只展示一次致谢与作者的话，旧公告的已读记录不影响本次显示", async () => {
+    const { recordShown, startupQueue } = await import("./startupQueue");
+    const shipped = parseStartupAnnouncements(shippedAnnouncements);
+    expect(shipped).toHaveLength(1);
+    expect(shipped[0]).toMatchObject({ title: "致谢", frequency: "once" });
+    expect(startupQueue(shipped, "1.0.2-alpha.4")).toEqual(shipped);
+    recordShown({ ...shipped[0], id: "previous-thanks" });
+    expect(startupQueue(shipped, "v1.0.2-alpha.4")).toEqual(shipped);
+    recordShown(shipped[0]);
     sessionStorage.clear();
     vi.resetModules();
-    const fresh = await import("./startupQueue");
-    expect(fresh.startupQueue(config, "1.0.1").some((entry) => entry.id === id)).toBe(false);
+    expect((await import("./startupQueue")).startupQueue(shipped, "1.0.2-alpha.4")).toEqual([]);
   });
-  it("首次打开时介绍本版功能并致谢原作者", async () => {
-    const { startupQueue } = await import("./startupQueue");
-    const shipped = parseStartupAnnouncements(shippedAnnouncements);
-    const release = startupQueue(shipped, "2.0.0");
-    expect(release).toHaveLength(1);
-    expect(release[0]).toMatchObject({ title: "弥音启动器新功能", frequency: "once" });
-    for (const text of ["更新说明", "性能", "战役库", "搜索", "存档隔离", "完整切换", "按组保存",
-      "备份", "原作者", "唐天"]) {
-      expect(JSON.stringify(release[0].blocks)).toContain(text);
+
+  it("致谢后只附三步排查和可复制的 QQ，不显示更新列表或未确认的邮箱", () => {
+    const [{ blocks }] = parseStartupAnnouncements(shippedAnnouncements);
+    expect(blocks.map(({ type }) => type)).toEqual(["paragraph", "paragraph", "paragraph", "heading", "paragraph", "list"]);
+    const list = blocks[5];
+    if (list.type !== "list") throw new Error("缺少排查步骤");
+    expect(list.ordered).toBe(true);
+    expect(list.items).toHaveLength(3);
+    const text = JSON.stringify(blocks);
+    for (const term of ["唐天", "SC2绝迹", "每一位制作 Mod 的作者", "作者的话", "QQ 1767154893", "欢迎给我发邮件"]) {
+      expect(text).toContain(term);
     }
-    expect(startupQueue(shipped, "1.0.1").map(n => n.id)).toEqual(["maintenance-pause-2026-12", release[0].id]);
-    expect(startupQueue(shipped, "1.0.0")).toEqual([]);
-    expect(eligibleAnnouncements(shipped, "v2.0.0", new Set([release[0].id]), new Set())).toEqual([]);
+    expect(text).not.toMatch(/@|mailto:|更新公告|更新内容/);
+  });
+
+  it("保留后续按版本投放公告的能力，同一 ID 只显示一次", async () => {
+    const { recordShown, startupQueue } = await import("./startupQueue");
+    const notes = parseStartupAnnouncements([{ ...item, minVersion: "2.0.2", maxVersion: "2.0.2" }]);
+    expect(startupQueue(notes, "2.0.1")).toEqual([]);
+    expect(startupQueue(notes, "v2.0.2")).toEqual(notes);
+    recordShown(notes[0]);
+    sessionStorage.clear();
+    vi.resetModules();
+    expect((await import("./startupQueue")).startupQueue(notes, "2.0.2")).toEqual([]);
   });
 
   it("matches inclusive ranges using launcher and SemVer prerelease ordering", () => {
