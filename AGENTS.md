@@ -395,7 +395,7 @@ PR 模板在 `.github/PULL_REQUEST_TEMPLATE.md`，请把**真跑过的**验证�
 | 主菜单范围 | 只列**四大战役**（自由之翼 / 虫群之心 / 虚空之遗 / 诺娃），进化与序章归并到父战役 |
 | 游戏运行时 | 不做进程探测预判；启用 / 停用 / 铺模组照做，文件被占用时由用户决定（§14.11） |
 | 反向导入 | `campaign::collect` 扫 `Maps/CustomCampaigns/*`，设置页列出还没进库的一键收编，**不删原目录** |
-| CI | `.github/workflows/ci.yml`：核心测试三平台、前端构建、桌面端整工作区 Windows + macOS（mac 额外验证 `tauri build` 可出 `.app`） |
+| CI | `.github/workflows/ci.yml`：核心测试 Linux + Windows、前端构建、桌面端整工作区 Windows + macOS（macOS 由桌面端 job 覆盖核心测试并验证 `tauri build` 可出 `.app`） |
 
 ---
 
