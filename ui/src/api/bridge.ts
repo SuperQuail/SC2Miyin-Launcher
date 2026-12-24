@@ -10,6 +10,8 @@ import { listen } from "@tauri-apps/api/event";
 
 import { delay, demo, demoActivationConflicts } from "./demo";
 import type {
+  AuthorNote,
+  GameCommands,
   BoundPatch,
   CompanionLaunch,
   CompanionRunning,
@@ -105,6 +107,9 @@ const desktop: LauncherApi = {
   activateVariant: (slot, variantId) =>
     invoke<string[]>("activate_variant", { slot, variantId }),
   deactivateAll: () => invoke<string[]>("deactivate_all_campaigns"),
+  listVariantVersions: (slot, variantId) => invoke("list_variant_versions", { slot, variantId }),
+  previewVariantVersion: (slot, variantId, path, targetVersion, password) => invoke("preview_variant_version", { slot, variantId, path, targetVersion, password }),
+  manageVariantVersion: (request) => invoke("manage_variant_version", { ...request }),
   deleteVariant: (slot, variantId) => invoke<string[]>("delete_variant", { slot, variantId }),
   launchGame: (slot) => invoke<void>("launch_game", { slot: slot ?? null }),
   revealPath: (path) => invoke<void>("reveal_path", { path }),
@@ -138,8 +143,8 @@ const desktop: LauncherApi = {
     invoke<BoundPatch[]>("list_bindings", { slot, variant }),
   listAvailablePatches: (slot, variant) =>
     invoke<BoundPatch[]>("list_available_patches", { slot, variant }),
-  importPatch: (path, password) =>
-    invoke<Patch>("import_patch", { path, password: password ?? null }),
+  importPatch: (path, password, slot, variant, name) =>
+    invoke<Patch>("import_patch", { path, password, slot, variant, name: name ?? null }),
   inspectIncrementalPatch: (path) => invoke("inspect_incremental_patch", { path }),
   previewIncrementalPatch: (path, slot, variantId, targetVersion) =>
     invoke("preview_incremental_patch", { path, slot, variantId, targetVersion }),
@@ -213,6 +218,10 @@ const desktop: LauncherApi = {
       path,
       password: password ?? null,
     }),
+  variantAuthorNotes: (slot, variantId) =>
+    invoke<AuthorNote[]>("variant_author_notes", { slot, variantId }),
+  variantGameCommands: (slot, variantId, refresh) =>
+    invoke<GameCommands>("variant_game_commands", { slot, variantId, refresh }),
   variantDoc: (slot, variantId) => invoke<DocInfo | null>("variant_doc", { slot, variantId }),
   listLibraryMods: () => invoke<LibraryMod[]>("list_library_mods"),
   listGameMods: () => invoke<GameModEntry[]>("list_game_mods"),
@@ -233,8 +242,8 @@ const desktop: LauncherApi = {
   uninstallTool: (id) => invoke<void>("uninstall_tool", { id }),
   openToolRepo: (id) => invoke<void>("open_tool_repo", { id }),
   pickModSource: (kind) => invoke<string | null>("pick_mod_source", { kind }),
-  previewMod: (path) => invoke<ModPreview>("preview_mod", { path }),
-  importMod: (path, mode) => invoke<ModImport>("import_mod", { path, mode: mode ?? null }),
+  previewMod: (path, password) => invoke<ModPreview>("preview_mod", { path, password }),
+  importMod: (path, mode, password) => invoke<ModImport>("import_mod", { path, mode: mode ?? null, password }),
   updateMod: (id, changes) => invoke<StandaloneMod>("update_mod", { id, changes }),
   editMod: (recordId, identity, changes) =>
     invoke<StandaloneMod>("edit_mod", { recordId, identity, changes }),
@@ -248,12 +257,14 @@ const desktop: LauncherApi = {
 
   listHotkeyProfiles: () => invoke<HotkeyProfileInfo[]>("list_hotkey_profiles"),
   readHotkeyProfile: (path) => invoke<HotkeyEntry[]>("read_hotkey_profile", { path }),
-  updateHotkeyProfile: (path, changes) =>
-    invoke<HotkeyEntry[]>("update_hotkey_profile", { path, changes }),
+  updateHotkeyProfile: (path, changes, expected) =>
+    invoke<HotkeyEntry[]>("update_hotkey_profile", { path, changes, expected }),
+  restoreHotkeyProfile: (path, expected) =>
+    invoke<HotkeyEntry[]>("restore_hotkey_profile", { path, expected }),
   listCampaignHotkeys: (slot, variantId) =>
     invoke<CampaignHotkeyEntry[]>("list_campaign_hotkeys", { slot, variantId }),
-  listCampaignUnits: (slot, variantId) =>
-    invoke<CampaignUnit[]>("list_campaign_units", { slot, variantId }),
+  listCampaignUnits: (slot, variantId, mode) =>
+    invoke<CampaignUnit[]>("list_campaign_units", { slot, variantId, mode }),
   updateCampaignHotkeys: (slot, variantId, changes) =>
     invoke<CampaignHotkeyEntry[]>("update_campaign_hotkeys", { slot, variantId, changes }),
 

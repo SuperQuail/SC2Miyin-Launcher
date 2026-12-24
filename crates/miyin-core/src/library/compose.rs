@@ -16,6 +16,9 @@
 //! - **可恢复**：合成不改动任何原始层，铺盘的文件全部记账，撤下即还原
 //! - **开关快**：勾掉一个补丁 = 重算一次清单
 
+mod overlay;
+use crate::error::{Error, Result};
+pub(crate) use overlay::Tree;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -62,6 +65,8 @@ pub struct ComposedFile {
     pub expanded: bool,
     /// 来自哪一层。
     pub layer: Layer,
+    #[serde(skip)]
+    pub(crate) tree: Option<Tree>,
 }
 
 /// 一份合成清单。
@@ -74,11 +79,30 @@ pub struct Composition {
 }
 
 impl Composition {
+    /// 预览仅展开逐文件补丁实际命中的文件，安装清单仍以整个组件为单位。
+    pub fn into_preview(mut self) -> Self {
+        let mut winners = Vec::new();
+        for root in &mut self.files {
+            if let Some(tree) = root.tree.take() {
+                self.overridden
+                    .extend(tree.overridden.iter().map(|m| m.preview(&root.target)));
+                winners.extend(
+                    tree.entries
+                        .values()
+                        .filter(|m| !m.dir && matches!(m.layer, Layer::Patch { .. }))
+                        .map(|m| m.preview(&root.target)),
+                );
+            }
+        }
+        self.files.extend(winners);
+        self
+    }
+
     /// 有多少项是被补丁改写过的。
     pub fn patched_count(&self) -> usize {
         self.files
             .iter()
-            .filter(|file| matches!(file.layer, Layer::Patch { .. }))
+            .filter(|file| file.tree.is_some() || matches!(file.layer, Layer::Patch { .. }))
             .count()
     }
 
@@ -86,10 +110,16 @@ impl Composition {
     pub fn patch_layers(&self) -> Vec<Layer> {
         let mut layers: Vec<Layer> = Vec::new();
         for file in &self.files {
-            if let layer @ Layer::Patch { .. } = &file.layer
-                && !layers.contains(layer)
-            {
-                layers.push(layer.clone());
+            let members = file
+                .tree
+                .iter()
+                .flat_map(|t| t.entries.values())
+                .filter(|m| !m.dir)
+                .map(|m| &m.layer);
+            for layer in std::iter::once(&file.layer).chain(members) {
+                if matches!(layer, Layer::Patch { .. }) && !layers.contains(layer) {
+                    layers.push(layer.clone());
+                }
             }
         }
         layers
@@ -253,9 +283,11 @@ fn stack_layer<'a>(
             source,
             expanded: payload.expanded,
             layer: layer.clone(),
+            tree: None,
         };
 
-        if let Some(previous) = placed.insert(target, item) {
+        // SC2 的 Windows 落点不区分大小写，保留胜出层的原始拼写用于展示和铺盘。
+        if let Some(previous) = placed.insert(target.to_lowercase(), item) {
             overridden.push(previous);
         }
     }
@@ -269,18 +301,18 @@ pub fn compose(
     slot_slug: &str,
     variant: &Variant,
     sub: Option<&str>,
-) -> Composition {
+) -> Result<Composition> {
     compose_with_index(library, &library.index(), slot_slug, variant, sub)
 }
 
 /// 同一次操作中，版本、挂载选择和补丁绑定取自同一份索引。
-pub(super) fn compose_with_index(
+pub fn compose_with_index(
     library: &Library,
     index: &LibraryIndex,
     slot_slug: &str,
     variant: &Variant,
     sub: Option<&str>,
-) -> Composition {
+) -> Result<Composition> {
     let mut placed: BTreeMap<String, ComposedFile> = BTreeMap::new();
     let mut overridden: Vec<ComposedFile> = Vec::new();
 
@@ -336,26 +368,47 @@ pub(super) fn compose_with_index(
             priority: binding.priority,
         };
         let patch_dir = library.patch_dir(&patch.id);
+        let mut incoming = BTreeMap::new();
         stack_layer(
             &patch_dir,
             &patch.payloads,
             &placement,
             &patch.overrides,
             &layer,
-            &mut placed,
+            if patch.file_overlay {
+                &mut incoming
+            } else {
+                &mut placed
+            },
             &mut overridden,
         );
+        if patch.file_overlay {
+            if incoming.len() != patch.payloads.len() {
+                return Err(Error::PackageRejected(
+                    "逐文件补丁中存在重复目标，请检查目录名称。".into(),
+                ));
+            }
+            overlay::apply(library.root(), &mut placed, incoming)?;
+        }
     }
 
-    Composition {
+    Ok(Composition {
         files: placed.into_values().collect(),
         overridden,
-    }
+    })
 }
 
 /// 某个改版当前挂着的补丁（含未启用的），按优先级排好。
 pub fn bindings_of(library: &Library, slot_slug: &str, variant_id: &str) -> Vec<(Binding, Patch)> {
-    let index = library.index();
+    bindings_with_index(&library.index(), slot_slug, variant_id)
+}
+
+/// 列表和依赖检查共用一份索引，无需再次遍历库中的改版。
+pub fn bindings_with_index(
+    index: &LibraryIndex,
+    slot_slug: &str,
+    variant_id: &str,
+) -> Vec<(Binding, Patch)> {
     let key = binding_key(slot_slug, variant_id);
     let mut list: Vec<(Binding, Patch)> = index
         .bindings
@@ -539,9 +592,9 @@ mod tests {
         let root = Path::new("root");
 
         let campaign = vec![payload(
-            "a.SC2Map",
+            "A.sc2map",
             PayloadTarget::CampaignMap {
-                name: "a.SC2Map".to_string(),
+                name: "A.sc2map".to_string(),
             },
             false,
         )];
@@ -578,11 +631,13 @@ mod tests {
         );
 
         assert_eq!(placed.len(), 1, "同一目标路径只能留一项");
-        let winner = placed.get("Maps/Campaign/a.SC2Map").expect("应当有这一项");
+        let winner = placed.values().next().expect("应当有这一项");
+        assert_eq!(winner.target, "Maps/Campaign/a.SC2Map");
         assert_eq!(winner.layer, layer, "后叠的补丁应当胜出");
         assert!(winner.expanded);
         assert_eq!(overridden.len(), 1, "被盖掉的那项要留痕");
         assert_eq!(overridden[0].layer, Layer::Campaign);
+        assert_eq!(overridden[0].target, "Maps/Campaign/A.sc2map");
     }
 
     #[test]

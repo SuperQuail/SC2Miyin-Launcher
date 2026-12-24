@@ -1,21 +1,18 @@
-import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useState } from "react";
+import type { CustomState } from "./CustomView";
 
 import { formatBytes, slotArt } from "../../../api/art";
 import { api } from "../../../api/bridge";
-import type { DocInfo, Variant } from "../../../api/types";
+import type { Variant } from "../../../api/types";
 import { HubGlyph } from "../../app/HubGlyph";
 import { CompanionLauncher } from "../../components/CompanionLauncher";
 import { DocViewer } from "../../components/DocViewer";
 import { HubSourceCard } from "../../components/HubSourceCard";
-import { copyText } from "../../lib/clipboard";
-import { setParams, useRoute } from "../../lib/router";
 import { Button, Sheet } from "../../ui";
 import { ActivationPreviewDialog } from "../campaigns/ActivationPreviewDialog";
 import { CustomCampaignPanel } from "../campaigns/CustomCampaignPanel";
 import { ExportSheet } from "../campaigns/slot-menu/ExportSheet";
 import { VariantEditSheet } from "../campaigns/slot-menu/VariantEditSheet";
-import { variantPath } from "../campaigns/host";
-import type { CustomHost } from "./host";
 
 const FORMAT_LABELS: Record<Variant["format"], string> = {
   miyin: "弥音标准",
@@ -61,103 +58,17 @@ function VariantCover({ slot, variant }: { slot: string; variant: Variant }) {
  * （封面、标题 + 格式徽标、作者 / 地图数 / 体积、简介、启用 / 详情 / 卸载），
  * 详情在宽弹窗里看原有的地图与模组面板。动作仍全部走 CustomHost。
  */
-export function HubCustomView({ host }: { host: CustomHost }) {
-  const route = useRoute();
-  const [opened, setOpened] = useState<string | null>(null);
-  const [openedDoc, setOpenedDoc] = useState<DocInfo | null>(null);
-  const [confirming, setConfirming] = useState<Variant | null>(null);
-  const [editing, setEditing] = useState<Variant | null>(null);
-  const [exportTarget, setExportTarget] = useState<Variant | null>(null);
-
-  useEffect(() => {
-    host.bootstrap();
-    // 只在挂载时跑一次：host 的回调每次渲染都是新的，不该进依赖
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (route.slot !== "custom") setParams({ slot: "custom" });
-  }, [route.slot]);
-
-  const customSlot = host.slots.find((slot) => slot.slug === "custom") ?? null;
-  const variants = useMemo(() => customSlot?.variants ?? [], [customSlot]);
-  const openedVariant = variants.find((item) => item.id === opened) ?? null;
-
-  async function toggleActive(variant: Variant): Promise<void> {
-    const active = customSlot?.active === variant.id;
-    const ok = await host.activate("custom", active ? null : variant.id);
-    if (ok) host.notify("success", active ? "已停用" : "已启用");
+export function HubCustomView({ state }: { state: CustomState }) {
+  const {
+    host, customSlot, variants, opened, setOpened, openedVariant, openedDoc, setOpenedDoc,
+    confirming, setConfirming, confirmDrop, exportTarget, setExportTarget, editing, setEditing,
+    toggleActive, installed, manage, showVariantMenu, showPageMenu, openTools,
+  } = state;
+  const [details, setDetails] = useState<string | null>(null);
+  function showDetails(id: string) {
+    setOpened(id);
+    setDetails(id);
   }
-
-  function showVariantMenu(event: ReactMouseEvent, variant: Variant): void {
-    host.showMenu(
-      event,
-      [
-        { id: "open", label: opened === variant.id ? "已打开" : "打开（查看地图与模组）" },
-        { id: "toggle", label: customSlot?.active === variant.id ? "停用" : "启用" },
-        { id: "edit", label: "编辑信息…", separatorBefore: true },
-        { id: "export", label: "导出战役包…" },
-        { id: "copy", label: "复制版本目录路径", separatorBefore: true },
-        { id: "drop", label: "从战役库删除", danger: true, separatorBefore: true },
-      ],
-      (id) => {
-        if (id === "open") setOpened(variant.id);
-        if (id === "toggle") void toggleActive(variant);
-        if (id === "edit") setEditing(variant);
-        if (id === "export") setExportTarget(variant);
-        if (id === "copy") void copyVariantPath(variant);
-        if (id === "drop") setConfirming(variant);
-      },
-    );
-  }
-
-  async function copyVariantPath(variant: Variant): Promise<void> {
-    const path = variantPath(host.libraryRoot, "custom", variant.id);
-    const ok = await copyText(path);
-    host.notify(ok ? "success" : "info", ok ? "已复制路径：" + path : path);
-  }
-
-  async function confirmDrop(): Promise<void> {
-    const variant = confirming;
-    if (!variant) return;
-    setConfirming(null);
-
-    const ok = await host.removeVariant("custom", variant.id);
-    if (ok && opened === variant.id) setOpened(null);
-  }
-
-  function showPageMenu(event: ReactMouseEvent): void {
-    host.showMenu(
-      event,
-      [
-        { id: "import", label: "导入战役包…" },
-        { id: "importFolder", label: "从文件夹导入…" },
-        { id: "cheats", label: "作弊码查询", separatorBefore: true },
-        { id: "reload", label: "重新读取战役库" },
-      ],
-      (id) => {
-        if (id === "import") host.openInstall();
-        if (id === "importFolder") host.openInstallFolder();
-        if (id === "cheats") host.openCheats();
-        if (id === "reload") host.refresh();
-      },
-    );
-  }
-
-  function openTools(event: ReactMouseEvent): void {
-    host.showMenu(
-      event,
-      [
-        { id: "cheats", label: "作弊码查询" },
-        { id: "reload", label: "重新读取战役库", separatorBefore: true },
-      ],
-      (id) => {
-        if (id === "cheats") host.openCheats();
-        if (id === "reload") host.refresh();
-      },
-    );
-  }
-
   return (
     <div className="custom-page hub-custom">
       <div
@@ -194,18 +105,19 @@ export function HubCustomView({ host }: { host: CustomHost }) {
         {customSlot && variants.length > 0 ? (
           <div className="hub-custom-grid">
             {variants.map((item) => {
-              const active = customSlot.active === item.id;
+              const active = installed(item.id);
               return (
                 <article
                   key={item.id}
                   className={"hub-vcard" + (active ? " hub-vcard--active" : "")}
-                  onContextMenu={(event) => showVariantMenu(event, item)}
+                  onContextMenu={(event) => showVariantMenu(event, item, showDetails)}
                 >
                   <button
                     className="hub-vcard__pick"
                     type="button"
+                    aria-pressed={opened === item.id}
                     aria-label={item.name}
-                    onClick={() => setOpened(item.id)}
+                    onClick={() => showDetails(item.id)}
                   >
                     <VariantCover slot={customSlot.slug} variant={item} />
                     {item.version && (
@@ -246,7 +158,7 @@ export function HubCustomView({ host }: { host: CustomHost }) {
                       <button
                         className="btn btn-outline btn-sm"
                         type="button"
-                        onClick={() => setOpened(item.id)}
+                        onClick={() => showDetails(item.id)}
                       >
                         <HubGlyph name="info" />
                         详情
@@ -260,6 +172,7 @@ export function HubCustomView({ host }: { host: CustomHost }) {
                         <HubGlyph name="trash" />
                         卸载
                       </button>
+                      <button className="btn btn-text btn-sm" type="button" onClick={() => manage(item.id)}>管理此 Mod</button>
                       <CompanionLauncher
                         slot={customSlot.slug}
                         variant={item}
@@ -291,17 +204,18 @@ export function HubCustomView({ host }: { host: CustomHost }) {
           </div>
         )}
 
-        {openedVariant && customSlot && (
+        {details === opened && openedVariant && customSlot && (
           <Sheet onClose={() => setOpened(null)} className="hub-sheet hub-sheet--wide">
             <CustomCampaignPanel
               key={openedVariant.id}
               slot={customSlot.slug}
               variant={openedVariant}
-              active={customSlot.active === openedVariant.id}
+              active={installed(openedVariant.id)}
               refresh={host.refresh}
               notify={host.notify}
               showMenu={host.showMenu}
               onOpenDoc={setOpenedDoc}
+              onManage={() => { setDetails(null); manage(openedVariant.id); }}
               activate={host.activate}
               onCompanion={host.companionOpen}
             />
@@ -318,6 +232,16 @@ export function HubCustomView({ host }: { host: CustomHost }) {
           />
         )}
 
+        {exportTarget && (
+          <ExportSheet
+            slot="custom"
+            variant={exportTarget}
+            notify={host.notify}
+            onClose={() => setExportTarget(null)}
+          />
+        )}
+
+        {/* 编辑元数据：右键「编辑信息…」直接开 */}
         {editing && (
           <VariantEditSheet
             slot="custom"
@@ -325,15 +249,6 @@ export function HubCustomView({ host }: { host: CustomHost }) {
             notify={host.notify}
             refresh={host.refresh}
             onClose={() => setEditing(null)}
-          />
-        )}
-
-        {exportTarget && (
-          <ExportSheet
-            slot="custom"
-            variant={exportTarget}
-            notify={host.notify}
-            onClose={() => setExportTarget(null)}
           />
         )}
       </div>
@@ -362,7 +277,7 @@ export function HubCustomView({ host }: { host: CustomHost }) {
           }
         >
           <p className="sheet__text">
-            将从战役库删除此版本，并从游戏目录移除它写入的地图与模组。
+            将删除整个 Mod 及其所有历史版本，并从游戏目录移除它写入的地图与模组。
             <strong>删除后需重新导入。</strong>
           </p>
         </Sheet>

@@ -402,6 +402,10 @@ fn save_failure_aborts_activation_before_replacing_maps() {
     let games = banks.with_file_name("Saves");
     std::fs::create_dir_all(&games).unwrap();
     std::fs::write(games.join("A.SC2Save"), "A").unwrap();
+    let checkpoint = games.join("Unsaved/Campaign");
+    std::fs::create_dir_all(&checkpoint).unwrap();
+    let second = checkpoint.join("A.SC2Save");
+    std::fs::write(&second, b"checkpoint").unwrap();
     std::fs::create_dir(data.join("saves/state.json.tmp")).unwrap();
     assert!(activate(&sandbox.library, &sandbox.installation, "wol", Some(&b.id)).is_err());
     assert_eq!(saves::isolation(data).unwrap().active, saved);
@@ -410,12 +414,77 @@ fn save_failure_aborts_activation_before_replacing_maps() {
         Some(&a.id)
     );
     assert!(games.join("A.SC2Save").exists());
+    assert_eq!(std::fs::read(&second).unwrap(), b"checkpoint");
     std::fs::remove_dir(data.join("saves/state.json.tmp")).unwrap();
     sandbox.activate("wol", &b.id);
     assert!(!games.join("A.SC2Save").exists());
+    assert!(!second.exists());
     sandbox.activate("wol", &a.id);
+    assert_eq!(std::fs::read(second).unwrap(), b"checkpoint");
     assert_eq!(
         std::fs::read_to_string(games.join("A.SC2Save")).unwrap(),
         "A"
     );
+}
+
+#[test]
+fn home_launch_retries_a_deferred_backup_without_guessing_a_campaign() {
+    use miyin_core::library::activation::prepare_launch_saves;
+    let sandbox = Sandbox::new();
+    let data = sandbox.library.root();
+    let mut install = sandbox.installation.clone();
+    let docs = install.documents_root.take();
+    saves::set_isolation(data, &sandbox.banks(), true).unwrap();
+    assert!(saves::initialize_isolation(data, None).is_err());
+    assert!(prepare_launch_saves(&sandbox.library, &install, None).is_err());
+    install.documents_root = docs;
+    let banks = sandbox.banks();
+    std::fs::create_dir_all(&banks).unwrap();
+    std::fs::write(banks.join("game.SC2Bank"), "原版").unwrap();
+    prepare_launch_saves(&sandbox.library, &install, None).unwrap();
+    let state = saves::isolation(data).unwrap();
+    assert!(state.active.is_some() && state.assignments.is_empty());
+    assert_eq!(
+        std::fs::read_to_string(data.join("save-original/Banks/game.SC2Bank")).unwrap(),
+        "原版"
+    );
+    assert_eq!(
+        std::fs::read_to_string(banks.join("game.SC2Bank")).unwrap(),
+        "原版"
+    );
+}
+
+#[test]
+fn auto_isolation_rejects_unknown_launch_targets_and_restores_vanilla_on_failure() {
+    use miyin_core::library::activation::{prepare_launch_saves, switch_saves};
+    let sandbox = Sandbox::new();
+    let data = sandbox.library.root();
+    let install = &sandbox.installation;
+    let docs = install.documents_root.as_deref().unwrap();
+    let file = docs.join("Accounts/1/CN/Saves/same.SC2Save");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "原版").unwrap();
+    let original = saves::set_isolation(data, &sandbox.banks(), true)
+        .unwrap()
+        .active;
+    let launch = |slot| prepare_launch_saves(&sandbox.library, install, slot);
+    assert!(launch(Some("custom")).is_err());
+    assert!(switch_saves(&sandbox.library, install, "wol", Some("不存在")).is_err());
+    assert_eq!(saves::isolation(data).unwrap().active, original);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "原版");
+    let a = sandbox.import_variant("wol", "a.zip", "改版", "WOL", &["A.SC2Map"]);
+    std::fs::create_dir_all(&install.maps_root).unwrap();
+    std::fs::write(&install.campaign_maps_root, "占位").unwrap();
+    assert!(activate(&sandbox.library, install, "wol", Some(&a.id)).is_err());
+    assert_eq!(saves::isolation(data).unwrap().active, original);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "原版");
+    std::fs::remove_file(&install.campaign_maps_root).unwrap();
+    sandbox.activate("wol", &a.id);
+    std::fs::write(&file, "改版").unwrap();
+    assert!(launch(None).is_err());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "改版");
+    saves::switch(data, &sandbox.banks(), original.as_deref().unwrap()).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "原版");
+    launch(Some("wol")).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "改版");
 }

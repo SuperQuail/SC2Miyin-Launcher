@@ -9,11 +9,13 @@ use super::{Library, LibraryIndex, Variant};
 use crate::error::{Error, Result};
 
 mod package;
-mod paths;
+pub(super) mod paths;
 pub(crate) use paths::patch_target as validate_patch_target;
 #[cfg(test)]
 mod tests;
 mod transaction;
+mod versions;
+pub(super) use versions::version_update;
 
 /// At this size the player must explicitly decide whether to retain a backup.
 pub const BACKUP_THRESHOLD: u64 = 50_000_000;
@@ -106,7 +108,7 @@ pub(crate) fn full_import_listing(source: &Path) -> Result<Option<Vec<crate::arc
         return Ok(None);
     };
     if package::has_marker(&entries) {
-        return Err(invalid("请通过「导入战役包」应用增量补丁"));
+        return Err(invalid("请在「管理此 Mod → 版本管理」导入增量更新包"));
     }
     Ok((!entries.iter().any(|entry| entry.encrypted)).then_some(entries))
 }
@@ -223,6 +225,7 @@ pub fn apply_checked(
         let variant = find(&mut index, slot, variant_id)?;
         transaction::refresh(variant, &root, &plan.preview.entries)?;
         variant.version = Some(backup.to_version.clone());
+        variant.note_files = super::author_notes::collect(&root);
         if retain {
             txn.publish(library, slot, variant_id, &backup.id)?;
         }
@@ -251,16 +254,6 @@ pub fn delete_backup(
     transaction::delete_backup(library, slot, variant_id, Some(backup_id))
 }
 
-/// Remove all retained backups for a deleted variant.
-pub(super) fn delete_variant_backups(
-    library: &Library,
-    slot: &str,
-    variant_id: &str,
-) -> Result<()> {
-    let _guard = edit()?;
-    transaction::delete_backup(library, slot, variant_id, None)
-}
-
 /// Undo one transition when its destination still matches the current version.
 pub fn restore_backup(
     library: &Library,
@@ -268,30 +261,53 @@ pub fn restore_backup(
     variant_id: &str,
     backup_id: &str,
 ) -> Result<()> {
+    restore_for_installation(library, None, slot, variant_id, backup_id)
+}
+
+/// 桌面端恢复旧式备份时同步游戏目录；离线调用仍需先停用。
+pub fn restore_for_installation(
+    library: &Library,
+    installation: Option<&crate::sc2::Installation>,
+    slot: &str,
+    variant_id: &str,
+    backup_id: &str,
+) -> Result<()> {
     let _guard = edit()?;
-    let mut index = library.index();
+    let mut index = library.read_index()?;
     let variant = find(&mut index, slot, variant_id)?;
     let root = variant_root(library, slot, variant_id)?;
-    require_inactive(library, slot, variant_id)?;
+    if installation.is_none() {
+        require_inactive(library, slot, variant_id)?;
+    }
     let saved = transaction::load_backup(library, slot, variant_id, backup_id)?;
     if variant.version.as_deref() != Some(&saved.info.to_version) {
         return Err(invalid("当前版本与备份的目标版本不一致"));
     }
-    let txn = transaction::Transaction::new(&root)?;
-    let entries = saved.entries_for_restore(&root, &txn.staged)?;
-    let files = txn.snapshot(&root, &entries)?;
-    txn.save_snapshot(
-        &saved.info,
-        &files,
-        &transaction::VariantContent::capture(variant),
+    let work = tempfile::Builder::new()
+        .prefix(".restore-")
+        .tempdir_in(library.slot_dir(slot))?;
+    let staged = work.path().join("new");
+    std::fs::create_dir(&staged)?;
+    let entries = saved.entries_for_restore(&root, &staged)?;
+    versions::complete_tree(&root, &staged, &entries)?;
+    let old = variant.clone();
+    saved.content.restore(variant);
+    variant.version = Some(saved.info.from_version);
+    variant.note_files = super::author_notes::collect(&staged);
+    super::store::publish_restored(
+        library,
+        slot,
+        &old,
+        work,
+        &root,
+        &staged,
+        || match installation {
+            Some(installation) => {
+                super::store::sync_variant(library, installation, &index, slot, variant_id)
+            }
+            None => library.save_index(&index),
+        },
     )?;
-    txn.commit(&root, &files, |txn, created| {
-        transaction::install(&root, &txn.staged, &files, created)?;
-        let variant = find(&mut index, slot, variant_id)?;
-        saved.content.restore(variant);
-        variant.version = Some(saved.info.from_version.clone());
-        library.save_index(&index)
-    })?;
     transaction::delete_backup(library, slot, variant_id, Some(backup_id))
 }
 
@@ -368,7 +384,7 @@ fn plan<'a>(
     })
 }
 
-fn matches_name(variant: &Variant, name: &str) -> bool {
+pub(super) fn matches_name(variant: &Variant, name: &str) -> bool {
     variant.name.eq_ignore_ascii_case(name)
         || variant
             .registration_id
@@ -382,7 +398,11 @@ fn current(library: &Library, slot: &str, variant_id: &str) -> Result<Variant> {
         .ok_or_else(|| Error::CampaignNotFound(variant_id.to_owned()))
 }
 
-fn find<'a>(index: &'a mut LibraryIndex, slot: &str, variant_id: &str) -> Result<&'a mut Variant> {
+pub(super) fn find<'a>(
+    index: &'a mut LibraryIndex,
+    slot: &str,
+    variant_id: &str,
+) -> Result<&'a mut Variant> {
     index
         .slots
         .get_mut(slot)
@@ -390,7 +410,7 @@ fn find<'a>(index: &'a mut LibraryIndex, slot: &str, variant_id: &str) -> Result
         .ok_or_else(|| Error::CampaignNotFound(variant_id.to_owned()))
 }
 
-fn variant_root(library: &Library, slot: &str, variant_id: &str) -> Result<PathBuf> {
+pub(super) fn variant_root(library: &Library, slot: &str, variant_id: &str) -> Result<PathBuf> {
     super::require_slot(slot)?;
     paths::component(variant_id)?;
     let root = paths::root(library.root())?;
@@ -401,7 +421,7 @@ fn variant_root(library: &Library, slot: &str, variant_id: &str) -> Result<PathB
     Ok(root.join(relative))
 }
 
-fn require_inactive(library: &Library, slot: &str, variant_id: &str) -> Result<()> {
+pub(super) fn require_inactive(library: &Library, slot: &str, variant_id: &str) -> Result<()> {
     let manifest_path = super::Manifest::path(library.root());
     let manifest: super::Manifest = match std::fs::File::open(manifest_path) {
         Ok(file) => serde_json::from_reader(std::io::BufReader::new(file))
@@ -414,7 +434,7 @@ fn require_inactive(library: &Library, slot: &str, variant_id: &str) -> Result<(
         variant: variant_id.to_owned(),
     };
     if !manifest.of(&owner).is_empty() {
-        return Err(invalid("请先停用此改版，再应用增量补丁或回退版本"));
+        return Err(invalid("请先停用此改版，再更新、切换或删除当前版本"));
     }
     Ok(())
 }
@@ -423,7 +443,7 @@ fn open(source: &Path) -> Result<package::Package> {
     package::open(source)?.ok_or_else(|| invalid("所选文件不是增量补丁包"))
 }
 
-fn edit() -> Result<std::sync::MutexGuard<'static, ()>> {
+pub(super) fn edit() -> Result<std::sync::MutexGuard<'static, ()>> {
     EDIT.lock().map_err(|_| invalid("增量补丁操作异常中断"))
 }
 

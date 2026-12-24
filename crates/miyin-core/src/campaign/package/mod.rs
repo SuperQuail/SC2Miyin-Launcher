@@ -160,6 +160,21 @@ fn inspect_source_with(
     // ---- 载荷 ----
     let mut kind = declared.kind;
     let payloads = build_payloads(&entries, &layout, &mut kind, &mut issues);
+    let file_overlay = (declared.format == CampaignFormat::Plain || kind == PackageKind::Patch)
+        && payloads::is_file_overlay(
+            path,
+            &entries,
+            &content_root,
+            &payloads,
+            declared.kind == PackageKind::Patch,
+        );
+    if file_overlay {
+        kind = PackageKind::Patch;
+        issues.push(HealthIssue::warning(
+            "FILE_OVERLAY",
+            "逐文件覆盖补丁，请选择含对应展开地图或模组的目标 Mod。未涉及的文件将保留。",
+        ));
+    }
     check_duplicate_targets(&payloads, &mut issues);
 
     // ---- 归属 ----
@@ -224,6 +239,7 @@ fn inspect_source_with(
         cover: declared.cover,
         tags: declared.tags,
         kind,
+        file_overlay,
         id: declared.id,
         requires: declared.requires,
         priority: declared.priority,
@@ -281,6 +297,7 @@ fn password_needed(path: &Path, error: &Error) -> PackageInspection {
 /// 之后 `extract_to(原路径, 这个内容根)` 仍然自洽，剥离出来的就是真正的包内容。
 fn fallback_single_subdir(path: &Path, inspection: PackageInspection) -> Result<PackageInspection> {
     if !path.is_dir()
+        || inspection.file_overlay
         || inspection.suggested_slot.is_some()
         || path
             .file_name()

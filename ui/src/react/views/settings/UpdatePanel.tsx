@@ -112,7 +112,7 @@ export function UpdatePanel(props: UpdatePanelProps) {
   }
 
   return (
-    <section ref={panelBox} className="panel">
+    <section ref={panelBox} className="card panel settings-update">
       <header className="panel__head">
         <h4 className="panel__title">更新</h4>
         <span className="panel__version">当前 {props.launcherVersion || "…"}</span>

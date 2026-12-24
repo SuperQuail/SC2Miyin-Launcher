@@ -78,10 +78,22 @@ pub(crate) fn list_campaign_hotkeys(
 pub(crate) fn list_campaign_units(
     slot: String,
     variant_id: String,
+    mode: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<campaign_hotkeys::CampaignUnit>, String> {
     let root = campaign_root(&state, &slot, &variant_id)?;
-    campaign_hotkeys::campaign_units(&root).map_err(|error| error.to_string())
+    let cache = state.library.root().join("cache");
+    let units = if mode.as_deref() == Some("refresh") {
+        campaign_hotkeys::rebuild_campaign_units(&root, &cache)
+    } else {
+        campaign_hotkeys::campaign_units_cached(&root, &cache)
+    }
+    .map_err(|error| error.to_string())?;
+    Ok(if mode.as_deref() == Some("preload") {
+        Vec::new()
+    } else {
+        units
+    })
 }
 
 /// 修改战役默认热键：只改 `Button/Hotkey/<按钮>` 行，写前逐个文件备份。
@@ -138,19 +150,31 @@ pub(crate) fn update_campaign_hotkeys(
     hotkeys::campaign_entries(&root).map_err(|error| error.to_string())
 }
 
+/// 仅恢复所选热键档上次保存前的副本，恢复前另存当前版本。
+#[tauri::command(async)]
+pub(crate) fn restore_hotkey_profile(
+    path: String,
+    expected: Vec<hotkeys::Entry>,
+    state: State<'_, AppState>,
+) -> Result<Vec<hotkeys::Entry>, String> {
+    let documents = documents(&state)?;
+    let backup_root = state.library.root().join("backup").join("hotkeys");
+    hotkeys::restore_last(&documents, &PathBuf::from(path), &expected, &backup_root)
+        .map_err(|error| error.to_string())
+}
+
 /// 只改点名的条目；其余行原样保留，写前备份。
 #[tauri::command(async)]
 pub(crate) fn update_hotkey_profile(
     path: String,
     changes: Vec<hotkeys::Entry>,
+    expected: Vec<hotkeys::Entry>,
     state: State<'_, AppState>,
 ) -> Result<Vec<hotkeys::Entry>, String> {
     let documents = documents(&state)?;
     let path = PathBuf::from(path);
-    hotkeys::validate(&documents, &path).map_err(|error| error.to_string())?;
-    let text = hotkeys::read(&path).map_err(|error| error.to_string())?;
-    let updated = hotkeys::apply(&text, &changes);
     let backup_root = state.library.root().join("backup").join("hotkeys");
-    hotkeys::write(&path, &updated, &backup_root).map_err(|error| error.to_string())?;
-    Ok(hotkeys::parse(&updated))
+    hotkeys::update(&documents, &path, &expected, &changes, &backup_root)
+        .map(|(entries, _)| entries)
+        .map_err(|error| error.to_string())
 }

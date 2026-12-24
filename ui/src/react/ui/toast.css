@@ -152,3 +152,6 @@
     animation-duration: 1ms;
   }
 }
+
+/* 导入结果别盖住操作条。 */
+.app:has(.slot-menu) .toast-stack { bottom: 90px; }

@@ -6,4 +6,5 @@ mod keys;
 mod profiles;
 mod roots;
 mod scan;
+mod startup;
 mod switch;

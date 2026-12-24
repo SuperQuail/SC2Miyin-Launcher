@@ -17,10 +17,12 @@ import { platformDemo } from "./platform";
 import { permissionDemo } from "./permission";
 import { savesDemo } from "./saves";
 import { updateDemo } from "./update";
+import { versionsDemo } from "./versions";
 
 /** 各域拼回一张和真实桥同形的表；漏一个方法这里就编译不过。 */
 export const demo: LauncherApi = {
   ...campaignDemo,
+  ...versionsDemo,
   ...patchesDemo,
   inspectIncrementalPatch: async () => null,
   previewIncrementalPatch: async () => { throw new Error("演示模式不含增量补丁包。"); },

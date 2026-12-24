@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
-import { api } from "../../../api/bridge";
-import { errorText } from "../../../api/errors";
-import type { HotkeyEntry, HotkeyProfileInfo } from "../../../api/types";
+import type { HotkeyEntry } from "../../../api/types";
+import { useHotkeyProfile } from "./useHotkeyProfile";
 import { UNITS, type GlobalCommand, type HotkeyCommand, type HotkeyUnit } from "./data";
 import { findConflicts, fromSc2Combo, toSc2Combo, type Conflict } from "./format";
 
@@ -42,7 +41,7 @@ function withOverrides(overrides: Record<string, string>): HotkeyUnit[] {
 
 function globalsFrom(entries: HotkeyEntry[]): GlobalCommand[] {
   return entries
-    .filter((entry) => entry.section === "hotkeys" && entry.id !== QUICK_CAST_ID && entry.value)
+    .filter((entry) => entry.section === "hotkeys" && entry.id !== QUICK_CAST_ID)
     .map((entry) => ({
       id: entry.id,
       name: HOTKEY_LABELS[entry.id] ?? entry.id,
@@ -66,55 +65,13 @@ function quickCastFrom(entries: HotkeyEntry[]): QuickCast {
 
 /** 以账号里实际生效的 .SC2Hotkeys 为准；所有修改写回该文件。 */
 export function useGameHotkeys(notify: (kind: "info" | "success" | "error", text: string) => void) {
-  const [profiles, setProfiles] = useState<HotkeyProfileInfo[]>([]);
-  const [active, setActive] = useState<HotkeyProfileInfo | null>(null);
-  const [entries, setEntries] = useState<HotkeyEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  const loadProfile = useCallback(
-    async (profile: HotkeyProfileInfo) => {
-      setLoading(true);
-      setActive(profile);
-      try {
-        setEntries(await api.readHotkeyProfile(profile.path));
-      } catch (error) {
-        setEntries([]);
-        notify("error", errorText(error));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [notify],
-  );
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await api.listHotkeyProfiles();
-      setProfiles(list);
-      const next =
-        list.find((profile) => profile.path === active?.path) ??
-        [...list].sort((left, right) => right.modified - left.modified)[0] ??
-        null;
-      setActive(next);
-      setEntries(next ? await api.readHotkeyProfile(next.path) : []);
-    } catch (error) {
-      notify("error", errorText(error));
-    } finally {
-      setLoading(false);
-    }
-  }, [active?.path, notify]);
-
-  useEffect(() => {
-    void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const profile = useHotkeyProfile(notify, true);
+  const { entries, writeChanges } = profile;
 
   const overrides = useMemo(() => {
-    const map: Record<string, string> = {};
+    const map: Record<string, string> = Object.create(null);
     for (const entry of entries) {
-      if (entry.section === "commands" && entry.value) {
+      if (entry.section === "commands") {
         map[entry.id] = fromSc2Combo(entry.value);
       }
     }
@@ -134,54 +91,27 @@ export function useGameHotkeys(notify: (kind: "info" | "success" | "error", text
     ];
   }, [units, globals]);
 
-  async function write(section: "commands" | "hotkeys", id: string, value: string): Promise<void> {
-    if (!active) {
-      notify("error", "未找到游戏热键档，无法写入");
-      return;
-    }
-    setSaving(true);
-    try {
-      const updated = await api.updateHotkeyProfile(active.path, [{ section, id, value }]);
-      setEntries(updated);
-    } catch (error) {
-      notify("error", errorText(error));
-    } finally {
-      setSaving(false);
-    }
+  function setHotkey(id: string, value: string) {
+    return writeChanges([{ section: "commands", id, value: toSc2Combo(value) }]);
   }
 
-  async function setHotkey(id: string, value: string): Promise<void> {
-    await write("commands", id, value ? toSc2Combo(value) : "");
+  function setGlobalHotkey(id: string, value: string) {
+    return writeChanges([{ section: "hotkeys", id, value: toSc2Combo(value) }]);
   }
 
-  async function setGlobalHotkey(id: string, value: string): Promise<void> {
-    await write("hotkeys", id, value ? toSc2Combo(value) : "");
-  }
-
-  async function setQuickCast(next: QuickCast): Promise<void> {
-    const value =
-      QUICK_CAST_BASE +
-      (next.keys.length ? "," + next.keys.map((key) => toSc2Combo(key)).join(",") : "");
-    await write("hotkeys", QUICK_CAST_ID, value);
+  function setQuickCast(next: QuickCast) {
+    const value = [QUICK_CAST_BASE, ...next.keys.map(toSc2Combo)].join(",");
+    return writeChanges([{ section: "hotkeys", id: QUICK_CAST_ID, value }]);
   }
 
   return {
-    profiles,
-    active,
-    loading,
-    saving,
-    entries,
+    ...profile,
     units,
     globals,
     quickCast,
     conflicts,
     overrides,
     edited: Object.keys(overrides).length,
-    selectProfile: (path: string) => {
-      const profile = profiles.find((item) => item.path === path);
-      if (profile) void loadProfile(profile);
-    },
-    refresh,
     setHotkey,
     setGlobalHotkey,
     setQuickCast,

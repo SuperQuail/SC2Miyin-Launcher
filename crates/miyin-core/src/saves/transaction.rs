@@ -1,6 +1,6 @@
 //! 同卷暂存，全部文件准备好后才替换。状态写入失败时也按逆序撤销。
 use super::games::{PendingGames, SaveStamp};
-use super::roots::FileRef;
+use super::roots::{FileRef, SavesRoots};
 use crate::error::{Error, Result};
 use std::{
     collections::{BTreeMap, btree_map::Entry},
@@ -90,6 +90,7 @@ fn is_system_symlink(path: &Path) -> bool {
 
 enum Action {
     Directory,
+    NewDirectory,
     File,
     InstallGame(SaveStamp),
     RemoveGame(SaveStamp),
@@ -107,7 +108,7 @@ impl Change {
     fn replace(&mut self) -> Result<()> {
         if matches!(self.action, Action::RemoveGame(_)) || self.target.try_exists()? {
             // 同名的旧存档应已由前面的移出操作暂存，不能覆盖后来出现的文件。
-            if matches!(self.action, Action::InstallGame(_)) {
+            if matches!(self.action, Action::InstallGame(_) | Action::NewDirectory) {
                 return Err(Error::AlreadyExists(self.target.clone()));
             }
             fs::rename(&self.target, &self.old)?;
@@ -155,9 +156,20 @@ pub(super) struct Transaction {
     staging: BTreeMap<PathBuf, tempfile::TempDir>,
     changes: Vec<Change>,
     pub(super) games: Option<PendingGames>,
+    banks: Option<(SavesRoots, Vec<(PathBuf, SaveStamp)>)>,
 }
 
 impl Transaction {
+    /// 复制大量游戏存档时，云同步仍可能增删或更新 Banks。
+    pub(super) fn track_banks(&mut self, roots: &SavesRoots, files: &[FileRef]) -> Result<()> {
+        let mut expected = Vec::with_capacity(files.len());
+        for (_, path, _) in files {
+            expected.push((path.clone(), SaveStamp::read(&path.symlink_metadata()?)?));
+        }
+        self.banks = Some((roots.clone(), expected));
+        Ok(())
+    }
+
     fn stage(&mut self, target: &Path, action: Action, beside: &Path) -> Result<PathBuf> {
         for part in target
             .ancestors()
@@ -166,9 +178,9 @@ impl Transaction {
         {
             check(part)?;
         }
-        if metadata(target)?
-            .is_some_and(|meta| meta.is_dir() != matches!(action, Action::Directory))
-        {
+        if metadata(target)?.is_some_and(|meta| {
+            meta.is_dir() != matches!(action, Action::Directory | Action::NewDirectory)
+        }) {
             return Err(Error::PackageRejected(format!(
                 "存档路径类型不符：{}",
                 target.display()
@@ -231,7 +243,15 @@ impl Transaction {
     }
 
     pub(super) fn directory(&mut self, target: &Path, files: &[FileRef]) -> Result<()> {
-        let new = self.stage(target, Action::Directory, target)?;
+        self.stage_directory(target, files, Action::Directory)
+    }
+
+    pub(super) fn new_directory(&mut self, target: &Path, files: &[FileRef]) -> Result<()> {
+        self.stage_directory(target, files, Action::NewDirectory)
+    }
+
+    fn stage_directory(&mut self, target: &Path, files: &[FileRef], action: Action) -> Result<()> {
+        let new = self.stage(target, action, target)?;
         fs::create_dir(&new)?;
         let mut parent = new.clone();
         for (rel, source, size) in files {
@@ -279,6 +299,24 @@ impl Transaction {
     pub(super) fn commit(mut self, finish: impl FnOnce() -> Result<()>) -> Result<()> {
         if let Some(games) = self.games {
             games.verify()?;
+        }
+        if let Some((roots, expected)) = self.banks {
+            let (_, live) = roots.files()?;
+            if live.len() != expected.len()
+                || live
+                    .iter()
+                    .zip(&expected)
+                    .any(|((_, path, _), (old, stamp))| {
+                        path != old || !matches!(stamp.matches(path), Ok(true))
+                    })
+            {
+                return Err(Error::PackageRejected(
+                    "Banks 进度发生变化，请等待同步完成后重试。".into(),
+                ));
+            }
+        }
+        if !self.changes.is_empty() {
+            super::startup::require_idle()?;
         }
         let result = self
             .changes
@@ -348,6 +386,24 @@ mod tests {
             !is_system_symlink(Path::new("/Users/me/Documents/StarCraft II/Banks")),
             "存档目录里的链接仍要拒绝"
         );
+    }
+
+    #[test]
+    fn changed_or_added_bank_cancels_the_prepared_snapshot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let banks = tmp.path().join("Banks");
+        fs::create_dir(&banks).unwrap();
+        let roots = SavesRoots::single(&banks);
+        let target = tmp.path().join("save-original");
+        for text in ["初次", "追加进度"] {
+            let mut tx = Transaction::default();
+            let files = roots.files().unwrap().1;
+            tx.track_banks(&roots, &files).unwrap();
+            tx.new_directory(&target, &files).unwrap();
+            fs::write(banks.join("a.SC2Bank"), text).unwrap();
+            assert!(tx.commit(|| Ok(())).is_err());
+            assert!(!target.exists());
+        }
     }
 
     #[test]

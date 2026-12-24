@@ -63,22 +63,22 @@ impl Manifest {
             progress(i, plan.items.len());
             dir_starts.push(dirs.len());
             let staged = temp.path().join(i.to_string());
-            if item.source.is_dir() {
+            if item.tree.is_some() || item.source.is_dir() {
                 let root = item.target.replace('\\', "/");
                 dirs.push(root.clone());
-                crate::platform::copy_tree(&item.source, &staged, |relative| {
+                item.copy_tree(&staged, |relative| {
                     let name = relative.to_string_lossy().replace('\\', "/");
                     dirs.push(format!("{root}/{name}"));
                 })?;
             } else {
                 files.push((item.source.clone(), staged));
                 if files.len() == 512 {
-                    crate::platform::copy_batch(&files)?;
+                    crate::platform::copy_batch(&mut files)?;
                     files.clear();
                 }
             }
         }
-        crate::platform::copy_batch(&files)?;
+        crate::platform::copy_batch(&mut files)?;
 
         // 复制耗时可能很长。有人在此期间放入文件，交回原流程备份它。
         for target in &targets {

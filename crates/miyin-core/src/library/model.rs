@@ -13,7 +13,8 @@ use super::slot::CampaignSlot;
 /// 索引文件的格式版本，便于以后迁移。
 ///
 /// v2：补丁挂载从「槽位」改成「改版」。
-pub(crate) const INDEX_VERSION: u32 = 2;
+/// v3：普通补丁只按明确的目标挂载，清理 v2 自动生成的全库默认项。
+pub(crate) const INDEX_VERSION: u32 = 3;
 
 /// 库内的一个战役版本，即「某个玩家做的某一版」。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -90,6 +91,9 @@ pub struct Variant {
     /// 找不到就是 `None` —— 界面据此决定不显示「说明」入口。
     #[serde(default)]
     pub doc: Option<String>,
+    /// 候选文本说明的相对路径。旧索引没有此字段，打开时再查找。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note_files: Option<Vec<String>>,
     /// 这个版本**依赖**的模组键（`Mods/` 之后的第一段）。
     ///
     /// **作者没声明任何模组**时（没有元数据，或元数据里没写 `mods=`），
@@ -248,6 +252,9 @@ impl MainMapChoice {
 /// 叠加规则见 [`crate::library::compose`]。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Patch {
+    /// 逐文件覆盖只合成匹配的展开目录。旧索引继续沿用整件替换。
+    #[serde(default)]
+    pub file_overlay: bool,
     /// 库内目录名（补丁的本地唯一键）。
     pub id: String,
     /// 显示名。
@@ -318,59 +325,60 @@ pub struct LibraryIndex {
     pub bindings: BTreeMap<String, Vec<Binding>>,
 }
 
-/// v1 -> v2：把旧的槽位级绑定展开到每个改版；原来没有归属的补丁落到全部现有改版。
-///
-/// 这是数据迁移，只做一次；版本已经是 2 就直接返回。
+/// v1 只有槽位级选择。v2 导入时给所有改版创建默认绑定，没有记录来源。
 pub(crate) fn migrate_index(index: &mut LibraryIndex) {
     if index.version >= INDEX_VERSION {
         return;
     }
 
-    let old = std::mem::take(&mut index.bindings);
-    let mut next: BTreeMap<String, Vec<Binding>> = BTreeMap::new();
-    let mut owned: BTreeSet<String> = BTreeSet::new();
-
-    for (slot, bindings) in old {
-        let Some(campaign) = index.slots.get(&slot) else {
-            continue;
-        };
-        if campaign.variants.is_empty() {
-            continue;
+    if index.version < 2 {
+        for (slug, bindings) in std::mem::take(&mut index.bindings) {
+            if let Some(slot) = index.slots.get(&slug) {
+                for variant in &slot.variants {
+                    index
+                        .bindings
+                        .insert(binding_key(&slug, &variant.id), bindings.clone());
+                }
+            }
         }
-        for variant in &campaign.variants {
-            next.insert(binding_key(&slot, &variant.id), bindings.clone());
+    } else {
+        let variants: BTreeMap<_, _> = index
+            .slots
+            .iter()
+            .flat_map(|(slug, slot)| {
+                slot.variants
+                    .iter()
+                    .map(move |variant| (binding_key(slug, &variant.id), variant))
+            })
+            .collect();
+        // 只处理覆盖全部现存改版的补丁。部分绑定视为已有归属。
+        let mut global: BTreeSet<_> = index.patches.keys().collect();
+        for key in variants.keys() {
+            let ids: BTreeSet<_> = index
+                .bindings
+                .get(key)
+                .into_iter()
+                .flatten()
+                .map(|binding| &binding.patch_id)
+                .collect();
+            global.retain(|id| ids.contains(id));
         }
-        for binding in bindings {
-            owned.insert(binding.patch_id);
-        }
-    }
-
-    // 旧的「无归属」补丁：归到全部现有改版。
-    let all_variants: Vec<String> = index
-        .slots
-        .iter()
-        .flat_map(|(slot, campaign)| {
-            campaign
-                .variants
-                .iter()
-                .map(move |variant| binding_key(slot, &variant.id))
-        })
-        .collect();
-
-    for patch in index.patches.values() {
-        if owned.contains(&patch.id) {
-            continue;
-        }
-        for key in &all_variants {
-            next.entry(key.clone()).or_default().push(Binding {
-                patch_id: patch.id.clone(),
-                priority: patch.priority,
-                enabled: true,
+        index.bindings.retain(|key, bindings| {
+            let Some(variant) = variants.get(key) else {
+                return false;
+            };
+            bindings.retain(|binding| {
+                let Some(patch) = index.patches.get(&binding.patch_id) else {
+                    return false;
+                };
+                !global.contains(&binding.patch_id)
+                    || !binding.enabled
+                    || binding.priority != patch.priority
+                    || super::patch::matches_variant(variant, patch)
             });
-        }
+            !bindings.is_empty()
+        });
     }
-
-    index.bindings = next;
     index.version = INDEX_VERSION;
 }
 

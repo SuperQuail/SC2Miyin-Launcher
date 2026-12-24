@@ -362,34 +362,45 @@ fn scan(
         let source = spec.source_root.join(&source_path);
         let metadata = paths::check_source_path(&spec.source_root, &source_path)?
             .ok_or_else(|| changed(&source))?;
-        // Serde's SystemTime representation requires timestamps at or after the Unix epoch.
-        let modified = metadata
-            .modified()
-            .ok()
-            .filter(|time| *time >= SystemTime::UNIX_EPOCH);
-        let cached = index.files.get(&path);
-        if mode == HashMode::Fast
-            && let Some(old) = cached
-            && old.source_path == source_path
-            && old.size == metadata.len()
-            && modified.is_some()
-            && modified == old.modified
+        let file = if mode == HashMode::Fast
+            && let Some(old) = index.files.get(&path)
+            && old.matches(&source_path, &metadata)
         {
-            files.insert(path, old.clone());
-            continue;
-        }
-        let (size, sha256, modified) = fingerprint(&source, None)?;
-        files.insert(
-            path,
-            IndexedFile {
-                source_path,
-                sha256,
-                size,
-                modified,
-            },
-        );
+            old.clone()
+        } else {
+            IndexedFile::read(&source, source_path)?
+        };
+        files.insert(path, file);
     }
     Ok(files)
+}
+
+impl IndexedFile {
+    /// 快速模式只复用同一个来源且大小、修改时间都未变的记录。游戏目录不使用此捷径。
+    pub(crate) fn matches(&self, source: &str, metadata: &fs::Metadata) -> bool {
+        self.source_path == source
+            && metadata.is_file()
+            && self.size == metadata.len()
+            && self.modified.is_some_and(|time| {
+                time >= SystemTime::UNIX_EPOCH && Some(time) == metadata.modified().ok()
+            })
+    }
+
+    /// 从实物生成与开发者工作区相同的指纹，读取期间发生变化时中止。
+    pub(crate) fn read(source: &Path, source_path: String) -> Result<Self> {
+        let (size, sha256, modified) = fingerprint(source, None)?;
+        Ok(Self {
+            source_path,
+            sha256,
+            size,
+            modified,
+        })
+    }
+}
+
+/// 校验已部署的文件时总是重新读取内容，不从库索引推断游戏内的状态。
+pub(crate) fn file_sha256(source: &Path) -> Result<String> {
+    Ok(fingerprint(source, None)?.1)
 }
 
 /// Optionally copy the exact bytes being hashed into staging, using bounded memory.

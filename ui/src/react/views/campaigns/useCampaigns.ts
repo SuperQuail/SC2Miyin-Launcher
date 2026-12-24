@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect } from "react";
 
 import type { SlotView } from "../../../api/types";
 import { navigate, setParams, useRoute } from "../../lib/router";
 import type { CampaignsHost } from "./host";
 import { VANILLA } from "./host";
-
-/** 这一页自己的"在跑"标记；业务动作的忙碌由外壳的 `busy` 负责。 */
-export type CampaignsBusy = "export" | "patch" | null;
 
 /**
  * 战役列表页的状态。
@@ -19,10 +16,6 @@ export type CampaignsBusy = "export" | "patch" | null;
  */
 export function useCampaigns(host: CampaignsHost) {
   const route = useRoute();
-  /** 导入还是更新 —— 两个按钮共用同一个对话框。 */
-  const [importMode, setImportMode] = useState<"import" | "update">("import");
-  const [busy, setBusy] = useState<CampaignsBusy>(null);
-
   /**
    * 当前打开的战役；null = 还在列表页。
    *
@@ -60,16 +53,7 @@ export function useCampaigns(host: CampaignsHost) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const guard = useCallback(async (key: NonNullable<CampaignsBusy>, action: () => Promise<unknown>) => {
-    setBusy(key);
-    try {
-      await action();
-    } finally {
-      setBusy(null);
-    }
-  }, []);
-
-  return { opened, openedVariant, setOpened, setVariant, importMode, setImportMode, busy, guard };
+  return { opened, openedVariant, setOpened, setVariant };
 }
 
 /** 列表里那些「原版战役」（自制战役有自己的页签）。 */

@@ -16,7 +16,7 @@ use tauri::{Emitter, Manager, State};
 
 use commands::{
     campaign, companion, dev, hotkeys, mods, patch, platform_caps, saves, scnexus, settings, ui,
-    window,
+    versions, window,
 };
 use platform::{install_crash_hook, panic_text};
 
@@ -131,6 +131,10 @@ impl AppState {
         let mut mount_warnings: Vec<String> = Vec::new();
         {
             let installation = &installation;
+            mount_warnings.extend(saves::initialize(
+                library.root(),
+                installation.documents_root.as_deref(),
+            ));
             // 自动挂载读取清单时会将损坏的原件改名为 .corrupt，必须先收集提示。
             if let Some(message) = miyin_core::library::Manifest::health(library.root()) {
                 mount_warnings.push(message);
@@ -597,6 +601,7 @@ pub fn run() {
             hotkeys::list_hotkey_profiles,
             hotkeys::read_hotkey_profile,
             hotkeys::update_hotkey_profile,
+            hotkeys::restore_hotkey_profile,
             hotkeys::list_campaign_hotkeys,
             hotkeys::list_campaign_units,
             hotkeys::update_campaign_hotkeys,
@@ -653,6 +658,8 @@ pub fn run() {
             campaign::set_main_map,
             campaign::main_map_choice,
             campaign::open_map_in_editor,
+            commands::author_notes::variant_author_notes,
+            commands::author_notes::variant_game_commands,
             campaign::variant_doc,
             mods::list_library_mods,
             mods::list_standalone_mods,
@@ -680,6 +687,9 @@ pub fn run() {
             campaign::read_doc,
             campaign::update_variant,
             campaign::delete_variant,
+            versions::list_variant_versions,
+            versions::preview_variant_version,
+            versions::manage_variant_version,
             campaign::launch_game,
             companion::companion_open,
             companion::companion_show,
@@ -694,6 +704,7 @@ pub fn run() {
             settings::resolve_site_url,
             campaign::update_variant_from_package,
             ui::reveal_path,
+            campaign::package_groups,
             campaign::pick_package,
             campaign::pick_package_folder,
             settings::pick_game_directory,

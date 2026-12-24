@@ -8,7 +8,6 @@ import type {
   InstalledCampaign,
   Installation,
   SaveBackup,
-  SaveIsolation,
   SaveSet,
   SlotView,
   Staged,
@@ -20,6 +19,7 @@ import { useDevMode } from "../../lib/devMode";
 import { useSupportTimer } from "../../lib/supportTimer";
 import { TAB_DEFS, useTabMode } from "../../lib/tabMode";
 import { usePermissionGate } from "../../state/usePermission";
+import type { SaveIsolationState } from "../../state/useSaves";
 import { useStyleMode } from "../../state/useStyle";
 import { useLayoutMode } from "../../state/useLayout";
 import { Button, Choice, Sheet } from "../../ui";
@@ -37,7 +37,7 @@ export interface SettingsViewProps {
   installedCampaigns: InstalledCampaign[];
   saves: SaveSet | null;
   saveBackups: SaveBackup[];
-  saveIsolation: SaveIsolation;
+  saveIsolation: SaveIsolationState;
   /** 隔离状态文件读不出来时的提示（后端 `Isolation.warning`），没有就是 null。 */
   saveIsolationWarning?: string | null;
   slots: SlotView[];
@@ -154,7 +154,7 @@ export function SettingsView(props: SettingsViewProps) {
   ].filter((row) => Boolean(row.value));
 
   return (
-    <div className="page">
+    <div className="page settings">
       <section className="card panel stylepick">
         <header className="panel__head">
           <h3 className="panel__title">界面样式</h3>
@@ -329,7 +329,7 @@ export function SettingsView(props: SettingsViewProps) {
           </label>
           <p className="hint">
             默认开启。战役页的「SC2绝迹最新视频」链接会在后台定时查询哔哩哔哩上 SC2绝迹 的公开投稿。
-            北京时间每日 18:01 至午夜显示「点它」。关闭后不再自动查询，点击按钮即打开投稿页。
+            北京时间每日 18:01 至次日 18:00 显示「点它」，点击后本轮不再提醒。关闭后不再自动查询，点击按钮即打开投稿页。
           </p>
         </div>
       </section>
@@ -371,6 +371,17 @@ export function SettingsView(props: SettingsViewProps) {
         </section>
       )}
 
+      {/* 状态文件坏了：后端不再静默当「关着」，这里把它原样摆出来（别让用户以为分组凭空没了） */}
+      {props.saveIsolationWarning && (
+        <p
+          className="m-0 rounded-[var(--radius-md)] border border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-[var(--warning-soft)] p-4 text-[12.5px] leading-relaxed text-on-surface"
+          role="alert"
+        >
+          <strong className="text-[var(--warning)]">存档隔离状态读取失败：</strong>
+          {props.saveIsolationWarning}
+        </p>
+      )}
+
       <section className="card panel">
         <header className="panel__head">
           <h3 className="panel__title">存档</h3>
@@ -387,25 +398,15 @@ export function SettingsView(props: SettingsViewProps) {
           <p className="hint">正在使用「{saveIsolation.active}」存档组。</p>
         )}
 
-
-        {/* 状态文件坏了：后端不再静默当「关着」，这里把它原样摆出来（别让用户以为分组凭空没了） */}
-        {props.saveIsolationWarning && (
-          <p
-            className="m-0 rounded-[var(--radius-md)] border border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-[var(--warning-soft)] p-4 text-[12.5px] leading-relaxed text-on-surface"
-            role="alert"
-          >
-            <strong className="text-[var(--warning)]">存档隔离状态读取失败：</strong>
-            {props.saveIsolationWarning}
-          </p>
-        )}
-
-        {/* 按战役隔离：**默认关着**，用户主动打开才生效。开关只留在这里，分组列表就在下方。 */}
+        <p className="my-3 rounded-lg bg-[var(--warning-soft)] p-3 text-sm" role="note">
+          <strong className="text-[var(--warning)]">存档隔离仍在测试中。分组错误可能损坏进度，切换前请退出游戏并另行备份。</strong>
+        </p>
         <div className="isolation">
           <label className="isolation__switch">
             <input
               type="checkbox"
-              checked={saveIsolation.enabled}
-              disabled={busy}
+              checked={saveIsolation.enabled && !saveIsolation.pending}
+              disabled={busy || saveIsolation.pending}
               onChange={(event) => {
                 // 开启会按战役整套替换 Banks，先弹确认；关闭会保存当前组
                 if (event.target.checked) setConfirmIsolation(true);
@@ -418,8 +419,9 @@ export function SettingsView(props: SettingsViewProps) {
             {saveIsolation.enabled && saveIsolation.manage_saves === false && (
               <strong>旧版仅隔离 Banks。请关闭后重新开启，以纳入游戏存档。</strong>
             )}
-            默认关闭。开启时已有存档归入「原版」。请从战役页启动游戏，切换改版或自制战役时，
-            所有账号的 Banks 与 .SC2Save 一并随组切换；关闭隔离时保存当前存档组。
+            默认关闭。首次开启并归组时将已有存档归入「原版」，并在数据目录的 save-original 中保留首次快照。请从战役页开始游戏，切换改版或自制战役时，进度和可加载存档一起切换。
+            切换存档组时，各账号、区服的全部 .SC2Save 都按原目录保留。
+            Banks 进度整套保留，原版存档不清理。游玩期间不自动清理，关闭隔离会保存当前组。
           </p>
         </div>
 

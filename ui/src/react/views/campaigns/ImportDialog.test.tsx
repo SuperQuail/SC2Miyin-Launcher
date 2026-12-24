@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import { afterEach, expect, it, vi } from "vitest";
 
-import type { ImportPreview } from "../../../api/types";
+import { api } from "../../../api/bridge";
+import type { ImportPreview, Variant } from "../../../api/types";
 import { ImportDialog } from "./ImportDialog";
 
 const prepareImport = vi.fn<(_path: string, _entry: string, _secret: string | null) => Promise<ImportPreview>>();
@@ -11,6 +12,7 @@ vi.mock("../../../api/bridge", () => ({
   api: {
     prepareImport: (path: string, entry: string, secret: string | null) => prepareImport(path, entry, secret),
     importPackageWith: vi.fn(),
+    importPatch: vi.fn(),
   },
 }));
 vi.mock("../../state/usePermission", () => ({
@@ -25,8 +27,8 @@ afterEach(async () => {
   prepareImport.mockReset();
 });
 
-it("展示 companion_issue，但不阻止内容安装", async () => {
-  prepareImport.mockResolvedValue({
+function demoPreview(): ImportPreview {
+  return {
     path: "D:\\demo.zip",
     source: "metadata",
     slot: "custom",
@@ -64,7 +66,11 @@ it("展示 companion_issue，但不阻止内容安装", async () => {
         hint: "战役内容仍可正常导入",
       },
     },
-  });
+  };
+}
+
+it("展示 companion_issue，但不阻止内容安装", async () => {
+  prepareImport.mockResolvedValue(demoPreview());
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -92,4 +98,33 @@ it("展示 companion_issue，但不阻止内容安装", async () => {
     (button) => button.textContent === "确认导入",
   );
   expect(confirm?.disabled).toBe(false);
+});
+
+it("更新入口误选普通补丁时重新选择目标，不替换原战役", async () => {
+  const base = demoPreview();
+  prepareImport.mockResolvedValue({
+    ...base, path: "overlay.zip", slot: null, source: "manual",
+    inspection: { ...base.inspection, kind: "patch", name: "补丁", companion_issue: null },
+  });
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  await act(async () => {
+    root.render(createElement(ImportDialog, {
+      mode: "update", slot: "wol", variantId: "a",
+      slots: [{ slug: "wol", display_name: "自由之翼", variants: [{ id: "b", name: "B" } as Variant] }],
+      droppedPackage: "overlay.zip", consumeDropped: vi.fn(), notify: vi.fn(), refresh: vi.fn(), onImported: vi.fn(),
+    }));
+  });
+  mounted.push(async () => { await act(async () => root.unmount()); });
+  const confirm = host.querySelector<HTMLButtonElement>(".btn-primary")!;
+  const select = host.querySelector<HTMLSelectElement>("select")!;
+  expect(confirm.disabled).toBe(true);
+  expect(host.textContent).not.toContain("删除现有");
+  await act(async () => {
+    select.value = "wol/b";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await act(async () => confirm.click());
+  expect(api.importPatch).toHaveBeenCalledWith("overlay.zip", null, "wol", "b", null);
 });

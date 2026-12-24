@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
 import { formatBytes, slotArt } from "../../api/art";
 import { api } from "../../api/bridge";
@@ -15,6 +15,7 @@ export function VariantCard({
   onPick,
   onActivate,
   onDrop,
+  removal,
   onMenu,
   notify,
   onCompanion,
@@ -31,6 +32,7 @@ export function VariantCard({
   /** 双击：直接启用这一份（已经启用的就不重复动作）。 */
   onActivate: () => void;
   onDrop: () => void;
+  removal?: ReactNode;
   onMenu: (event: ReactMouseEvent) => void;
   notify: (kind: "info" | "error", text: string) => void;
   onCompanion?: () => void | Promise<void>;
@@ -40,7 +42,6 @@ export function VariantCard({
 }) {
   const [customCover, setCustomCover] = useState<string | null>(null);
   const variantId = variant?.id ?? "";
-  const isCustom = slot.slug === "custom";
 
   useEffect(() => {
     let cancelled = false;
@@ -57,7 +58,7 @@ export function VariantCard({
     return () => {
       cancelled = true;
     };
-  }, [slot.slug, variantId]);
+  }, [slot.slug, variantId, variant?.version, variant?.imported_at, variant?.cover]);
 
   const cover = customCover ?? slotArt(slot.slug);
   const coverStyle = cover ? { backgroundImage: "url(" + cover + ")" } : undefined;
@@ -89,7 +90,7 @@ export function VariantCard({
         {variant === null ? (
           <span className="variant__badge variant__badge--left">原版</span>
         ) : (
-          variant.version && <span className="variant__badge variant__badge--left">v{variant.version}</span>
+          variant.version && <span className="variant__badge variant__badge--left">{/^[vV]/.test(variant.version) ? variant.version : "v" + variant.version}</span>
         )}
         {active && <span className="variant__badge variant__badge--right">当前启用</span>}
         {variant && (variant.companion || companionRunning) && (
@@ -124,16 +125,16 @@ export function VariantCard({
         {customCover !== null && <p className="variant__own">已使用包内封面图</p>}
       </div>
 
-      {variant && (
+      {variant && (removal ?? (
         <button
           className="variant__drop"
           type="button"
-          title={isCustom ? "从战役库删除此版本" : "从战役库删除此改版"}
+          title="从本机移除此 Mod 及其所有版本"
           onClick={onDrop}
         >
           删除
         </button>
-      )}
+      ))}
     </article>
   );
 }

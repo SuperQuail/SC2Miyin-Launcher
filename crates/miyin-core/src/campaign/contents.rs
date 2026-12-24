@@ -332,7 +332,12 @@ fn collect_dir(root: &Path, current: &Path, out: &mut Vec<(String, PathBuf)>) ->
         };
         let name = relative.to_string_lossy().replace('\\', "/");
 
-        if path.is_dir() {
+        // 目录包直接复制会把链接目标变成普通文件，入库后无法再判断说明是否来自包外。
+        let meta = item.metadata()?;
+        if crate::safety::is_link(&meta) {
+            continue;
+        }
+        if meta.is_dir() {
             out.push((name, PathBuf::new()));
             collect_dir(root, &path, out)?;
         } else {
