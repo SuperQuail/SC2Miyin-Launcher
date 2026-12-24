@@ -97,11 +97,11 @@ macOS 上前三项（`privileged_worker`、`native_launcher`、`sevenzip_file_ma
 - `src-tauri/tauri.macos.conf.json`：`bundle.targets = ["app", "dmg"]`、`icon = ["icons/icon.icns", "icons/128x128@2x.png"]`、
   `macOS.minimumSystemVersion = "11.0"`；不签名的配置保持默认（不设 `signingIdentity` / `entitlements`）。
   图标由 `scripts/prepare-icons.py` 一并产出 `icon.icns`。
-- 本地构建：`pnpm -C ui build` 后 `pnpm -C ui exec tauri build --target aarch64-apple-darwin
-  --features custom-protocol --bundles app,dmg`。tauri CLI 只在 `ui/` 的 cwd 下找 `src-tauri`，
+- 本地构建：`pnpm -C ui build` 后 `pnpm -C ui exec tauri build --features custom-protocol --bundles app,dmg`
+  （Apple Silicon 宿主机默认即 `aarch64-apple-darwin`）。tauri CLI 只在 `ui/` 的 cwd 下找 `src-tauri`，
   非 Windows 需先 `ln -sfn ../src-tauri ui/src-tauri`（不入库，`.gitignore` 已忽略）。
-- CI（`.github/workflows/ci.yml`）：核心测试矩阵含 `macos-latest`（`brew install sevenzip` 让 7z 测试真跑）；
-  桌面端矩阵 `[windows-latest, macos-latest]`，macOS 额外跑 `tauri build … --bundles app` 并断言产物是 arm64。
+- CI（`.github/workflows/ci.yml`）：核心测试矩阵含 `macos-15`（arm64，`brew install sevenzip` 让 7z 测试真跑）；
+  桌面端矩阵 `[windows-latest, macos-15]`，macOS 额外跑 `tauri build … --bundles app` 并断言产物是 arm64。
 - 发布（`.quailegg.toml` 的 `[[release.build]] name = "macos"` → `qegg-release.yml` 的 `build-macos`）：
   先确认内嵌 `7zz` 可执行，再 `tauri build --bundles app,dmg` 与 `cargo build --release -p miyin-cli`，
   用 `ditto -c -k --keepParent` 打 `SC2Miyin-Launcher-<版本>-macos-arm64.zip`（应用内更新认这个包），

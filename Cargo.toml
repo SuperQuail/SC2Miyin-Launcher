@@ -16,7 +16,7 @@ repository = "https://github.com/SuperQuail/SC2Miyin-Launcher"
 windows = "0.62"
 
 [profile.release]
-lto = true
-codegen-units = 1
+lto = "thin"
+codegen-units = 16
 opt-level = "s"
 strip = true

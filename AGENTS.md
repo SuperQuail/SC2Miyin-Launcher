@@ -230,7 +230,7 @@ PR 模板在 `.github/PULL_REQUEST_TEMPLATE.md`，请把**真跑过的**验证�
    | 阶段 | 触发 | 动作 |
    | --- | --- | --- |
    | `version` | 功能 PR 合入 `main` | 升版本、更新 `release` 分支并创建 / 刷新发布 PR「chore(release): bump versions」；不打包 |
-   | `publish` | 发布 PR 合入 `main` | `build-windows` job 在 `windows-latest` 构建前端与 release exe，打出 `SC2Miyin-Launcher-<version>-win64.zip` 与 `miyin-cli-<version>.zip`；`build-macos` job 在 `macos-latest` 出 `SC2Miyin-Launcher-<version>-macos-arm64.zip` / `.dmg` 与 `miyin-cli-<version>-macos-arm64.zip`；`publish` job 打 tag `v<version>`、创建 GitHub Release（版本号带字母自动标预发行）并上传两平台 zip 与 `checksums.txt` |
+   | `publish` | 发布 PR 合入 `main` | `build-windows` job 在 `windows-latest` 构建前端与 release exe，打出 `SC2Miyin-Launcher-<version>-win64.zip` 与 `miyin-cli-<version>.zip`；`build-macos` job 在 `macos-15` 出 `SC2Miyin-Launcher-<version>-macos-arm64.zip` / `.dmg` 与 `miyin-cli-<version>-macos-arm64.zip`；`publish` job 打 tag `v<version>`、创建 GitHub Release（版本号带字母自动标预发行）并上传两平台 zip 与 `checksums.txt` |
 
 3. 发布 PR 合入后即完成，**不需要手动打 tag 或手动触发工作流**。
    `docs/release-notes/` 是历史存档，自动化发布不读取它。
@@ -240,7 +240,7 @@ PR 模板在 `.github/PULL_REQUEST_TEMPLATE.md`，请把**真跑过的**验证�
 5. 构建 job 定义在 `.quailegg.toml` 的 `[[release.build]]`；改它之后要重跑
    `qegg init --force --no-input --no-add-packages` 刷新生成的工作流。
 6. **macOS 产物也由 QuailEgg 构建**：`[[release.build]] name = "macos"` 在
-   `macos-latest` 上出未签名 `.app` 的 `SC2Miyin-Launcher-<版本>-macos-arm64.zip`
+   `macos-15`（arm64）上出未签名 `.app` 的 `SC2Miyin-Launcher-<版本>-macos-arm64.zip`
    与 `.dmg`，外加 `miyin-cli-<版本>-macos-arm64.zip`，由 `qegg-assets-macos`
    交给 `publish` job 一并附到 Release。命令行列对应 `qegg-release.yml` 里的
    `build-macos` job；macOS 上的**应用内自动更新只认 `*-macos-arm64.zip`**
