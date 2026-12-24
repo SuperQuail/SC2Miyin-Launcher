@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "version": "1.0.2-alpha.4",
-  "created_at": "2026-12-21T13:52:51.006492305Z",
+  "version": "1.0.2-alpha.5",
+  "created_at": "2026-12-24T10:46:48.394437579Z",
   "mode": "pr",
   "channel": "alpha",
-  "fingerprint": "sha256:4236fea891a38a995579285c7efa6483dc83a8e280153bbe6dbcfe11d6d5ee39",
+  "fingerprint": "sha256:29f4679c3a6083baa870c5fee8b3945afd069e3409536a0662a81b5033a6fb9f",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -16,55 +16,55 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2026-12-21T13:52:51.0064929Z"
+    "at": "2026-12-24T10:46:48.39443817Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.2-alpha.3",
-      "next": "1.0.2-alpha.4",
+      "current": "1.0.2-alpha.4",
+      "next": "1.0.2-alpha.5",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.4",
+      "tag": "v1.0.2-alpha.5",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.2-alpha.3",
-      "next": "1.0.2-alpha.4",
+      "current": "1.0.2-alpha.4",
+      "next": "1.0.2-alpha.5",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.4",
+      "tag": "v1.0.2-alpha.5",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.2-alpha.3",
-      "next": "1.0.2-alpha.4",
+      "current": "1.0.2-alpha.4",
+      "next": "1.0.2-alpha.5",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.4",
+      "tag": "v1.0.2-alpha.5",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.2-alpha.3",
-      "next": "1.0.2-alpha.4",
+      "current": "1.0.2-alpha.4",
+      "next": "1.0.2-alpha.5",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.4",
+      "tag": "v1.0.2-alpha.5",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.2-alpha.4",
-      "tag": "v1.0.2-alpha.4",
-      "previous_tag": "v1.0.2-alpha.3",
+      "version": "1.0.2-alpha.5",
+      "tag": "v1.0.2-alpha.5",
+      "previous_tag": "v1.0.2-alpha.4",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
@@ -109,6 +109,90 @@
       "author": "Tang-Tian-dev"
     },
     {
+      "file": ".changes/author-notes-size.md",
+      "type": "fix",
+      "scope": "library",
+      "bump": "patch",
+      "packages": [
+        "rust@miyin-core"
+      ],
+      "body": "Raise the per-file size limit for bundled author notes to 1 MiB and the total read budget to 4 MiB.",
+      "commit": "fc97e0aa15621f0be65667622081a4d471c82c65",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/fc97e0aa15621f0be65667622081a4d471c82c65",
+      "author": "mmsTangTian"
+    },
+    {
+      "file": ".changes/campaign-hotkeys.md",
+      "type": "fix",
+      "scope": "hotkeys",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "从战役目录与 MPQ 读取命令卡、按钮和默认键，修正热键档读写、共享绑定与冲突提示。",
+      "commit": "025820a9c039385b2e8961e3177702ba1483929b",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/025820a9c039385b2e8961e3177702ba1483929b",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/catalog-videos.md",
+      "type": "feat",
+      "scope": "library",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "战役库补录 65 条作品及版本，给已有条目补上 6 个实况和 2 个独立下载入口。共 334 条记录，其中 288 条关联实况。",
+      "commit": "f9d33b056f0d51c48f576bbe0e46a6cc54b9a232",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/f9d33b056f0d51c48f576bbe0e46a6cc54b9a232",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/declared-document-path.md",
+      "type": "fix",
+      "scope": "library",
+      "bump": "patch",
+      "packages": [
+        "rust@miyin-core"
+      ],
+      "body": "修复 Windows 上战役库目录大小写与磁盘不一致时，元数据指定的作者说明和封面可能丢失的问题。",
+      "commit": "5cd8e4d94ca2c6689e0197fc7db97ccf8a592859",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/5cd8e4d94ca2c6689e0197fc7db97ccf8a592859",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/file-overlay.md",
+      "type": "fix",
+      "scope": "library",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "普通补丁按相对路径覆盖展开地图和模组，保留未命中的文件。预览、导出和指令扫描使用相同的合成结果。",
+      "commit": "7b951216222b6a5938c1de9e8ef52ff0ca599a24",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/7b951216222b6a5938c1de9e8ef52ff0ca599a24",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/first-snapshot.md",
+      "type": "feat",
+      "scope": "saves",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "存档隔离仍默认关闭。确认开启后，首次归组保留独立快照，游戏运行时限制切组，保留全部存档并改善筛选与风险提示。",
+      "commit": "a699f795d35d963a45ae51f862686e252afb52a7",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a699f795d35d963a45ae51f862686e252afb52a7",
+      "author": "yinyuhang121-bit"
+    },
+    {
       "file": ".changes/formalize-copy.md",
       "type": "refactor",
       "scope": "ui",
@@ -125,6 +209,21 @@
       "pull_number": 76,
       "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76",
       "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/hotkey-plans.md",
+      "type": "feat",
+      "scope": "hotkeys",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "战役快捷键增加预读与缓存、冲突定位、智能解决和 15 格网格方案，支持保留自定义键、预览并恢复最近一次备份。",
+      "commit": "998da3bda41557bfcf8f05d85409a286babdb1bf",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/998da3bda41557bfcf8f05d85409a286babdb1bf",
+      "author": "yinyuhang121-bit"
     },
     {
       "file": ".changes/import-community-campaign.md",
@@ -175,6 +274,91 @@
       "author": "Tang-Tian-dev"
     },
     {
+      "file": ".changes/library-filters.md",
+      "type": "feat",
+      "scope": "library",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "战役库新增系列与联合作者筛选、分组版本选择及独立的下载和提取码入口。",
+      "commit": "025820a9c039385b2e8961e3177702ba1483929b",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/025820a9c039385b2e8961e3177702ba1483929b",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/library-swaps.md",
+      "type": "feat",
+      "scope": "library",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "战役库新增 Synergy 的八个换族版本和《杀戮际霸》1.3.8，支持按别名与系列查找。",
+      "commit": "998da3bda41557bfcf8f05d85409a286babdb1bf",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/998da3bda41557bfcf8f05d85409a286babdb1bf",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/macos-support.md",
+      "type": "feat",
+      "scope": "macos",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-cli",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "Add macOS (Apple Silicon) support: platform-aware data roots and game discovery, Tauri .app/.dmg packaging, macOS CI and QuailEgg release builds, and in-app updates that download the -macos-arm64.zip, replace the running .app bundle after quitting and relaunch.",
+      "commit": "94ff61ed145ad6e7c8b91b559c7f2939c4d1f988",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/94ff61ed145ad6e7c8b91b559c7f2939c4d1f988",
+      "author": "mmsTangTian"
+    },
+    {
+      "file": ".changes/mod-commands.md",
+      "type": "feat",
+      "scope": "library",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "按需查看作者说明和游戏指令，支持本地缓存、按关卡检索、手动重扫与调试指令分组。",
+      "commit": "a699f795d35d963a45ae51f862686e252afb52a7",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a699f795d35d963a45ae51f862686e252afb52a7",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/mod-versions.md",
+      "type": "feat",
+      "scope": "library",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "在「管理此 Mod」中导入完整或增量更新、切换及删除版本。更新和回退保留原启用状态。",
+      "commit": "a699f795d35d963a45ae51f862686e252afb52a7",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a699f795d35d963a45ae51f862686e252afb52a7",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/overlay-index.md",
+      "type": "perf",
+      "scope": "library",
+      "bump": "patch",
+      "packages": [
+        "rust@miyin-core"
+      ],
+      "body": "调整已启用补丁时按需更新文件，缓存库原件指纹、并行核对独立文件。每次重新检查待改的游戏文件，发现手动修改时中止。",
+      "commit": "7b951216222b6a5938c1de9e8ef52ff0ca599a24",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/7b951216222b6a5938c1de9e8ef52ff0ca599a24",
+      "author": "yinyuhang121-bit"
+    },
+    {
       "file": ".changes/record-tab-mode.md",
       "type": "feat",
       "scope": "ui",
@@ -220,6 +404,21 @@
       "author": "Tang-Tian-dev"
     },
     {
+      "file": ".changes/scoped-patches.md",
+      "type": "feat",
+      "scope": "library",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "普通补丁可拖入并仅绑定所选改版。迁移索引前备份旧库，解除无法确认归属的默认绑定并保留补丁原件。",
+      "commit": "a699f795d35d963a45ae51f862686e252afb52a7",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a699f795d35d963a45ae51f862686e252afb52a7",
+      "author": "yinyuhang121-bit"
+    },
+    {
       "file": ".changes/splash-screen.md",
       "type": "feat",
       "scope": "ui",
@@ -235,6 +434,31 @@
       "author": "Tang-Tian-dev"
     },
     {
+      "file": ".changes/split-archives.md",
+      "type": "feat",
+      "scope": "import",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "支持从任意分卷识别整包、合并重复选择、提示缺卷和重新检测，覆盖战役、模组、补丁和版本更新。独立模组导入时可从中间卷预检，补齐缺卷或重新输入密码后继续。"
+    },
+    {
+      "file": ".changes/support-cycle.md",
+      "type": "fix",
+      "scope": "support",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "投稿提醒按北京时间每日 18:01 至次日 18:00 计算，点击后本轮不再提醒，保留定时器开关。",
+      "commit": "025820a9c039385b2e8961e3177702ba1483929b",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/025820a9c039385b2e8961e3177702ba1483929b",
+      "author": "yinyuhang121-bit"
+    },
+    {
       "file": ".changes/support-links.md",
       "type": "feat",
       "scope": "ui",
@@ -248,6 +472,20 @@
       "pull_number": 76,
       "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76",
       "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/text-audit.md",
+      "type": "docs",
+      "scope": "text",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core"
+      ],
+      "body": "精简并规范本次改动涉及的注释、文档与界面文案：移除版本沿革叙述，统一书面语并删除无意义说明。",
+      "commit": "bc7cf92719768f7fe1bfa53ec6c965751a2f8f16",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/bc7cf92719768f7fe1bfa53ec6c965751a2f8f16",
+      "author": "mmsTangTian"
     },
     {
       "file": ".changes/ui-interaction-fixes.md",
@@ -286,7 +524,10 @@
     ".changes/formalize-copy.md",
     ".changes/import-community-campaign.md",
     ".changes/keep-every-save.md",
+    ".changes/layout-style.md",
+    ".changes/record-tab-mode.md",
     ".changes/remove-guide-tour.md",
+    ".changes/remove-startup-announcements.md",
     ".changes/splash-screen.md",
     ".changes/support-links.md",
     ".changes/ui-interaction-fixes.md",
