@@ -240,8 +240,8 @@ const desktop: LauncherApi = {
   uninstallTool: (id) => invoke<void>("uninstall_tool", { id }),
   openToolRepo: (id) => invoke<void>("open_tool_repo", { id }),
   pickModSource: (kind) => invoke<string | null>("pick_mod_source", { kind }),
-  previewMod: (path) => invoke<ModPreview>("preview_mod", { path }),
-  importMod: (path, mode) => invoke<ModImport>("import_mod", { path, mode: mode ?? null }),
+  previewMod: (path, password) => invoke<ModPreview>("preview_mod", { path, password }),
+  importMod: (path, mode, password) => invoke<ModImport>("import_mod", { path, mode: mode ?? null, password }),
   updateMod: (id, changes) => invoke<StandaloneMod>("update_mod", { id, changes }),
   editMod: (recordId, identity, changes) =>
     invoke<StandaloneMod>("edit_mod", { recordId, identity, changes }),

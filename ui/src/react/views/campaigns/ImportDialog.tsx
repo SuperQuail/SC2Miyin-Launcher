@@ -331,7 +331,8 @@ export function ImportDialog({
 
   return (
     <div className="campaigns-import">
-      {group && <VolumeInfo group={group} busy={importing} retry={() => void prepare(group.path, null)} status={pending ? "已预检" : undefined} />}
+      {group && <VolumeInfo group={group} busy={importing} retry={() => { setPassword(null); void prepare(group.path, null); }}
+        status={pending?.preview.inspection.needs_password ? "等待密码" : pending?.preview.inspection.installable ? "已预检" : undefined} />}
       {/* 导入预览 */}
       {pending && (
         <section className="import">

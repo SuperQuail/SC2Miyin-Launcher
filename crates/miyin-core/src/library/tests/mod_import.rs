@@ -506,3 +506,21 @@ fn payload_counts_use_payload_roots_not_file_extensions() {
     assert_eq!(maps, 2, "两张地图（解开的目录树也算）");
     assert_eq!(mods, 2, "两个模组 —— Alenger 那些文件要归成一个");
 }
+
+#[test]
+fn split_mod_previews_and_imports_from_selected_volume() {
+    use crate::library::mods;
+    let f = fixture();
+    let root = f.library.root();
+    let zip = build_zip(f.work.path(), "mods.zip", &[("Mods/Test.SC2Mod", "data")]);
+    let data = std::fs::read(&zip).unwrap();
+    let (a, b) = data.split_at(data.len() / 2);
+    std::fs::write(zip.with_extension("zip.001"), a).unwrap();
+    let last = zip.with_extension("zip.002");
+    std::fs::write(&last, b).unwrap();
+    let group = crate::archive::volumes::groups(vec![last]).remove(0);
+    let preview = mods::preview(root, &group.path, None, None).unwrap();
+    assert_eq!(preview.folder, "Test.SC2Mod");
+    let result = mods::import(root, &group.path, None, None, Default::default()).unwrap();
+    assert_eq!(result.record.folder, preview.folder);
+}

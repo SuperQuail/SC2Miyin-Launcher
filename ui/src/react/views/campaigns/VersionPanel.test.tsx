@@ -176,3 +176,18 @@ it("拖入多个包、错误类型都不执行更新", async () => {
   expect(preview).not.toHaveBeenCalled();
   expect(manage).not.toHaveBeenCalled();
 });
+
+it("选择更新包中间卷后只预检首卷，确认时卷组变动则不切换", async () => {
+  const group = { path: "版本.zip.001", stamp: "1", count: 3, bytes: 3000, error: null };
+  const invoke = vi.fn().mockResolvedValueOnce([group]).mockResolvedValue([{ ...group, stamp: "2" }]);
+  vi.stubGlobal("__TAURI_INTERNALS__", { invoke });
+  try {
+    await render("版本.zip.002");
+    expect(preview).toHaveBeenCalledExactlyOnceWith("wol", "fixed", group.path);
+    await click("导入并切换");
+    expect(manage).not.toHaveBeenCalled();
+    expect(host.notify).toHaveBeenCalledWith("error", expect.stringContaining("分卷已变动"));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

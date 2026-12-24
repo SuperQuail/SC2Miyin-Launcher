@@ -131,7 +131,7 @@ function VariantPatches({ slot, variant, host, notify }: Props) {
       <p className="ve-drop-tip">
         可直接拖入一个补丁压缩包、文件夹或 .SC2Mod 文件。导入后仅对此 Mod 自动启用。
       </p>
-      <VolumeInfo group={group} busy={busy} retry={() => void pick("file", group?.path)} />
+      <VolumeInfo group={group} busy={busy} retryLabel="重新检测并导入" retry={() => void pick("file", group?.path)} />
       {active && <p className="patch-panel__note">{reapplyHint}</p>}
       {composition && <PatchConflicts composition={composition} />}
       {patches.length ? (

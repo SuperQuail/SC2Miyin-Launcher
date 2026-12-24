@@ -467,9 +467,9 @@ export interface LauncherApi {
   /** 选一个模组包：file（压缩包 / .SC2Mod）或 folder。 */
   pickModSource(kind: "file" | "folder"): Promise<string | null>;
   /** 导入前的预检：这个包是谁、库里有没有同族的。 */
-  previewMod(path: string): Promise<ModPreview>;
+  previewMod(path: string, password?: string): Promise<ModPreview>;
   /** 导入模组包。 */
-  importMod(path: string, mode?: ModImportMode): Promise<ModImport>;
+  importMod(path: string, mode?: ModImportMode, password?: string): Promise<ModImport>;
   /** 改模组信息。 */
   updateMod(id: string, changes: ModChanges): Promise<StandaloneMod>;
   /**

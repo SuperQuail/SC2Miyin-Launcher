@@ -310,12 +310,38 @@ pub(crate) fn split_zip(path: &Path) -> bool {
 mod tests {
     use super::*;
     #[test]
+    fn gaps_empty_parts_and_mixed_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name| dir.path().join(name);
+        let a = path("a.zip.001");
+        let b = path("a.zip.002");
+        let c = path("a.zip.003");
+        let other = path("other.zip");
+        fs::write(&a, b"head").unwrap();
+        fs::write(&c, b"end").unwrap();
+        fs::write(&other, b"single").unwrap();
+        assert!(resolve(&c).error.unwrap().contains("a.zip.002"));
+        fs::write(&b, b"").unwrap();
+        assert!(lock(&a).is_err());
+        fs::write(&b, b"mid").unwrap();
+        let result = groups(vec![c.clone(), other.clone(), a.clone(), b.clone(), c]);
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0].path, a);
+        assert_eq!(result[0].bytes, 10);
+        assert_eq!(result[1].path, other);
+        assert!(result[0].error.is_none());
+        fs::write(&b, b"changed").unwrap();
+        assert_ne!(result[0].stamp, resolve(&a).stamp);
+    }
+
+    #[test]
     fn families() {
         let d = tempfile::tempdir().unwrap();
         for (first, last) in [
             ("a.7z.001", "a.7z.002"),
             ("b.zip.001", "b.zip.002"),
             ("c.part01.rar", "c.part02.rar"),
+            ("short.part1.rar", "short.part2.rar"),
             ("d.zip", "d.z01"),
             ("e.rar", "e.r00"),
         ] {

@@ -4,8 +4,8 @@ import type { IncrementalPatchSelection } from "./IncrementalPatchOptions";
 /** 一个待安装的包（一行 = 单包那张卡片 / 清单里的一行）。 */
 export interface Row {
   /** 行自己的编号 —— 同一个文件被添加两次也算两行，别拿 path 当身份。 */
-  group?: import("../../lib/volumes").PackageGroup;
   id: number;
+  group?: import("../../lib/volumes").PackageGroup;
   path: string;
   /** 预检结果；null = 还在预检（或者预检本身就失败了）。 */
   preview: ImportPreview | null;

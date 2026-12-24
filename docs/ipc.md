@@ -5,7 +5,9 @@
 
 ### 分卷预检
 
-`package_groups({ paths })` 返回按卷组去重的 `path`、`count`、`bytes`、`stamp` 和 `error`。任选其中一卷会解析到入口卷。缺卷、空卷和不可用路径在导入前提示。补齐后重新检测，预检后卷组变化时重新确认。该接口不写入游戏目录。
+`package_groups({ paths })` 按同目录、同名和分卷格式归组，返回入口 `path`、卷数 `count`、合计字节 `bytes`、卷组标识 `stamp` 和错误 `error`。普通文件或目录的标识为空。选择任意一卷后，预检、确认和权限助手使用同一入口路径。确认时重新读取卷组，标识变化时要求重新检测。标识只用于发现文件变动，内容完整性由解压程序校验。
+
+独立模组的 `preview_mod`、`import_mod` 接收可选 `password`，预检返回 `MOD_PASSWORD` 时通过密码框重试。完整更新包的预检信号为 `VERSION_PASSWORD`。
 
 ## 1 形状
 
@@ -58,8 +60,8 @@ Tauri 自动把 `campaignId` 映射到 `campaign_id`；**不要**在 TS 侧手�
 ### 单个 Mod 的版本管理
 
 - `list_variant_versions(slot, variantId)` 返回 `current` 和 `history`。当前项的 `id` 是本次操作需回传的指纹，历史项的 `id` 是本地记录标识。两者都不能作为任意路径传入。
-- `preview_variant_version(slot, variantId, path, targetVersion?)` 只核对选中卡片上的更新目标。完整包按注册 ID 匹配，缺 ID 时要求名称唯一且已知作者一致。增量包按名称或注册 ID 以及当前版本匹配，聚合包默认取当前基线可达的最新版本，也可以选择中间版本。重复版本、其他战役和覆盖层补丁会被拒绝。
-- `manage_variant_version(slot, variantId, expected, action, path?)` 在写入前再次校验。操作 `import` 传入 `preview` 和单独的包来源 `path`，`switch` 和 `delete` 传历史 `id`，`delete_current` 要指定 `replacement`，`delete_last` 必须没有历史版本。启用时，导入、切换、选择接替版本都保持启用。退出游戏后即可操作，无需先停用。安装目录中其他 Mod 的文件受到保护。`deactivate` 只停用所选 Mod，不会移除同时启用的其他自制战役。卡片原有的 `delete_variant` 直接移除整组内容和增量备份。
+- `preview_variant_version(slot, variantId, path, targetVersion?, password?)` 只核对选中卡片上的更新目标。完整包按注册 ID 匹配，缺 ID 时要求名称唯一且已知作者一致。增量包按名称或注册 ID 以及当前版本匹配，聚合包默认取当前基线可达的最新版本，也可以选择中间版本。重复版本、其他战役和覆盖层补丁会被拒绝。
+- `manage_variant_version(slot, variantId, expected, action, path?, password?)` 在写入前再次校验。操作 `import` 传入 `preview` 和单独的包来源 `path`，`switch` 和 `delete` 传历史 `id`，`delete_current` 要指定 `replacement`，`delete_last` 必须没有历史版本。启用时，导入、切换、选择接替版本都保持启用。退出游戏后即可操作，无需先停用。安装目录中其他 Mod 的文件受到保护。`deactivate` 只停用所选 Mod，不会移除同时启用的其他自制战役。卡片原有的 `delete_variant` 直接移除整组内容和增量备份。
 
 库索引只收录当前版本。旧目录按槽位及卡片 ID 保存在 `version-history/<slot>/<variantId>/v-*/files`，本地版本记录 `variant.json` 放在该目录旁，包内同名文件没有管理权限。切换沿用卡片目录、补丁绑定、面板数据及存档组。增量更新对未变化的游戏载荷优先使用硬链接，其他文件独立复制。列表显示逻辑大小。直接在库目录原位改写共享载荷会同时改变关联版本，应通过更新包替换。旧版 `version-backups` 仍从增量备份入口回退，回退前的版本会加入可切换历史。
 

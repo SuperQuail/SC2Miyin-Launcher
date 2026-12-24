@@ -23,14 +23,14 @@ export async function verifyGroup(group?: PackageGroup) {
   if (now.stamp !== group.stamp) throw new Error("分卷已变动，请重新检测。");
 }
 
-export function VolumeInfo({ group, retry, busy, status }: {
-  group?: PackageGroup; retry: () => void; busy: boolean; status?: string;
+export function VolumeInfo({ group, retry, busy, status, retryLabel = "重新检测" }: {
+  group?: PackageGroup; retry: () => void; busy: boolean; status?: string; retryLabel?: string;
 }) {
   if (!group?.stamp && !group?.error) return null;
   const folder = group.path.replace(/[\\/][^\\/]+$/, "");
   return <div className="ve-drop-tip" style={{ overflowWrap: "anywhere" }}>
-    分卷 · 已找到 {group.count} 卷 · {formatBytes(group.bytes)} · {status || group.error || "已识别"}
-    <Button variant="text" disabled={busy} onClick={retry}>重新检测</Button>
+    分卷 · 已找到 {group.count} 卷 · {formatBytes(group.bytes)} · {group.error || status || "已识别"}
+    <Button variant="text" disabled={busy} onClick={retry}>{retryLabel}</Button>
     <Button variant="text" onClick={() => void api.revealPath(folder.length === 2 ? folder + "\\" : folder)}>打开所在文件夹</Button>
   </div>;
 }

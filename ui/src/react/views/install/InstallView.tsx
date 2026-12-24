@@ -222,6 +222,7 @@ export function InstallView({
       retry={async () => {
         setChecking(true);
         try {
+          previewRequests.current.delete(row.id);
           const [group] = await packageGroups([row.path]);
           const next = { ...makeRow(group), id: row.id };
           patch(row.id, next);

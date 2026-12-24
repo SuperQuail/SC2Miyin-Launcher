@@ -10,6 +10,7 @@ import type {
   ModPreview,
   StandaloneMod,
 } from "../../../api/types";
+import { packageGroups, verifyGroup, type PackageGroup } from "../../lib/volumes";
 import { copyText } from "../../lib/clipboard";
 import { useCommand } from "../../lib/useCommand";
 import { usePermissionGate } from "../../state/usePermission";
@@ -249,59 +250,61 @@ export function useMods(host: ModsHost) {
 export function useModImport(
   host: ModsHost,
   reload: () => void | Promise<void>,
-  setChoosing: (value: { path: string; preview: ModPreview } | null) => void,
 ) {
   const permission = usePermissionGate();
   const [importing, setImporting] = useState(false);
+  const [group, setGroup] = useState<PackageGroup>();
+  const [locked, setLocked] = useState<boolean>();
+  const [choosing, setChoosing] = useState<{ path: string; preview: ModPreview; password?: string } | null>(null);
 
   const report = useCallback(
     (result: ModImport) => {
       host.notify(result.action === "duplicate" ? "info" : "success", result.message);
-      if (result.action === "added") host.notify("info", "在列表中勾选后，启动器会将其写入游戏目录");
+      if (result.action === "added") host.notify("info", "在列表中勾选后，启动器会把它写入游戏目录");
     },
     [host],
   );
 
   const run = useCallback(
-    async (kind: "file" | "folder", mode?: ModImportMode, path?: string) => {
+    async (kind: "file" | "folder", mode?: ModImportMode, path?: string, password?: string) => {
       setImporting(true);
       try {
-        const source = path ?? (await api.pickModSource(kind));
-        if (!source) return;
-
-        const found = await api.previewMod(source);
-        // 库里已经有一份完全一样的：不用问，后端会直接用那份
-        if (found.duplicate) {
-          const result = await permission.run(() => api.importMod(source), {
-            op: "mods_import",
-            args: { path: source, mode: null },
-          });
-          await reload();
-          host.notify("info", result ? result.message : "已导入模组");
+        const input = path ?? await api.pickModSource(kind);
+        if (!input) return;
+        const [pack] = await packageGroups([input]);
+        if (mode && group?.stamp && pack.stamp !== group.stamp) {
+          throw new Error("分卷已变动，请重新检测。");
+        }
+        setGroup(pack);
+        setLocked(undefined);
+        if (pack.error) throw new Error(pack.error);
+        const source = pack.path;
+        const found = await api.previewMod(source, password);
+        if (!found.duplicate && found.existing.length && !mode) {
+          setChoosing({ path: source, preview: found, password });
           return;
         }
-        // 有同 modid 的 -> 问一句
-        if (found.existing.length && !mode) {
-          setChoosing({ path: source, preview: found });
-          return;
-        }
-        const result = await permission.run(() => api.importMod(source, mode), {
+        await verifyGroup(pack);
+        const choice = found.duplicate ? undefined : mode;
+        const result = await permission.run(() => api.importMod(source, choice, password), {
           op: "mods_import",
-          args: { path: source, mode: mode ?? null },
+          args: { path: source, mode: choice ?? null, password },
         });
+        setGroup(undefined);
         await reload();
         if (result) report(result);
         else host.notify("success", "已导入模组");
       } catch (error) {
-        host.notify("error", String(error));
+        if (String(error) === "MOD_PASSWORD") setLocked(password !== undefined);
+        else host.notify("error", String(error));
       } finally {
         setImporting(false);
       }
     },
-    [host, permission, reload, report, setChoosing],
+    [group, host, permission, reload, report],
   );
 
-  return { importing, importMod: run };
+  return { importing, importMod: run, group, locked, setLocked, choosing, setChoosing };
 }
 
 /** 编辑弹窗的状态与保存。 */
