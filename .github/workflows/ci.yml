@@ -70,15 +70,15 @@ jobs:
       - name: 文件行数门禁（告警）
         run: python3 scripts/check-file-size.py
 
-  # 桌面端：整工作区的 clippy / 测试 / release 构建，Windows 与 macOS 都跑
-  # （Tauri 在 Linux 上要装 webkit2gtk，而星际争霸 II 只有 Windows / macOS 客户端）
+  # 桌面端：整工作区的 clippy / 测试 / release 构建，仅在 Windows 自动执行。
+  # macOS 构建改为在 Apple Silicon 真机上手动执行（见 docs/macos-port.md）。
   desktop:
     name: 桌面端 (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15]
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -101,45 +101,17 @@ jobs:
           pnpm -C ui install --frozen-lockfile
           pnpm -C ui build
 
-      # macOS 的整工作区测试同时覆盖 miyin-core：确认随仓库分发的 7zz 可执行，
-      # 让压缩包相关测试真跑而不是跳过（与 build-macos 发布流程一致）。
-      - name: 检查内置 7-Zip（macOS）
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          chmod +x src-tauri/assets/7zip-mac/7zz
-          src-tauri/assets/7zip-mac/7zz i | head -n 4
-
       - name: Clippy（整个工作区）
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       - name: 测试（整个工作区）
         run: cargo test --workspace
 
-      - name: release 构建（Windows）
-        if: runner.os == 'Windows'
+      - name: release 构建
         # 缺少 custom-protocol 不会内嵌前端，启动后只会报 ERR_CONNECTION_REFUSED
         run: cargo build --release -p miyin-launcher --features custom-protocol
 
-      - name: 打包 .app（验证 bundle 配置可用）
-        # macos-15 为 arm64 runner，直接按宿主机目标构建并复用 target/release 缓存，
-        # 避免再次以 --target 触发一轮完整 release 编译。
-        # 只产出 .app：.dmg 依赖 hdiutil 与 AppleScript，CI 无需承担这部分时间。
-        # 依赖 src-tauri/tauri.macos.conf.json 里的 bundle.targets 与 ui 的 @tauri-apps/cli devDep。
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          # tauri CLI 只在 ui/ 的 cwd 下找 src-tauri；链接不入库（.gitignore 已忽略），
-          # 每次在此临时创建，Windows 不需要。
-          # -sfn：重跑时已存在的链接不报错（-n 保证链接到目录时按链接本身处理）
-          ln -sfn ../src-tauri ui/src-tauri
-          pnpm -C ui exec tauri build --features custom-protocol --bundles app
-          app=$(ls -d target/release/bundle/macos/*.app)
-          # 不用 grep -q：pipefail 下 grep 提前退出会因 SIGPIPE 误报
-          file "$app/Contents/MacOS/"* | grep arm64 >/dev/null || { echo '产物不是 arm64' >&2; exit 1; }
-
       - name: 确认前端真的被内嵌了
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           # 普通 cargo build 产出的名字取自 [package] name；
