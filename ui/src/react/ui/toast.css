@@ -153,12 +153,5 @@
   }
 }
 
-/* 导入结果别盖住操作条或引导要点击的按钮。 */
+/* 导入结果别盖住操作条。 */
 .app:has(.slot-menu) .toast-stack { bottom: 90px; }
-.app:has(.tour) .toast-stack {
-  top: calc(var(--header-height) + 14px);
-  bottom: auto;
-  flex-direction: column;
-}
-
-.app:has(.tour--top:not(.tour--left)) .toast-stack { left: 20px; right: auto; }

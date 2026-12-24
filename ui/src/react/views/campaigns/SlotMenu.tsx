@@ -314,7 +314,6 @@ export function SlotMenu({
           {selected !== null && (
             <button
               className="btn actions__edit"
-              data-guide="manage-mod"
               disabled={host.busy || exporting}
               type="button"
               onClick={() => onEditVariant(selected)}
@@ -355,7 +354,6 @@ export function SlotMenu({
           <button
             className="btn btn-primary"
             type="button"
-            data-guide={selectedVariant ? "activate-mod" : undefined}
             disabled={!dirty || host.busy}
             onClick={() => void apply()}
           >

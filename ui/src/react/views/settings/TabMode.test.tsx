@@ -47,7 +47,6 @@ async function mount() {
     root.render(
       createElement(SettingsView, {
         notify: noop,
-        libraryLoading: false, enhanced: false, autoGuide: true,
         installation: null,
         libraryRoot: "C:/lib",
         isDesktop: false,
@@ -64,7 +63,7 @@ async function mount() {
           toggleSaveIsolation: noop, saveCurrentSaves: noop, switchSaveProfile: noop,
           assignSaveProfile: noop, backupSaves: noop, restoreSaves: noop,
           refresh: noop, checkUpdate: noop, downloadUpdate: noop, applyUpdate: noop,
-          setEnhanced: noop, setAutoGuide: noop, replayGuide: noop, openRoom: noop, openDevPage: noop,
+          openRoom: noop, openDevPage: noop,
         },
       }),
     );

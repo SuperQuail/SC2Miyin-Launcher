@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { formatBytes, formatDate, slotArt } from "../../../api/art";
 import { api } from "../../../api/bridge";
@@ -37,15 +37,6 @@ export function VariantEditorView({
   const tab = editorTabs[index].id;
   const [menuOpen, setMenuOpen] = useState(false);
   const [cover, setCover] = useState<string | null>(null);
-  const outlet = useRef<HTMLDivElement>(null);
-  const { onEditorChange } = host;
-  const currentId = variant?.id;
-
-  useLayoutEffect(() => {
-    if (!onEditorChange || !currentId || !outlet.current) return;
-    onEditorChange({ variantId: currentId, outlet: outlet.current, index, select: setIndex });
-    return () => onEditorChange(null);
-  }, [onEditorChange, currentId, index]);
 
   useEffect(() => {
     setCover(null);
@@ -132,12 +123,11 @@ export function VariantEditorView({
         <nav className="ve-tabs" aria-label="管理此 Mod">
           {editorTabs.map(({ id, title }, i) => (
             <button key={id} className={"ve-tab" + (tab === id ? " is-on" : "")} type="button"
-              data-guide={"editor-" + id} aria-current={tab === id ? "page" : undefined} onClick={() => setIndex(i)}>
+              aria-current={tab === id ? "page" : undefined} onClick={() => setIndex(i)}>
               {title}
             </button>
           ))}
         </nav>
-        <div className="ve-guide" ref={outlet} />
 
         <main className="ve-main" key={variant.id + "/" + tab}>
           {tab === "info" && <ModInfo {...props} />}

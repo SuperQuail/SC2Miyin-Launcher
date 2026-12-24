@@ -568,17 +568,7 @@
   gap: 12px;
 }
 
-.settings-update .panel__head,
-.preferences .panel__head:last-child { margin: 0; }
-
-.preferences .panel__head:first-child {
-  border-bottom: 1px solid var(--outline);
-  padding-bottom: 14px;
-}
-
-.preferences .checkbox__label { font-size: 16px; font-weight: 700; }
-.preferences .checkbox { padding-block: 4px; }
-.preferences .checkbox__input:not(:checked) + .checkbox__box { border-color: var(--on-surface-variant); }
+.settings-update .panel__head { margin: 0; }
 
 @media (max-width: 640px) {
   .settings .about__art { display: none; }

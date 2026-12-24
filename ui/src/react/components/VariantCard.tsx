@@ -77,7 +77,6 @@ export function VariantCard({
         type="button"
         aria-label={title}
         aria-pressed={selected}
-        data-guide-mod={variant?.id}
         onClick={onPick}
         onDoubleClick={() => {
           if (!active) onActivate();

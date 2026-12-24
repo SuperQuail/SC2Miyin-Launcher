@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useRoute } from "../../lib/router";
 import type { CustomState } from "./CustomView";
 
 import { formatBytes, slotArt } from "../../../api/art";
@@ -13,6 +12,7 @@ import { Button, Sheet } from "../../ui";
 import { ActivationPreviewDialog } from "../campaigns/ActivationPreviewDialog";
 import { CustomCampaignPanel } from "../campaigns/CustomCampaignPanel";
 import { ExportSheet } from "../campaigns/slot-menu/ExportSheet";
+import { VariantEditSheet } from "../campaigns/slot-menu/VariantEditSheet";
 
 const FORMAT_LABELS: Record<Variant["format"], string> = {
   miyin: "弥音标准",
@@ -61,10 +61,9 @@ function VariantCover({ slot, variant }: { slot: string; variant: Variant }) {
 export function HubCustomView({ state }: { state: CustomState }) {
   const {
     host, customSlot, variants, opened, setOpened, openedVariant, openedDoc, setOpenedDoc,
-    confirming, setConfirming, confirmDrop, exportTarget, setExportTarget, toggleActive,
-    installed, manage, showVariantMenu, showPageMenu, openTools,
+    confirming, setConfirming, confirmDrop, exportTarget, setExportTarget, editing, setEditing,
+    toggleActive, installed, manage, showVariantMenu, showPageMenu, openTools,
   } = state;
-  const guide = useRoute().guideMod;
   const [details, setDetails] = useState<string | null>(null);
   function showDetails(id: string) {
     setOpened(id);
@@ -116,7 +115,6 @@ export function HubCustomView({ state }: { state: CustomState }) {
                   <button
                     className="hub-vcard__pick"
                     type="button"
-                    data-guide-mod={item.id}
                     aria-pressed={opened === item.id}
                     aria-label={item.name}
                     onClick={() => showDetails(item.id)}
@@ -153,7 +151,6 @@ export function HubCustomView({ state }: { state: CustomState }) {
                         className={"btn btn-sm " + (active ? "btn-outline" : "btn-primary")}
                         type="button"
                         disabled={host.busy}
-                        data-guide="activate-mod"
                         onClick={() => void toggleActive(item)}
                       >
                         {active ? "停用" : "启用"}
@@ -175,7 +172,7 @@ export function HubCustomView({ state }: { state: CustomState }) {
                         <HubGlyph name="trash" />
                         卸载
                       </button>
-                      <button className="btn btn-text btn-sm" type="button" data-guide="manage-mod" onClick={() => manage(item.id)}>管理此 Mod</button>
+                      <button className="btn btn-text btn-sm" type="button" onClick={() => manage(item.id)}>管理此 Mod</button>
                       <CompanionLauncher
                         slot={customSlot.slug}
                         variant={item}
@@ -207,7 +204,7 @@ export function HubCustomView({ state }: { state: CustomState }) {
           </div>
         )}
 
-        {!guide && details === opened && openedVariant && customSlot && (
+        {details === opened && openedVariant && customSlot && (
           <Sheet onClose={() => setOpened(null)} className="hub-sheet hub-sheet--wide">
             <CustomCampaignPanel
               key={openedVariant.id}
@@ -241,6 +238,17 @@ export function HubCustomView({ state }: { state: CustomState }) {
             variant={exportTarget}
             notify={host.notify}
             onClose={() => setExportTarget(null)}
+          />
+        )}
+
+        {/* 编辑元数据：右键「编辑信息…」直接开 */}
+        {editing && (
+          <VariantEditSheet
+            slot="custom"
+            variant={editing}
+            notify={host.notify}
+            refresh={host.refresh}
+            onClose={() => setEditing(null)}
           />
         )}
       </div>

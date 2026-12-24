@@ -25,9 +25,10 @@ const mounted: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const unmount of mounted.splice(0)) await unmount();
   document.body.innerHTML = "";
+  localStorage.clear();
 });
 
-async function mount(isolationWarning: string | null = null, enhanced = true, libraryLoading = false) {
+async function mount(isolationWarning: string | null = null) {
   const toggleSaveIsolation = vi.fn();
   const noop = () => {};
   const host = document.createElement("div");
@@ -40,14 +41,12 @@ async function mount(isolationWarning: string | null = null, enhanced = true, li
         installation: null,
         libraryRoot: "C:/lib",
         isDesktop: false,
-        enhanced, autoGuide: false,
         installedCampaigns: [],
         saves: null,
         saveBackups: [],
         saveIsolation: { enabled: false, active: null, assignments: {} },
         saveIsolationWarning: isolationWarning,
         slots: [],
-        libraryLoading,
         busy: false,
         launcherVersion: "0.1.0a14",
         update: { check: null, staged: null, progress: null, logs: [], checking: false, downloading: false },
@@ -56,7 +55,7 @@ async function mount(isolationWarning: string | null = null, enhanced = true, li
           toggleSaveIsolation, saveCurrentSaves: noop, switchSaveProfile: noop,
           assignSaveProfile: noop, backupSaves: noop, restoreSaves: noop,
           refresh: noop, checkUpdate: noop, downloadUpdate: noop, applyUpdate: noop,
-          setEnhanced: noop, replayGuide: noop, setAutoGuide: noop, openRoom: noop, openDevPage: noop,
+          openRoom: noop, openDevPage: noop,
         },
       }),
     );
@@ -77,24 +76,11 @@ function isolationCheckbox(): HTMLInputElement {
   return label?.querySelector("input") as HTMLInputElement;
 }
 
-it("普通模式隐藏管理入口，保留异常警示，切换界面不调用存档服务", async () => {
-  const { toggleSaveIsolation } = await mount("状态读取失败", false);
-  expect(isolationCheckbox()).toBeFalsy();
-  expect(document.body.textContent).not.toContain("开发者模式");
-  const guides = document.querySelectorAll(".preferences .panel__actions button");
-  expect([...guides].map(button => button.textContent)).toEqual([
-    "导入 Mod", "选择与启用 Mod", "管理此 Mod", "战役库", "快捷键设置",
-  ]);
-  expect(document.querySelector(".settings-update.card")).toBeTruthy();
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain("状态读取失败");
-  act(() => document.querySelector<HTMLInputElement>('input[name="enhanced"]')!.click());
-  expect(toggleSaveIsolation).not.toHaveBeenCalled();
-});
-
-it("读取战役库时只暂停需要 Mod 的两组重看入口", async () => {
-  await mount(null, false, true);
-  const disabled = document.querySelectorAll(".preferences .panel__actions button:disabled");
-  expect([...disabled].map(button => button.textContent)).toEqual(["选择与启用 Mod", "管理此 Mod"]);
+it("存档面板对所有用户可见，开发者模式默认关闭", async () => {
+  await mount();
+  expect(isolationCheckbox(), "存档面板不该被任何开关藏起来").toBeTruthy();
+  expect(document.body.textContent).toContain("开发者模式");
+  expect(document.body.textContent).not.toContain("进入开发者房间");
 });
 
 describe("设置页开启隔离：先确认", () => {
@@ -141,8 +127,6 @@ describe("设置页开启隔离：先确认", () => {
     expect(toggleSaveIsolation).not.toHaveBeenCalled();
     expect(document.querySelector(".sheet")).toBeNull();
   });
-
-
 
   it("状态文件读不出来时把提示摆出来（不静默当关闭）", async () => {
     await mount("存档隔离的状态文件读不出来");

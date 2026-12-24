@@ -13,15 +13,15 @@ import type {
   UpdateCheck,
   UpdateProgress,
 } from "../../../api/types";
-import type { GuideId } from "../../app/guideSteps";
 import { useCustomCursor } from "../../lib/customCursor";
+import { useDevMode } from "../../lib/devMode";
 import { useSupportTimer } from "../../lib/supportTimer";
 import { TAB_DEFS, useTabMode } from "../../lib/tabMode";
 import { usePermissionGate } from "../../state/usePermission";
 import type { SaveIsolationState } from "../../state/useSaves";
 import { useStyleMode } from "../../state/useStyle";
 import { useLayoutMode } from "../../state/useLayout";
-import { Button, Checkbox, Choice, Sheet } from "../../ui";
+import { Button, Choice, Sheet } from "../../ui";
 import { IncrementalPatchBackups } from "./IncrementalPatchBackups";
 import { ToolsPanel } from "./ToolsPanel";
 import { UpdatePanel } from "./UpdatePanel";
@@ -33,8 +33,6 @@ export interface SettingsViewProps {
   installation: Installation | null;
   libraryRoot: string;
   isDesktop: boolean;
-  enhanced: boolean;
-  autoGuide: boolean;
   installedCampaigns: InstalledCampaign[];
   saves: SaveSet | null;
   saveBackups: SaveBackup[];
@@ -42,7 +40,6 @@ export interface SettingsViewProps {
   /** 隔离状态文件读不出来时的提示（后端 `Isolation.warning`），没有就是 null。 */
   saveIsolationWarning?: string | null;
   slots: SlotView[];
-  libraryLoading: boolean;
   busy: boolean;
   launcherVersion: string;
   update: {
@@ -70,11 +67,10 @@ export interface SettingsViewProps {
     checkUpdate: () => void;
     downloadUpdate: () => void;
     applyUpdate: () => void;
-    setEnhanced: (enabled: boolean) => void;
-    setAutoGuide: (enabled: boolean) => void;
+    /** 进开发者房间（控件的展示台）。 */
     openRoom: () => void;
+    /** 进开发者页（ide.html，独立的 React 入口）。 */
     openDevPage: () => void;
-    replayGuide: (id: GuideId) => void;
   };
 }
 
@@ -89,6 +85,7 @@ export function SettingsView(props: SettingsViewProps) {
   const { installation, saves, saveIsolation, saveBackups, busy, actions } = props;
   const [layoutMode, setLayoutMode] = useLayoutMode();
   const [styleMode, setStyleMode] = useStyleMode();
+  const [devMode, setDevMode] = useDevMode();
   const [supportTimer, setSupportTimer] = useSupportTimer();
   const [customCursor, setCustomCursor] = useCustomCursor();
   const tabMode = useTabMode();
@@ -157,30 +154,6 @@ export function SettingsView(props: SettingsViewProps) {
 
   return (
     <div className="page settings">
-      <section className="card panel preferences">
-        <div className="panel__head">
-          <Checkbox name="enhanced" checked={props.enhanced} onChange={actions.setEnhanced}>
-            增强模式
-          </Checkbox>
-          <span className="version">{props.enhanced ? "已显示全部入口，关闭后恢复标签页偏好" : "开启后显示转盘、模组、存档和开发入口"}</span>
-        </div>
-        <div className="panel__head">
-          <Checkbox name="autoGuide" checked={props.autoGuide} onChange={actions.setAutoGuide}>
-            自动显示分步引导
-          </Checkbox>
-        </div>
-        <div className="panel__head">
-          <h3 className="panel__title">重看引导</h3>
-          <div className="panel__actions">
-            <Button variant="tonal" onClick={() => actions.replayGuide("campaigns")}>导入 Mod</Button>
-            <Button variant="tonal" disabled={props.libraryLoading} onClick={() => actions.replayGuide("manage")}>选择与启用 Mod</Button>
-            <Button variant="tonal" disabled={props.libraryLoading} onClick={() => actions.replayGuide("editor")}>管理此 Mod</Button>
-            <Button variant="tonal" onClick={() => actions.replayGuide("catalog")}>战役库</Button>
-            <Button variant="tonal" onClick={() => actions.replayGuide("hotkeys")}>快捷键设置</Button>
-          </div>
-        </div>
-      </section>
-
       <section className="card panel stylepick">
         <header className="panel__head">
           <h3 className="panel__title">界面样式</h3>
@@ -239,10 +212,7 @@ export function SettingsView(props: SettingsViewProps) {
             { value: "standard" as const, label: "标准模式" },
             { value: "custom" as const, label: "自定义模式" },
           ]}
-          onChange={(mode) => {
-            if (props.enhanced) actions.setEnhanced(false);
-            tabMode.setMode(mode);
-          }}
+          onChange={tabMode.setMode}
         />
         {tabMode.mode === "custom" && (
           <div className="tabpick" role="group" aria-label="显示的标签页">
@@ -259,10 +229,7 @@ export function SettingsView(props: SettingsViewProps) {
                   }
                   aria-pressed={shown}
                   disabled={tab.required}
-                  onClick={() => {
-                    if (props.enhanced) actions.setEnhanced(false);
-                    tabMode.setTab(tab.id, !shown);
-                  }}
+                  onClick={() => tabMode.setTab(tab.id, !shown)}
                 >
                   {tab.label}
                 </button>
@@ -408,7 +375,7 @@ export function SettingsView(props: SettingsViewProps) {
         </p>
       )}
 
-      {props.enhanced && <section className="card panel">
+      <section className="card panel">
         <header className="panel__head">
           <h3 className="panel__title">存档</h3>
           <span className="version">我的文档 / StarCraft II / Accounts/&lt;账号&gt;/&lt;地域&gt;/Banks</span>
@@ -505,7 +472,7 @@ export function SettingsView(props: SettingsViewProps) {
             </ul>
           </>
         )}
-      </section>}
+      </section>
 
       {confirmDeactivate && (
         <Sheet
@@ -528,7 +495,7 @@ export function SettingsView(props: SettingsViewProps) {
       )}
 
       {/* 开隔离前问一句：它会改写用户存档 */}
-      {props.enhanced && confirmIsolation && (
+      {confirmIsolation && (
         <Sheet
           title="开启「按战役隔离存档」？"
           onClose={() => setConfirmIsolation(false)}
@@ -555,15 +522,49 @@ export function SettingsView(props: SettingsViewProps) {
         </Sheet>
       )}
 
-      {props.enhanced && (
-        <section className="card panel">
+      <section className="card panel">
+        <header className="panel__head">
           <h3 className="panel__title">开发者</h3>
-          <div className="panel__actions">
-            <Button variant="primary" onClick={actions.openRoom}>进入开发者房间</Button>
-            <Button variant="tonal" onClick={actions.openDevPage}>打开开发者页</Button>
-          </div>
-        </section>
-      )}
+          <span className="version">实验</span>
+        </header>
+
+        <div className="isolation">
+          <label className="isolation__switch">
+            <input
+              type="checkbox"
+              checked={devMode}
+              onChange={(event) => setDevMode(event.target.checked)}
+            />
+            <span>开发者模式</span>
+          </label>
+          <p className="hint">
+            开启后此处显示两个入口。该设置仅保存在本机。
+          </p>
+        </div>
+
+        {devMode ? (
+          <>
+            <p className="hint">
+              <strong>开发者房间</strong>用于展示所有控件：新控件须在此确认外观与交互后方可用于正式界面。
+            </p>
+            <p className="hint">
+              <strong>开发者页</strong>是面向包作者的工作台：可扫描游戏目录、勾选待打包的内容、按行读取文本文件。
+              地图与模组等二进制文件会提示无法打开及可用的打开方式。版本管理尚未接入，对应区域标记为「示例」。
+            </p>
+            <p className="about__actions">
+              <Button variant="primary" onClick={actions.openRoom}>
+                进入开发者房间
+              </Button>
+              <Button variant="tonal" onClick={actions.openDevPage}>
+                打开开发者页
+              </Button>
+            </p>
+          </>
+        ) : (
+          <p className="hint">打开「开发者模式」后，这里会出现「开发者房间」与「开发者页」两个入口。</p>
+        )}
+      </section>
+
       <ToolsPanel notify={props.notify} />
 
       <UpdatePanel

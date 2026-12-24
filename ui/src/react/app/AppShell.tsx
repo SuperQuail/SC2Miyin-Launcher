@@ -2,7 +2,6 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, type ComponentType 
 
 import { BACKDROP } from "../../api/art";
 import { api } from "../../api/bridge";
-import { StartupAnnouncements } from "../announcements/StartupAnnouncements";
 import { PackageDropContext } from "../lib/packageDrop";
 import { currentRoute } from "../lib/router";
 import { showContextMenu } from "../lib/contextMenu";
@@ -26,8 +25,6 @@ import { SettingsView, type SettingsViewProps } from "../views/settings/Settings
 import { UpdateNotice } from "../views/update/UpdateNotice";
 import { WheelView } from "../views/wheel/WheelView";
 import { Library } from "./Library";
-import { Guide, useGuides } from "./Guide";
-import { useFirstMod } from "./useFirstMod";
 import { reportMountWarnings } from "./boot";
 import { ContextMenu } from "./ContextMenu";
 import { Dialogs } from "./Dialogs";
@@ -62,8 +59,6 @@ const PreviewView = previewLoader ? lazy(previewLoader) : null;
  */
 export function AppShell() {
   const app = useAppState();
-  const guides = useGuides(app.library.slots);
-  const recordMod = useFirstMod(app.library.slots, guides.progress.manage < 0);
   const { dragging, receiver } = useShellEffects();
   const [layout] = useLayoutMode();
   const hasPreview = PreviewView !== null;
@@ -96,7 +91,6 @@ export function AppShell() {
   }
 
   const campaignsHost: CampaignsHost = {
-    onEditorChange: guides.setEditor,
     installation: app.installation.installation,
     slots: app.library.slots,
     libraryRoot: app.installation.libraryRoot,
@@ -147,8 +141,6 @@ export function AppShell() {
     installation: app.installation.installation,
     libraryRoot: app.installation.libraryRoot,
     isDesktop: app.isDesktop,
-    enhanced: app.nav.enhanced,
-    autoGuide: guides.automatic,
     installedCampaigns: app.saves.installedCampaigns,
     saves: app.saves.saves,
     saveBackups: app.saves.saveBackups,
@@ -156,7 +148,6 @@ export function AppShell() {
     // 状态文件读不出来时不静默当关闭：设置页的隔离卡要把这条提示摆出来
     saveIsolationWarning: app.saves.saveIsolation.warning ?? null,
     slots: app.library.slots,
-    libraryLoading: app.loading,
     busy: app.busy,
     launcherVersion: app.installation.launcherVersion,
     update: {
@@ -186,10 +177,7 @@ export function AppShell() {
       checkUpdate: () => void app.update.checkUpdateNow(false),
       downloadUpdate: () => void app.update.downloadUpdateNow(),
       applyUpdate: () => void app.update.applyUpdateNow(),
-      setEnhanced: app.nav.setEnhanced,
-      replayGuide: guides.replay,
-      setAutoGuide: guides.toggleAutomatic,
-      openRoom: () => app.nav.setView("room"),
+      openRoom: app.nav.openRoom,
       openDevPage: app.nav.openDevPage,
     },
   };
@@ -199,20 +187,13 @@ export function AppShell() {
   useLayoutEffect(() => {
     if (content.current) content.current.scrollTop = 0;
   }, [view]);
-  const pauseStartup = Boolean(
-    dragging || app.library.pendingActivation || app.merge.status || app.library.pendingConflict || app.nav.cheatsOpen ||
-    app.update.updateNoticeVisible || app.update.showRestartPrompt ||
-    app.sites.sitePending || app.companion.quitPrompt
-  );
 
   return (
     <div className={"app" + (layout === "hub" ? " app--hub" : "")}>
       <div className="app-backdrop" />
       <div className="app-wallpaper" style={{ backgroundImage: "url(" + BACKDROP + ")" }} />
 
-      <TopBar preview={hasPreview}
-        guideView={(view === "catalog" || view === "hotkeys") && guides.progress[view] >= 0 ? view : undefined}
-      />
+      <TopBar preview={hasPreview} />
 
       {/* 拖拽导入 */}
       {dragging && (
@@ -241,7 +222,6 @@ export function AppShell() {
                   droppedPackages={app.library.droppedPackages}
                   consumeDropped={() => app.library.setDroppedPackages([])}
                   notify={app.notify}
-                  onNewMod={guides.progress.manage < 0 ? undefined : recordMod}
                   onBack={() => void returnFromInstall()}
                   onInstalled={() => void returnFromInstall()}
                 />
@@ -341,11 +321,6 @@ export function AppShell() {
       )}
 
       <Dialogs preview={hasPreview} />
-      {!hasPreview && !app.loading && (
-        <StartupAnnouncements paused={pauseStartup} notify={app.notify}>
-          <Guide paused={pauseStartup} view={view} guides={guides} />
-        </StartupAnnouncements>
-      )}
     </div>
   );
 }

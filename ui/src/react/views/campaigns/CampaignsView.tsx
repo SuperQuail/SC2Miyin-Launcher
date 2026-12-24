@@ -102,7 +102,7 @@ function ClassicCampaignsView(host: CampaignsHost) {
           key={openSlot.slug}
           slot={openSlot}
           host={host}
-          initialSelection={view.guideMod || (managed?.slot === openSlot.slug ? managed.id : null)}
+          initialSelection={managed?.slot === openSlot.slug ? managed.id : null}
           onBack={() => {
             setManaged(null);
             view.setOpened(null);
@@ -186,7 +186,7 @@ function ClassicCampaignsView(host: CampaignsHost) {
                 战役
                 <span className="section-head__count">{official.length}</span>
               </h3>
-              <div className="section-head__actions" data-guide="import">
+              <div className="section-head__actions">
                 <button className="btn btn-text" type="button" onClick={openTools}>
                   工具 ▾
                 </button>
@@ -194,7 +194,6 @@ function ClassicCampaignsView(host: CampaignsHost) {
                   className="btn btn-outline"
                   type="button"
                   disabled={host.busy || host.loading}
-                  data-guide="import-folder"
                   onClick={() => host.openInstallFolder()}
                 >
                   从文件夹导入
@@ -203,7 +202,6 @@ function ClassicCampaignsView(host: CampaignsHost) {
                   className="btn btn-primary"
                   type="button"
                   disabled={host.busy || host.loading}
-                  data-guide="import-archive"
                   onClick={() => host.openInstall()}
                 >
                   ＋ 从压缩包导入
@@ -215,7 +213,7 @@ function ClassicCampaignsView(host: CampaignsHost) {
               导入后打开对应战役，选择 Mod 即可启用。在「管理此 Mod」里添加补丁、切换版本或查看说明与指令。
             </p>
 
-            <div className="grid" data-guide="campaigns">
+            <div className="grid">
               {official.map((slot) => (
                 <SlotCard key={slot.slug} slot={slot} onOpen={view.setOpened} />
               ))}

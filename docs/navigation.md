@@ -57,7 +57,7 @@
 
 ## 4. 迁移（三步，每步都能单独发布）
 
-1. **落地 router**，把 ?view= 与 #room 统一成 ?view=（room 要求增强模式）。
+1. **落地 router**，把 ?view= 与 #room 统一成 ?view=（room 要求开发者模式）。
 2. **战役页 / 自制战役页**的「打开的是哪一部」迁到 ?slot=，替换掉刚手写的 #slot=wol。
    自制战役用 ?slot=custom 加上 variant 字段 —— 不再出现 custom: 这种拼接（刚踩过：/slot=([a-z]+)/ 会把它读成 custom）。
 3. **安装页**去掉 installReturn，onInstalled / onBack 改调 back()。

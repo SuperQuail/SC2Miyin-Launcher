@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
  * 顶栏标签页显示模式（设置页的「标签页模式」）。
  *
  * - 精简模式：战役 / 自制战役 / 设置；
- * - 标准模式（默认）：除转盘、模组、开发、存档之外的全部标签页；
+ * - 标准模式（默认）：除模组、开发、存档之外的全部标签页；
  * - 自定义模式：自由勾选；战役 / 自制战役 / 设置始终显示且不能取消。
  *
  * 本机界面偏好，存 `localStorage`，不进 data/。
@@ -49,8 +49,8 @@ export const TAB_CUSTOM_KEY = "miyin.tabCustom";
 const TAB_IDS = TAB_DEFS.map((tab) => tab.id);
 const REQUIRED_IDS = TAB_DEFS.filter((tab) => tab.required).map((tab) => tab.id);
 const SIMPLE_IDS: TabId[] = ["campaigns", "custom", "settings"];
-/** 标准模式：全部标签页去掉转盘 / 模组 / 开发 / 存档。 */
-const STANDARD_EXCLUDED: TabId[] = ["wheel", "mods", "dev", "saves"];
+/** 标准模式：全部标签页去掉模组 / 开发 / 存档。 */
+const STANDARD_EXCLUDED: TabId[] = ["mods", "dev", "saves"];
 
 export interface TabModeState {
   mode: TabMode;

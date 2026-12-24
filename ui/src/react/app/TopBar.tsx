@@ -55,21 +55,18 @@ function ThemeIcon({ theme }: { theme: string }) {
  * 界面样式为「枢纽」时不渲染顶栏，改为左侧导航栏 + 页头标题（参考 scnexus 的
  * AppLayout / AppSidebar）；两者共用同一份导航状态与右侧控件。
  */
-export function TopBar({ preview, guideView }: { preview: boolean; guideView?: ViewId }) {
+export function TopBar({ preview }: { preview: boolean }) {
   const app = useAppState();
   const [layout] = useLayoutMode();
   const [maximized, setMaximized] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const { visible } = useTabMode();
-  // 重看被隐藏页签的引导时临时显示入口，不改用户的标签页偏好。
-  const tabs = app.nav.enhanced ? TAB_DEFS.map(tab => tab.id)
-    : guideView === "catalog" || guideView === "hotkeys" ? [...visible, guideView] : visible;
+  const tabMode = useTabMode();
   const tabsRef = useRef<HTMLElement | null>(null);
-  const visibleKey = tabs.join(",");
+  const visibleKey = tabMode.visible.join(",");
   const visibleTabs = TAB_DEFS.filter(
-    (tab): tab is HubTab => tab.id !== "dev" && tabs.includes(tab.id as TabId),
+    (tab): tab is HubTab => tab.id !== "dev" && tabMode.visible.includes(tab.id as TabId),
   );
-  const showDev = tabs.includes("dev");
+  const showDev = tabMode.visible.includes("dev");
 
   async function syncMaximized(): Promise<void> {
     try {
@@ -124,7 +121,7 @@ export function TopBar({ preview, guideView }: { preview: boolean; guideView?: V
 
   // 当前页被模式隐藏了（切模式 / 改自定义）：回到战役页。
   useEffect(() => {
-    if (TAB_VIEWS.includes(app.nav.view) && !tabs.includes(app.nav.view as TabId)) {
+    if (TAB_VIEWS.includes(app.nav.view) && !tabMode.visible.includes(app.nav.view as TabId)) {
       app.nav.setView("campaigns");
     }
   }, [app.nav.view, visibleKey]);

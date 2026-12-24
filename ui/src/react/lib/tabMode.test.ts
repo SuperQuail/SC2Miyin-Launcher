@@ -19,13 +19,14 @@ afterEach(() => {
 });
 
 describe("标签页模式", () => {
-  it("标准模式默认显示除转盘、模组、开发、存档之外的全部标签页", () => {
+  it("标准模式默认显示除模组、开发、存档之外的全部标签页", () => {
     expect(tabModeState().mode).toBe("standard");
     expect(visibleTabs("standard", [])).toEqual([
       "campaigns",
       "custom",
       "hotkeys",
       "catalog",
+      "wheel",
       "settings",
     ]);
   });

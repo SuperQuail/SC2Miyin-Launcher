@@ -153,7 +153,6 @@ export function HubCampaignsView({ host }: { host: CampaignsHost }) {
           <SlotMenu
             key={openSlot.slug}
             slot={openSlot}
-            initialSelection={view.guideMod}
             host={host}
             onBack={() => view.setOpened(null)}
             onEditVariant={view.setVariant}

@@ -53,7 +53,7 @@ export function useCampaigns(host: CampaignsHost) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return { opened, openedVariant, setOpened, setVariant, guideMod: route.guideMod };
+  return { opened, openedVariant, setOpened, setVariant };
 }
 
 /** 列表里那些「原版战役」（自制战役有自己的页签）。 */

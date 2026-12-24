@@ -50,16 +50,7 @@ export interface CampaignActions {
   openInstallFolder: () => void;
 }
 
-/** 只暴露正在查看的页签及切页动作，引导不执行 Mod 操作。 */
-export interface EditorPage {
-  variantId: string;
-  outlet: HTMLDivElement;
-  index: number;
-  select: (index: number) => void;
-}
-
 export interface CampaignsHost extends CampaignActions {
-  onEditorChange?: (page: EditorPage | null) => void;
   /** 游戏安装信息；null 表示还没找到。 */
   installation: Installation | null;
   slots: SlotView[];

@@ -45,7 +45,6 @@ async function mount() {
     root.render(
       createElement(SettingsView, {
         notify: noop,
-        libraryLoading: false, enhanced: false, autoGuide: true,
         installation: null,
         libraryRoot: "C:/lib",
         isDesktop: false,
@@ -62,7 +61,7 @@ async function mount() {
           toggleSaveIsolation: noop, saveCurrentSaves: noop, switchSaveProfile: noop,
           assignSaveProfile: noop, backupSaves: noop, restoreSaves: noop,
           refresh: noop, checkUpdate: noop, downloadUpdate: noop, applyUpdate: noop,
-          setEnhanced: noop, setAutoGuide: noop, replayGuide: noop, openRoom: noop, openDevPage: noop,
+          openRoom: noop, openDevPage: noop,
         },
       }),
     );
@@ -84,9 +83,9 @@ describe("设置页 · 界面样式", () => {
   it("界面样式与控件样式是两个独立分组", async () => {
     await mount();
     const titles = [...document.querySelectorAll(".panel__title")]
-      .slice(0, 3)
+      .slice(0, 2)
       .map((item) => (item.textContent ?? "").trim());
-    expect(titles).toEqual(["重看引导", "界面样式", "控件样式"]);
+    expect(titles).toEqual(["界面样式", "控件样式"]);
     expect(panel("界面样式")).toBeTruthy();
     expect(panel("控件样式")).toBeTruthy();
   });

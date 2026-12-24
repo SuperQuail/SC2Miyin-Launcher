@@ -35,13 +35,13 @@ afterEach(async () => {
   setCustomTab("dev", false);
 });
 
-async function mount(view = "campaigns", enhanced = false) {
+async function mount(view = "campaigns") {
   const setView = vi.fn();
   appRef.current = {
     isDesktop: false,
     theme: { mode: "dark", theme: "dark", cycleTheme: vi.fn() },
     update: { updateAvailable: null },
-    nav: { enhanced, view, setView, openDevPage: vi.fn() },
+    nav: { view, setView, openDevPage: vi.fn() },
     installation: { launcherVersion: "1.0.2-alpha.3", installation: null },
   };
   const host = document.createElement("div");
@@ -66,15 +66,8 @@ function tabLabels(): string[] {
 describe("顶栏标签页模式", () => {
   it("标准模式不显示模组、存档、开发", async () => {
     await mount();
-    expect(tabLabels()).toEqual(["战役", "自制战役", "快捷键设置", "战役库", "设置"]);
+    expect(tabLabels()).toEqual(["战役", "自制战役", "快捷键设置", "战役库", "转盘", "设置"]);
     expect(document.querySelector(".tab--dev")).toBeNull();
-  });
-
-  it("增强模式显示全部入口", async () => {
-    await mount("campaigns", true);
-    expect(tabLabels()).toContain("转盘");
-    expect(tabLabels()).toContain("存档");
-    expect(document.querySelector(".tab--dev")).toBeTruthy();
   });
 
   it("精简模式只显示战役、自制战役、设置", async () => {
@@ -116,9 +109,8 @@ describe("枢纽布局的侧栏与页头", () => {
       [...document.querySelectorAll(".hub-nav__item .hub-nav__label")].map(
         (item) => item.textContent,
       ),
-    ).toEqual(["战役", "自制战役", "快捷键设置", "战役库", "设置"]);
+    ).toEqual(["战役", "自制战役", "快捷键设置", "战役库", "转盘", "设置"]);
 
-    await act(async () => { setTabMode("custom"); setCustomTab("wheel", true); });
     const wheel = [...document.querySelectorAll<HTMLButtonElement>(".hub-nav__item")].find(
       (button) => button.textContent?.includes("转盘"),
     );

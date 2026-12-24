@@ -33,7 +33,6 @@ export function InstallView({
   notify,
   onBack,
   onInstalled,
-  onNewMod,
 }: {
   /** 战役包还是自制战役包 —— 交给后端预检时按哪套规则认归属。 */
   entry?: "campaign" | "custom";
@@ -44,8 +43,6 @@ export function InstallView({
   notify: (kind: "info" | "success" | "warning" | "error", message: string) => void;
   onBack: () => void;
   onInstalled: (slot: string) => void;
-  /** 仅在成功导入新 Mod 后通知外壳，批量中途失败不会丢失成功项。 */
-  onNewMod?: (slot: string, id: string) => void;
 }) {
   /** 提权闸门：装包是写盘动作，被拒时先弹说明（读包那一步不受影响）。 */
   const permission = usePermissionGate();
@@ -59,7 +56,6 @@ export function InstallView({
   const rowSeq = useRef(0);
   const previewSeq = useRef(0);
   const previewRequests = useRef(new Map<number, number>());
-  const foundNewMod = useRef(false);
   const [mode, setMode] = useState<ImportMode>("overwrite");
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -358,21 +354,6 @@ export function InstallView({
                 args: { path: row.path, slot: row.target, mode, password: row.password, name: custom },
               },
             );
-            if (onNewMod && !foundNewMod.current) {
-              const old = slots.find((slot) => slot.slug === row.target)?.variants ?? [];
-              let id = result?.variant?.id;
-              if (!result) {
-                // 管理员助手重放成功时不返回对象，只接受能在目标战役中唯一识别的新增项。
-                const current = await api.listSlots().catch(() => []);
-                const added = current.find((s) => s.slug === row.target)?.variants
-                  .filter((item) => !old.some((v) => v.id === item.id));
-                if (added?.length === 1) id = added[0].id;
-              }
-              if (id && !old.some((item) => item.id === id)) {
-                foundNewMod.current = true;
-                onNewMod(row.target, id);
-              }
-            }
             if (result?.warnings.length) notify("warning", result.warnings[0]);
           }
           installed += 1;

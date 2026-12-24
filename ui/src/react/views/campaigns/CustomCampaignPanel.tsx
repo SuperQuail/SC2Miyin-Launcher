@@ -263,7 +263,6 @@ export function CustomCampaignPanel({
               className="btn btn-text banner__btn"
               type="button"
               disabled={busy || loading}
-              data-guide="manage-mod"
               onClick={onManage}
             >
               管理此 Mod
@@ -273,7 +272,6 @@ export function CustomCampaignPanel({
               绿=开着、灰=关着；动作写在 title 里。
             */}
             <button
-              data-guide="activate-mod"
               className={"btn banner__btn banner__state " + (active ? "btn-success is-on" : "btn-text is-off")}
               type="button"
               disabled={busy || loading}

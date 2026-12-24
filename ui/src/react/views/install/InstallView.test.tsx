@@ -160,7 +160,6 @@ const variant = { id: "v", name: "装好的" } as unknown as Variant;
 const mounted: Array<() => Promise<void>> = [];
 const notify = vi.fn<(kind: "info" | "success" | "warning" | "error", message: string) => void>();
 const onInstalled = vi.fn<(slot: string) => void>();
-const newMod = vi.fn<(slot: string, id: string) => void>();
 
 afterEach(async () => {
   for (const unmount of mounted.splice(0)) await unmount();
@@ -178,7 +177,6 @@ beforeEach(() => {
   importPatch.mockReset().mockResolvedValue(undefined);
   notify.mockClear();
   onInstalled.mockClear();
-  newMod.mockClear();
   progressHandlers.clear();
 });
 
@@ -205,7 +203,6 @@ async function mount(paths: string[], available = slots): Promise<void> {
         notify,
         onBack: () => undefined,
         onInstalled,
-        onNewMod: newMod,
       }),
     );
   });
@@ -250,7 +247,6 @@ describe("批量安装", () => {
     expect(importPackageWith).toHaveBeenCalledWith("good.zip", "hots", "overwrite", null, null);
     // 有失败就不回来源页（留在这一页让用户看见哪几行红了）
     expect(onInstalled).not.toHaveBeenCalled();
-    expect(newMod).toHaveBeenCalledExactlyOnceWith("hots", variant.id);
     // toast 说清是哪个包、为什么
     const warning = notify.mock.calls.find((call) => call[0] === "warning");
     expect(warning).toBeTruthy();
@@ -271,7 +267,6 @@ describe("批量安装", () => {
 
     expect(importPackageWith).toHaveBeenCalledTimes(3);
     expect(notify).toHaveBeenCalledWith("success", "已导入 3 个包");
-    expect(newMod).toHaveBeenCalledExactlyOnceWith("hots", variant.id);
     expect(onInstalled).toHaveBeenCalledTimes(1);
     expect(onInstalled).toHaveBeenCalledWith("hots");
   });
@@ -623,7 +618,6 @@ it("增量包允许已启用目标，切换目标后只按确认的版本更新�
   expect(previewVariantVersion).toHaveBeenLastCalledWith("hots", "v", "incremental.zip", "2.0");
   expect(confirm?.disabled).toBe(false);
   await clickPrimary();
-  expect(newMod).not.toHaveBeenCalled();
   expect(manageVariantVersion).toHaveBeenCalledWith({
     path: "incremental.zip", slot: "hots", variantId: "v", expected: "current",
     action: { kind: "import", preview: expect.objectContaining({ incremental: true, version: "2.0" }) },
@@ -658,7 +652,6 @@ it("普通补丁即便预检带槽位也必须选择目标 Mod", async () => {
   await selectMod(0, "hots/v");
   expect(document.body.textContent).toContain("自动应用补丁变更");
   await clickPrimary();
-  expect(newMod).not.toHaveBeenCalled();
   expect(importPatch).toHaveBeenCalledWith("overlay.zip", null, "hots", "v", null);
   expect(importPackageWith).not.toHaveBeenCalled();
   expect(onInstalled).toHaveBeenCalledWith("hots");
@@ -687,16 +680,13 @@ it("没有已导入的 Mod 时不会将普通补丁导入全库", async () => {
   expect(importPatch).not.toHaveBeenCalled();
 });
 
-it("安装失败、仅覆盖已有包都不会触发首次管理引导", async () => {
+it("安装失败的那一行留在页面上，重试一次成功后才收尾", async () => {
   prepareImport.mockImplementation(async (path) => preview(path, "hots", "演示包"));
   importPackageWith.mockRejectedValueOnce(new Error("文件占用")).mockResolvedValue({ variant, warnings: [] });
   await mount(["替换.zip"], targets);
-  expect(newMod).not.toHaveBeenCalled();
   await clickPrimary();
-  expect(newMod).not.toHaveBeenCalled();
   await clickPrimary();
   expect(importPackageWith).toHaveBeenCalledTimes(2);
-  expect(newMod).not.toHaveBeenCalled();
 });
 it("分卷缺失只显示一行，补齐后重新预检并只导入一次", async () => {
   const invoke = vi.fn();

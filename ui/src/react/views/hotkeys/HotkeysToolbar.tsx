@@ -39,7 +39,6 @@ export function HotkeysToolbar({
             key={item.id}
             type="button"
             role="tab"
-            data-guide={item.id === "parsed" ? "campaign-hotkeys" : undefined}
             aria-selected={race === item.id}
             className={"hotkeys__race" + (race === item.id ? " hotkeys__race--on" : "")}
             onClick={() => onRace(item.id)}

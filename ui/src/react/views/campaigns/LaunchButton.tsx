@@ -55,7 +55,7 @@ export function LaunchButton({ host }: {
           {host.slots.some((s) => s.slug === "custom" && s.variants.length > 0) &&
             <button type="button" disabled={busy} onClick={() => {
               setChoosing(false);
-              navigate({ view: "custom", slot: "", variant: "", guideMod: "" });
+              navigate({ view: "custom", slot: "", variant: "" });
             }}>
               <strong>自制战役</strong><span>前往选择地图 →</span>
             </button>}

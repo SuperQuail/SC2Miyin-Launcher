@@ -20,11 +20,11 @@ export function HubSourceCard({
       <div className="hub-source__text">
         <p className="hub-source__line">
           拖入战役包，或
-          <button className="hub-link" type="button" disabled={disabled} data-guide="import-archive" onClick={onArchive}>
+          <button className="hub-link" type="button" disabled={disabled} onClick={onArchive}>
             选择压缩包
           </button>
           /
-          <button className="hub-link" type="button" disabled={disabled} data-guide="import-folder" onClick={onFolder}>
+          <button className="hub-link" type="button" disabled={disabled} onClick={onFolder}>
             选择文件夹
           </button>
         </p>

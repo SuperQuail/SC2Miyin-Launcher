@@ -13,6 +13,7 @@ import { useLayoutMode } from "../../state/useLayout";
 import { ActivationPreviewDialog } from "../campaigns/ActivationPreviewDialog";
 import { CustomCampaignPanel } from "../campaigns/CustomCampaignPanel";
 import { ExportSheet } from "../campaigns/slot-menu/ExportSheet";
+import { VariantEditSheet } from "../campaigns/slot-menu/VariantEditSheet";
 import { VariantEditorView } from "../campaigns/VariantEditorView";
 import { variantPath } from "../campaigns/host";
 import { HubCustomView } from "./HubCustomView";
@@ -35,8 +36,8 @@ export function CustomView(host: CustomHost) {
   const state = useCustomState(host);
   const {
     customSlot, variants, opened, setOpened, openedVariant, openedDoc, setOpenedDoc,
-    confirming, setConfirming, confirmDrop, exportTarget, setExportTarget, installed, manage,
-    showVariantMenu, showPageMenu, openTools, managing, setManaging,
+    confirming, setConfirming, confirmDrop, exportTarget, setExportTarget, editing, setEditing,
+    installed, manage, showVariantMenu, showPageMenu, openTools, managing, setManaging,
   } = state;
   if (managing && customSlot && openedVariant) {
     return (
@@ -178,6 +179,17 @@ export function CustomView(host: CustomHost) {
             onClose={() => setExportTarget(null)}
           />
         )}
+
+        {/* 编辑元数据：右键「编辑信息…」直接开，不必绕到管理页 */}
+        {editing && (
+          <VariantEditSheet
+            slot="custom"
+            variant={editing}
+            notify={host.notify}
+            refresh={host.refresh}
+            onClose={() => setEditing(null)}
+          />
+        )}
       </div>
 
       {/* 铺盘前的预演：和战役页共用同一个对话框（以前这里从来没渲染，点了像没反应） */}
@@ -198,11 +210,13 @@ function useCustomState(host: CustomHost) {
   const route = useRoute();
   const permission = usePermissionGate();
   /** 正在看哪一部自制战役（页内选择，这轮不进 URL）。 */
-  const [opened, setOpened] = useState<string | null>(route.slot === "custom" ? route.guideMod || null : null);
+  const [opened, setOpened] = useState<string | null>(null);
   /** 正在读的说明文档。 */
   const [openedDoc, setOpenedDoc] = useState<DocInfo | null>(null);
   /** 等待确认删除的那个版本 —— 删战役是不可逆的，先问一句。 */
   const [confirming, setConfirming] = useState<Variant | null>(null);
+  /** 编辑元数据的弹窗。 */
+  const [editing, setEditing] = useState<Variant | null>(null);
   const [managing, setManaging] = useState(false);
   function manage(id: string) {
     setOpened(id);
@@ -222,20 +236,8 @@ function useCustomState(host: CustomHost) {
    * （语义都是"开着哪一部"）。页内的变体选择这一轮仍留在页面里。
    */
   useEffect(() => {
-    if (route.slot !== "custom") setParams({ slot: "custom", variant: "", guideMod: "" });
+    if (route.slot !== "custom") setParams({ slot: "custom", variant: "" });
   }, [route.slot]);
-
-  useEffect(() => {
-    if (route.slot !== "custom") return;
-    if (route.guideMod) {
-      setOpened(route.guideMod);
-      setManaging(false);
-    } else if (route.variant) {
-      // 设置里重看管理页引导时，只取一次目标，之后仍由页面管理选择。
-      manage(route.variant);
-      setParams({ variant: "" });
-    }
-  }, [route.guideMod, route.slot, route.variant]);
 
   const customSlot = host.slots.find((slot) => slot.slug === "custom") ?? null;
   // 保住数组身份：顺序 hook 的依赖里有它，每次新建数组会让键盘监听反复重挂
@@ -276,7 +278,8 @@ function useCustomState(host: CustomHost) {
           id: "toggle",
           label: installed(variant.id) ? "停用" : "启用",
         },
-        { id: "edit", label: "管理此 Mod", separatorBefore: true },
+        { id: "edit", label: "编辑信息…", separatorBefore: true },
+        { id: "manage", label: "管理此 Mod" },
         { id: "export", label: "导出战役包…" },
         { id: "copy", label: "复制版本目录路径", separatorBefore: true },
         { id: "drop", label: "删除整个 Mod", danger: true, separatorBefore: true },
@@ -284,7 +287,8 @@ function useCustomState(host: CustomHost) {
       (id) => {
         if (id === "open") open(variant.id);
         if (id === "toggle") void toggleActive(variant);
-        if (id === "edit") manage(variant.id);
+        if (id === "edit") setEditing(variant);
+        if (id === "manage") manage(variant.id);
         if (id === "export") setExportTarget(variant);
         if (id === "copy") void copyVariantPath(variant);
         if (id === "drop") setConfirming(variant);
@@ -350,8 +354,8 @@ function useCustomState(host: CustomHost) {
 
   return {
     host, customSlot, variants, opened, setOpened, openedVariant, openedDoc, setOpenedDoc,
-    confirming, setConfirming, confirmDrop, exportTarget, setExportTarget, toggleActive,
-    installed, manage, showVariantMenu, showPageMenu, openTools, managing, setManaging,
+    confirming, setConfirming, confirmDrop, exportTarget, setExportTarget, editing, setEditing,
+    toggleActive, installed, manage, showVariantMenu, showPageMenu, openTools, managing, setManaging,
   };
 }
 

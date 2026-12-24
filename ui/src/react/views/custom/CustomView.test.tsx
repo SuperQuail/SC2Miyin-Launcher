@@ -178,6 +178,19 @@ describe("自制战役页的卡片接线", () => {
     await act(async () => {
       lastPick?.("edit");
     });
+    expect(document.body.textContent).toContain("编辑「SCMR8.0」");
+  });
+
+  it("卡片的右键菜单能进入管理此 Mod 页", async () => {
+    const view = await mountView(makeHost());
+
+    const card = view.querySelector("article.variant");
+    await fire(card as Element, "contextmenu");
+    expect((lastItems as CampaignMenuItem[]).some((item) => item.id === "manage")).toBe(true);
+
+    await act(async () => {
+      lastPick?.("manage");
+    });
     expect(document.body.textContent).toContain("基本信息");
     await fire(view.querySelector(".ve-edit") as Element, "click");
     expect(document.body.textContent).toContain("编辑「SCMR8.0」");
