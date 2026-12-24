@@ -81,6 +81,106 @@ pub(crate) fn pick_data_root() -> Option<String> {
         .map(|path| path.to_string_lossy().into_owned())
 }
 
+/// 自定义壁纸最大读取大小。
+const MAX_WALLPAPER_BYTES: u64 = 32 * 1024 * 1024;
+
+fn wallpaper_mime(ext: &str) -> Option<&'static str> {
+    match ext {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "bmp" => Some("image/bmp"),
+        "gif" => Some("image/gif"),
+        _ => None,
+    }
+}
+
+fn encode_image_data_url(mime: &str, bytes: &[u8]) -> String {
+    use base64::Engine as _;
+    format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    )
+}
+
+/// 选择本地图片作为自定义壁纸，复制到数据目录并返回 data URL；取消时返回空字符串。
+#[tauri::command(async)]
+pub(crate) fn pick_custom_wallpaper(state: State<'_, AppState>) -> Result<String, String> {
+    let Some(selected) = rfd::FileDialog::new()
+        .set_title("选择壁纸图片")
+        .add_filter("图片文件", &["png", "jpg", "jpeg", "webp", "bmp", "gif"])
+        .pick_file()
+    else {
+        return Ok(String::new());
+    };
+
+    let ext = selected
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let Some(mime) = wallpaper_mime(&ext) else {
+        return Err("请选择图片文件（png / jpg / webp / bmp / gif）".into());
+    };
+    let size = std::fs::metadata(&selected)
+        .map_err(|error| format!("读取图片信息失败：{error}"))?
+        .len();
+    if size == 0 {
+        return Err("图片文件为空".into());
+    }
+    if size > MAX_WALLPAPER_BYTES {
+        return Err("图片大小不能超过 32 MB".into());
+    }
+    let bytes = std::fs::read(&selected).map_err(|error| format!("读取图片失败：{error}"))?;
+
+    let directory = state.paths.root.join("backgrounds");
+    std::fs::create_dir_all(&directory).map_err(|error| format!("创建壁纸目录失败：{error}"))?;
+    let target = directory.join(format!("custom.{ext}"));
+    if let Ok(entries) = std::fs::read_dir(&directory) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("custom.") && path != target {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+    std::fs::write(&target, &bytes).map_err(|error| format!("保存壁纸失败：{error}"))?;
+    Ok(encode_image_data_url(mime, &bytes))
+}
+
+/// 读取数据目录中已保存的自定义壁纸 data URL；未保存时返回空字符串。
+#[tauri::command(async)]
+pub(crate) fn load_custom_wallpaper(state: State<'_, AppState>) -> Result<String, String> {
+    let directory = state.paths.root.join("backgrounds");
+    let entries = match std::fs::read_dir(&directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(error) => return Err(format!("读取壁纸目录失败：{error}")),
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(ext) = name.strip_prefix("custom.") else {
+            continue;
+        };
+        let Some(mime) = wallpaper_mime(&ext.to_ascii_lowercase()) else {
+            continue;
+        };
+        let path = entry.path();
+        let Ok(size) = std::fs::metadata(&path).map(|meta| meta.len()) else {
+            continue;
+        };
+        if size == 0 || size > MAX_WALLPAPER_BYTES {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        return Ok(encode_image_data_url(mime, &bytes));
+    }
+    Ok(String::new())
+}
+
 /// 记住用户选的数据目录；**重启后生效**（库在启动时打开，运行中不搬家）。
 #[tauri::command(async)]
 pub(crate) fn set_data_root(path: Option<String>) -> Result<(), String> {

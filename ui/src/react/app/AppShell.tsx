@@ -1,12 +1,12 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, type ComponentType } from "react";
 
-import { BACKDROP } from "../../api/art";
 import { api } from "../../api/bridge";
 import { PackageDropContext } from "../lib/packageDrop";
 import { currentRoute } from "../lib/router";
 import { showContextMenu } from "../lib/contextMenu";
 import { useAppState } from "../state/AppState";
 import { useLayoutMode } from "../state/useLayout";
+import { useWallpaper } from "../state/useWallpaper";
 import { Toast } from "../ui";
 import { ActivationConflictDialog } from "../views/campaigns/ActivationConflictDialog";
 import { CampaignsView } from "../views/campaigns/CampaignsView";
@@ -61,6 +61,7 @@ export function AppShell() {
   const app = useAppState();
   const { dragging, receiver } = useShellEffects();
   const [layout] = useLayoutMode();
+  const wallpaper = useWallpaper();
   const hasPreview = PreviewView !== null;
 
   // 后端启动时自动挂载模组，未完全挂载的提示在此取出一次（失败静默）。
@@ -191,7 +192,7 @@ export function AppShell() {
   return (
     <div className={"app" + (layout === "hub" ? " app--hub" : "")}>
       <div className="app-backdrop" />
-      <div className="app-wallpaper" style={{ backgroundImage: "url(" + BACKDROP + ")" }} />
+      <div className="app-wallpaper" style={{ backgroundImage: "url(" + wallpaper.url + ")" }} />
 
       <TopBar preview={hasPreview} />
 

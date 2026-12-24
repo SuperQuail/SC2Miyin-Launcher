@@ -26,13 +26,10 @@ CARDS = {
     "lotv": ("campaigns/lotv.jpg", 960),
     "nco": ("campaigns/nco.png", 960),
     "lotv-prologue": ("campaigns/lotv-prologue.png", 960),
-    "sc-remastered": ("campaigns/sc-remastered.png", 960),
 }
 
 # 应用背景：星际争霸 II 主视觉
 BACKDROP = ("_candidates/c11_MarineHydraliskZealot_SC2_Art1.webp", 1920)
-# 顶部 Logo：保留透明通道
-LOGO = ("campaigns/sc2-logo.png", 512)
 
 # 弥音立绘：输出名 -> (源文件, 最大宽度)
 MIYIN = {
@@ -85,9 +82,6 @@ def main() -> int:
 
     source, max_width = BACKDROP
     outputs.append(("backdrop.jpg", *save(load(source), "backdrop.jpg", max_width, quality=80)))
-
-    source, max_width = LOGO
-    outputs.append(("campaigns/sc2-logo.png", *save(load(source), "campaigns/sc2-logo.png", max_width)))
 
     for name, (source, max_width) in MIYIN.items():
         outputs.append((f"miyin/{name}.png", *save(load(source), f"miyin/{name}.png", max_width)))

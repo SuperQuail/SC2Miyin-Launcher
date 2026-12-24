@@ -19,6 +19,7 @@ import { permissionDemo } from "./permission";
 import { savesDemo } from "./saves";
 import { updateDemo } from "./update";
 import { versionsDemo } from "./versions";
+import { wallpaperDemo } from "./wallpaper";
 
 /** 各域拼装成与真实桥同形的接口表；缺少任一方法都会在编译期报出。 */
 export const demo: LauncherApi = {
@@ -37,6 +38,7 @@ export const demo: LauncherApi = {
   ...installDemo,
   platformCapabilities: async () => platformDemo,
   ...updateDemo,
+  ...wallpaperDemo,
   ...devDemo,
   ...permissionDemo,
 };

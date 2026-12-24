@@ -2104,6 +2104,7 @@ dependencies = [
 name = "miyin-launcher"
 version = "1.0.2-alpha.5"
 dependencies = [
+ "base64 0.22.1",
  "miyin-core",
  "rfd",
  "serde",

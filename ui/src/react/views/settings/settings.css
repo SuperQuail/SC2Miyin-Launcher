@@ -2,6 +2,28 @@
    React 下 CSS 是全局的，三处样式合并为一份：
    同名选择器保留第一份定义（SettingsView 的版式），at-rule 整块保留。 */
 
+.settings {
+  --panel-glass-bg: color-mix(in srgb, var(--surface-1) 74%, transparent);
+  --panel-glass-border: color-mix(in srgb, var(--outline) 42%, transparent);
+  --panel-glass-blur: blur(14px) saturate(1.15);
+  --tile-glass-bg: color-mix(in srgb, var(--surface-1) 55%, transparent);
+}
+
+html[data-layout="hub"] .settings {
+  --panel-glass-bg: color-mix(in srgb, var(--surface-1) 58%, transparent);
+  --panel-glass-blur: blur(18px) saturate(1.15);
+}
+
+.settings .card {
+  background: var(--panel-glass-bg);
+  border-color: var(--panel-glass-border);
+  backdrop-filter: var(--panel-glass-blur);
+}
+
+.settings .card .card {
+  background: color-mix(in srgb, var(--surface-1) 52%, transparent);
+}
+
 .stylepick__options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -14,16 +36,16 @@
   align-items: flex-start;
   gap: 4px;
   padding: 12px 14px;
-  border: 1px solid var(--outline);
+  border: 1px solid var(--panel-glass-border);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
+  background: var(--tile-glass-bg);
   color: var(--on-surface);
   text-align: left;
 }
 
 .stylepick__item:hover {
   border-color: var(--outline-strong);
-  background: var(--surface-3);
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
 }
 
 .stylepick__item--on {
@@ -48,11 +70,113 @@
   }
 }
 
+.wallpaper-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wallpaper-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+}
+
+.wallpaper-picker__tile {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--panel-glass-border);
+  border-radius: var(--radius-md);
+  background: var(--tile-glass-bg);
+  color: var(--on-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.wallpaper-picker__tile:hover {
+  border-color: var(--outline-strong);
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+}
+
+.wallpaper-picker__tile--on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.wallpaper-picker__shot {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: rgb(0 0 0 / 0.28);
+}
+
+.wallpaper-picker__image {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+
+.wallpaper-picker__mosaic {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
+.wallpaper-picker__mosaic > span {
+  background-size: cover;
+  background-position: center;
+}
+
+.wallpaper-picker__plus {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--on-surface-variant);
+  font-size: 30px;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.wallpaper-picker__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+}
+
+.wallpaper-picker__name {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.wallpaper-picker__hint {
+  font-size: 11px;
+  color: var(--on-surface-variant);
+}
+
+.wallpaper-picker__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .isolation {
   margin: 10px 0 4px;
   padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--outline) 32%, transparent);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--surface-1) 42%, transparent);
 }
 
 .isolation__switch {
@@ -82,7 +206,7 @@
   padding: 0 14px;
   border: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
   border-radius: var(--radius-pill);
-  background: var(--surface-1);
+  background: color-mix(in srgb, var(--surface-1) 50%, transparent);
   color: var(--on-surface-variant);
   font-size: 12.5px;
   font-weight: 600;
@@ -127,8 +251,8 @@
 .savepick {
   padding: 3px 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--outline);
-  background: var(--surface-1);
+  border: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
+  background: color-mix(in srgb, var(--surface-1) 58%, transparent);
   color: var(--on-surface);
   font-size: 12px;
 }
@@ -295,8 +419,9 @@
   gap: 2px;
   margin: 6px 0 0;
   padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--outline) 32%, transparent);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--surface-1) 48%, transparent);
   list-style: none;
   max-height: 200px;
   overflow: auto;

@@ -242,6 +242,10 @@ export interface LauncherApi {
   /** 记住数据目录；重启启动器后生效。传 null 表示恢复默认。 */
   setDataRoot(path: string | null): Promise<void>;
   pickGameDirectory(): Promise<string | null>;
+  /** 选择本地图片作为自定义壁纸，复制到数据目录并返回 data URL；取消时返回空字符串。 */
+  pickCustomWallpaper(): Promise<string>;
+  /** 读取已保存的自定义壁纸 data URL；未保存时返回空字符串。 */
+  loadCustomWallpaper(): Promise<string>;
   /** 读取某个版本自带的封面图（data URL）；没有时返回 null。 */
   variantCover(slot: string, variantId: string): Promise<string | null>;
 

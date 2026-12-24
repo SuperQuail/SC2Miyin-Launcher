@@ -15,7 +15,51 @@ const ART: Record<string, string> = {
 };
 
 export const BACKDROP = "/backdrop.jpg";
-export const LOGO = "/campaigns/sc2-logo.png";
+
+/** 随机壁纸默认值。 */
+export const WALLPAPER_RANDOM = "random";
+/** 用户导入的自定义壁纸标识。 */
+export const WALLPAPER_CUSTOM = "custom";
+
+/** 壁纸池里的一张内置图片。 */
+export interface WallpaperOption {
+  id: string;
+  url: string;
+}
+
+/** 内置壁纸池：原背景图与 9 张随机壁纸。 */
+export const WALLPAPER_POOL: WallpaperOption[] = [
+  { id: "backdrop", url: BACKDROP },
+  ...Array.from({ length: 9 }, (_, index) => ({
+    id: `wallpaper-${index + 1}`,
+    url: `/wallpapers/wallpaper-${index + 1}.jpg`,
+  })),
+];
+
+/** 壁纸标识 → 图片地址；不在池里返回 null。 */
+export function wallpaperUrl(id: string): string | null {
+  return WALLPAPER_POOL.find((item) => item.id === id)?.url ?? null;
+}
+
+/** 壁纸标识 → 显示名。 */
+export function wallpaperLabel(id: string): string {
+  if (id === "backdrop") return "默认壁纸";
+  const index = /^wallpaper-(\d+)$/.exec(id);
+  return index ? `壁纸 ${index[1]}` : id;
+}
+
+/** 从内置壁纸池随机选取一张；可通过 exclude 避开当前显示的一张。 */
+export function pickRandomWallpaperId(
+  exclude?: string,
+  random: () => number = Math.random,
+): string {
+  const candidates = exclude
+    ? WALLPAPER_POOL.filter((item) => item.id !== exclude)
+    : WALLPAPER_POOL;
+  const list = candidates.length > 0 ? candidates : WALLPAPER_POOL;
+  const index = Math.min(list.length - 1, Math.max(0, Math.floor(random() * list.length)));
+  return list[index].id;
+}
 
 /** 弥音立绘（本项目的看板娘）。 */
 export const MIYIN = {
