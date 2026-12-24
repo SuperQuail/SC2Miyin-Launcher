@@ -11,6 +11,60 @@
 
 ---
 
+<!-- qegg:release 1.0.2 -->
+## v1.0.2 - 2026-12-24
+
+### Features
+
+- [`a6ba78a`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a6ba78aedd5365aa32628c2444d6a68799fc2157): Let users disable the background video reminder timer from settings while keeping the launcher usable offline. ([#74](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/74) by @Tang-Tian-dev)
+- [`7226a1a`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/7226a1af2dc384ed0319abd0b7bacce543d70ae9): Add a Miyin custom cursor toggle and per-user cursor installer to settings, plus a link to the cursor repository. ([#81](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/81) by @Tang-Tian-dev)
+- [`f9d33b0`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/f9d33b056f0d51c48f576bbe0e46a6cc54b9a232): 战役库补录 65 条作品及版本，给已有条目补上 6 个实况和 2 个独立下载入口。共 334 条记录，其中 288 条关联实况。
+- [`a699f79`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a699f795d35d963a45ae51f862686e252afb52a7): 存档隔离仍默认关闭。确认开启后，首次归组保留独立快照，游戏运行时限制切组，保留全部存档并改善筛选与风险提示。
+- [`998da3b`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/998da3bda41557bfcf8f05d85409a286babdb1bf): 战役快捷键增加预读与缓存、冲突定位、智能解决和 15 格网格方案，支持保留自定义键、预览并恢复最近一次备份。
+- [`a6ba78a`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a6ba78aedd5365aa32628c2444d6a68799fc2157): Add the campaign library, save isolation, first-run guide and faster campaign import. ([#74](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/74) by @Tang-Tian-dev)
+- [`fbc9f2d`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/fbc9f2de9f2b2e949bf5c9c0ac198ea465f0f1c5): Add a layout style setting with default and hub layouts (sidebar navigation, header title and scnexus-style campaign / custom campaign pages), and rename the existing style picker to control style. ([#84](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/84) by @Tang-Tian-dev)
+- [`025820a`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/025820a9c039385b2e8961e3177702ba1483929b): 战役库新增系列与联合作者筛选、分组版本选择及独立的下载和提取码入口。
+- [`998da3b`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/998da3bda41557bfcf8f05d85409a286babdb1bf): 战役库新增 Synergy 的八个换族版本和《杀戮际霸》1.3.8，支持按别名与系列查找。
+- [`94ff61e`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/94ff61ed145ad6e7c8b91b559c7f2939c4d1f988): Add macOS (Apple Silicon) support: platform-aware data roots and game discovery, Tauri .app/.dmg packaging, macOS CI and QuailEgg release builds, and in-app updates that download the -macos-arm64.zip, replace the running .app bundle after quitting and relaunch.
+- [`a699f79`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a699f795d35d963a45ae51f862686e252afb52a7): 按需查看作者说明和游戏指令，支持本地缓存、按关卡检索、手动重扫与调试指令分组。
+- [`a699f79`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a699f795d35d963a45ae51f862686e252afb52a7): 在「管理此 Mod」中导入完整或增量更新、切换及删除版本。更新和回退保留原启用状态。
+- [`9e9b760`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/9e9b760cdf46d18517e04d2c02da1ac430aef015): Add a random wallpaper pool (original backdrop plus nine built-in wallpapers) with random selection by default, per-launch reshuffling, manual wallpaper selection in settings, and custom wallpaper import persisted under the data directory.
+- [`fbc9f2d`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/fbc9f2de9f2b2e949bf5c9c0ac198ea465f0f1c5): Add horizontal scrolling to the top bar tabs and simple, standard and custom tab visibility modes in settings. ([#84](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/84) by @Tang-Tian-dev)
+- [`a699f79`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a699f795d35d963a45ae51f862686e252afb52a7): 普通补丁可拖入并仅绑定所选改版。迁移索引前备份旧库，解除无法确认归属的默认绑定并保留补丁原件。
+- [`efb2ec7`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2): Show a click-to-skip opening video with a white background and fade-out on launch. ([#76](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76) by @Tang-Tian-dev)
+- 支持从任意分卷识别整包、合并重复选择、提示缺卷和重新检测，覆盖战役、模组、补丁和版本更新。独立模组导入时可从中间卷预检，补齐缺卷或重新输入密码后继续。
+- [`efb2ec7`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2): Restore the NeoBot star link from 1.0.1 and add a separate latest video link. ([#76](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76) by @Tang-Tian-dev)
+
+### Bug Fixes
+
+- [`fc97e0a`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/fc97e0aa15621f0be65667622081a4d471c82c65): Raise the per-file size limit for bundled author notes to 1 MiB and the total read budget to 4 MiB.
+- [`025820a`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/025820a9c039385b2e8961e3177702ba1483929b): 从战役目录与 MPQ 读取命令卡、按钮和默认键，修正热键档读写、共享绑定与冲突提示。
+- [`5cd8e4d`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/5cd8e4d94ca2c6689e0197fc7db97ccf8a592859): 修复 Windows 上战役库目录大小写与磁盘不一致时，元数据指定的作者说明和封面可能丢失的问题。
+- [`7b95121`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/7b951216222b6a5938c1de9e8ef52ff0ca599a24): 普通补丁按相对路径覆盖展开地图和模组，保留未命中的文件。预览、导出和指令扫描使用相同的合成结果。
+- [`9e9b760`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/9e9b760cdf46d18517e04d2c02da1ac430aef015): Align settings page and hotkey editor panels with the translucent glass surface used by other pages, including hub layout opacity adjustments.
+- [`a6ba78a`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/a6ba78aedd5365aa32628c2444d6a68799fc2157): Keep every save file across accounts when switching save groups instead of the latest one. ([#74](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/74) by @Tang-Tian-dev)
+- [`efb2ec7`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2): Remove the first-run guide overlay and the gold highlight on the selected tab. ([#76](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76) by @Tang-Tian-dev)
+- [`fbc9f2d`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/fbc9f2de9f2b2e949bf5c9c0ac198ea465f0f1c5): Remove the startup announcement overlay and its configuration, docs and tests. ([#84](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/84) by @Tang-Tian-dev)
+- [`025820a`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/025820a9c039385b2e8961e3177702ba1483929b): 投稿提醒按北京时间每日 18:01 至次日 18:00 计算，点击后本轮不再提醒，保留定时器开关。
+- [`efb2ec7`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2): Keep the tab ripple inside its control and reset content scroll on tab switches. ([#76](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76) by @Tang-Tian-dev)
+- [`efb2ec7`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2): Render update release notes as Markdown in the settings update panel. ([#76](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76) by @Tang-Tian-dev)
+
+### Performance
+
+- [`75ec771`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/75ec7719a0534939e4f7ee80ca64f40783a82835): Speed up macOS CI and release builds: use thin LTO with parallel codegen units, build once for arm64 without a separate `--target` directory, and pin macOS runners to the stable `macos-15` image.
+- [`7b95121`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/7b951216222b6a5938c1de9e8ef52ff0ca599a24): 调整已启用补丁时按需更新文件，缓存库原件指纹、并行核对独立文件。每次重新检查待改的游戏文件，发现手动修改时中止。
+
+### Refactors
+
+- [`efb2ec7`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/efb2ec7460c85cf1d1ae83fb37fab78643f209f2): Rewrite user-facing copy in written Chinese and remove defensive filler text. ([#76](https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76) by @Tang-Tian-dev)
+
+### Documentation
+
+- [`bc7cf92`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/bc7cf92719768f7fe1bfa53ec6c965751a2f8f16): 精简并规范本次改动涉及的注释、文档与界面文案：移除版本沿革叙述，统一书面语并删除无意义说明。
+
+**Full Changelog**: https://github.com/SuperQuail/SC2Miyin-Launcher/compare/v1.0.1...v1.0.2
+<!-- qegg:release:end -->
+
 ## 未发布
 
 - 优化多层战役包识别、并行解压、归类、导入与切换，减少重复检查和写入。直接启动已安装的地图前也会核对存档组。
