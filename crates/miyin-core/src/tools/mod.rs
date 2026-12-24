@@ -63,6 +63,10 @@ pub struct ToolStatus {
     pub repo: String,
     /// 装没装。
     pub installed: bool,
+    /// 当前平台是否支持这个工具（macOS 上的 Windows 专用工具为 false）。
+    pub supported: bool,
+    /// 不支持时的原因（`supported == false` 时给出）。
+    pub unsupported_reason: Option<String>,
     /// 装的是哪个版本（对外写法）。
     pub version: Option<String>,
     /// 可执行文件的位置。
@@ -148,7 +152,27 @@ pub fn ensure(paths: &DataPaths, spec: &ToolSpec, settings: &NetworkSettings) ->
 
     // 已经装好了
     if executable(&paths.root, spec).is_some() {
+        #[cfg(target_os = "macos")]
+        if let Some(reason) = platform_unsupported(spec) {
+            return base(
+                ToolEnsureAction::Skipped,
+                false,
+                None,
+                Some(reason.to_string()),
+            );
+        }
         return base(ToolEnsureAction::AlreadyInstalled, true, None, None);
+    }
+
+    // 平台不支持的工具不做网络请求，直接跳过
+    #[cfg(target_os = "macos")]
+    if let Some(reason) = platform_unsupported(spec) {
+        return base(
+            ToolEnsureAction::Skipped,
+            false,
+            None,
+            Some(reason.to_string()),
+        );
     }
 
     // 之前自动装失败过 —— 别再试了，也别再弹提示烦人
@@ -246,6 +270,10 @@ pub fn executable(data: &Path, spec: &ToolSpec) -> Option<PathBuf> {
 /// 装了什么。
 pub fn status(data: &Path, spec: &ToolSpec) -> ToolStatus {
     let path = executable(data, spec);
+    #[cfg(target_os = "macos")]
+    let unsupported = platform_unsupported(spec);
+    #[cfg(not(target_os = "macos"))]
+    let unsupported: Option<&'static str> = None;
     let version = std::fs::read_to_string(version_file(data, spec))
         .ok()
         .map(|text| text.trim().to_string())
@@ -256,7 +284,9 @@ pub fn status(data: &Path, spec: &ToolSpec) -> ToolStatus {
         name: spec.name.to_string(),
         about: spec.about.to_string(),
         repo: spec.repo.to_string(),
-        installed: path.is_some(),
+        supported: unsupported.is_none(),
+        unsupported_reason: unsupported.map(|reason| reason.to_string()),
+        installed: path.is_some() && unsupported.is_none(),
         // 文件没了就别再报版本号，免得用户以为还能用
         version: if path.is_some() { version } else { None },
         size_bytes: path
@@ -276,6 +306,14 @@ pub fn status(data: &Path, spec: &ToolSpec) -> ToolStatus {
             None
         },
     }
+}
+
+/// 平台支持情况：macOS 只能用自家二进制，Windows 专用工具（`.exe`）不可用。
+/// 其余平台一律支持。
+#[cfg(target_os = "macos")]
+fn platform_unsupported(spec: &ToolSpec) -> Option<&'static str> {
+    (spec.asset.ends_with(".exe") || spec.binary.ends_with(".exe"))
+        .then_some("该工具只提供 Windows 版本，macOS 上不可用")
 }
 
 /// 查这个工具有哪些版本可装。
@@ -393,4 +431,38 @@ pub fn uninstall(data: &Path, spec: &ToolSpec) -> Result<()> {
         std::fs::remove_dir_all(&dir)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 平台支持状态如实上报：Windows 专用工具在 macOS 上标 `supported = false`，
+    /// 其余平台一律 `supported = true`（临时目录里什么都没有，不影响判定）。
+    #[test]
+    fn status_reports_platform_support_for_windows_only_tools() {
+        let data = tempfile::tempdir().expect("tempdir");
+        let status = status(data.path(), &SC2DIFF);
+
+        if cfg!(target_os = "macos") {
+            assert!(!status.supported, "sc2diff.exe 在 macOS 上必须标记为不支持");
+            assert!(!status.installed);
+            assert!(
+                status
+                    .unsupported_reason
+                    .as_deref()
+                    .is_some_and(|reason| reason.contains("Windows")),
+                "原因要说明是 Windows 专用：{:?}",
+                status.unsupported_reason
+            );
+        } else {
+            assert!(
+                status.supported,
+                "非 macOS 平台不受影响：{:?}",
+                status.unsupported_reason
+            );
+            assert!(status.unsupported_reason.is_none());
+            assert!(!status.installed, "没装过就是没装过");
+        }
+    }
 }

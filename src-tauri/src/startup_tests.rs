@@ -11,7 +11,7 @@ fn bootstrap_reports_corrupt_manifest_before_mounting() {
     paths.ensure().unwrap();
     let game = temp.path().join("游戏");
     fs::create_dir(&game).unwrap();
-    fs::write(game.join("StarCraft II.exe"), b"fixture").unwrap();
+    miyin_core::sc2::test_support::write_install_markers(&game);
     let installation = resolve_installation(Some(&game)).unwrap();
     assert_eq!(
         installation.root,

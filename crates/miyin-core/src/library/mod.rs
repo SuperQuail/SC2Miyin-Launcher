@@ -59,7 +59,8 @@ pub use conflict::{
     Conflict, ImportMode, VersionRelation, compare_versions, conflict_for, slot_for,
 };
 pub use data_root::{
-    DATA_DIR_NAME, DataPaths, DataRootPlan, data_paths, data_root, resolve_data_root,
+    DATA_DIR_NAME, DataPaths, DataRootPlan, MAC_DATA_DIR_NAME, data_paths, data_root,
+    default_data_root, resolve_data_root,
 };
 pub use import_installed::{
     ImportedVariant, import_for_installation, import_for_installation_with,

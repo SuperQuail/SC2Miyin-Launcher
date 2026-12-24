@@ -18,6 +18,8 @@ export const installDemo = {
         size_bytes: 0,
         auto_failed: false,
         auto_error: null,
+        supported: true,
+        unsupported_reason: null,
       },
     ]),
   toolReleases: () =>
@@ -44,6 +46,8 @@ export const installDemo = {
       size_bytes: 1_410_000,
       auto_failed: false,
       auto_error: null,
+      supported: true,
+      unsupported_reason: null,
     } as ToolStatus),
   uninstallTool: () => delay(undefined),
   openToolRepo: () => delay(undefined),
@@ -58,8 +62,10 @@ export const installDemo = {
         "日志：D:\\demo\\miyin_launcher_data\\logs\\sevenzip.log",
       ],
       console: "D:\\demo\\miyin_launcher_data\\tools\\7zip-2409-cli\\7z.exe",
+      file_manager: false,
     } as SevenZipStatus),
-  repairSevenZip: () => delay({ ok: true, checks: ["当前可用：演示模式"], console: null } as SevenZipStatus),
+  repairSevenZip: () =>
+    delay({ ok: true, checks: ["当前可用：演示模式"], console: null, file_manager: false } as SevenZipStatus),
   // 演示模式没有真实挂载，自然没有启动挂载警告
   takeMountWarnings: () => delay([]),
 } satisfies Partial<LauncherApi>;

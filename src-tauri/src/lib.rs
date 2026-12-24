@@ -15,7 +15,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
 
 use commands::{
-    campaign, companion, dev, hotkeys, mods, patch, saves, scnexus, settings, ui, window,
+    campaign, companion, dev, hotkeys, mods, patch, platform_caps, saves, scnexus, settings, ui,
+    window,
 };
 use platform::{install_crash_hook, panic_text};
 
@@ -25,11 +26,20 @@ mod platform;
 // 内嵌 7-Zip（导入解压 + 「解压工具」窗口）
 mod sevenzip;
 // 托管战役自带的原生启动器：独立窗口，顶栏是我们的，下面是它原本的界面
+#[cfg(windows)]
+mod native_panel;
+// 托管依赖 Win32 句柄（SetParent），macOS 没有对等机制：那边换成占位模块，
+// 三个面板命令在建窗前就拒绝（见 native_panel_unsupported.rs），Windows 实现不参与编译。
+#[cfg(not(windows))]
+#[path = "native_panel_unsupported.rs"]
 mod native_panel;
 #[cfg(test)]
 mod startup_tests;
 // 提权助手（同 exe 的 --privileged-worker 模式）
 mod worker;
+// 启动实现：macOS 的 .app 包解析、Rosetta 检查与游戏 / 编辑器 / 战网的拉起；
+// 也是 campaign.rs 三个启动入口的跨平台唯一落点（Windows 分支保留上游原样）
+mod launch;
 // 缺 WebView2 运行时时的自动补全（原生进度窗 + 下载安装），只有 Windows 有这回事
 #[cfg(windows)]
 mod webview2_install;
@@ -276,8 +286,26 @@ fn mark_boot_failed(app: &tauri::AppHandle, text: String) {
 /// 配置目录：`%APPDATA%\net.miyin.launcher`（即 Tauri 的 `app_config_dir()`）。
 ///
 /// 解析安装发生在 Tauri 起来之前，那会儿拿不到 `app.path()`，所以按同一位置自己拼。
+#[cfg(windows)]
 fn config_dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join("net.miyin.launcher"))
+}
+
+/// macOS：`~/Library/Application Support/net.miyin.launcher`（同 app_config_dir）。
+#[cfg(target_os = "macos")]
+fn config_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("net.miyin.launcher")
+    })
+}
+
+/// 其它平台：不猜。
+#[cfg(not(any(windows, target_os = "macos")))]
+fn config_dir() -> Option<PathBuf> {
+    None
 }
 
 /// 解析安装：`%APPDATA%` 里的配置 → 注册表 → 用户手选。
@@ -465,21 +493,26 @@ pub fn run() {
             // （典型：启动器放在受限制/低完整性目录）。直接报错退出，别留一个没界面的进程。
             // 注意：`webview_windows()` 里可能有「注册了但窗口没真正建出来」的条目，
             // 必须看 HWND 是否真的存在（受限目录下 WebView2 失败时就是这种状态）。
+            // macOS 没有 HWND 这一层，窗口列表非空即视作建出来了。
+            #[cfg(windows)]
             let window_visible = app
                 .webview_windows()
                 .values()
                 .any(|window| window.hwnd().is_ok());
+            #[cfg(not(windows))]
+            let window_visible = !app.webview_windows().is_empty();
             if !window_visible {
-                return Err(std::io::Error::other(
-                    "窗口未能创建：WebView2 无法启动。\n\n"                     .to_string()
-                        + "常见原因：启动器位于受限制的目录（例如被安全软件保护的项目目录），"
-                        + "WebView2 无法创建缓存。请将程序解压到普通文件夹（桌面、Games 目录等）后重试；"
-                        + "或确认系统已安装 WebView2 运行时。",
-                )
-                .into());
+                #[cfg(windows)]
+                let message = "窗口未能创建：WebView2 无法启动。\n\n".to_string()
+                    + "常见原因：启动器位于受限制的目录（例如被安全软件保护的项目目录），"
+                    + "WebView2 无法创建缓存。请将程序解压到普通文件夹（桌面、Games 目录等）后重试；"
+                    + "或确认系统已安装 WebView2 运行时。";
+                #[cfg(not(windows))]
+                let message = "窗口没有创建成功，请重启启动器；若反复出现请带上 logs 目录里的日志反馈。".to_string();
+                return Err(std::io::Error::other(message).into());
             }
 
-            // 配置留在 %APPDATA%（app_config_dir），不进数据根：看界面永远不需要提权
+            // 配置留在用户配置目录（app_config_dir），不进数据根：看界面永远不需要提权
             let config_path = app
                 .path()
                 .app_config_dir()
@@ -675,6 +708,7 @@ pub fn run() {
             sevenzip::repair_sevenzip,
             scnexus::list_scnexus_campaigns,
             scnexus::convert_scnexus_campaign,
+            platform_caps::get_platform_capabilities,
         ])
         .build(tauri::generate_context!());
 
@@ -682,12 +716,17 @@ pub fn run() {
         Ok(app) => app,
         // 起不来时不能「窗口没了、进程还在」：弹原生框说清原因，然后退出。
         Err(error) => {
+            #[cfg(windows)]
             let text = format!(
                 "弥音启动器启动失败：{error}\n\n常见原因：\n\
                  1. 启动器位于受限制的目录（例如被安全软件保护的项目目录），WebView2 无法创建缓存；\n\
                     请将程序解压到普通文件夹（桌面、Games 目录等）后重试。\n\
                  2. 缺少 WebView2 运行时：正常情况下启动器会自动安装，安装完成后重新启动即可。\n\n\
                  日志：程序同目录下的 {CRASH_LOG}（若存在）"
+            );
+            #[cfg(not(windows))]
+            let text = format!(
+                "弥音启动器启动失败：{error}\n\n日志：程序同目录下的 {CRASH_LOG}（若存在）"
             );
             eprintln!("[miyin] {text}");
             platform::fatal_dialog(&text);

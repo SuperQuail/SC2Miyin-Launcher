@@ -86,6 +86,10 @@ fn map_launch_restores_the_campaign_group_even_when_already_installed() {
 
 #[test]
 fn activate_then_deactivate_restores_vanilla() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let variant = import(
         &fixture.library,
@@ -119,6 +123,10 @@ fn activate_then_deactivate_restores_vanilla() {
 
 #[test]
 fn switching_between_versions_swaps_files() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let a = import(
         &fixture.library,
@@ -164,6 +172,10 @@ fn switching_between_versions_swaps_files() {
 
 #[test]
 fn official_map_is_backed_up_and_restored() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     // 造一个"官方地图"
@@ -198,6 +210,10 @@ fn official_map_is_backed_up_and_restored() {
 
 #[test]
 fn removing_active_version_switches_back_to_vanilla_first() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let variant = import(
         &fixture.library,
@@ -424,6 +440,10 @@ fn conflict_package(
 
 #[test]
 fn activation_conflicts_report_targets_owned_by_another_active_campaign() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     let wol = import(
         &fixture.library,
@@ -518,6 +538,10 @@ fn activation_conflicts_report_targets_owned_by_another_active_campaign() {
 
 #[test]
 fn activation_conflicts_only_consider_what_is_actually_active() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     // 同一个槽位里两个版本：A 带 Shared 模组，B 带别的
     let a = import(
@@ -563,6 +587,10 @@ fn activation_conflicts_only_consider_what_is_actually_active() {
 
 #[test]
 fn activation_conflicts_compare_paths_the_way_the_platform_does() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
     // 同一个模组，只有大小写不同
     let wol = import(

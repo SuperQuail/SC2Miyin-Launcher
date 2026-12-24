@@ -339,9 +339,14 @@ fn exercise(work: &Path, installation: &Installation, namespace: &str) {
 
 #[test]
 fn metadata_free_campaign_patch_lifecycle() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let temp = tempfile::tempdir().unwrap();
     let game = temp.path().join("game");
     put(&game, "StarCraft II.exe", b"");
+    miyin_core::sc2::test_support::write_install_markers(&game);
     let mut installation = Installation::from_root(&game, DiscoverySource::Manual).unwrap();
     installation.documents_root = None;
     exercise(temp.path(), &installation, "PatchFixture");

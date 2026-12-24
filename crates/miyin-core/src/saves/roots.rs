@@ -1,8 +1,11 @@
 //! 真实的存档根：`Accounts/<账号>/<地域>/Banks` 可能有好几个，**整体一起切**。
 //!
-//! 本机核实（2026-10）：游戏读的是
+//! 本机核实（2026-10，Windows）：游戏读的是
 //! `Documents/StarCraft II/Accounts/<账号>/<地域>/Banks`；
 //! `Documents/StarCraft II/Banks` 一般存在但是空的、游戏根本不读 —— 只切那一个目录等于空转。
+//! macOS 上用户根是 `~/Library/Application Support/Blizzard/StarCraft II`
+//! （不存在时退回 `~/Documents/StarCraft II`，见 docs/macos-port.md §1），
+//! 层级与 Windows 相同，本模块按传入的根推导、不关心平台。
 //!
 //! 同一台机器上可能有好几个账号 / 地域，**同一个战役组覆盖所有账号的进度**（不按账号拆组）：
 //! 组里按 `Accounts/<账号>/<地域>/Banks/…` 的层级存，切回时按层级原样铺回去。

@@ -262,6 +262,10 @@ mod tests {
 
     #[test]
     fn exports_paths_metadata_and_directory_entries() {
+        if !crate::archive::test_sevenzip_available() {
+            // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+            return;
+        }
         let tmp = tempfile::tempdir().expect("tempdir");
         let src = tmp.path().join("游戏目录");
         let map = touch(&src, "a.SC2Map", "地图内容");
@@ -355,6 +359,10 @@ mod tests {
     /// 声明的格式版本 = **实际用到了哪一档**（约定 §5）。
     #[test]
     fn format_declaration_follows_what_we_write() {
+        if !crate::archive::test_sevenzip_available() {
+            // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+            return;
+        }
         let tmp = tempfile::tempdir().expect("tempdir");
         let map = tmp.path().join("a.SC2Map");
         std::fs::write(&map, "x").expect("写");
@@ -414,6 +422,10 @@ mod tests {
     /// `package::inspect` 自己说它读到了什么。
     #[test]
     fn export_then_parse_round_trip() {
+        if !crate::archive::test_sevenzip_available() {
+            // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+            return;
+        }
         let tmp = tempfile::tempdir().expect("tempdir");
         let map = tmp.path().join("01.SC2Map");
         std::fs::write(&map, b"x").expect("写");
@@ -557,6 +569,10 @@ mod tests {
     /// 空目录也要能进包 —— 作者可能就是要留一个空壳子。
     #[test]
     fn empty_directories_are_packed() {
+        if !crate::archive::test_sevenzip_available() {
+            // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+            return;
+        }
         let tmp = tempfile::tempdir().expect("tempdir");
         let empty = tmp.path().join("空的");
         std::fs::create_dir_all(&empty).expect("建目录");
@@ -588,6 +604,10 @@ mod tests {
     /// metadata.json 要是**第一条** —— 后面万一出错，留下的包至少还能被读懂。
     #[test]
     fn metadata_is_written_first() {
+        if !crate::archive::test_sevenzip_available() {
+            // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+            return;
+        }
         let tmp = tempfile::tempdir().expect("tempdir");
         let map = tmp.path().join("a.SC2Map");
         std::fs::write(&map, "x").expect("写");

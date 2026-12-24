@@ -1,3 +1,4 @@
+import { isMac } from "../../api/webview";
 import type { CommitRecord } from "../api";
 import { isDirNode, selectionUnder, type TreeNode } from "../lib/tree";
 import type { ContextMenuItem } from "./parts/MenuLayer";
@@ -42,7 +43,11 @@ export function nodeMenuItems(
     });
   }
   items.push({ label: "复制路径", onSelect: () => actions.copyPath(node) });
-  items.push({ label: "在资源管理器里打开", onSelect: () => actions.reveal(node) });
+  // mac 上「资源管理器」这个词没人认得 —— 那里叫访达
+  items.push({
+    label: isMac ? "在访达中显示" : "在资源管理器里打开",
+    onSelect: () => actions.reveal(node),
+  });
   if (/\.(png|jpg|jpeg|webp|gif)$/i.test(node.path) && entry?.abs) {
     items.push({ label: "设为封面图", onSelect: () => actions.setCover(entry.abs) });
   }

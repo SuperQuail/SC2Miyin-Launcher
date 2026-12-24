@@ -7,8 +7,6 @@ use std::path::{Path, PathBuf};
 use crate::library::Library;
 use crate::sc2::{DiscoverySource, Installation};
 
-pub(super) const MARKER: &str = "StarCraft II.exe";
-
 /// 用给定条目构造一个 zip。
 pub(super) fn build_zip(dir: &Path, name: &str, files: &[(&str, &str)]) -> PathBuf {
     use std::io::Write;
@@ -38,7 +36,7 @@ pub(super) struct Fixture {
 
 pub(super) fn fixture() -> Fixture {
     let game = tempfile::tempdir().expect("game dir");
-    std::fs::write(game.path().join(MARKER), b"stub").expect("marker");
+    crate::sc2::test_support::write_install_markers(game.path());
     std::fs::write(
         game.path().join(".build.info"),
         "Branch!STRING:0|Active!DEC:1|Version!STRING:0\ncn|1|5.0.16.97579\n",

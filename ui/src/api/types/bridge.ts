@@ -33,6 +33,7 @@ import type {
   ToolRelease,
   ToolStatus,
 } from "./install";
+import type { PlatformCapabilities } from "./platform";
 import type {
   GameModEntry,
   LibraryMod,
@@ -161,7 +162,7 @@ export interface LauncherApi {
   /** 按 `<slot>/<variant>` 的选择应用合并；空对象 = 冲突全保留游戏目录那份。 */
   mergeApply(choices: Record<string, MergeChoice>): Promise<void>;
   setInstallation(path: string): Promise<Installation>;
-  /** 战役库根目录（软件同级的 data 目录）。 */
+  /** 战役库根目录（数据根；Windows 在游戏目录同级，macOS 在「文稿/Miyin Launcher」）。 */
   libraryRoot(): Promise<string>;
   /** 全部槽位，已按官方发布顺序排列。 */
   listSlots(): Promise<SlotView[]>;
@@ -414,6 +415,8 @@ export interface LauncherApi {
   readDoc(slot: string, variantId: string): Promise<ArrayBuffer>;
 
   /** 可选工具的清单与安装状态。 */
+  /** 平台能力查询（跨任务契约：docs/macos-port.md §6）。 */
+  platformCapabilities(): Promise<PlatformCapabilities>;
   listTools(): Promise<ToolStatus[]>;
   /** 把内置的弥音鼠标指针安装到当前用户并立即启用；返回结果说明。 */
   installMiyinCursor(): Promise<string>;

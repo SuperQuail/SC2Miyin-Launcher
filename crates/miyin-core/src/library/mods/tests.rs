@@ -5,12 +5,16 @@ use crate::sc2::{DiscoverySource, Installation};
 
 #[test]
 fn expanded_mod_keeps_its_name_when_imported_and_mounted() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     use std::io::Write;
 
     let tmp = tempfile::tempdir().expect("创建临时目录");
     let game = tmp.path().join("game");
     std::fs::create_dir(&game).expect("创建游戏目录");
-    std::fs::write(game.join("StarCraft II.exe"), b"stub").expect("写入标记");
+    crate::sc2::test_support::write_install_markers(&game);
     let installation = Installation::from_root(&game, DiscoverySource::Manual).expect("安装");
 
     let name = "组件模组.sC2mOd";
@@ -91,7 +95,7 @@ fn campaign_mods_follow_their_campaign() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let game = tmp.path().join("游戏");
     std::fs::create_dir_all(&game).expect("建目录");
-    std::fs::write(game.join("StarCraft II.exe"), b"stub").expect("标记");
+    crate::sc2::test_support::write_install_markers(&game);
     let installation = Installation::from_root(&game, DiscoverySource::Manual).expect("安装");
 
     let data = tmp.path().join("data");

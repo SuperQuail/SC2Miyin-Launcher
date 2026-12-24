@@ -142,9 +142,62 @@ pub(crate) fn claim_single_instance() -> bool {
 }
 
 /// 非 Windows：不做单实例限制。
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub(crate) fn claim_single_instance() -> bool {
     true
+}
+
+/// macOS：flock 单实例锁。
+///
+/// 锁文件放在启动器自己的 `Application Support` 目录里；`flock` 是 BSD 文件锁，
+/// 进程退出（或崩溃）时由内核自动释放，不会留下「锁死了」的残骸。
+/// 成功后**故意不关文件句柄**（`mem::forget`）——提前关掉就等于把锁放了，
+/// 与 Windows 侧「句柄不关」是同一个约定。
+#[cfg(target_os = "macos")]
+pub(crate) fn claim_single_instance() -> bool {
+    use std::fs::OpenOptions;
+    use std::os::unix::io::AsRawFd;
+
+    unsafe extern "C" {
+        /// BSD `flock(2)`：对打开的文件加锁。返回 0 = 成功，-1 = 失败（errno）。
+        fn flock(fd: i32, operation: i32) -> i32;
+    }
+    const LOCK_EX: i32 = 2;
+    const LOCK_NB: i32 = 4;
+
+    let Some(dir) = app_support_dir() else {
+        eprintln!("[miyin] 解析不出 Application Support 目录：跳过单实例检查");
+        return true;
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    let Ok(file) = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(dir.join("single-instance.lock"))
+    else {
+        eprintln!("[miyin] 单实例锁文件打不开：放行启动");
+        return true;
+    };
+    // SAFETY: fd 来自上面的文件句柄，在调用期间存活；flock 只对该 fd 加非阻塞排它锁。
+    if unsafe { flock(file.as_raw_fd(), LOCK_EX | LOCK_NB) } == 0 {
+        // 锁要跟着进程活：句柄一关锁就没了（见函数头注释）。
+        std::mem::forget(file);
+        true
+    } else {
+        false
+    }
+}
+
+/// macOS 启动器自己的 `Application Support` 目录（与 app_config_dir 同一位置）。
+#[cfg(target_os = "macos")]
+fn app_support_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("net.miyin.launcher")
+    })
 }
 
 /// 把已有启动器的窗口拎到前台。找不到窗口返回 false。
@@ -168,12 +221,51 @@ pub(crate) fn focus_existing_window() -> bool {
 }
 
 /// 非 Windows：没有窗口可找。
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub(crate) fn focus_existing_window() -> bool {
     false
 }
 
+/// macOS：让 AppleScript 把启动器重新激活到前台。
+///
+/// 第二个实例是刚被拉起的进程，自己也在前台队列里；这里对已有实例发 `activate`
+/// 事件，让它回到前面。拿不到 osascript（几乎不可能）就算失败，由调用方兜底提示。
+#[cfg(target_os = "macos")]
+pub(crate) fn focus_existing_window() -> bool {
+    std::process::Command::new("osascript")
+        .args([
+            "-e",
+            "tell application id \"net.miyin.launcher\" to activate",
+        ])
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
 /// 已有实例、又找不到它的窗口：说清楚再退出。
+#[cfg(windows)]
+pub(crate) fn notify_already_running() {
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Info)
+        .set_title("弥音启动器")
+        .set_description("启动器已在运行。\n\n若未看到其窗口，请在任务栏中查找。")
+        .set_buttons(rfd::MessageButtons::Ok)
+        .show();
+}
+
+/// macOS 版文案：没有任务栏，提示去 Dock。
+#[cfg(target_os = "macos")]
+pub(crate) fn notify_already_running() {
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Info)
+        .set_title("弥音启动器")
+        .set_description("启动器已在运行。\n\n若未看到其窗口，请在 Dock 中查找。")
+        .set_buttons(rfd::MessageButtons::Ok)
+        .show();
+}
+
+/// 其它平台沿用原文案。
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn notify_already_running() {
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Info)
@@ -260,9 +352,31 @@ pub(crate) fn reveal_in_file_manager(target: &Path) -> Result<(), String> {
 }
 
 /// 其它平台暂不支持。
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub(crate) fn reveal_in_file_manager(_target: &Path) -> Result<(), String> {
     Err("当前平台不支持打开资源管理器".to_string())
+}
+
+/// macOS：用访达显示。
+///
+/// 文件用 `open -R`（在父目录里选中它）；目录直接 `open`（打开它本身）。
+/// `open` 失败会返回非零退出码，映射成明确的错误。
+#[cfg(target_os = "macos")]
+pub(crate) fn reveal_in_file_manager(target: &Path) -> Result<(), String> {
+    let mut command = std::process::Command::new("open");
+    if target.is_dir() {
+        command.arg(target);
+    } else {
+        command.arg("-R").arg(target);
+    }
+    let status = command
+        .status()
+        .map_err(|error| format!("无法启动访达：{error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("访达未能显示：{}", target.display()))
+    }
 }
 
 /// 让 webview 不像浏览器：关掉 WebView2 自带的**浏览器加速键**（Ctrl+F/P/U/R、F5、缩放…）。
@@ -352,6 +466,7 @@ fn append_crash_log(text: &str) {
 /// release 是 `windows_subsystem = "windows"`（没有控制台），Tauri 起不来时
 /// 只写 stderr 等于没写；用户看到的会是「双击没反应」或「窗口一闪就没、进程还在」。
 /// 只用在最后一道出口，弹完调用方就退出。
+#[cfg(windows)]
 pub(crate) fn fatal_dialog(text: &str) {
     use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
     use windows::core::HSTRING;
@@ -373,6 +488,17 @@ pub(crate) fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     } else {
         "（panic 无文本信息）".to_string()
     }
+}
+
+/// 非 Windows 的 fatal_dialog：release 也可能没有控制台，rfd 弹一个原生框。
+#[cfg(not(windows))]
+pub(crate) fn fatal_dialog(text: &str) {
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title("弥音启动器")
+        .set_description(text)
+        .set_buttons(rfd::MessageButtons::Ok)
+        .show();
 }
 
 /// 装 panic 现场记录：写进数据根 `logs/`（不可写时 exe 同级），再弹一个原生框。
@@ -514,9 +640,29 @@ pub(crate) fn battle_net_executable() -> Option<std::path::PathBuf> {
 }
 
 /// 非 Windows：没有战网客户端可找。
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub(crate) fn battle_net_executable() -> Option<std::path::PathBuf> {
     None
+}
+
+/// macOS：找战网客户端（`Battle.net.app`）。
+///
+/// 战网装在 `/Applications` 或 `~/Applications` 下；星际争霸 II 同样必须
+/// 从战网登录后才能玩，返回 `.app` 包路径交给 launch 流程用 `open` 拉起。
+#[cfg(target_os = "macos")]
+pub(crate) fn battle_net_executable() -> Option<std::path::PathBuf> {
+    let bases = [
+        PathBuf::from("/Applications"),
+        // HOME 缺失（极少见）时退回 /Applications，别让候选列表整体丢失。
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .map(|home| home.join("Applications"))
+            .unwrap_or_else(|| PathBuf::from("/Applications")),
+    ];
+    bases
+        .into_iter()
+        .map(|base| base.join("Battle.net.app"))
+        .find(|candidate| candidate.is_dir())
 }
 
 /// 从注册表里的「可执行文件 + 参数」写法中取出可执行文件路径。

@@ -46,7 +46,9 @@ pub struct Entry {
     pub value: String,
 }
 
-/// 所有热键目录：每个账号的 `Hotkeys` 与离线的 `Documents/StarCraft II/Hotkeys`。
+/// 所有热键目录：每个账号的 `Hotkeys` 与离线的 `<用户根>/Hotkeys`
+/// （Windows 是 `Documents/StarCraft II`，macOS 是
+/// `~/Library/Application Support/Blizzard/StarCraft II`，见 docs/macos-port.md §1）。
 pub fn roots(documents: &Path) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     let accounts = documents.join("Accounts");

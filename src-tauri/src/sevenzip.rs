@@ -1,7 +1,8 @@
 //! 准备内嵌 7-Zip 命令行版（LGPL-2.1+），供 core 读写归档。
 //!
-//! 资产释放到 `<数据根>/tools/7zip-<版本>-cli/`，失败时依次试 %LOCALAPPDATA% 和
-//! %TEMP% 下同名目录，通过 `register_program` 把自检通过的 7z.exe 注册给 core。
+//! 资产释放到 `<数据根>/tools/7zip-<版本>-cli/`（Windows）或
+//! `…-mac/`（macOS），失败时依次试用户数据目录和 %TEMP% 下同名目录，
+//! 通过 `register_program` 把自检通过的控制台版注册给 core。
 //! 三个候选都无法运行时才探测系统安装的命令行版。
 //!
 //! 许可：7-Zip 是 LGPL-2.1+，随包附带 License.txt。
@@ -14,6 +15,16 @@ use std::time::{Duration, Instant};
 use miyin_core::library::DataPaths;
 
 const VERSION: &str = "2409";
+/// 内嵌的 7-Zip 控制台程序名：Windows 是 7z.exe（配 7z.dll），macOS 是 7zz 单体。
+#[cfg(windows)]
+const CONSOLE_NAME: &str = "7z.exe";
+#[cfg(not(windows))]
+const CONSOLE_NAME: &str = "7zz";
+/// 候选目录的后缀：Windows 沿用 -cli；macOS 用 -mac，避免和 Windows 的目录混淆。
+#[cfg(windows)]
+const DIR_SUFFIX: &str = "-cli";
+#[cfg(not(windows))]
+const DIR_SUFFIX: &str = "-mac";
 /// `7z i` 正常几十毫秒就结束；等这么久还没退出就算跑不起来。
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -36,12 +47,23 @@ fn log_line(text: &str) {
 }
 
 /// 数据根写不进去时的日志兜底位置。
+#[cfg(windows)]
 fn local_appdata_log() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|base| {
         PathBuf::from(base)
             .join("net.miyin.launcher")
             .join("sevenzip-tool.log")
     })
+}
+
+/// 非 Windows 的日志兜底：临时目录。
+#[cfg(not(windows))]
+fn local_appdata_log() -> Option<PathBuf> {
+    Some(
+        std::env::temp_dir()
+            .join("net.miyin.launcher")
+            .join("sevenzip-tool.log"),
+    )
 }
 
 /// 日志落在哪：界面要知道去哪个文件看。
@@ -74,6 +96,7 @@ struct Asset {
     bytes: &'static [u8],
 }
 
+#[cfg(windows)]
 const ASSETS: &[Asset] = &[
     Asset {
         name: "7z.exe",
@@ -90,6 +113,24 @@ const ASSETS: &[Asset] = &[
     Asset {
         name: "readme.txt",
         bytes: include_bytes!("../assets/7zip/readme.txt"),
+    },
+];
+
+/// macOS：7zz 单体二进制（universal，x86_64 + arm64）+ 随包许可。
+/// 来源与校验和见 docs/third-party.md。
+#[cfg(not(windows))]
+const ASSETS: &[Asset] = &[
+    Asset {
+        name: "7zz",
+        bytes: include_bytes!("../assets/7zip-mac/7zz"),
+    },
+    Asset {
+        name: "License.txt",
+        bytes: include_bytes!("../assets/7zip-mac/License.txt"),
+    },
+    Asset {
+        name: "readme.txt",
+        bytes: include_bytes!("../assets/7zip-mac/readme.txt"),
     },
 ];
 
@@ -120,8 +161,9 @@ fn ensure() -> Result<PathBuf, String> {
 ///
 /// 使用独立的 CLI 目录，旧版本的 GUI 工具会留在原目录。
 fn candidates(paths: &DataPaths) -> Vec<PathBuf> {
-    let suffix = format!("7zip-{VERSION}-cli");
+    let suffix = format!("7zip-{VERSION}{DIR_SUFFIX}");
     let mut list = vec![paths.tools.join(&suffix)];
+    #[cfg(windows)]
     if let Some(base) = std::env::var_os("LOCALAPPDATA") {
         list.push(
             PathBuf::from(base)
@@ -139,7 +181,7 @@ fn candidates(paths: &DataPaths) -> Vec<PathBuf> {
     list
 }
 
-/// 依次试候选目录，返回第一个就绪的 7z.exe；全失败时带回每个目录的原因。
+/// 依次试候选目录，返回第一个就绪的控制台路径；全失败时带回每个目录的原因。
 ///
 /// 解压与自检由调用方注入：这样「第一个目录不可写就选第二个」可以脱离磁盘测。
 fn pick(
@@ -192,6 +234,7 @@ fn prepare() -> Result<PathBuf, String> {
 /// 本机安装的 7-Zip（内置那份跑不起来时的退路）。
 ///
 /// 只做「找得到」这一步；能不能跑由调用方 probe 实测。
+#[cfg(windows)]
 fn system_install() -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]
         .iter()
@@ -200,6 +243,21 @@ fn system_install() -> Option<PathBuf> {
         .collect();
     if let Some(path) = std::env::var_os("PATH") {
         candidates.extend(std::env::split_paths(&path).map(|dir| dir.join("7z.exe")));
+    }
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+/// macOS 的退路：Homebrew 或 PATH 里的 7zz / 7z。
+#[cfg(not(windows))]
+fn system_install() -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = ["/opt/homebrew/bin/7zz", "/usr/local/bin/7zz"]
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+    if let Some(path) = std::env::var_os("PATH") {
+        candidates.extend(
+            std::env::split_paths(&path).flat_map(|dir| ["7zz", "7z"].map(|name| dir.join(name))),
+        );
     }
     candidates.into_iter().find(|path| path.is_file())
 }
@@ -248,9 +306,12 @@ fn attempt_into(dir: &Path) -> Result<PathBuf, String> {
 ///
 /// 文件在 ≠ 能用：被杀软隔离时可能只剩一个启动就被拦下的壳。
 fn probe(console: &Path) -> Result<PathBuf, String> {
+    #[cfg(windows)]
     if !console.with_file_name("7z.dll").is_file() {
         return Err("7z.dll 缺失".to_string());
     }
+    #[cfg(not(windows))]
+    let _ = console;
     let size = std::fs::metadata(console)
         .map(|meta| meta.len())
         .unwrap_or(0);
@@ -271,7 +332,7 @@ fn probe(console: &Path) -> Result<PathBuf, String> {
         } else {
             "；文件大小异常，可能已被截断或隔离"
         };
-        format!("7z.exe 无法启动（{size} 字节，应为 {expected}）{hint}：{error}")
+        format!("{CONSOLE_NAME} 无法启动（{size} 字节，应为 {expected}）{hint}：{error}")
     })?;
     let deadline = Instant::now() + PROBE_TIMEOUT;
     loop {
@@ -286,7 +347,7 @@ fn probe(console: &Path) -> Result<PathBuf, String> {
                 let _ = child.wait();
                 return Err("7z i 超时".to_string());
             }
-            Err(error) => return Err(format!("等待 7z.exe 失败：{error}")),
+            Err(error) => return Err(format!("等待 {CONSOLE_NAME} 失败：{error}")),
         }
     }
 }
@@ -332,7 +393,14 @@ fn extract_into(dir: &Path) -> Result<PathBuf, String> {
     }
     // 老版本靠这个标记决定「跳过重写」；现在改成比字节数了，留着只为别让旧目录多一个陌生文件。
     let _ = std::fs::write(dir.join(".ready"), VERSION.as_bytes());
-    Ok(dir.join("7z.exe"))
+    let console = dir.join(CONSOLE_NAME);
+    #[cfg(not(windows))]
+    {
+        // 7zz 是直接执行的二进制：写出后必须带执行位（include_bytes 出来的字节没有元数据）
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&console, std::fs::Permissions::from_mode(0o755));
+    }
+    Ok(console)
 }
 
 /// 内置 7-Zip 的诊断结果（IPC 契约：UI 的 `SevenZipStatus`）。
@@ -344,6 +412,8 @@ pub(crate) struct SevenZipStatus {
     pub checks: Vec<String>,
     /// 可用时的 7z.exe 路径。
     pub console: Option<String>,
+    /// 有没有内嵌的「7-Zip 解压工具」窗口（7zFM）；macOS 只有命令行，没有这个。
+    pub file_manager: bool,
 }
 
 /// 一个候选目录的样子：**逐个文件比字节数**，不是只看在不在。
@@ -396,6 +466,7 @@ fn diagnose() -> SevenZipStatus {
         ok: console.is_some(),
         checks,
         console,
+        file_manager: cfg!(windows),
     }
 }
 
@@ -442,16 +513,20 @@ mod tests {
         let dir = tempfile::tempdir().expect("临时目录");
         let target = dir.path().join("cli");
         let console = extract_into(&target).expect("释放 CLI 资产");
-        assert_eq!(console, target.join("7z.exe"));
+        assert_eq!(console, target.join(CONSOLE_NAME));
         let mut names: Vec<_> = std::fs::read_dir(&target)
             .expect("读取 CLI 目录")
             .map(|entry| entry.expect("读取 CLI 资产").file_name())
             .collect();
         names.sort();
-        assert_eq!(
-            names,
-            [".ready", "7z.dll", "7z.exe", "License.txt", "readme.txt"]
-        );
+        if cfg!(windows) {
+            assert_eq!(
+                names,
+                [".ready", "7z.dll", "7z.exe", "License.txt", "readme.txt"]
+            );
+        } else {
+            assert_eq!(names, [".ready", "7zz", "License.txt", "readme.txt"]);
+        }
     }
 
     #[test]
@@ -476,8 +551,8 @@ mod tests {
         );
     }
 
-    /// 端到端：解出来的这份真的能跑。资产是 Windows 可执行文件，只在 Windows 上有意义。
-    #[cfg(windows)]
+    /// 端到端：解出来的这份真的能跑。资产是平台可执行文件，只在对应平台上测。
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn the_extracted_copy_actually_runs() {
         let dir = tempfile::tempdir().expect("临时目录");
@@ -495,11 +570,11 @@ mod tests {
             if dir.starts_with("data") {
                 Err("建目录失败：拒绝访问".to_string())
             } else {
-                Ok(dir.join("7z.exe"))
+                Ok(dir.join(CONSOLE_NAME))
             }
         })
         .expect("第一个不可写就该用第二个");
-        assert_eq!(console, list[1].join("7z.exe"));
+        assert_eq!(console, list[1].join(CONSOLE_NAME));
     }
 
     /// 升级上来的机器实际长这样：文件都在、没有 .ready（旧版本失败时留下的残骸）。
@@ -511,10 +586,14 @@ mod tests {
         std::fs::remove_file(target.join(".ready")).expect("摘掉就绪标记");
         extract_into(&target).expect("没有就绪标记就该整体重写一遍");
         assert!(target.join(".ready").is_file());
-        assert!(target.join("7z.dll").is_file());
+        assert!(target.join(CONSOLE_NAME).is_file());
+        if cfg!(windows) {
+            assert!(target.join("7z.dll").is_file());
+        }
     }
 
-    /// 只有主程序而缺少 DLL 的副本仍需要修复。
+    /// 只有主程序而缺少 DLL 的副本仍需要修复（7z.dll 是 Windows 资产）。
+    #[cfg(windows)]
     #[test]
     fn a_copy_missing_the_dll_repairs_itself() {
         let dir = tempfile::tempdir().expect("临时目录");
@@ -541,18 +620,18 @@ mod tests {
         let dir = tempfile::tempdir().expect("临时目录");
         let target = candidates(&DataPaths::new(dir.path().to_path_buf())).remove(0);
         extract_into(&target).expect("第一次解压");
-        std::fs::write(target.join("7z.exe"), []).expect("把 7z.exe 清空");
+        std::fs::write(target.join(CONSOLE_NAME), []).expect("把控制台程序清空");
         assert!(
-            describe(&target).contains("7z.exe 0 字节"),
+            describe(&target).contains(&format!("{CONSOLE_NAME} 0 字节")),
             "诊断要指出是哪个文件不对：{}",
             describe(&target)
         );
         extract_into(&target).expect("大小不对就该重写");
         assert_eq!(
-            std::fs::metadata(target.join("7z.exe"))
-                .expect("读 7z.exe")
+            std::fs::metadata(target.join(CONSOLE_NAME))
+                .expect("读控制台程序")
                 .len(),
-            asset_size("7z.exe")
+            asset_size(CONSOLE_NAME)
         );
     }
 

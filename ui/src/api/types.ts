@@ -7,6 +7,7 @@ export * from "./types/campaign";
 export * from "./types/install";
 export * from "./types/incrementalPatch";
 export * from "./types/mod";
+export * from "./types/platform";
 export * from "./types/scnexus";
 export * from "./types/saves";
 export * from "./types/update";

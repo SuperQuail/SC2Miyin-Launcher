@@ -1,5 +1,6 @@
 import { useState, type MouseEvent as ReactMouseEvent } from "react";
 
+import { joinPath } from "../../../api/paths";
 import type { LibraryMod, ModPreview } from "../../../api/types";
 import { Button } from "../../ui";
 import { originLabel } from "./data";
@@ -60,7 +61,7 @@ export function ModsView(host: ModsHost) {
         if (id === "import-file") void importer.importMod("file");
         if (id === "import-folder") void importer.importMod("folder");
         if (id === "reload") mods.reload();
-        if (id === "open-mods" && host.installationRoot) host.reveal(host.installationRoot + "\\Mods");
+        if (id === "open-mods" && host.installationRoot) host.reveal(joinPath(host.installationRoot, "Mods"));
       },
     );
   }
@@ -89,7 +90,7 @@ export function ModsView(host: ModsHost) {
           </Button>
           <Button
             disabled={!host.installationRoot}
-            onClick={() => host.installationRoot && host.reveal(host.installationRoot + "\\Mods")}
+            onClick={() => host.installationRoot && host.reveal(joinPath(host.installationRoot, "Mods"))}
           >
             打开游戏 Mods 目录
           </Button>

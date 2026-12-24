@@ -16,7 +16,9 @@
   启动流程把它设进 `MIYIN_TEMP`，战役包解压等 core 操作都走它；CLI / 测试没有该变量时才用 `%TEMP%`。
 - 下载物：更新包、工具安装包、WebView2 安装器都在 `temp/` 下对应子目录；工具与日志放
   `tools/`、`logs/`。启动器配置仍只放 `%APPDATA%`。
-- 战役库 / 数据根：**保持** `<游戏安装目录的父目录>/miyin_launcher_data/`（既有设计，见 AGENTS §14.1）。
+- 战役库 / 数据根：**保持** `<游戏安装目录的父目录>/miyin_launcher_data/`（既有设计，见 AGENTS §14.1）；
+  macOS 上默认根是 `~/Documents/Miyin Launcher/`（不可写时退到 `~/Library/Application Support/Miyin Launcher/`），
+  游戏同级的旧根作为迁移源（AGENTS §14.1「macOS」）。
   **不再**在 exe 同级创建 `data/`。
 - 首次没有游戏目录时：原生 rfd 选择 `StarCraft II.exe` 所在目录（仅首次配置，不是权限提权）；
   用户取消则提示后退出。

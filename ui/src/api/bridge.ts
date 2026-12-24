@@ -58,6 +58,7 @@ import type {
   ToolEnsure,
   ToolRelease,
   ToolStatus,
+  PlatformCapabilities,
   UpdateCheck,
   UpdateProgress,
   UpdateResult,
@@ -221,6 +222,7 @@ const desktop: LauncherApi = {
   windowClose: () => invoke<void>("window_close"),
   windowIsMaximized: () => invoke<boolean>("window_is_maximized"),
 
+  platformCapabilities: () => invoke<PlatformCapabilities>("get_platform_capabilities"),
   listTools: () => invoke<ToolStatus[]>("list_tools"),
   installMiyinCursor: () => invoke<string>("install_miyin_cursor"),
   diagnoseSevenZip: () => invoke<SevenZipStatus>("diagnose_sevenzip"),

@@ -66,6 +66,11 @@ fn validate(path: &Path, meta: &fs::Metadata) -> Result<()> {
     let linked = std::os::windows::fs::MetadataExt::file_attributes(meta) & 0x400 != 0;
     #[cfg(not(windows))]
     let linked = meta.is_symlink();
+    // macOS 根目录下的系统链接（见 is_system_symlink）：既不算链接，也不算特殊文件
+    #[cfg(not(windows))]
+    if is_system_symlink(path) {
+        return Ok(());
+    }
     if linked || !(meta.is_dir() || meta.is_file()) {
         return Err(Error::PackageRejected(format!(
             "存档路径包含链接或特殊文件：{}",
@@ -73,6 +78,14 @@ fn validate(path: &Path, meta: &fs::Metadata) -> Result<()> {
         )));
     }
     Ok(())
+}
+
+/// macOS 根目录下的 `/var`、`/tmp`、`/etc` 本身就是指向 `/private/…` 的符号链接。
+/// 根目录只读，这类链接只能由系统放置、用户权限下改不了，不是包能造出来的东西，
+/// 所以不算威胁；其余位置的链接照旧拒绝。
+#[cfg(not(windows))]
+fn is_system_symlink(path: &Path) -> bool {
+    path.parent() == Some(Path::new("/"))
 }
 
 enum Action {
@@ -320,6 +333,21 @@ mod tests {
 
     fn stamp(path: &Path) -> SaveStamp {
         SaveStamp::read(&path.metadata().unwrap()).unwrap()
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn only_root_level_symlinks_count_as_system_links() {
+        assert!(is_system_symlink(Path::new("/var")), "/var → /private/var");
+        assert!(is_system_symlink(Path::new("/tmp")), "/tmp → /private/tmp");
+        assert!(
+            !is_system_symlink(Path::new("/var/folders")),
+            "根目录之外的链接仍要拒绝"
+        );
+        assert!(
+            !is_system_symlink(Path::new("/Users/me/Documents/StarCraft II/Banks")),
+            "存档目录里的链接仍要拒绝"
+        );
     }
 
     #[test]
