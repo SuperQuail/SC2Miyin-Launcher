@@ -1,6 +1,9 @@
 ---
 type: docs
 scope: text
+packages:
+  npm@miyin-launcher-ui: patch
+  rust@miyin-core: patch
 release: false
 ---
 
