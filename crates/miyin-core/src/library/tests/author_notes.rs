@@ -101,9 +101,9 @@ fn bounds_and_revalidates_indexed_files() {
     let f = fixture();
     let source = f.work.path();
     fs::write(source.join("01.SC2Map"), "stub").unwrap();
-    fs::write(source.join("README.txt"), vec![b'a'; 128 * 1024 + 1]).unwrap();
+    fs::write(source.join("README.txt"), vec![b'a'; 1024 * 1024 + 1]).unwrap();
     for i in 0..15 {
-        fs::write(source.join(format!("说明{i}.txt")), vec![b'b'; 128 * 1024]).unwrap();
+        fs::write(source.join(format!("说明{i}.txt")), vec![b'b'; 1024 * 1024]).unwrap();
     }
     let v = import(&f.library, source, "wol", ImportMode::Rename).unwrap();
     assert_eq!(v.note_files.unwrap().len(), 12);
