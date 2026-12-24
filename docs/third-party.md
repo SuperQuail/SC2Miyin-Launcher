@@ -36,6 +36,10 @@
 macOS 没有内嵌图形「7-Zip 解压工具」（7zFM 只有 Windows 版），诊断命令的 `file_manager`
 字段为 `false`；`file_manager` 字段已加入设置页的诊断载荷，界面不展示无入口的提示。
 
+**应用内更新不用 7zz**：`.app` 里的符号链接、可执行位与扩展属性是签名与启动的一部分，
+7zz 解出来会丢，所以 `update::apply` 在 macOS 上用系统自带的 `/usr/bin/ditto -x -k` 解 zip
+（`xattr` / `open` 同理，都是系统自带，不引入第三方依赖）。
+
 ## 前端转盘
 
 **没有第三方转盘依赖。** 轮盘是 `WheelDisc.tsx` 用 SVG 自绘的，指针是页面上的 DOM + CSS transform；

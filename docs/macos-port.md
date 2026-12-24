@@ -18,7 +18,7 @@
 | 发行形态 | `.app` + `.dmg`（Tauri bundler 生成）。**不签名、不公证**，用户需在「隐私与安全性」里放行（右键 → 打开）。 |
 | Windows 零回归 | Windows 代码一律保持 `cfg(windows)`；mac 分支优先写成 **新文件 + `cfg(target_os = "macos")]`**，少改共用行；凡改共用函数，Windows 路径的语义与文案不变。 |
 | 上游 PR | Conventional Commits；一个提交只做一件事；新依赖写明理由与替代方案；不提交游戏版权文件与构建产物（`.dmg` / `.app` / `target/` 已被 `.gitignore` 覆盖）。 |
-| 明确不做 | 提权助手（macOS 无 UAC 对应物）、7-Zip 文件管理器托管窗口、原生启动器嵌入（`SetParent`）、WebView2 运行时安装、**第一阶段的自更新替换**（见 §7，先禁用并提示）。 |
+| 明确不做 | 提权助手（macOS 无 UAC 对应物）、7-Zip 文件管理器托管窗口、原生启动器嵌入（`SetParent`）、WebView2 运行时安装。**应用内自更新已做**（§2.5：下载 zip → 退出后换 `.app` → 重启），不作为「不做」项。 |
 
 ---
 
@@ -128,14 +128,21 @@
 | 应用 | `apply.rs:142,169`（`apply` / `build_script`） | 写 `apply-update.cmd`，`cmd /c` 启动；batch 里 `copy` 重试 30 次 |
 | 系统代理 | `update/net.rs:124,161` | 非 Windows `None`（环境变量代理仍生效，正确） |
 
-**方案（第一阶段：禁用应用，保留检查）**：
+**实现（2026-12 定稿：应用内更新已启用，不再只是「检查 + 手动下载」）**：
 
-- `check.rs::platform_asset`：按 `cfg!(target_os = "macos")` 认 `*-macos-arm64.zip` 或 `*-macos-arm64.dmg`（命名由 §2.10 release.yml 决定）；其它 `.zip`（含 `*-win64.zip`、`miyin-cli-*.zip`）一律不选 → 返回「该版本没有 macOS 构建」。检查、版本比较、公告、`update://log` 全部保留。
-- `apply.rs`：macOS 上 `stage()`/`apply()` 返回 `Error::Update("macOS 版本暂不支持应用内替换，请打开下载页获取 dmg")`；不写 `.cmd`，不调用 `cmd`。
-- shell `commands/settings.rs:297`（`download_update`）在 mac 上改为：不下载，直接返回带 Release 页 URL 的提示（前端 I3 显示「打开下载页」按钮，走已有的 `open_url`）。
-- 改动文件：`update/check.rs`、`update/apply.rs`、`src-tauri/src/commands/settings.rs`。依赖：无。
-- **后续阶段（不在本次 PR）**【未实测】：dmg 内 `.app` 解包到 `temp/updates/staging/`，用 `/bin/sh` 脚本在退出后 `mv` 整个 `.app` 到原位置并 `open`；因不签名，自己写入的文件没有 quarantine 属性，Gatekeeper 不会拦，但需实测。写进本文「后续」节。
-- 假设：无。
+- `check.rs`：把资产挑选抽成**跨平台纯函数** —— `AssetPlatform`（`Windows` / `MacOs`，`host()` 取当前编译目标）、`pick_launcher_asset()` 与 `pick_installable_asset()`。这样 Windows 上就能单测 macOS 的挑选规则（macOS job 平时只保证编译）。
+  - macOS 认 `*-macos-arm64.zip`，其次 `*-macos-arm64.dmg`；Windows 仍是 `*-win64.zip` 优先、任意 `.zip` 兜底。
+  - **任何平台都排除名字含 `-cli` 的附件**（a9 事故：CLI 也以 `.zip` 结尾，排在前面时被当成更新包下下来）。
+  - `ReleaseInfo::platform_asset()` 只用于展示「可下载什么」；`installable_asset()` 才给下载用 —— macOS 只认 zip（dmg 要先挂载，替换不了 `.app`）。
+  - 没有本平台包时的日志与命令提示按平台措辞（`missing_asset_message(AssetPlatform)`），不再一律写「适用于 Windows」。
+- `apply.rs` 的 macOS 分支（`#[cfg(target_os = "macos")]`，其余平台照旧走 `.cmd` 那套）：
+  - `stage_macos`：下载 zip → `/usr/bin/ditto -x -k` 解到 `temp/updates/staging/unpacked`。**不用内置 7zz**：`.app` 的权限位、符号链接与扩展属性是签名和启动的一部分，7zz 解出来会丢，装上去就是「应用已损坏」。解完由 `find_app_bundle()` 找顶层 `.app`。
+  - `apply_macos`：从 `current_exe` 往上找所在 `.app`（`current_app_bundle()`，不在包内运行就报 `UpdateUnsupported`），写 `temp/updates/apply-update.sh` 并用**独立进程组**的 `/bin/sh` 跑它（不吃终端 Ctrl-C）。
+  - 脚本由纯函数生成（`build_macos_script` / `sh_quote`，Windows 上也有单测）：等旧进程退出（`kill -0`，最多 60 秒）→ 旧 `.app` 挪到 `staging/previous.app` → `ditto` 换新包 → 换失败就把旧包挪回原位并 `open` 回滚 → `xattr -dr com.apple.quarantine` → 清备份与暂存 → `open` 重启 → `rm -f "$0"`。所有路径按 sh 单引号字面量转义（单引号自身写成 `'\''`）。
+- shell：`commands/settings.rs::download_update` 在 Windows 与 macOS 都放行（其它平台仍拒绝），资产取 `installable_asset()`；只有 dmg 时的文案是「该发行版只提供 xxx.dmg，不能应用内安装」；`get_platform_capabilities().self_update` 在 Windows 与 macOS 都为 `true`。
+- 前端：`useCapabilities.tsx` 的 `canSelfUpdate()` 因此对 macOS 放行，`UpdatePanel` 照常显示「下载 / 安装并重启」；只有能力表说不行的平台才退回「打开发行页面」手动下载。
+- 改动文件：`update/check.rs`、`update/apply.rs`、`src-tauri/src/commands/settings.rs`、`src-tauri/src/commands/platform_caps.rs`、`ui/src/react/state/useCapabilities.tsx`、`ui/src/react/views/settings/UpdatePanel.tsx`。依赖：无（`ditto` / `xattr` / `open` 都是系统自带）。
+- 假设【未实测：本机是 Windows】：`ditto -x -k` 对 `ditto -c -k --keepParent` 打的包能原样还原权限位（macOS CI 的 `apply::macos_tests` 覆盖）；不签名的 `.app` 换完之后 Gatekeeper 仍可能拦一次，实测后可考虑在文档里提示「首次需右键 → 打开」。
 
 ### 2.6 core · `archive.rs`、`tools/*`（7-Zip / SC2Diff）
 
@@ -266,12 +273,17 @@
 | 发布 | `.github/workflows/release.yml:16`（`runs-on: windows-latest`），`:68-70` cargo build，`:77-95` 打 `*-win64.zip` + `miyin-cli-*.zip`，`:110` release-notes，`:119-120` 上传 | 无 mac 产物 |
 | PR 标题 | `.github/workflows/pr.yml` | Conventional Commits，不动 |
 
-**方案**：
+**实现（2026-12 定稿：发布已改由 QuailEgg 托管，`release.yml` 已删除，不要再加回来）**：
 
-- `ci.yml`：核心矩阵加 `macos-latest`（GitHub 的 `macos-latest` 自 macos-14 起为 arm64【未实测：runner 标签】），步骤「安装 7-Zip（macOS）」`brew install sevenzip`（让 core 的 7z 测试在 mac 上真跑而不是跳过）；桌面端拆为 matrix `[windows-latest, macos-latest]`，Windows 专属步骤（exe 内嵌检查）加 `if: runner.os == 'Windows'`，mac 加 `pnpm -C ui exec tauri build --bundles app`（只验证能出 `.app`，不出 dmg 以省时）。
-- `release.yml`：新增独立 job `macos`（`needs: windows` 可并行，不设依赖）：校验版本三处一致（复用同一脚本，改成跨平台 python/bash）、`pnpm -C ui build`、`tauri build --bundles app,dmg`、产物改名 `SC2Miyin-Launcher-<ver>-macos-arm64.dmg`，再用 `ditto -c -k --keepParent` 打 `SC2Miyin-Launcher-<ver>-macos-arm64.app.zip`（给将来自更新用，本次也上传）；`softprops/action-gh-release` 上传；`prerelease` 判定沿用。`docs/release-notes/<tag>.md` 两个 job 共用，release 只建一次（Windows job 建，mac job 以 `files` 追加）。
-- 改动文件：`.github/workflows/ci.yml`、`.github/workflows/release.yml`。依赖：无。
-- 假设【未实测】：两个 job 并发对同一 Release 追加资产不冲突（必要时 `needs: windows`）。
+- `ci.yml`：核心矩阵 `[ubuntu-latest, windows-latest, macos-latest]`，macOS 走「安装 7-Zip（macOS）」`brew install sevenzip`（让 core 的 7z 测试真跑而不是跳过）；桌面端矩阵 `[windows-latest, macos-latest]`，Windows 专属步骤（exe 内嵌检查）加 `if: runner.os == 'Windows'`，mac 用 `ln -sfn ../src-tauri ui/src-tauri`（`.gitignore` 已忽略 `/ui/src-tauri`）+ `pnpm -C ui exec tauri build --target aarch64-apple-darwin --features custom-protocol --bundles app` 验证能出 `.app`（只出 app 不出 dmg，CI 里省掉 hdiutil/AppleScript 那段时间）。
+- **发布侧**：`.quailegg.toml` 加了第二个 `[[release.build]]`（`name = "macos"`，runner `macos-latest`，timeout 60 分钟），由 `qegg init` 生成 `.github/workflows/qegg-release.yml` 的 `build-macos` job：
+  - 先确认随仓库走的 `src-tauri/assets/7zip-mac/7zz` 真能跑（`chmod +x` + `7zz i`）—— 不额外装 brew 的 sevenzip，避免发行流水线挂在一个网络步骤上；
+  - `pnpm -C ui build`，然后 `tauri build --target aarch64-apple-darwin --features custom-protocol --bundles app,dmg`，再 `cargo build --release --target aarch64-apple-darwin -p miyin-cli`；
+  - 版本号三处一致用 **python3 + bash** 校验（这条跑在 macOS 上，不能写 pwsh）；
+  - `ditto -c -k --keepParent` 打 `SC2Miyin-Launcher-<version>-macos-arm64.zip`（启动器内更新认这个包），`.dmg` 直接改名成同名，`miyin-cli-<version>-macos-arm64.zip` 同样用 ditto；
+  - 上传 artifact `qegg-assets-macos`；`publish` job 以 `qegg-assets-*` 一并收集，和其它平台资产一起附到 Release。
+- 改配置后重跑 `qegg init --force --no-input --no-add-packages` 刷新生成的工作流（`.quailegg.toml` 的 `yaml = """…"""` 是 TOML 多行字符串，里面的反斜杠要写 `\\` —— sed 的 `\(` 直接让配置解析失败，所以版本号改用 `awk`/python3）。
+- 假设【未实测】：`tauri build --bundles dmg` 在无签名、headless 的 runner 上能跑完 hdiutil + AppleScript；若失败，先只发 `.app.zip`，dmg 由发布者手工做。
 
 ### 2.12 前端（ui）
 
@@ -281,7 +293,7 @@
 | 提权对话框 | `ui/src/react/components/PermissionDialog.tsx:7,30`、`ui/src/react/state/usePermission.tsx:11,103,105`、`ui/src/api/types/bridge.ts:150` | 文案「UAC」 |
 | 自定义启动器入口 | `ui/src/react/lib/companion.ts:7,17`、`ui/src/react/views/campaigns/VariantEditorView.tsx:41`、`ui/src/react/views/campaigns/CustomCampaignPanel.tsx:222` | 以 `companion.exe` 存在即显示 |
 | 编辑器文案 | `ui/src/api/demo/campaign.ts:659`（「Ctrl+F9」） | 演示模式 |
-| 更新卡 | `ui/src/react/views/SettingsView.tsx`（「游戏启动器」`installation.executable` L117 附近；更新页下载/安装按钮） | mac 需禁用下载并给下载页链接 |
+| 更新卡 | `ui/src/react/views/settings/UpdatePanel.tsx`（「下载 / 安装并重启」按钮） | 按 `self_update` 能力裁剪（macOS 已放行，见 §2.5） |
 | 7-Zip 入口 | `ui/src/react/views/settings/ToolsPanel.tsx:145`（文案提「Windows 文件关联」；「7-Zip 解压工具」） | mac 无文件管理器 |
 | 安装类型 | `ui/src/api/types/install.ts`（`discovery_source` 联合） | 缺 `applications` |
 | 存档/热键路径展示 | 存档页、热键页显示 `documents_root` | mac 路径长，仅展示，无需改逻辑 |
@@ -291,7 +303,7 @@
 - shell 新增命令 `get_platform_capabilities() -> PlatformCapabilities { os: "windows"|"macos"|"other", privileged_worker: bool, native_launcher: bool, sevenzip_file_manager: bool, self_update: bool, battle_net: bool }`（I2 实现，I3 消费）；前端在 `ui/src/api/types/platform.ts` 定义类型并由 `bridge.ts` 暴露，`ui/src/react/state/useCapabilities.tsx` 在外壳挂 Provider 取一次（`null` = 未读到，按可用对待，不让 Windows 入口闪没）；**`ui/src/api/*` 不得 import react**（AGENTS.md §18）。
 - `PermissionDialog`：`privileged_worker=false` 时隐藏「再次提权」按钮，正文换为 mac 权限指引。
 - `companion.ts`：`launch === "custom-launcher"` 且 `native_launcher=false` 时按「面板 / 无」处理；`VariantEditorView` / `CustomCampaignPanel` 隐藏 `.exe` 启动器入口。
-- `UpdatePanel`（设置页更新卡）：`self_update=false` 时隐藏「下载 / 安装并重启」，保留「重新检查」与「打开发行页面」并提示手动下载。
+- `UpdatePanel`（设置页更新卡）：`self_update=false` 时隐藏「下载 / 安装并重启」，保留「重新检查」与「打开发行页面」并提示手动下载。**macOS 的 `self_update` 已是 `true`**（§2.5），所以 mac 上照常显示下载与安装按钮；这个兜底只对既不支持也不认的平台生效。
 - `ToolsPanel`：平台不支持的第三方工具（如 SC2Diff 只发 Windows 构建）按钮置为「不支持」并展示 `unsupported_reason`（`ToolStatus.supported/unsupported_reason`，t9 已加字段）；`CompanionLauncher` 的原生启动器入口按 `native_launcher` 隐藏。
 - `types/install.ts`：`discovery_source: "registry" | "manual" | "applications"`。
 - `demo/campaign.ts:659`：文案按 `os` 切 `⌘F9`/`Ctrl+F9`。
@@ -366,7 +378,7 @@
 
 ### 更新
 
-- **AC-18** mac 上 `check_update` 返回最新版本（与 GitHub Releases 一致）且**不**把 `*-win64.zip` 当作可下载资产；`download_update` 返回「暂不支持应用内替换」提示与下载页 URL；设置页更新卡显示「打开下载页」。`cargo test -p miyin-core update::check` 在 mac 上断言选 `*-macos-arm64.*`、跳过 win64 与 cli。
+- **AC-18** mac 上 `check_update` 返回最新版本（与 GitHub Releases 一致）且**不**把 `*-win64.zip` 或含 `-cli` 的附件当作可下载资产；`download_update` 下 `*-macos-arm64.zip`，`apply_update` 退出后由脚本换掉 `.app` 并重启；只有 dmg 的发行版给出「请用打开发行页面手动下载」提示。资产挑选的回归测试在**任意平台**都跑（`cargo test -p miyin-core update::check` 用显式平台参数覆盖 macOS 规则），`ditto` 解包与替换脚本的实跑在 macOS（`update::apply::macos_tests`）。
 - **AC-19** mac 上不存在 `%APPDATA%` 依赖：`grep -rn "APPDATA\|LOCALAPPDATA" src-tauri/src` 的每一处命中都在 `cfg(windows)` 块内或有 mac 分支（审查核对）。
 
 ### 打包与 CI
@@ -374,7 +386,7 @@
 - **AC-20** mac 上 `pnpm -C ui build && pnpm -C ui exec tauri build --bundles app,dmg -- --features custom-protocol` 成功；`ls target/release/bundle/macos/*.app target/release/bundle/dmg/*.dmg` 存在；`file target/release/bundle/macos/*.app/Contents/MacOS/*` 显示 `Mach-O 64-bit executable arm64`。
 - **AC-21** `codesign -dv target/release/bundle/macos/*.app` 输出 `code object is not signed at all`（确认未签名）；`plutil -p .../Contents/Info.plist` 含 `LSMinimumSystemVersion 11.0`、`CFBundleIconFile`；`ls .../Contents/Resources/*.icns` 存在。
 - **AC-22** 双击 `.app` 能启动（右键 → 打开绕过 Gatekeeper），窗口显示首页；`pnpm -C ui exec tauri build` 后 `git status` 无 `*.dmg`/`*.app` 待提交（`.gitignore` 生效）。
-- **AC-23** CI `core (macos-latest)`、`desktop (macos-latest)` 绿；打 tag 后 Release 附 `SC2Miyin-Launcher-<ver>-macos-arm64.dmg` 与 `.app.zip`，Windows 两个 zip 不变。
+- **AC-23** CI `core (macos-latest)`、`desktop (macos-latest)` 绿；发布 PR 合入 `main` 后 `qegg-release.yml` 的 `build-macos` 产出并附上 `SC2Miyin-Launcher-<ver>-macos-arm64.zip` / `.dmg` 与 `miyin-cli-<ver>-macos-arm64.zip`，Windows 两个 zip 不变。
 - **AC-24** `python scripts/check-ipc.py` 退出码 0（新命令 `get_platform_capabilities` 两端一致）；`python scripts/check-file-size.py 800` 无新增超过 800 行的文件。
 - **AC-25** PR 标题与每个提交符合 Conventional Commits；`git log` 中格式化与功能不混在同一提交。
 
@@ -396,7 +408,7 @@
 1. 命令 `get_platform_capabilities() -> PlatformCapabilities`（I2 实现，I3 消费），字段见 §2.12。
 2. `DiscoverySource::Applications` 序列化为 `"applications"`（I1 定义，I3 联合类型）。
 3. `SevenZipStatus.file_manager: bool`（I2 定义，I3 消费）。
-4. mac 资产命名：`SC2Miyin-Launcher-<ver>-macos-arm64.dmg` / `.app.zip`（I3 的 release.yml 产出，I1 的 `platform_asset` 按此匹配）。
+4. mac 资产命名：`SC2Miyin-Launcher-<ver>-macos-arm64.zip`（启动器内更新用）/ `.dmg`（手动安装），`qegg` 的 `build-macos` 产出，`check.rs::pick_launcher_asset` 按此匹配。
 5. `src-tauri/assets/7zip-mac/7zz` 由 I2 落盘；I1 的 `bundled_for_tests` 以路径引用，不存在时跳过。
 
 ---
@@ -407,7 +419,7 @@
 | --- | --- |
 | 直接执行 bundle 二进制可能无法运行 | AC-8 失败则 shell 退回 `open -a`，进程组回收改为按 pid 文件 + `pkill -P`（面板场景不涉及 SC2 本体） |
 | 区分大小写 APFS | 文档声明不支持；`is_install_root` 在 mac 上额外检查 `Maps` 与 `maps` 同时存在时报错 |
-| 自更新替换 `.app` | 后续阶段：解 dmg → `mv` 整个 `.app` → `open`；不签名时需实测 Gatekeeper |
+| 自更新替换 `.app` | 已实现（`apply.rs::apply_macos`：下载 zip → `ditto` 解 → 退出后脚本备份/替换/`xattr -dr com.apple.quarantine`/`open`，失败回滚）；**不签名时替换后仍可能被 Gatekeeper 拦一次，需真机实测** |
 | 上游 companion 包无 mac 运行时 | 面板只能用用户 PATH 里的 `python3`；文档说明 |
 | `macos-latest` runner 架构 | CI 里 `uname -m` 断言 `arm64`，否则改 `macos-14` 标签 |
 | 星际枢纽 mac 版路径 | 不存在即功能空，不阻塞 |

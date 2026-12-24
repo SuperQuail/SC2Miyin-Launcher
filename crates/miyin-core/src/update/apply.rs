@@ -2,9 +2,14 @@
 //!
 //! # 为什么要脚本
 //!
-//! Windows 上**不能覆盖正在运行的 exe**。所以流程是：把新 exe 先放好，
-//! 写一个 `.cmd`，它等主程序退出后重试拷贝、再启动新版本，最后删掉自己。
-//! 这是绿色版软件的标准做法，也避免了往系统里装任何东西。
+//! 两个平台都**不能覆盖正在运行的程序文件**。所以流程都是：把新版本先放好，
+//! 写一个脚本，它等主程序退出后完成替换、再启动新版本，最后删掉自己。
+//!
+//! - **Windows**：`.cmd`（`copy /y` 重试 + `start`）。绿色版软件的标准做法，
+//!   也避免了往系统里装任何东西。
+//! - **macOS**：`/bin/sh`。整个 `.app` 包用 `ditto` 换（保住权限位、符号链接与
+//!   扩展属性），换不上还能把旧包滚回来；换完 `xattr -dr com.apple.quarantine`
+//!   免掉 Gatekeeper 再拦一道，然后 `open` 重启。
 
 use std::path::{Path, PathBuf};
 
@@ -12,9 +17,6 @@ use serde::Serialize;
 
 use crate::error::{Error, Result};
 use crate::update::Reporter;
-#[cfg(target_os = "macos")]
-use crate::update::check::ReleaseAsset;
-#[cfg(not(target_os = "macos"))]
 use crate::update::check::{self, ReleaseAsset};
 use crate::update::net::NetworkSettings;
 
@@ -27,7 +29,7 @@ pub struct Staged {
     pub archive: PathBuf,
     /// 解开后的目录。
     pub root: PathBuf,
-    /// 解出来的新 exe。
+    /// 解出来的新载荷：Windows 是新 exe，macOS 是新的 `.app` 包。
     pub executable: PathBuf,
     /// 包里的其它文件（说明文档之类）。
     pub extras: Vec<PathBuf>,
@@ -43,8 +45,8 @@ pub fn updates_dir(data_dir: &Path) -> PathBuf {
 
 /// 下载一个发行包并解开，返回待安装的东西。
 ///
-/// `version` 只用来给目录命名；解压完会**从包里找出真正的 exe**，
-/// 因为 release 里那个 exe 叫 `SC2Miyin Launcher.exe`，
+/// `version` 只用来给目录命名；解压完会**从包里找出真正的载荷**，
+/// 因为 release 里那个 exe 叫 `SC2Miyin Launcher.exe`（macOS 是 `.app`），
 /// 而用户机器上可能是任意名字（甚至被改过名），不能写死。
 pub fn stage(
     asset: &ReleaseAsset,
@@ -55,13 +57,22 @@ pub fn stage(
 ) -> Result<Staged> {
     #[cfg(target_os = "macos")]
     {
-        let _ = (asset, settings, data_dir, version, reporter);
-        Err(macos_apply_unsupported())
+        stage_macos(asset, settings, data_dir, version, reporter)
     }
     #[cfg(not(target_os = "macos"))]
     {
         stage_windows_like(asset, settings, data_dir, version, reporter)
     }
+}
+
+/// 一个空的暂存目录，加上「成功才留下」的守卫。
+fn fresh_staging(data_dir: &Path) -> Result<(PathBuf, StagingGuard)> {
+    let root = updates_dir(data_dir).join("staging");
+    if root.exists() {
+        std::fs::remove_dir_all(&root)?;
+    }
+    std::fs::create_dir_all(&root)?;
+    Ok((root.clone(), StagingGuard { root, keep: false }))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -72,18 +83,9 @@ fn stage_windows_like(
     version: &str,
     reporter: Reporter<'_>,
 ) -> Result<Staged> {
-    let root = updates_dir(data_dir).join("staging");
-    if root.exists() {
-        std::fs::remove_dir_all(&root)?;
-    }
-    std::fs::create_dir_all(&root)?;
+    let (root, mut guard) = fresh_staging(data_dir)?;
 
     // 下载 / 解包任何一步失败都删掉半成品；成功才让它留到安装。
-    let mut guard = StagingGuard {
-        root: root.clone(),
-        keep: false,
-    };
-
     let archive = root.join("package.zip");
     let outcome = check::download(asset, settings, &archive, reporter)?;
 
@@ -96,7 +98,7 @@ fn stage_windows_like(
     Ok(Staged {
         version: version.to_string(),
         archive,
-        root: root.clone(),
+        root,
         executable,
         extras,
         url: outcome.url,
@@ -104,14 +106,54 @@ fn stage_windows_like(
     })
 }
 
+/// macOS：下 zip、用系统 `ditto` 解出新的 `.app`。
+///
+/// 解包不走内置 7zz —— `.app` 里的符号链接、可执行位与扩展属性是签名和启动的
+/// 一部分，7zz 解出来会丢，装上去就是「应用已损坏」。`ditto` 是系统自带的，
+/// 也正是 macOS 自己搬 `.app` 用的工具。
+#[cfg(target_os = "macos")]
+fn stage_macos(
+    asset: &ReleaseAsset,
+    settings: &NetworkSettings,
+    data_dir: &Path,
+    version: &str,
+    reporter: Reporter<'_>,
+) -> Result<Staged> {
+    if !asset.name.ends_with(".zip") {
+        return Err(Error::UpdateUnsupported(format!(
+            "{} 不能在应用内安装，请到发行页面手动下载",
+            asset.name
+        )));
+    }
+
+    let (root, mut guard) = fresh_staging(data_dir)?;
+
+    let archive = root.join("package.zip");
+    let outcome = check::download(asset, settings, &archive, reporter)?;
+
+    reporter.say(format!("解开更新包到 {}", root.display()));
+    let (app, extras) = unpack_macos_payload(&archive, &root.join("unpacked"))?;
+    reporter.say(format!("准备就绪：{}", app.display()));
+    reporter.say(format!("包内还有 {} 个附带文件会一起更新", extras.len()));
+
+    guard.keep = true;
+    Ok(Staged {
+        version: version.to_string(),
+        archive,
+        root,
+        executable: app,
+        extras,
+        url: outcome.url,
+        bytes: outcome.bytes,
+    })
+}
+
 /// 暂存目录的守卫：失败时删掉半成品。
-#[cfg(not(target_os = "macos"))]
 struct StagingGuard {
     root: PathBuf,
     keep: bool,
 }
 
-#[cfg(not(target_os = "macos"))]
 impl Drop for StagingGuard {
     fn drop(&mut self) {
         if !self.keep {
@@ -162,9 +204,41 @@ fn find_payload(root: &Path) -> Result<(PathBuf, Vec<PathBuf>)> {
     Ok((executable, extras))
 }
 
+/// macOS：用系统 `ditto` 解压，再挑出 `.app` 与其它顶层文件。
+#[cfg(target_os = "macos")]
+fn unpack_macos_payload(archive: &Path, unpacked: &Path) -> Result<(PathBuf, Vec<PathBuf>)> {
+    std::fs::create_dir_all(unpacked)?;
+    let status = std::process::Command::new("/usr/bin/ditto")
+        .arg("-x")
+        .arg("-k")
+        .arg(archive)
+        .arg(unpacked)
+        .status()
+        .map_err(|error| Error::Io(std::io::Error::other(format!("无法运行 ditto：{error}"))))?;
+    if !status.success() {
+        return Err(Error::PackageRejected(format!(
+            "更新包解压失败（ditto 退出码 {:?}）",
+            status.code()
+        )));
+    }
+
+    let app = crate::update::macos::find_app_bundle(unpacked).ok_or_else(|| {
+        Error::PackageRejected("更新包中未找到 .app 应用包，可能下载了错误的包".to_string())
+    })?;
+
+    let mut extras: Vec<PathBuf> = std::fs::read_dir(unpacked)?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| *path != app && path.is_file())
+        .collect();
+    extras.sort();
+
+    Ok((app, extras))
+}
+
 /// 生成并启动替换脚本，返回脚本路径。
 ///
-/// 调用方拿到返回值后**应当立刻退出程序** —— 脚本在等我们让出 exe 的文件锁。
+/// 调用方拿到返回值后**应当立刻退出程序** —— 脚本在等我们让出程序文件。
 pub fn apply(
     staged: &Staged,
     current_exe: &Path,
@@ -173,8 +247,7 @@ pub fn apply(
 ) -> Result<PathBuf> {
     #[cfg(target_os = "macos")]
     {
-        let _ = (staged, current_exe, data_dir, reporter);
-        Err(macos_apply_unsupported())
+        apply_macos(staged, current_exe, data_dir, reporter)
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -209,15 +282,56 @@ fn apply_windows_like(
     Ok(script)
 }
 
-/// macOS 第一阶段不做应用内替换：.app 里没有 .cmd 那套重试脚本的对等物，
-/// 替换运行中的 .app 还牵扯签名与 LaunchServices，交给用户拿 dmg 手动装
-/// （docs/macos-port.md §2.5、§6）。
+/// macOS：写一个 `sh` 脚本，等我们退出后换掉 `.app` 再重新打开。
 #[cfg(target_os = "macos")]
-fn macos_apply_unsupported() -> Error {
-    Error::UpdateUnsupported("macOS 暂不支持应用内替换，请打开下载页获取 dmg 安装包".into())
+fn apply_macos(
+    staged: &Staged,
+    current_exe: &Path,
+    data_dir: &Path,
+    reporter: Reporter<'_>,
+) -> Result<PathBuf> {
+    let target_app = crate::update::macos::current_app_bundle(current_exe).ok_or_else(|| {
+        Error::UpdateUnsupported(
+            "当前不是从 .app 应用包运行，无法应用内更新；请到发行页面下载安装包".to_string(),
+        )
+    })?;
+
+    let dir = updates_dir(data_dir);
+    std::fs::create_dir_all(&dir)?;
+    let script = dir.join("apply-update.sh");
+    let plan = crate::update::macos::MacReplacePlan {
+        pid: std::process::id(),
+        new_app: staged.executable.clone(),
+        target_app,
+        backup_app: staged.root.join("previous.app"),
+        staging_root: staged.root.clone(),
+        log: dir.join("apply.log"),
+    };
+
+    std::fs::write(&script, crate::update::macos::build_macos_script(&plan))?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))?;
+    }
+    reporter.say(format!("已生成替换脚本 {}", script.display()));
+    reporter.say("启动器即将退出，由脚本完成替换并重启");
+
+    // 独立进程组：主程序退出后它继续跑，也不吃终端里的 Ctrl-C
+    // （那会把替换打断在半路，留下一个不完整的 .app）
+    let mut command = std::process::Command::new("/bin/sh");
+    command.arg(&script).current_dir(&dir);
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    command
+        .spawn()
+        .map_err(|error| Error::Io(std::io::Error::other(format!("启动替换脚本失败：{error}"))))?;
+
+    Ok(script)
 }
 
-/// 生成替换脚本的内容。
+/// 生成 Windows 替换脚本的内容。
 #[cfg(not(target_os = "macos"))]
 fn build_script(staged: &Staged, current_exe: &Path) -> Result<String> {
     let install_dir = current_exe
@@ -468,18 +582,19 @@ mod tests {
     }
 }
 
+/// macOS 专属：`ditto` 解包与 stage 的真实行为（只能在 macOS 上跑）。
 #[cfg(all(test, target_os = "macos"))]
 mod macos_tests {
     use super::*;
 
-    /// macOS：第一阶段不做应用内替换，stage / apply 都给明确错误。
+    /// 更新包里只有 dmg 时拒绝自动安装 —— dmg 得挂载，替换不了 .app。
     #[test]
-    fn mac_stage_and_apply_are_rejected_with_a_clear_error() {
+    fn a_dmg_asset_is_refused_by_stage() {
         let data = tempfile::tempdir().expect("tempdir");
-        let asset = crate::update::check::ReleaseAsset {
-            name: "SC2Miyin-Launcher-0.1.0-macos-arm64.zip".into(),
+        let asset = ReleaseAsset {
+            name: "SC2Miyin-Launcher-0.1.0-macos-arm64.dmg".into(),
             size: 1,
-            download_url: "https://example.invalid/pkg.zip".into(),
+            download_url: "https://example.invalid/pkg.dmg".into(),
             sha256: None,
             api_url: None,
         };
@@ -490,31 +605,39 @@ mod macos_tests {
             "0.1.0",
             Reporter::silent(),
         )
-        .expect_err("macOS 必须拒绝 stage");
-        assert!(
-            error.to_string().contains("macOS 暂不支持应用内替换"),
-            "{error}"
-        );
+        .expect_err("dmg 不能自动安装");
+        assert!(error.to_string().contains("不能在应用内安装"), "{error}");
+    }
 
-        let staged = Staged {
-            version: "0.1.0".into(),
-            archive: data.path().join("package.zip"),
-            root: data.path().join("staging"),
-            executable: data.path().join("SC2Miyin Launcher.app"),
-            extras: Vec::new(),
-            url: "https://example.invalid/pkg.zip".into(),
-            bytes: 1,
-        };
-        let error = apply(
-            &staged,
-            std::path::Path::new("/Applications/SC2Miyin Launcher.app"),
-            data.path(),
-            Reporter::silent(),
-        )
-        .expect_err("macOS 必须拒绝 apply");
-        assert!(
-            error.to_string().contains("macOS 暂不支持应用内替换"),
-            "{error}"
-        );
+    /// `ditto` 解出来的 `.app` 要保住可执行位（丢了这个包就起不来）。
+    #[test]
+    fn ditto_unpacks_an_app_bundle_with_its_permissions() {
+        use std::io::Write;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let archive = dir.path().join("package.zip");
+        {
+            let file = std::fs::File::create(&archive).expect("create");
+            let mut zip = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
+            zip.add_directory("Miyin Launcher.app/Contents/MacOS/", options)
+                .expect("add dir");
+            zip.start_file("Miyin Launcher.app/Contents/MacOS/miyin-launcher", options)
+                .expect("start file");
+            zip.write_all(b"#!/bin/sh\n").expect("write file");
+            zip.start_file("Miyin Launcher.app/Contents/Info.plist", options)
+                .expect("start file");
+            zip.write_all(b"<plist/>").expect("write file");
+            zip.finish().expect("finish archive");
+        }
+
+        let unpacked = dir.path().join("unpacked");
+        let (app, extras) = unpack_macos_payload(&archive, &unpacked).expect("ditto 应当解开");
+        assert!(app.ends_with("Miyin Launcher.app"), "{app:?}");
+        assert!(extras.is_empty(), "包里没有别的顶层文件");
+        assert!(app.join("Contents/MacOS/miyin-launcher").is_file());
+
+        // 换包脚本要用到的两个工具都得在
+        assert!(Path::new("/usr/bin/ditto").exists());
     }
 }

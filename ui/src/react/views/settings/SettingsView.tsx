@@ -255,9 +255,13 @@ export function SettingsView(props: SettingsViewProps) {
           </label>
         </div>
         <p className="about__actions">
-          <Button variant="tonal" disabled={installingCursor} onClick={() => void installMiyinCursor()}>
-            {installingCursor ? "正在安装…" : "安装弥音鼠标指针"}
-          </Button>
+          {/* 系统级指针方案要写 Windows 注册表（HKCU\Control Panel\Cursors），
+              其它平台只保留「启动器内使用自定义指针」这个开关 */}
+          {!isMac && (
+            <Button variant="tonal" disabled={installingCursor} onClick={() => void installMiyinCursor()}>
+              {installingCursor ? "正在安装…" : "安装弥音鼠标指针"}
+            </Button>
+          )}
           <Button onClick={openCursorRepo}>打开 GitHub 仓库</Button>
         </p>
       </section>

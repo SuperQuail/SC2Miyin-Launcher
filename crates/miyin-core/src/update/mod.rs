@@ -7,6 +7,7 @@
 //! - [`net`]：代理自动选择 + **并发竞速**下载
 //! - [`check`]：查 Releases、挑最新、校验摘要
 //! - [`apply`]：解开更新包、生成替换脚本
+//! - [`macos`]：macOS 的 `.app` 定位与替换脚本（纯逻辑，任何平台都能单测）
 //!
 //! 设计上的两条底线：
 //!
@@ -17,6 +18,7 @@
 
 pub mod apply;
 pub mod check;
+pub mod macos;
 pub mod mirror;
 pub mod net;
 pub mod version;

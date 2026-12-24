@@ -870,6 +870,11 @@ Windows 10/11 一般自带 WebView2 运行时，但**重装过系统、精简版
 | `check` | 查 Releases、挑最新、校验摘要 |
 | `apply` | 解开更新包、生成替换脚本 |
 
+**两个平台都支持应用内更新**（Windows 换 exe，macOS 换整个 `.app`）：
+`check.rs` 的 `AssetPlatform` / `pick_launcher_asset` / `pick_installable_asset` 是**跨平台纯函数**，
+Windows 上就能测 macOS 的挑选规则（macOS 认 `*-macos-arm64.zip`，dmg 只能手动装，CLI 附件永不入选）。
+`get_platform_capabilities().self_update` 在 Windows 与 macOS 都为 `true`。
+
 ### 15.1 版本号：内外两种写法
 
 Cargo **只接受 semver**（`0.1.0a2` 会直接报 `unexpected character 'a' after patch version number`），
@@ -935,9 +940,11 @@ Cargo **只接受 semver**（`0.1.0a2` 会直接报 `unexpected character 'a' af
 - **网络失败不算错误**：包成 `UpdateCheck::error` 返回，界面显示"检查失败"即可。
 - **不确定就不动**：版本号认不出、摘要对不上、包里没有 exe、zip 条目越界 —— 一律拒绝。
 - **更新只换程序本体**：战役库、补丁、存档一个字节都不碰；下载与解包只动数据根 `temp/`。
-- 更新包固定暂存在 `<数据根>/temp/updates/staging/`（不按版本建目录），`apply-update.cmd`
-  也在 `temp/updates/`；启动时整个 `temp/` 清空。
-- Windows 上覆盖不了正在运行的 exe，所以走 `.cmd` 重试脚本。
+- 更新包固定暂存在 `<数据根>/temp/updates/staging/`（不按版本建目录），替换脚本
+  （`apply-update.cmd` / `apply-update.sh`）也在 `temp/updates/`；启动时整个 `temp/` 清空。
+- Windows 上覆盖不了正在运行的 exe，所以走 `.cmd` 重试脚本；macOS 同理走 `/bin/sh` 脚本
+  （换的是整个 `.app`：`ditto` 解 zip 与搬包，失败用备份滚回去，`xattr -dr com.apple.quarantine` 再 `open`）。
+  **macOS 解包不用内置 7zz** —— `.app` 的权限位、符号链接与扩展属性是签名与启动的一部分，丢了就是「应用已损坏」。
 
 ---
 

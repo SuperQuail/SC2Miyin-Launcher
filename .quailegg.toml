@@ -84,6 +84,81 @@ yaml = """
 """
 artifacts = ["SC2Miyin-Launcher-*-win64.zip", "miyin-cli-*.zip"]
 
+[[release.build]]
+name = "macos"
+runner = "macos-latest"
+timeout_minutes = 60
+yaml = """
+- uses: actions/checkout@v4
+  with: { fetch-depth: 0 }
+- uses: dtolnay/rust-toolchain@stable
+  with:
+    targets: aarch64-apple-darwin
+- uses: Swatinem/rust-cache@v2
+  with:
+    workspaces: .
+- uses: pnpm/action-setup@v4
+  with:
+    version: 11
+- uses: actions/setup-node@v4
+  with:
+    node-version: 22
+    cache: pnpm
+    cache-dependency-path: ui/pnpm-lock.yaml
+- name: 检查内置 7-Zip（7zz）
+  # 不装 brew 的 sevenzip：随仓库走的 7zz 就是运行时用的那个，这里只确认它
+  # 在 arm64 上真能跑起来（换行被破坏的二进制会在这里就露馅）
+  run: |
+    set -euo pipefail
+    chmod +x src-tauri/assets/7zip-mac/7zz
+    src-tauri/assets/7zip-mac/7zz i | head -n 4
+- name: 前端产物
+  run: |
+    set -euo pipefail
+    pnpm -C ui install --frozen-lockfile
+    pnpm -C ui build
+- name: 构建 .app / .dmg 与 CLI
+  run: |
+    set -euo pipefail
+    # tauri CLI 只在 ui/ 的 cwd 下找 src-tauri；链接不入库（.gitignore 已忽略）
+    ln -sfn ../src-tauri ui/src-tauri
+    pnpm -C ui exec tauri build --target aarch64-apple-darwin --features custom-protocol --bundles app,dmg
+    cargo build --release --target aarch64-apple-darwin -p miyin-cli
+- name: 打包
+  # 用 bash + python3 而不是 pwsh：这条命令跑在 macOS 上
+  run: |
+    set -euo pipefail
+    version=$(python3 -c 'import json;print(json.load(open("ui/package.json"))["version"])')
+    cargo=$(awk -F'"' '/^version = /{print $2; exit}' Cargo.toml)
+    tauri=$(python3 -c 'import json;print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+    if [ "$cargo" != "$version" ] || [ "$tauri" != "$version" ]; then
+      echo "版本号不一致（ui=$version cargo=$cargo tauri=$tauri），拒绝打包" >&2
+      exit 1
+    fi
+
+    bundle=target/aarch64-apple-darwin/release/bundle
+    app=$(find "$bundle/macos" -maxdepth 1 -name '*.app' | head -n 1)
+    if [ -z "$app" ]; then echo "没找到 .app" >&2; exit 1; fi
+    # ditto 打包保住 .app 的权限位、符号链接与扩展属性（启动器内更新也用 ditto 解）
+    ditto -c -k --keepParent "$app" "SC2Miyin-Launcher-$version-macos-arm64.zip"
+
+    dmg=$(find "$bundle/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)
+    if [ -z "$dmg" ]; then echo "没找到 .dmg" >&2; exit 1; fi
+    cp "$dmg" "SC2Miyin-Launcher-$version-macos-arm64.dmg"
+
+    cli="miyin-cli-$version-macos-arm64"
+    mkdir -p "$cli"
+    cp target/aarch64-apple-darwin/release/miyin-cli "$cli/"
+    ditto -c -k --keepParent "$cli" "$cli.zip"
+
+    ls -lh SC2Miyin-Launcher-*-macos-arm64.zip SC2Miyin-Launcher-*-macos-arm64.dmg "$cli.zip"
+"""
+artifacts = [
+  "SC2Miyin-Launcher-*-macos-arm64.zip",
+  "SC2Miyin-Launcher-*-macos-arm64.dmg",
+  "miyin-cli-*-macos-arm64.zip",
+]
+
 [packages."npm@miyin-launcher-ui"]
 name = "miyin-launcher-ui"
 path = "ui"

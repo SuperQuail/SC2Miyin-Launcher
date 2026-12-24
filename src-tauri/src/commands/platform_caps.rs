@@ -14,7 +14,7 @@ pub(crate) struct PlatformCapabilities {
     pub native_launcher: bool,
     /// 内嵌「7-Zip 解压工具」窗口（7zFM）。macOS 只内嵌 7zz 命令行。
     pub sevenzip_file_manager: bool,
-    /// 应用内自动更新。
+    /// 应用内自动更新（Windows 与 macOS：下载 → 替换 → 重启）。
     pub self_update: bool,
     /// 找到了暴雪战网客户端（「开始游戏」可用）。
     pub battle_net: bool,
@@ -35,7 +35,8 @@ pub(crate) fn get_platform_capabilities() -> PlatformCapabilities {
         privileged_worker: windows,
         native_launcher: windows,
         sevenzip_file_manager: windows,
-        self_update: windows,
+        // macOS 也走应用内更新：解出新的 .app，退出后由脚本替换并重启
+        self_update: cfg!(any(windows, target_os = "macos")),
         battle_net: crate::platform::battle_net_executable().is_some(),
     }
 }

@@ -122,8 +122,9 @@ jobs:
         run: |
           set -euo pipefail
           # tauri CLI 只在 ui/ 的 cwd 下找 src-tauri；链接不入库（.gitignore 已忽略），
-          # 每次在此临时创建，Windows 不需要
-          ln -s ../src-tauri ui/src-tauri
+          # 每次在此临时创建，Windows 不需要。
+          # -sfn：重跑时已存在的链接不报错（-n 保证链接到目录时按链接本身处理）
+          ln -sfn ../src-tauri ui/src-tauri
           pnpm -C ui exec tauri build --target aarch64-apple-darwin --features custom-protocol --bundles app
           app=$(ls -d target/aarch64-apple-darwin/release/bundle/macos/*.app)
           # 不用 grep -q：pipefail 下 grep 提前退出会因 SIGPIPE 误报

@@ -309,6 +309,22 @@ pub(crate) async fn check_update(
     .map_err(|error| format!("检查任务异常：{error}"))
 }
 
+/// 「这个发行版没有能自动装的包」时给用户的话。
+///
+/// 两种情况分开说：本平台根本没包 / 只有装不进应用内的包（macOS 的 dmg）——
+/// 后者不能只说「没有包」，那会让人以为发错了版本。
+fn missing_asset_hint(release: &miyin_core::update::check::ReleaseInfo) -> String {
+    match release.platform_asset() {
+        Some(asset) => format!(
+            "该发行版只提供 {}，不能应用内安装；请用「打开发行页面」手动下载",
+            asset.name
+        ),
+        None => miyin_core::update::check::missing_asset_message(
+            miyin_core::update::check::AssetPlatform::host(),
+        ),
+    }
+}
+
 /// 下载更新包（会持续发 ``update://progress`` 事件）。
 ///
 /// 下载是几十秒级别的事，**必须 async** —— 同步命令跑在主线程上，
@@ -319,9 +335,9 @@ pub(crate) async fn download_update(
     window: tauri::Window,
     state: State<'_, AppState>,
 ) -> Result<Staged, String> {
-    if !cfg!(windows) {
+    if !cfg!(any(windows, target_os = "macos")) {
         let _ = (version, window, &state);
-        return Err("自动更新目前只支持 Windows；macOS 请到发布页下载新的 dmg。".to_string());
+        return Err("自动更新只支持 Windows 与 macOS；其它平台请到发行页面手动下载。".to_string());
     }
     let settings = state
         .network
@@ -342,9 +358,10 @@ pub(crate) async fn download_update(
             .latest
             .filter(|release| release.version == version)
             .ok_or_else(|| format!("未找到版本 {version}，请重新检查更新。"))?;
+        // 只认能自动装的包（macOS 的 dmg 得手动挂载，不算）
         let asset = release
-            .platform_asset()
-            .ok_or_else(|| "该发行版没有适用于 Windows 的包".to_string())?
+            .installable_asset()
+            .ok_or_else(|| missing_asset_hint(&release))?
             .clone();
 
         // 日志与进度都实时发给界面：日志渲染成内嵌终端，进度画进度条

@@ -12,7 +12,9 @@ const windowsCaps: PlatformCapabilities = {
   battle_net: true,
 };
 
-const macCaps: PlatformCapabilities = { ...windowsCaps, os: "macos", privileged_worker: false, native_launcher: false, sevenzip_file_manager: false, self_update: false };
+const macCaps: PlatformCapabilities = { ...windowsCaps, os: "macos", privileged_worker: false, native_launcher: false, sevenzip_file_manager: false };
+// 应用内更新两个平台都支持（macOS 换的是 .app 包，见 docs/macos-port.md §2.5）
+const otherCaps: PlatformCapabilities = { ...windowsCaps, os: "other", self_update: false };
 
 function tool(partial: Partial<ToolStatus>): ToolStatus {
   return {
@@ -42,10 +44,15 @@ describe("useCapabilities helpers", () => {
   it("macOS 能力表关掉 Windows 专属入口", () => {
     expect(canHostNativeLauncher(macCaps)).toBe(false);
     expect(canElevate(macCaps)).toBe(false);
-    expect(canSelfUpdate(macCaps)).toBe(false);
+    // 应用内更新在 macOS 上照样可用（下载 zip → 换 .app → 重启）
+    expect(canSelfUpdate(macCaps)).toBe(true);
     expect(canHostNativeLauncher(windowsCaps)).toBe(true);
     expect(canElevate(windowsCaps)).toBe(true);
     expect(canSelfUpdate(windowsCaps)).toBe(true);
+  });
+
+  it("既不支持应用内更新的平台才隐藏安装入口", () => {
+    expect(canSelfUpdate(otherCaps)).toBe(false);
   });
 
   it("支持的工具不给「不支持」文案", () => {

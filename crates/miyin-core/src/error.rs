@@ -35,11 +35,11 @@ pub enum Error {
     #[error("战役包不可用：{0}")]
     PackageRejected(String),
 
-    /// 更新流程在该平台不可用（例如 macOS 第一阶段走整包 dmg 安装，
-    /// 不做应用内替换 —— 见 docs/macos-port.md §2.5）。
+    /// 更新流程在当前平台或当前安装形态下走不通（例如 macOS 上只拿到 dmg，
+    /// 或者根本没从 `.app` 包里运行 —— 见 docs/macos-port.md §2.5）。
     ///
     /// 不并入 [`Error::PackageRejected`]：那个变体是「压缩包本身有问题，
-    /// 换个包重试」，而这里是「流程不支持」，给用户的指引完全不同。
+    /// 换个包重试」，而这里是「这条流程不支持」，给用户的指引完全不同。
     #[error("更新不可用：{0}")]
     UpdateUnsupported(String),
 

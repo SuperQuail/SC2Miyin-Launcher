@@ -43,53 +43,115 @@ pub struct ReleaseInfo {
     pub assets: Vec<ReleaseAsset>,
 }
 
-impl ReleaseInfo {
-    /// 挑出适合当前平台的包：Windows 优先 `*-win64.zip`，macOS 只认
-    /// `*-macos-arm64.*`（zip 或 dmg，见 docs/macos-port.md §2.5）。
-    pub fn platform_asset(&self) -> Option<&ReleaseAsset> {
-        // **只认启动器那个包**。CLI 是给开发者的单独附件，也以 .zip 结尾；
-        // 以前只按 "-win64.zip" 挑，CLI 排在列表前面时就会被当成更新包下下来 ——
-        // 解包后拿 miyin-cli.exe 顶替启动器，用户直接打不开（真事故，a9 踩过）。
-        #[cfg(windows)]
-        {
-            let launcher = |asset: &&ReleaseAsset| {
-                asset.name.ends_with("-win64.zip") && !asset.name.contains("-cli")
-            };
-            self.assets.iter().find(launcher).or_else(|| {
-                self.assets
-                    .iter()
-                    .find(|asset| asset.name.ends_with(".zip") && !asset.name.contains("-cli"))
-            })
+/// 更新器面向的平台：决定从 Release 里挑哪个附件。
+///
+/// 显式传平台而不是全靠 `cfg!`：挑选规则是**纯逻辑**，Windows 上也要能测
+/// macOS 的规则（CI 的 macos job 只保证编译，跑不到这些分支）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssetPlatform {
+    Windows,
+    MacOs,
+}
+
+impl AssetPlatform {
+    /// 当前编译目标的平台。认不出来的（Linux 等）沿用 Windows 语义 ——
+    /// 那边只有 CI 在跑测试，不出正式包。
+    pub fn host() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else {
+            Self::Windows
         }
-        // macOS：只认自家后缀。更新走 dmg 首次安装，第一阶段不做应用内替换，
-        // 但检查与下载入口要能挑到正确的附件；拿错 Windows 包是硬错误。
-        #[cfg(target_os = "macos")]
-        {
-            self.assets
-                .iter()
-                .find(|asset| is_launcher_asset(&asset.name, "-macos-arm64"))
-        }
-        // 其余平台沿用 Windows 语义（Linux CI 只跑测试）
-        #[cfg(not(any(windows, target_os = "macos")))]
-        {
-            let launcher = |asset: &&ReleaseAsset| {
-                asset.name.ends_with("-win64.zip") && !asset.name.contains("-cli")
-            };
-            self.assets.iter().find(launcher).or_else(|| {
-                self.assets
-                    .iter()
-                    .find(|asset| asset.name.ends_with(".zip") && !asset.name.contains("-cli"))
-            })
+    }
+
+    /// 界面上称呼这个平台的说法。
+    pub fn label(self) -> &'static str {
+        match self {
+            AssetPlatform::Windows => "Windows",
+            AssetPlatform::MacOs => "macOS (Apple Silicon)",
         }
     }
 }
 
-/// 启动器附件的命名规则：平台后缀结尾、绝不能是 CLI 附件。
-#[cfg(target_os = "macos")]
-fn is_launcher_asset(name: &str, platform_suffix: &str) -> bool {
-    !name.contains("-cli")
-        && (name.ends_with(&format!("{platform_suffix}.zip"))
-            || name.ends_with(&format!("{platform_suffix}.dmg")))
+/// 启动器附件的优先级（数字越小越优先）；`None` = 不是本平台的启动器包。
+///
+/// - Windows：`*-win64.zip` 优先，退而认任意非 CLI 的 `.zip`（老的命名）
+/// - macOS：`*-macos-arm64.zip` 优先，其次 `*-macos-arm64.dmg`
+/// - **CLI 附件永不入选**：它是给开发者的独立工具，也以 `.zip` 结尾。
+///   以前只按后缀挑，CLI 排在列表前面时被当成更新包下下来，
+///   解包后拿 miyin-cli 顶替启动器，用户直接打不开（真事故，a9 踩过）。
+fn asset_rank(name: &str, platform: AssetPlatform) -> Option<u8> {
+    if name.contains("-cli") {
+        return None;
+    }
+    match platform {
+        AssetPlatform::Windows => {
+            if name.ends_with("-win64.zip") {
+                Some(0)
+            } else if name.ends_with(".zip") {
+                Some(1)
+            } else {
+                None
+            }
+        }
+        AssetPlatform::MacOs => {
+            if name.ends_with("-macos-arm64.zip") {
+                Some(0)
+            } else if name.ends_with("-macos-arm64.dmg") {
+                Some(1)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// 按平台挑启动器附件（zip 优先）。跨平台纯函数，便于在任意平台写单测。
+pub fn pick_launcher_asset(
+    assets: &[ReleaseAsset],
+    platform: AssetPlatform,
+) -> Option<&ReleaseAsset> {
+    assets
+        .iter()
+        .filter_map(|asset| asset_rank(&asset.name, platform).map(|rank| (rank, asset)))
+        // `min_by_key` 在并列时返回第一个，正好保住「列表顺序」这个稳定的兜底
+        .min_by_key(|(rank, _)| *rank)
+        .map(|(_, asset)| asset)
+}
+
+/// 能**在应用内直接安装**的附件。
+///
+/// 只有 zip 能自动安装：Windows 解出来换 exe；macOS 用 `ditto` 解出新的 `.app`
+/// 再整体换掉旧包。macOS 的 dmg 得先挂载再拷，自动替换走不了这条路，
+/// 只留给用户手动下载（所以这里不认 dmg）。
+pub fn pick_installable_asset(
+    assets: &[ReleaseAsset],
+    platform: AssetPlatform,
+) -> Option<&ReleaseAsset> {
+    match platform {
+        AssetPlatform::Windows => pick_launcher_asset(assets, platform),
+        AssetPlatform::MacOs => assets
+            .iter()
+            .find(|asset| asset_rank(&asset.name, platform) == Some(0)),
+    }
+}
+
+/// 「这个发行版没有本平台的包」的标准文案（日志与命令层共用）。
+pub fn missing_asset_message(platform: AssetPlatform) -> String {
+    format!("该发行版没有适用于 {} 的包", platform.label())
+}
+
+impl ReleaseInfo {
+    /// 挑出适合当前平台的包：Windows 优先 `*-win64.zip`，macOS 认
+    /// `*-macos-arm64.zip`（其次 dmg）。只用于展示「可下载什么」。
+    pub fn platform_asset(&self) -> Option<&ReleaseAsset> {
+        pick_launcher_asset(&self.assets, AssetPlatform::host())
+    }
+
+    /// 能直接在应用内装的包（macOS 只认 zip，不认 dmg）。
+    pub fn installable_asset(&self) -> Option<&ReleaseAsset> {
+        pick_installable_asset(&self.assets, AssetPlatform::host())
+    }
 }
 
 /// 检查结果。
@@ -323,7 +385,7 @@ fn parse_and_pick(
                     asset.name,
                     human_size(asset.size)
                 )),
-                None => reporter.say("该发行版没有适用于 Windows 的包"),
+                None => reporter.say(missing_asset_message(AssetPlatform::host())),
             }
         }
         Some(release) => reporter.say(format!(
@@ -555,61 +617,97 @@ mod tests {
         }
     }
 
+    /// a9 真事故：CLI 附件也以 `-win64.zip` 结尾，排在前面时被当成更新包下下来，
+    /// 解包后拿 miyin-cli 顶替启动器 —— 用户直接打不开。
+    ///
+    /// 用显式平台参数而不是 `cfg!`：这条规则在 Windows 上就能测 macOS 的挑选，
+    /// 反之亦然（CI 的 macos job 平时只保证编译）。
     #[test]
-    // macOS 的挑选规则不同（只认 -macos-arm64.*），见下面的
-    // mac_picks_the_macos_arm64_asset；这条是 Windows/Linux 语义的回归守护。
-    #[cfg(not(target_os = "macos"))]
     fn the_cli_attachment_is_never_chosen() {
-        // a9 真事故：CLI 附件也以 -win64.zip 结尾，排在前面时被当成更新包下下来，
-        // 解包后拿 miyin-cli.exe 顶替启动器 —— 用户直接打不开。
         let mut info = release("0.1.0a10", true);
         info.assets = vec![
             asset("SC2Miyin-Launcher-0.1.0a10-cli-win64.zip", 1),
             asset("SC2Miyin-Launcher-0.1.0a10-win64.zip", 2),
         ];
         assert_eq!(
-            info.platform_asset().expect("应当挑到主包").name,
+            pick_launcher_asset(&info.assets, AssetPlatform::Windows)
+                .expect("应当挑到主包")
+                .name,
             "SC2Miyin-Launcher-0.1.0a10-win64.zip",
             "CLI 排在前面时也不许选它"
         );
 
         // 只有 CLI 时宁可不更新，也不能拿它顶替启动器
-        let mut only_cli = release("0.1.0a10", true);
-        only_cli.assets = vec![asset("SC2Miyin-Launcher-0.1.0a10-cli-win64.zip", 1)];
+        let only_cli = vec![asset("SC2Miyin-Launcher-0.1.0a10-cli-win64.zip", 1)];
         assert!(
-            only_cli.platform_asset().is_none(),
+            pick_launcher_asset(&only_cli, AssetPlatform::Windows).is_none(),
             "宁可不更新也不能装 CLI"
         );
+        // `miyin-cli-2.0.1-win64.zip` 这种老命名同样含 "-cli"，也不能选
+        let plain_cli = vec![asset("miyin-cli-2.0.1-win64.zip", 1)];
+        assert!(pick_launcher_asset(&plain_cli, AssetPlatform::Windows).is_none());
+        assert!(pick_launcher_asset(&plain_cli, AssetPlatform::MacOs).is_none());
     }
 
-    /// macOS：更新检查应挑到 `*-macos-arm64.zip` / `.dmg`，绝不下 Windows 包。
-    #[cfg(target_os = "macos")]
+    /// macOS：更新检查应挑到 `*-macos-arm64.zip`，其次 `.dmg`，绝不下 Windows 包。
     #[test]
     fn mac_picks_the_macos_arm64_asset() {
-        let mut info = release("0.2.0", false);
-        info.assets = vec![
+        let assets = vec![
             asset("SC2Miyin-Launcher-0.2.0-win64.zip", 1),
             asset("SC2Miyin-Launcher-0.2.0-macos-arm64.zip", 2),
             asset("SC2Miyin-Launcher-0.2.0-macos-arm64.dmg", 3),
             asset("SC2Miyin-Launcher-0.2.0-cli-macos-arm64.zip", 4),
         ];
         assert_eq!(
-            info.platform_asset().expect("应挑到 macos-arm64 包").name,
+            pick_launcher_asset(&assets, AssetPlatform::MacOs)
+                .expect("应挑到 macos-arm64 包")
+                .name,
             "SC2Miyin-Launcher-0.2.0-macos-arm64.zip",
             "zip 优先于 dmg（应用内下载后直接可用）"
         );
-
-        let mut dmg_only = release("0.2.0", false);
-        dmg_only.assets = vec![asset("SC2Miyin-Launcher-0.2.0-macos-arm64.dmg", 3)];
+        let mixed_platforms = vec![
+            asset("SC2Miyin-Launcher-0.2.0-win64.zip", 1),
+            asset("SC2Miyin-Launcher-0.2.0-macos-arm64.zip", 2),
+        ];
         assert_eq!(
-            dmg_only.platform_asset().expect("dmg 也算更新包").name,
+            pick_launcher_asset(&mixed_platforms, AssetPlatform::Windows)
+                .expect("Windows 只认自己的包")
+                .name,
+            "SC2Miyin-Launcher-0.2.0-win64.zip"
+        );
+
+        let dmg_only = vec![asset("SC2Miyin-Launcher-0.2.0-macos-arm64.dmg", 3)];
+        assert_eq!(
+            pick_launcher_asset(&dmg_only, AssetPlatform::MacOs)
+                .expect("dmg 也算本平台的包")
+                .name,
             "SC2Miyin-Launcher-0.2.0-macos-arm64.dmg"
+        );
+        // …但 dmg 装不进应用内更新：得用户手动挂载
+        assert!(
+            pick_installable_asset(&dmg_only, AssetPlatform::MacOs).is_none(),
+            "dmg 不能自动安装"
+        );
+        assert_eq!(
+            pick_installable_asset(&assets, AssetPlatform::MacOs)
+                .expect("zip 可以自动安装")
+                .name,
+            "SC2Miyin-Launcher-0.2.0-macos-arm64.zip"
         );
 
         // CLI 附件不能顶替启动器
-        let mut cli_only = release("0.2.0", false);
-        cli_only.assets = vec![asset("SC2Miyin-Launcher-0.2.0-cli-macos-arm64.zip", 4)];
-        assert!(cli_only.platform_asset().is_none());
+        let cli_only = vec![asset("SC2Miyin-Launcher-0.2.0-cli-macos-arm64.zip", 4)];
+        assert!(pick_launcher_asset(&cli_only, AssetPlatform::MacOs).is_none());
+        assert!(pick_installable_asset(&cli_only, AssetPlatform::MacOs).is_none());
+    }
+
+    /// 「没有本平台的包」的提示要按平台说话，不能一律说 Windows。
+    #[test]
+    fn missing_asset_message_names_the_platform() {
+        assert!(missing_asset_message(AssetPlatform::Windows).contains("Windows"));
+        let mac = missing_asset_message(AssetPlatform::MacOs);
+        assert!(mac.contains("macOS"), "{mac}");
+        assert!(!mac.contains("Windows"), "{mac}");
     }
 
     fn release(version: &str, prerelease: bool) -> ReleaseInfo {

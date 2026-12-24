@@ -28,7 +28,7 @@ export function Dialogs({ preview }: { preview: boolean }) {
             </div>
             <h3 className="sheet__title">更新已下载完成</h3>
             <p className="sheet__text">
-              需要重启启动器才能完成安装：Windows 无法替换正在运行的程序文件。
+              需要重启启动器才能完成安装：正在运行的程序文件不能被覆盖。
               <br />
               重启后版本将变为 <strong>{app.update.updateStaged?.version}</strong>。
             </p>

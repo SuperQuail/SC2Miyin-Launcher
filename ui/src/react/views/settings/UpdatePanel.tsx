@@ -179,7 +179,7 @@ export function UpdatePanel(props: UpdatePanelProps) {
                 </Button>
               </>
             ) : (
-              // macOS 版暂不支持应用内自动更新：只提示手动获取，检查与发行页照常
+              // Windows 与 macOS 都支持应用内更新；能力表说不行的平台只留手动下载
               <span className="row__hint">
                 当前平台不支持应用内自动更新，请通过「打开发行页面」手动下载新版本。
               </span>
