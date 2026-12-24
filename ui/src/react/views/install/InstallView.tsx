@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { packageGroups, verifyGroup, VolumeInfo, type PackageGroup } from "../../lib/volumes";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
 import type { ImportMode, ImportPreview, SlotView } from "../../../api/types";
 import { useImportProgress } from "../../state/useImportProgress";
 import { usePermissionGate } from "../../state/usePermission";
+import { importOverlay, patchTarget } from "../campaigns/PatchTarget";
 import { PasswordSheet } from "../campaigns/PasswordSheet";
 import { Button } from "../../ui";
 import { ImportProgressBar } from "./ImportProgressBar";
@@ -12,7 +14,6 @@ import "./install.css";
 
 import { BatchRow, ConflictChoice, SingleCard } from "./InstallCards";
 import { IncrementalPatchOptions, type IncrementalPatchSelection } from "./IncrementalPatchOptions";
-import { patchBackupChoice } from "../campaigns/incrementalPatchBackupChoice";
 import { autoName, customName, fileName, type Row } from "./installRow";
 
 /**
@@ -70,11 +71,11 @@ export function InstallView({
   const [asking, setAsking] = useState<{ id: number; wrong: boolean } | null>(null);
 
   /** 新的一行。 */
-  function makeRow(path: string): Row {
+  function makeRow(group: PackageGroup): Row {
     rowSeq.current += 1;
     return {
       id: rowSeq.current,
-      path,
+      group, path: group.path,
       preview: null,
       incremental: null,
       error: null,
@@ -99,17 +100,21 @@ export function InstallView({
    */
   async function inspect(row: Row): Promise<ImportPreview | null> {
     try {
+      if (row.group?.error) throw new Error(row.group.error);
       const incremental = await api.inspectIncrementalPatch(row.path);
       if (incremental) {
         patch(row.id, { preview: null });
-        const selection = { info: incremental, targetIndex: 0, version: "", preview: null, backupChoice: null };
+        const selection = { info: incremental, targetIndex: 0, version: "", preview: null, expected: null };
         void previewPatch(row, selection, 0);
         return null;
       }
       const preview = await api.prepareImport(row.path, entry, row.password);
-      patch(row.id, { preview, target: preview.slot ?? "", error: null });
+      if (row.group?.stamp && !preview.inspection.needs_password && !preview.inspection.installable) {
+        throw new Error(preview.inspection.issues.find(issue => issue.level === "broken")?.message || "分卷无法读取，请检查文件是否完整。");
+      }
+      patch(row.id, { preview, target: preview.inspection.kind === "patch" ? "" : preview.slot ?? "", error: null });
       if (preview.inspection.needs_password) {
-        setAsking({ id: row.id, wrong: row.password !== null });
+        setAsking(previous => previous ?? { id: row.id, wrong: row.password !== null });
       }
       return preview;
     } catch (error) {
@@ -122,14 +127,19 @@ export function InstallView({
     const target = selection.info.targets[targetIndex];
     // 核心按路线顺序返回可达版本，终点即最高可达版本。
     const version = targetVersion ?? target?.target_versions.at(-1) ?? "";
-    const next = { ...selection, targetIndex, version, preview: null, backupChoice: null };
+    const next = { ...selection, targetIndex, version, preview: null, expected: null };
     patch(row.id, { incremental: next, error: null });
     if (!target || !version) return;
     const request = ++previewSeq.current;
     previewRequests.current.set(row.id, request);
     try {
-      const preview = await api.previewIncrementalPatch(row.path, target.slot, target.variant_id, version);
-      if (previewRequests.current.get(row.id) === request) patch(row.id, { incremental: { ...next, preview } });
+      const { current } = await api.listVariantVersions(target.slot, target.variant_id);
+      if (current.version !== target.current_version) throw new Error("当前版本已变动，请重新添加更新包。");
+      const preview = await api.previewVariantVersion(target.slot, target.variant_id, row.path, version);
+      if (!preview.incremental || preview.version !== version) throw new Error("更新包已变动，请重新添加。");
+      if (previewRequests.current.get(row.id) === request) {
+        patch(row.id, { incremental: { ...next, preview, expected: current.id } });
+      }
     } catch (error) {
       if (previewRequests.current.get(row.id) === request) patch(row.id, { error: errorText(error) });
     } finally {
@@ -145,7 +155,7 @@ export function InstallView({
 
     patch(row.id, { password });
     const preview = await inspect({ ...row, password });
-    if (preview && !preview.inspection.needs_password) {
+    if (!preview || !preview.inspection.needs_password) {
       setAsking(null);
     } else {
       setAsking({ id: row.id, wrong: true });
@@ -154,12 +164,15 @@ export function InstallView({
 
   /** 逐个预检；一个包无法识别不影响别的包。 */
   async function inspectAll(paths: string[]): Promise<void> {
-    const fresh = paths.map((path) => makeRow(path));
-    setRows(fresh);
-    setMode("overwrite");
     setChecking(true);
     try {
+      const fresh = (await packageGroups(paths)).map(makeRow);
+      setAsking(null);
+      setRows(fresh);
+      setMode("overwrite");
       for (const row of fresh) await inspect(row);
+    } catch (error) {
+      notify("error", errorText(error));
     } finally {
       setChecking(false);
     }
@@ -186,7 +199,9 @@ export function InstallView({
   }
 
   async function addPath(path: string): Promise<void> {
-    const row = makeRow(path);
+    const [group] = await packageGroups([path]);
+    if (group.stamp && rows.some(row => row.path === group.path)) return;
+    const row = makeRow(group);
     setRows((current) => [...current, row]);
     setChecking(true);
     try {
@@ -194,6 +209,22 @@ export function InstallView({
     } finally {
       setChecking(false);
     }
+  }
+
+  function volumes(row: Row) {
+    return <VolumeInfo group={row.group} busy={busy || checking}
+      status={row.error || row.failure ? "检测失败" : row.preview?.inspection.needs_password ? "等待密码" :
+        row.preview || row.incremental?.preview ? "预检通过" : "正在检测"}
+      retry={async () => {
+        setChecking(true);
+        try {
+          previewRequests.current.delete(row.id);
+          const [group] = await packageGroups([row.path]);
+          const next = { ...makeRow(group), id: row.id };
+          patch(row.id, next);
+          await inspect(next);
+        } finally { setChecking(false); }
+      }} />;
   }
 
   function remove(id: number): void {
@@ -204,8 +235,9 @@ export function InstallView({
   /** 能装的那些行：预检成功、还没装过、**加密包先解锁**（没解锁别让人以为点了就会装）。 */
   const installable = rows.filter(
     (row) => row.state !== "ok" && (row.incremental
-      ? keepBackupFor(row) !== null
-      : row.preview !== null && !row.preview.inspection.needs_password),
+      ? !!row.incremental.preview && !!row.incremental.expected
+      : row.preview !== null && !row.preview.inspection.needs_password &&
+        (row.preview.inspection.kind !== "patch" || (row.preview.inspection.installable && !!patchTarget(slots, row.target)))),
   );
   const anyConflict = rows.some((row) => row.preview?.conflict);
 
@@ -213,12 +245,6 @@ export function InstallView({
     const target = selection.info.targets[selection.targetIndex];
     if (!target) return false;
     return slots.find((slot) => slot.slug === target.slot)?.enabled_variants?.includes(target.variant_id) ?? false;
-  }
-
-  function keepBackupFor(row: Row): boolean | null {
-    const selected = row.incremental;
-    if (!selected || patchTargetEnabled(selected)) return null;
-    return selected?.preview ? patchBackupChoice(selected.preview.backup_bytes, selected.backupChoice) : null;
   }
 
   function patchOptions(row: Row) {
@@ -231,7 +257,6 @@ export function InstallView({
       error={row.error}
       onTarget={(index) => void previewPatch(row, selection, index)}
       onVersion={(version) => void previewPatch(row, selection, selection.targetIndex, version)}
-      onBackupChoice={(backupChoice) => patch(row.id, { incremental: { ...selection, backupChoice } })}
     />;
   }
 
@@ -242,7 +267,8 @@ export function InstallView({
    * 拖进来一批却因为第三个包坏了就全停下，是最烦人的那种。
    */
   async function install(): Promise<void> {
-    const queue = rows.filter((row) => row.state !== "ok" && (!row.incremental || keepBackupFor(row) !== null));
+    const queue = rows.filter((row) => row.state !== "ok" &&
+      (row.preview?.inspection.kind === "patch" ? installable.includes(row) : !row.incremental || !!row.incremental.preview && !!row.incremental.expected));
     if (queue.length === 0) {
       notify("warning", "尚未添加要导入的战役包");
       return;
@@ -254,25 +280,32 @@ export function InstallView({
     let lastSlot = "";
     let lastName = "";
 
+
     try {
       for (let index = 0; index < queue.length; index += 1) {
         const row = queue[index];
         const name = customName(row) ?? autoName(row);
+        try { await verifyGroup(row.group); } catch (error) {
+          const failure = errorText(error);
+          failures.push(name + "：" + failure);
+          patch(row.id, { state: "failed", failure });
+          continue;
+        }
 
         if (row.incremental) {
           const selected = row.incremental;
           const preview = selected.preview;
-          const keepBackup = keepBackupFor(row);
           const target = selected.info.targets[selected.targetIndex];
-          if (!preview || !target || keepBackup === null) continue;
-          const confirmed = {
-            slot: target.slot, variantId: target.variant_id, targetVersion: preview.to_version,
-            expectedFrom: preview.from_version, expectedBackupBytes: preview.backup_bytes, keepBackup,
+          if (!preview || !target || !selected.expected) continue;
+          const request = {
+            slot: target.slot, variantId: target.variant_id, path: row.path, expected: selected.expected,
+            action: { kind: "import" as const, preview },
           };
           try {
-            await permission.run(() => api.applyIncrementalPatch({ path: row.path, ...confirmed }), {
-              op: "apply_incremental_patch", args: { path: row.path, confirmed },
+            const messages = await permission.run(() => api.manageVariantVersion(request), {
+              op: "manage_variant_version", args: request,
             });
+            if (messages?.length) notify("warning", messages.join("\n"));
             installed += 1;
             lastSlot = target.slot;
             lastName = name;
@@ -280,7 +313,7 @@ export function InstallView({
           } catch (error) {
             const why = errorText(error);
             failures.push(name + "：" + why);
-            patch(row.id, { state: "failed", failure: why, incremental: { ...selected, preview: null, backupChoice: null }, error: why });
+            patch(row.id, { state: "failed", failure: why, incremental: { ...selected, preview: null, expected: null }, error: why });
           }
           continue;
         }
@@ -308,19 +341,23 @@ export function InstallView({
           const custom = customName(row);
           setProgressLabel({ name, count: index + 1, total: queue.length });
           importProgress.reset();
+          const target = row.preview.inspection.kind === "patch" ? patchTarget(slots, row.target) : null;
           if (row.preview.inspection.kind === "patch") {
-            await permission.run(() => api.importPatch(row.path, row.password), {
-              op: "import_patch", args: { path: row.path, password: row.password },
-            });
-          } else await permission.run(
-            () => api.importPackageWith(row.path, row.target, mode, row.password, custom),
-            {
-              op: "import_package",
-              args: { path: row.path, slot: row.target, mode, password: row.password, name: custom },
-            },
-          );
+            if (!target) throw new Error("请选择目标 Mod");
+            await importOverlay(permission, row.path, row.password, target.slot, target.variant, custom);
+
+          } else {
+            const result = await permission.run(
+              () => api.importPackageWith(row.path, row.target, mode, row.password, custom),
+              {
+                op: "import_package",
+                args: { path: row.path, slot: row.target, mode, password: row.password, name: custom },
+              },
+            );
+            if (result?.warnings.length) notify("warning", result.warnings[0]);
+          }
           installed += 1;
-          lastSlot = row.target;
+          lastSlot = target?.slot ?? row.target;
           lastName = name;
           patch(row.id, { state: "ok", failure: null });
           importProgress.settle("done");
@@ -344,7 +381,8 @@ export function InstallView({
     }
 
     // 全成功才回来源页（老行为）；有失败就留在这一页，用户能看见哪一份红了再重试
-    const hasPendingPatch = rows.some((row) => row.state !== "ok" && row.incremental && !queue.includes(row));
+
+    const hasPendingPatch = rows.some((row) => row.state !== "ok" && !queue.includes(row));
     if (installed > 0 && failures.length === 0 && !hasPendingPatch) onInstalled(lastSlot);
   }
 
@@ -355,11 +393,11 @@ export function InstallView({
   return (
     <div className="install">
       <header className="install__head">
-        <Button variant="outline" onClick={onBack}>
+        <Button variant="outline" disabled={busy} onClick={onBack}>
           ← 返回
         </Button>
         <h2 className="install__title">导入战役包</h2>
-        <Button variant="text" onClick={onBack}>
+        <Button variant="text" disabled={busy} onClick={onBack}>
           关闭
         </Button>
       </header>
@@ -367,14 +405,15 @@ export function InstallView({
       {rows.length === 0 && (
         <>
           <button className="install__drop" type="button" onClick={() => void add()} disabled={busy}>
-            <span className="install__drop-title">将战役包拖放到此处</span>
+            <span className="install__drop-title">点击选择压缩包，或将压缩包拖到这里</span>
             <span className="install__drop-hint">
-              可一次拖放多个包批量导入，也可点击选择文件（支持 zip / 7z / rar；加密包会提示输入密码）。
+              支持 ZIP、7z、RAR。分卷放在同一文件夹，任选一卷或整组拖入，可混选多个包。加密包会提示输入密码。
+              确认导入前只做检查。
             </span>
           </button>
           <div className="install__drop-more">
             <Button variant="text" disabled={busy} onClick={() => void addFolder()}>
-              或从文件夹导入（适用于已解压的包）
+              从文件夹导入（已解压）
             </Button>
           </div>
         </>
@@ -382,7 +421,7 @@ export function InstallView({
 
       {/* 只有一个包：居中属性表（用户选的「A · 对齐 HMCL」那版） */}
       {single && (
-        <SingleCard
+        <>{volumes(single)}<SingleCard
           patchOptions={patchOptions(single)}
           row={single}
           slots={slots}
@@ -396,7 +435,7 @@ export function InstallView({
           onReplace={() => remove(single.id)}
           onUnlock={() => setAsking({ id: single.id, wrong: single.password !== null })}
           onInstall={() => void install()}
-        />
+        /></>
       )}
 
       {/* 两个及以上：清单 */}
@@ -415,7 +454,7 @@ export function InstallView({
 
             <div className="install__list">
               {rows.map((row) => (
-                <BatchRow
+                <Fragment key={row.id}>{volumes(row)}<BatchRow
                   patchOptions={patchOptions(row)}
                   key={row.id}
                   row={row}
@@ -425,7 +464,7 @@ export function InstallView({
                   onName={(name) => patch(row.id, { name })}
                   onRemove={() => remove(row.id)}
                   onUnlock={() => setAsking({ id: row.id, wrong: row.password !== null })}
-                />
+                /></Fragment>
               ))}
             </div>
           </div>
@@ -433,10 +472,10 @@ export function InstallView({
           <footer className="install__foot">
             <div className="install__foot-left">
               <Button variant="text" disabled={busy} onClick={() => void add()}>
-                ＋ 添加包
+                ＋ 从压缩包导入
               </Button>
               <Button variant="text" disabled={busy} onClick={() => void addFolder()}>
-                ＋ 从文件夹
+                ＋ 从文件夹导入
               </Button>
             </div>
             <Button

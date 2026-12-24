@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { api } from "../../api/bridge";
 import { errorText } from "../../api/errors";
@@ -22,12 +22,8 @@ export interface SavesOptions {
   refreshLibrary: () => Promise<void>;
 }
 
-/**
- * 后端 `Isolation` 现在多带一条 `warning`（`state.json` 读不出来时的提示，见
- * `saves::isolation`）。`api/types` 里还没这个字段（那边有人在改），就在这里就地扩展 ——
- * 别去动 `ui/src/api/**`。
- */
-export type SaveIsolationState = SaveIsolation & { warning?: string | null };
+/** 等待 IPC 时禁止操作开关，避免短暂显示的初始值覆盖旧偏好。 */
+export type SaveIsolationState = SaveIsolation & { pending?: boolean };
 
 export interface SavesApi {
   /** 游戏目录里已经装着的自制战役（还没收进库的那些）。 */
@@ -69,10 +65,11 @@ export function useSaves(options: SavesOptions): SavesApi {
   const [saves, setSaves] = useState<SaveSet | null>(null);
   const [saveBackups, setSaveBackups] = useState<SaveBackup[]>([]);
   const [saveTargets, setSaveTargets] = useState<SaveTarget[]>([]);
-  // 后端**默认关着**（用户主动打开才生效，见 saves.rs）：初始值跟着来，
-  // 免得刷新的一瞬间界面先闪一下"开着"。
+  const isolationRequest = useRef(0);
   const [saveIsolation, setSaveIsolation] = useState<SaveIsolationState>({
     enabled: false,
+    manage_saves: false,
+    pending: true,
     active: null,
     assignments: {},
   });
@@ -127,11 +124,21 @@ export function useSaves(options: SavesOptions): SavesApi {
   );
 
   const refreshSaves = useCallback(async () => {
+    // 先读取后端开关。即使账号目录无法枚举，也保留真实偏好。
+    const request = ++isolationRequest.current;
+    try {
+      const current = await api.saveIsolation();
+      if (request !== isolationRequest.current) return;
+      setSaveIsolation(current);
+    } catch (error) {
+      if (request !== isolationRequest.current) return;
+      setSaveIsolation((last) => ({ ...last, pending: true, warning: errorText(error) }));
+      return;
+    }
     try {
       setSaves(await api.listSaves());
       setSaveBackups(await api.listSaveBackups());
       setSaveTargets(await api.savesTargets());
-      setSaveIsolation(await api.saveIsolation());
     } catch (error) {
       notify("error", errorText(error));
     }
@@ -140,7 +147,7 @@ export function useSaves(options: SavesOptions): SavesApi {
   /**
    * 打开 / 关掉隔离。
    *
-   * **默认关着**，用户主动打开才生效；关掉之后不再动 Banks，已经存下的组都留着。
+   * 用户关闭后保留分组及偏好，重新开启仍需确认。
    * 打开的一刻后端会把现在这份 Banks 收成「原版」。
    */
   const toggleSaveIsolation = useCallback(

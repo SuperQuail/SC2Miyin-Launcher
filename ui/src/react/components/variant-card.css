@@ -162,3 +162,31 @@
 .variant:focus-within .variant__drop {
   opacity: 1;
 }
+
+/* 就地替换卡片底部操作，避免打开额外的版本提醒弹窗。 */
+.variant__removal {
+  position: absolute;
+  z-index: 3;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--surface-1);
+}
+
+.variant__removal button {
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--on-surface);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+
+.variant__removal .variant__remove-all {
+  color: var(--danger);
+  background: var(--danger-soft);
+}

@@ -176,7 +176,7 @@ pub(super) fn write(
         if item.expanded {
             expanded.push(item.flat_name.clone());
         }
-        add_path(staging, &item.source, &item.flat_name, &mut files)?;
+        item.add_to(staging, &item.flat_name, &mut files)?;
     }
     if let Some(companion) = &miyin.companion {
         super::companion::write(staging, companion, &mut files)?;
@@ -382,6 +382,7 @@ fn bindings_json(library: &Library, slot_slug: &str, variant_id: &str) -> String
                 "version": patch.version,
                 "priority": binding.priority,
                 "enabled": binding.enabled,
+                "file_overlay": patch.file_overlay,
                 "requires": patch.requires,
             })
         })

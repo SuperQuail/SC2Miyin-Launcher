@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { PatchTargetSelect, patchTarget, reapplyHint } from "../campaigns/PatchTarget";
 import { slotArt } from "../../../api/art";
 import type { ImportMode, SlotView } from "../../../api/types";
 import { Button, Choice, Field } from "../../ui";
@@ -23,7 +24,7 @@ export function ConflictChoice({
         value={mode}
         onChange={onMode}
         options={[
-          { value: "overwrite", label: "覆盖更新", hint: "沿用原目录名，旧内容被替换" },
+          { value: "overwrite", label: "更新已有 Mod", hint: "保留旧版本，可在「管理此 Mod」中切回" },
           { value: "rename", label: "重命名后导入", hint: "两份并存，可分别启用" },
         ]}
       />
@@ -44,6 +45,10 @@ function TargetSelect({
   onTarget: (target: string) => void;
 }) {
   const name = row.preview?.inspection.name ?? fileName(row.path);
+  if (row.preview?.inspection.kind === "patch") {
+    return <PatchTargetSelect slots={slots} name={name} value={row.target}
+      disabled={busy || row.state === "ok"} onChange={onTarget} />;
+  }
   return (
     <select
       className="install__row-select"
@@ -125,11 +130,11 @@ export function SingleCard({
           )
         ) : (
           <>
-            {inspection.kind !== "patch" && (
-              <Field label="导入到" row hint="所选战役决定包内地图的写入目录">
-                <TargetSelect row={row} slots={slots} busy={busy} onTarget={onTarget} />
-              </Field>
-            )}
+            <Field label={inspection.kind === "patch" ? "目标 Mod" : "导入到"} row
+              hint={inspection.kind !== "patch" ? "所选战役决定包内地图的写入目录" :
+                patchTarget(slots, row.target)?.active ? reapplyHint : "仅为选定的 Mod 启用此补丁"}>
+              <TargetSelect row={row} slots={slots} busy={busy} onTarget={onTarget} />
+            </Field>
 
             <Field
               label={inspection.kind === "patch" ? "补丁名称" : "战役名称"}
@@ -142,7 +147,7 @@ export function SingleCard({
                 placeholder={autoName(row)}
                 disabled={busy || row.state === "ok"}
                 onChange={(event) => onName(event.target.value)}
-                aria-label="战役名称"
+                aria-label={inspection.kind === "patch" ? "补丁名称" : "战役名称"}
               />
             </Field>
 
@@ -157,14 +162,14 @@ export function SingleCard({
               <span className="install__value">{inspection.author ?? "未提供"}</span>
             </Field>
 
-            <Field label="所属战役" row>
+            {inspection.kind !== "patch" && <Field label="所属战役" row>
               <span className="install__value">
                 {slotName ?? "无法自动识别，请手动选择所属战役"}
                 {tier && <span className="install__tag">{tier === "exact" ? "确定" : "推断"}</span>}
               </span>
-            </Field>
+            </Field>}
 
-            {inspection.identification && (
+            {inspection.kind !== "patch" && inspection.identification && (
               <p className="install__why">
                 可信度：{tierText(tier)}。依据：{inspection.identification.detail}。
                 {tier !== "exact" && "该结果仅为推断，如有误可在上方修改归属。"}
@@ -192,6 +197,9 @@ export function SingleCard({
           </>
         )}
 
+        {inspection?.kind === "patch" && !inspection.installable && !inspection.needs_password && (
+          <span className="install__row-bad">{inspection.issues.find((issue) => issue.level === "broken")?.message ?? "补丁包无效"}</span>
+        )}
         {inspection?.needs_password && (
           <p className="install__why">
             该包已加密，需输入密码后才能读取包内容。
@@ -212,7 +220,7 @@ export function SingleCard({
           </Button>
         )}
         <Button variant="primary" size="lg" loading={busy} disabled={!installable} onClick={onInstall}>
-          {row.incremental ? "应用增量补丁" : "导入"}
+          {row.incremental ? "导入更新包" : "导入"}
         </Button>
       </footer>
     </section>
@@ -257,7 +265,7 @@ export function BatchRow({
             placeholder={autoName(row)}
             disabled={busy || row.state === "ok"}
             onChange={(event) => onName(event.target.value)}
-            aria-label={"战役名称：" + autoName(row)}
+            aria-label={(inspection?.kind === "patch" ? "补丁名称：" : "战役名称：") + autoName(row)}
           />}
           {row.incremental && <span className="install__tag">增量补丁</span>}
           {inspection && <span className="install__tag">{inspection.kind === "patch" ? "补丁包" : "战役包"}</span>}
@@ -274,11 +282,15 @@ export function BatchRow({
               {inspection?.version ?? "未提供"} · {inspection?.author ?? "未提供"} ·{" "}
               {inspection?.map_count ?? 0} 张地图 · {inspection?.mod_count ?? 0} 个模组
             </span>
-            <span className="install__row-meta">
+            {inspection?.kind === "patch" ? (
+              <span className="install__row-meta">
+                {patchTarget(slots, row.target)?.active ? reapplyHint : "仅为选定的 Mod 启用此补丁"}
+              </span>
+            ) : <span className="install__row-meta">
               所属战役：{slotName ?? "无法自动识别，请手动选择所属战役"}
               {tierLabel && <span className="install__tag">{tier === "exact" ? "确定" : "推断"}</span>}
-            </span>
-            {inspection?.identification && (
+            </span>}
+            {inspection?.kind !== "patch" && inspection?.identification && (
               <span className="install__row-why">
                 可信度：{tierLabel}。依据：{inspection.identification.detail}。
                 {tier !== "exact" && "该结果仅为推断，如有误可在右侧修改归属。"}
@@ -293,6 +305,9 @@ export function BatchRow({
           </>
         )}
 
+        {inspection?.kind === "patch" && !inspection.installable && !inspection.needs_password && (
+          <span className="install__row-bad">{inspection.issues.find((issue) => issue.level === "broken")?.message ?? "补丁包无效"}</span>
+        )}
         {inspection?.needs_password && (
           <span className="install__row-bad">✗ 该包已加密，需输入密码</span>
         )}
@@ -302,7 +317,7 @@ export function BatchRow({
       </div>
 
       <div className="install__row-side">
-        {!row.incremental && inspection?.kind !== "patch" && <TargetSelect row={row} slots={slots} busy={busy} onTarget={onTarget} />}
+        {!row.incremental && <TargetSelect row={row} slots={slots} busy={busy} onTarget={onTarget} />}
         {inspection?.needs_password && (
           <Button variant="text" disabled={busy} onClick={onUnlock}>
             输入密码

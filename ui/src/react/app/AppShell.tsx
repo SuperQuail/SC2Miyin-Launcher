@@ -2,6 +2,8 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, type ComponentType 
 
 import { BACKDROP } from "../../api/art";
 import { api } from "../../api/bridge";
+import { PackageDropContext } from "../lib/packageDrop";
+import { currentRoute } from "../lib/router";
 import { showContextMenu } from "../lib/contextMenu";
 import { useAppState } from "../state/AppState";
 import { useLayoutMode } from "../state/useLayout";
@@ -57,8 +59,8 @@ const PreviewView = previewLoader ? lazy(previewLoader) : null;
  */
 export function AppShell() {
   const app = useAppState();
+  const { dragging, receiver } = useShellEffects();
   const [layout] = useLayoutMode();
-  const { dragging } = useShellEffects();
   const hasPreview = PreviewView !== null;
 
   // 后端启动时自动挂载模组，没挂全的提示攒着等这里取一次（失败静默）。
@@ -82,13 +84,19 @@ export function AppShell() {
     app.nav.openInstall(entry);
   }
 
+  async function returnFromInstall() {
+    // 先读取真实安装结果，再返回列表。批量中途失败后手动返回也要看得到已成功的 Mod。
+    await app.library.refresh();
+    if (currentRoute().view === "install") app.nav.back();
+  }
+
   const campaignsHost: CampaignsHost = {
     installation: app.installation.installation,
     slots: app.library.slots,
     libraryRoot: app.installation.libraryRoot,
     loading: app.loading,
     busy: app.busy,
-    // 战役页那个导入对话框还是单包（views/campaigns/host.ts 不在本次范围内）：拖进来的话给它第一个
+    // 批量入口由安装页消费完整列表，旧版单包对话框只读取第一项。
     droppedPackage: app.library.droppedPackages[0] ?? null,
     consumeDropped: () => app.library.setDroppedPackages([]),
     notify: app.notify,
@@ -104,7 +112,7 @@ export function AppShell() {
     launch: (slot) => void app.library.launch(slot),
     activate: app.library.requestActivation,
     removeVariant: app.library.removeVariant,
-    refresh: () => void app.library.refresh(),
+    refresh: app.library.refresh,
     pendingActivation: app.library.pendingActivation,
     confirmActivation: app.library.confirmActivation,
     cancelActivation: app.library.cancelActivation,
@@ -115,28 +123,9 @@ export function AppShell() {
   };
 
   const customHost: CustomHost = {
+    ...campaignsHost,
     openInstall: () => app.nav.openInstall("custom"),
     openInstallFolder: () => void importFromFolder("custom"),
-    slots: app.library.slots,
-    libraryRoot: app.installation.libraryRoot,
-    loading: app.loading,
-    busy: app.busy,
-    notify: app.notify,
-    bootstrap: () => void app.installation.bootstrap(),
-    refresh: () => void app.library.refresh(),
-    activate: app.library.requestActivation,
-    // 自制战役页也要那两道确认（预演 / 冲突）—— 以前这里没有，点了启用像没反应
-    pendingActivation: app.library.pendingActivation,
-    confirmActivation: app.library.confirmActivation,
-    cancelActivation: app.library.cancelActivation,
-    removeVariant: app.library.removeVariant,
-    showMenu: showContextMenu,
-    companions: app.companion.running,
-    companionOpen: (campaignId, variantId) => void app.companion.open(campaignId, variantId),
-    companionOpenInBrowser: (campaignId, variantId) =>
-      void app.companion.openInBrowser(campaignId, variantId),
-    companionStop: app.companion.stop,
-    openCheats: app.nav.openCheats,
   };
 
   const modsHost: ModsHost = {
@@ -210,11 +199,8 @@ export function AppShell() {
       {dragging && (
         <div className="dropzone">
           <div className="dropzone__card">
-            <div className="dropzone__title">松开即可导入</div>
-            <div className="dropzone__text">
-              支持 zip / 7z / rar / tar。启动器将自动判断所属战役，
-              无法识别时提示选择。
-            </div>
+            <div className="dropzone__title">{dragging.title}</div>
+            <div className="dropzone__text">{dragging.detail}</div>
           </div>
         </div>
       )}
@@ -226,53 +212,50 @@ export function AppShell() {
           </Suspense>
         ) : (
           // 切页时淡入上移，免得页面像被"啪"地换掉
-          <div className="view" key={view}>
-            {view === "campaigns" && <CampaignsView {...campaignsHost} />}
-            {view === "install" && (
-              <InstallView
-                entry={app.nav.installEntry}
-                slots={app.library.slots}
-                droppedPackages={app.library.droppedPackages}
-                consumeDropped={() => app.library.setDroppedPackages([])}
-                notify={app.notify}
-                onBack={() => app.nav.back()}
-                onInstalled={(slug) => {
-                  void app.library.refresh();
-                  // 装完回到进来之前那一处 —— back() 就够了，安装页不需要知道从哪来
-                  app.nav.back();
-                  void slug;
-                }}
-              />
-            )}
-            {view === "custom" && <CustomView {...customHost} />}
-            {view === "hotkeys" && <HotkeysView />}
-            {view === "mods" && <ModsView {...modsHost} />}
-            {view === "saves" && (
-              <SavesView
-                inventory={app.saves.inventory}
-                busy={app.busy}
-                onScan={() => void app.saves.scanSaves()}
-              />
-            )}
-            {view === "wheel" && (
-              <WheelView
-                theme={app.theme.theme}
-                slots={app.library.slots}
-                loading={app.loading}
-                busy={app.busy}
-                activate={app.library.requestActivation}
-                notify={app.notify}
-                pendingActivation={app.library.pendingActivation}
-                confirmActivation={app.library.confirmActivation}
-                cancelActivation={app.library.cancelActivation}
-              />
-            )}
-            {view === "catalog" && (
-              <Library notify={app.notify} />
-            )}
-            {view === "settings" && <SettingsView {...settingsProps} />}
-            {view === "room" && <RoomView onBack={() => app.nav.setView("settings")} />}
-          </div>
+          <PackageDropContext.Provider value={receiver}>
+            <div className="view" key={view}>
+              {view === "campaigns" && <CampaignsView {...campaignsHost} />}
+              {view === "install" && (
+                <InstallView
+                  entry={app.nav.installEntry}
+                  slots={app.library.slots}
+                  droppedPackages={app.library.droppedPackages}
+                  consumeDropped={() => app.library.setDroppedPackages([])}
+                  notify={app.notify}
+                  onBack={() => void returnFromInstall()}
+                  onInstalled={() => void returnFromInstall()}
+                />
+              )}
+              {view === "custom" && <CustomView {...customHost} />}
+              {view === "hotkeys" && <HotkeysView />}
+              {view === "mods" && <ModsView {...modsHost} />}
+              {view === "saves" && (
+                <SavesView
+                  inventory={app.saves.inventory}
+                  busy={app.busy}
+                  onScan={() => void app.saves.scanSaves()}
+                />
+              )}
+              {view === "wheel" && (
+                <WheelView
+                  theme={app.theme.theme}
+                  slots={app.library.slots}
+                  loading={app.loading}
+                  busy={app.busy}
+                  activate={app.library.requestActivation}
+                  notify={app.notify}
+                  pendingActivation={app.library.pendingActivation}
+                  confirmActivation={app.library.confirmActivation}
+                  cancelActivation={app.library.cancelActivation}
+                />
+              )}
+              {view === "catalog" && (
+                <Library notify={app.notify} />
+              )}
+              {view === "settings" && <SettingsView {...settingsProps} />}
+              {view === "room" && <RoomView onBack={() => app.nav.setView("settings")} />}
+            </div>
+          </PackageDropContext.Provider>
         )}
       </main>
 

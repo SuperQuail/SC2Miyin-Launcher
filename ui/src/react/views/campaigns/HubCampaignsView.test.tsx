@@ -13,6 +13,8 @@ const activate = vi.fn(async (_slot: string, _variantId: string | null) => true)
 vi.mock("../../../api/bridge", () => ({
   api: {
     listScnexusCampaigns: async () => [],
+    saveIsolation: async () => ({ enabled: true, assignments: {} }),
+    latestSc2Video: async () => null,
     variantCover: async () => null,
   },
 }));
@@ -181,6 +183,8 @@ describe("战役页的枢纽布局", () => {
     expect(view.querySelector(".hub-campaign-card__name")?.textContent).toBe("自由之翼：重生");
 
     await click(view.querySelector(".hub-launch .btn"));
+    expect(launch).not.toHaveBeenCalled();
+    await click(document.querySelector(".campaign-launch button"));
     expect(launch).toHaveBeenCalledWith("wol");
   });
 

@@ -5,21 +5,26 @@ import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
 import type { MapEntry, ModEntry, SlotView, Variant } from "../../../api/types";
 import { Button } from "../../ui";
+import { ActivationPreviewDialog } from "./ActivationPreviewDialog";
+import { AuthorNotesPanel } from "./AuthorNotesPanel";
+import { editorTabs } from "./editorTabs";
 import { IncrementalPatchRollback } from "./IncrementalPatchRollback";
+import { VersionPanel } from "./VersionPanel";
 import { PatchPanel } from "./slot-menu/PatchPanel";
+import { VariantEditSheet } from "./slot-menu/VariantEditSheet";
 import { variantPath, type CampaignsHost } from "./host";
 import "./slot-menu.css";
 import "./variant-editor.css";
 
-type Tab = "patches" | "mods" | "maps" | "file";
+interface ModProps {
+  slot: SlotView;
+  variant: Variant;
+  host: CampaignsHost;
+}
 
-/** 某个改版的独立编辑页：切改版、启用、开始游戏，下面按页签管理补丁/模组/地图/文件。 */
+/** 一个 Mod 一张管理页。切换 Mod 只换查看对象，不切换游戏中正在使用的内容。 */
 export function VariantEditorView({
-  slot,
-  variantId,
-  host,
-  onBack,
-  onSwitch,
+  slot, variantId, host, onBack, onSwitch,
 }: {
   slot: SlotView;
   variantId: string;
@@ -27,92 +32,58 @@ export function VariantEditorView({
   onBack: () => void;
   onSwitch: (variantId: string) => void;
 }) {
-  const variant = slot.variants.find((item) => item.id === variantId) ?? null;
-  const currentId = variant?.id ?? null;
-  const [tab, setTab] = useState<Tab>("patches");
+  const variant = slot.variants.find((item) => item.id === variantId);
+  const [index, setIndex] = useState(0);
+  const tab = editorTabs[index].id;
   const [menuOpen, setMenuOpen] = useState(false);
-  const [mods, setMods] = useState<ModEntry[]>([]);
-  const [maps, setMaps] = useState<MapEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  /** 启动：包声明了「启动按钮 = 自定义启动器」时先开它，否则走老路（战网）。 */
-  async function launchVariant(): Promise<void> {
-    const companion = variant?.companion;
-    if (variant && companion?.launch === "custom-launcher" && companion.exe) {
-      try {
-        await api.openNativeLauncher(slot.slug, variant.id);
-      } catch (error) {
-        host.notify("error", errorText(error));
-      }
-      return;
-    }
-    host.launch(slot.slug);
-  }
+  const [cover, setCover] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!currentId) return;
+    setCover(null);
+    if (!variant?.cover && slot.slug !== "custom") return;
     let cancelled = false;
-    setLoading(true);
-    void Promise.all([api.variantMods(slot.slug, currentId), api.variantMaps(slot.slug, currentId)])
-      .then(([nextMods, nextMaps]) => {
-        if (cancelled) return;
-        setMods(nextMods);
-        setMaps(nextMaps);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) host.notify("error", errorText(error));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-    // host.notify 每次渲染都是新函数，不该进依赖
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slot.slug, currentId, variant?.version]);
+    void api.variantCover(slot.slug, variantId).then((image) => {
+      if (!cancelled) setCover(image);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [slot.slug, variantId, variant?.cover, variant?.version, variant?.imported_at]);
 
   if (!variant) return null;
-
-  const targetId = variant.id;
-  const enabled = (slot.enabled_variants ?? []).includes(targetId);
-  const art = slotArt(slot.slug);
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "patches", label: "补丁" },
-    { id: "mods", label: "模组" },
-    { id: "maps", label: "地图" },
-    { id: "file", label: "文件" },
-  ];
-
-  async function enable(): Promise<void> {
-    await host.activate(slot.slug, targetId);
-  }
-
-  function selectVariant(next: Variant): void {
-    setMenuOpen(false);
-    setTab("patches");
-    onSwitch(next.id);
-  }
+  const enabled = slot.enabled_variants?.includes(variant.id) ?? slot.active === variant.id;
+  const art = cover ?? slotArt(slot.slug);
+  const itemKey = [slot.slug, variant.id, variant.version, variant.imported_at].join("/");
+  const props = { slot, variant, host };
 
   return (
     <div className="ve-page campaigns-menu">
       <div className="ve-shell">
         <header className="ve-head">
-          <button className="ve-back" type="button" aria-label="返回改版列表" onClick={onBack}>
-            ←
+          <button className="ve-back" type="button" aria-label="返回战役列表" title="返回" onClick={onBack}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+              strokeLinejoin="round" width="20" height="20" aria-hidden="true">
+              <path d="M19 12H5m6 6-6-6 6-6" />
+            </svg>
           </button>
           <span className="ve-cover">
             {art && <img src={art} alt="" />}
           </span>
           <div className="ve-headtext">
-            <p className="ve-campaign">{slot.display_name}</p>
+            <p className="ve-campaign">{slot.display_name} · Mod 管理</p>
             <div className="ve-title">
-              <div className="ve-select">
-                <button className="ve-select__button" type="button" onClick={() => setMenuOpen(!menuOpen)}>
-                  <span className="ve-select__label">
-                    {variant.name} {variant.version ?? ""}
-                  </span>
-                  <span className="ve-chevron">▾</span>
+              <div
+                className="ve-select"
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setMenuOpen(false);
+                }}
+              >
+                <button className="ve-select__button" type="button" title={variant.name}
+                  disabled={slot.variants.length < 2} aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen(!menuOpen)}>
+                  <span className="ve-select__label">{variant.name}</span>
+                  {slot.variants.length > 1 && <span className="ve-chevron">▾</span>}
                 </button>
                 {menuOpen && (
                   <div className="ve-menu">
@@ -121,9 +92,14 @@ export function VariantEditorView({
                         key={item.id}
                         className={"ve-menu__item" + (item.id === variant.id ? " is-on" : "")}
                         type="button"
-                        onClick={() => selectVariant(item)}
+                        title={[item.name, item.author, item.version].filter(Boolean).join(" · ")}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setIndex(0);
+                          if (item.id !== variant.id) onSwitch(item.id);
+                        }}
                       >
-                        <span>{item.name} {item.version ?? ""}</span>
+                        <span>{[item.name, item.version].filter(Boolean).join(" · ")}</span>
                         {item.id === variant.id && <span className="ve-check">✓</span>}
                       </button>
                     ))}
@@ -133,139 +109,163 @@ export function VariantEditorView({
               <span className={"ve-status" + (enabled ? " is-on" : "")}>{enabled ? "当前启用" : "未启用"}</span>
             </div>
             <p className="ve-meta">
-              {variant.map_count} 张地图 · {variant.mod_count} 个模组 · {formatBytes(variant.size_bytes)} ·{" "}
-              {formatDate(variant.imported_at)}
+              {variant.version && <>{variant.version} · </>}{variant.map_count} 张地图 · {variant.mod_count} 个模组 · {formatBytes(variant.size_bytes)}
             </p>
           </div>
-          <div className="ve-actions">
-            <IncrementalPatchRollback
-              key={variant.id}
-              slot={slot.slug}
-              variantId={variant.id}
-              disabled={host.busy}
-              active={enabled}
-              refresh={host.refresh}
-              notify={host.notify}
-            />
-            {!enabled && (
-              <Button variant="primary" disabled={host.busy} onClick={() => void enable()}>
-                启用此改版
+          {!enabled && (
+            <div className="ve-actions">
+              <Button variant="primary" disabled={host.busy} onClick={() => void host.activate(slot.slug, variant.id)}>
+                启用此 Mod
               </Button>
-            )}
-            <Button
-              variant={enabled ? "primary" : "outline"}
-              disabled={!enabled || host.busy}
-              onClick={() => void launchVariant()}
-            >
-              开始游戏
-            </Button>
-          </div>
+            </div>
+          )}
         </header>
-
-        <nav className="ve-tabs">
-          {tabs.map((item) => (
-            <button
-              key={item.id}
-              className={"ve-tab" + (tab === item.id ? " is-on" : "")}
-              type="button"
-              onClick={() => setTab(item.id)}
-            >
-              {item.label}
+        <nav className="ve-tabs" aria-label="管理此 Mod">
+          {editorTabs.map(({ id, title }, i) => (
+            <button key={id} className={"ve-tab" + (tab === id ? " is-on" : "")} type="button"
+              aria-current={tab === id ? "page" : undefined} onClick={() => setIndex(i)}>
+              {title}
             </button>
           ))}
         </nav>
 
-        <main className="ve-main">
+        <main className="ve-main" key={variant.id + "/" + tab}>
+          {tab === "info" && <ModInfo {...props} />}
           {tab === "patches" && (
             <div className="ve-panel ve-panel--patches">
-              <PatchPanel slot={slot.slug} variant={variant.id} notify={host.notify} />
+              <PatchPanel slot={slot.slug} variant={variant.id} notify={host.notify} host={host} />
             </div>
           )}
-
-          {tab === "mods" && (
-            <section className="ve-panel">
-              <header className="ve-panelhead">
-                <h2>模组</h2>
-                <span>{mods.length}</span>
-              </header>
-              {loading ? (
-                <p className="ve-state">读取中…</p>
-              ) : mods.length === 0 ? (
-                <p className="ve-state">暂无模组</p>
-              ) : (
-                <ul className="ve-list">
-                  {mods.map((mod) => (
-                    <li key={mod.path} className="ve-list__row">
-                      <span className="ve-list__name">{mod.name}</span>
-                      <span className="ve-list__meta">{mod.parts} 个部分</span>
-                      <span className={"ve-badge" + (mod.in_game ? " is-on" : "")}>
-                        {mod.in_game ? "已生效" : mod.mounted ? "已勾选" : "未勾选"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-
-          {tab === "maps" && (
-            <section className="ve-panel">
-              <header className="ve-panelhead">
-                <h2>地图</h2>
-                <span>{maps.length}</span>
-              </header>
-              {loading ? (
-                <p className="ve-state">读取中…</p>
-              ) : maps.length === 0 ? (
-                <p className="ve-state">暂无地图</p>
-              ) : (
-                <ul className="ve-list">
-                  {maps.map((map) => (
-                    <li key={map.path} className="ve-list__row">
-                      <span className="ve-list__name">{map.name}</span>
-                      <span className="ve-list__meta">{map.chapter ?? "—"}</span>
-                      <span className="ve-list__meta">{formatBytes(map.size)}</span>
-                      {map.is_main && <span className="ve-badge is-on">主地图</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-
-          {tab === "file" && (
-            <section className="ve-panel">
-              <header className="ve-panelhead">
-                <h2>文件</h2>
-              </header>
-              <dl className="ve-info">
-                <dt>作者</dt>
-                <dd>{variant.author ?? "—"}</dd>
-                <dt>版本</dt>
-                <dd>{variant.version ?? "—"}</dd>
-                <dt>格式</dt>
-                <dd>{variant.format}</dd>
-                <dt>大小</dt>
-                <dd>{formatBytes(variant.size_bytes)}</dd>
-                <dt>导入时间</dt>
-                <dd>{formatDate(variant.imported_at)}</dd>
-                <dt>目录</dt>
-                <dd className="ve-path" title={variantPath(host.libraryRoot, slot.slug, variant.id)}>
-                  {variantPath(host.libraryRoot, slot.slug, variant.id)}
-                </dd>
-              </dl>
-              <div className="ve-foot">
-                <Button
-                  variant="outline"
-                  onClick={() => host.reveal(variantPath(host.libraryRoot, slot.slug, variant.id))}
-                >
-                  打开版本目录
-                </Button>
+          {tab === "versions" && (
+            <>
+              <VersionPanel {...props} onRemoved={onBack} />
+              <div className="ve-legacy">
+                <IncrementalPatchRollback
+                  key={itemKey}
+                  slot={slot.slug}
+                  variantId={variant.id}
+                  disabled={host.busy}
+                  active={enabled}
+                  refresh={host.refresh}
+                  notify={host.notify}
+                  label="恢复旧增量备份"
+                />
               </div>
-            </section>
+            </>
           )}
+          {tab === "notes" && <AuthorNotesPanel key={itemKey} {...props} />}
+          {tab === "files" && <ModFiles key={itemKey} {...props} />}
         </main>
       </div>
+      {host.pendingActivation?.slot === slot.slug && (
+        <ActivationPreviewDialog
+          variantId={host.pendingActivation.variantId}
+          preview={host.pendingActivation.preview}
+          busy={host.busy}
+          onConfirm={() => void host.confirmActivation()}
+          onCancel={host.cancelActivation}
+        />
+      )}
     </div>
+  );
+}
+
+function ModInfo({ slot, variant, host }: ModProps) {
+  const [editing, setEditing] = useState(false);
+  const directory = variantPath(host.libraryRoot, slot.slug, variant.id);
+  const format = { ccm: "CCM", miyin: "弥音", plain: "普通战役包", unknown: "未识别" }[variant.format];
+  return (
+    <div className="ve-overview">
+      <section className="ve-card ve-intro">
+        <div className="ve-card__head">
+          <h2>Mod 简介</h2>
+          <button type="button" className="btn btn-tonal ve-edit" disabled={host.busy} onClick={() => setEditing(true)}>
+            编辑信息
+          </button>
+        </div>
+        <p className="ve-byline">{variant.author?.trim() || "未知作者"}</p>
+        {variant.description?.trim()
+          ? <p className="ve-description">{variant.description}</p>
+          : <p className="ve-description ve-muted">这个 Mod 暂无简介。点击「编辑信息」可以补充玩法与改动。</p>}
+        {variant.tags.length > 0 && (
+          <div className="ve-tags">{variant.tags.map((tag, index) => <span key={index}>{tag}</span>)}</div>
+        )}
+      </section>
+      <aside className="ve-card">
+        <div className="ve-card__head"><h2>安装信息</h2></div>
+        <dl className="ve-info">
+          <dt>当前版本</dt><dd>{variant.version || "未标注"}</dd>
+          <dt>包格式</dt><dd>{format}</dd>
+          <dt>注册 ID</dt><dd>{variant.registration_id || "未设置"}</dd>
+          <dt>导入时间</dt><dd>{formatDate(variant.imported_at)}</dd>
+        </dl>
+        <div className="ve-folder">
+          <p className="ve-path" title={directory}>{directory}</p>
+          <Button variant="outline" onClick={() => host.reveal(directory)}>打开 Mod 目录</Button>
+        </div>
+      </aside>
+      {editing && (
+        <VariantEditSheet slot={slot.slug} variant={variant} notify={host.notify}
+          refresh={host.refresh} onClose={() => setEditing(false)} />
+      )}
+    </div>
+  );
+}
+
+/** 只在查看文件时读取清单，以免每次打开管理页都扫描地图。 */
+function ModFiles({ slot, variant, host }: ModProps) {
+  const [showMaps, setShowMaps] = useState(variant.map_count > 0);
+  const [lists, setLists] = useState<{ mods: ModEntry[]; maps: MapEntry[] } | null>(null);
+  const [failure, setFailure] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([api.variantMods(slot.slug, variant.id), api.variantMaps(slot.slug, variant.id)])
+      .then(([mods, maps]) => {
+        if (!cancelled) setLists({ mods, maps });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setFailure(errorText(error));
+      });
+    return () => { cancelled = true; };
+  }, [slot.slug, variant.id, variant.version, slot.active]);
+
+  return (
+    <section className="ve-panel">
+      <header className="ve-panelhead">
+        <Button variant={showMaps ? "tonal" : "outline"} onClick={() => setShowMaps(true)}>
+          地图 {lists?.maps.length ?? variant.map_count}
+        </Button>
+        <Button variant={showMaps ? "outline" : "tonal"} onClick={() => setShowMaps(false)}>
+          模组 {lists?.mods.length ?? variant.mod_count}
+        </Button>
+        <Button variant="text" onClick={() => host.reveal(variantPath(host.libraryRoot, slot.slug, variant.id))}>
+          打开 Mod 目录
+        </Button>
+      </header>
+      {failure ? <p className="ve-state" role="alert">{failure}</p>
+        : !lists ? <p className="ve-state" role="status">读取中…</p>
+        : (showMaps ? lists.maps : lists.mods).length === 0
+          ? <p className="ve-state">暂无{showMaps ? "地图" : "模组"}</p>
+          : (
+            <ul className="ve-list">
+              {showMaps ? lists.maps.map((map) => (
+                <li key={map.path} className="ve-list__row" title={map.path}>
+                  <span className="ve-list__name">{map.name}</span>
+                  <span className="ve-list__meta">{map.chapter ?? "—"}</span>
+                  <span className="ve-list__meta">{formatBytes(map.size)}</span>
+                  {map.is_main && <span className="ve-badge is-on">主地图</span>}
+                </li>
+              )) : lists.mods.map((mod) => (
+                <li key={mod.path} className="ve-list__row" title={mod.path}>
+                  <span className="ve-list__name">{mod.name}</span>
+                  <span className="ve-list__meta">{mod.parts} 个部分</span>
+                  <span className={"ve-badge" + (mod.in_game ? " is-on" : "")}>
+                    {mod.in_game ? "已生效" : mod.mounted ? "已勾选" : "未勾选"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+    </section>
   );
 }

@@ -87,6 +87,55 @@ pub(crate) fn collect_payloads(
         .collect()
 }
 
+/// 无声明的局部更新常带 Maps/Campaign 和 Mods 两棵目录。单个完整组件仍按原规则处理。
+pub(super) fn is_file_overlay(
+    path: &Path,
+    entries: &[Entry],
+    content_root: &str,
+    payloads: &[Payload],
+    declared_patch: bool,
+) -> bool {
+    if payloads.is_empty() || payloads.iter().any(|p| !p.expanded) {
+        return false;
+    }
+    let named = |name: &str| name.contains("补丁") || name.to_ascii_lowercase().contains("patch");
+    let mut signal = declared_patch
+        || named(content_root)
+        || path.file_stem().and_then(|n| n.to_str()).is_some_and(named);
+    for entry in entries {
+        let Some(relative) = strip_prefix(&entry.relative, content_root) else {
+            continue;
+        };
+        if is_our_metadata_dir(&relative) {
+            continue;
+        }
+        let Some((root, is_mod)) = payload_root(&relative) else {
+            continue;
+        };
+        let Ok(member) = relative.strip_prefix(&root) else {
+            continue;
+        };
+        let member = member
+            .to_string_lossy()
+            .replace('\\', "/")
+            .to_ascii_lowercase();
+        if matches!(
+            member.as_str(),
+            "documentheader" | "documentinfo" | "mapinfo" | "componentlist.sc2components"
+        ) {
+            return false;
+        }
+        if !is_mod
+            && (root.to_ascii_lowercase().starts_with("maps/campaign/")
+                || member == "mapscript.galaxy"
+                || member.ends_with("/localizeddata/gamestrings.txt"))
+        {
+            signal = true;
+        }
+    }
+    signal
+}
+
 /// 按**载荷**统计地图与模组数量。
 ///
 /// 不能按文件扩展名数：真实样本里的地图是**解开的目录树**

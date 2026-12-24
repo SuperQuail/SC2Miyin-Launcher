@@ -658,6 +658,24 @@ export const campaignDemo = {
       map,
       guidance: "编辑器已打开该地图；按 Ctrl+F9（菜单「测试文档」）可进入游戏。",
     }),
+  variantAuthorNotes: (slot, variantId) => {
+    const entry = demoslots.find((item) => item.slug === slot)?.variants.find((item) => item.id === variantId);
+    return delay(entry?.description ? [{ source: "版本简介", text: entry.description }] : []);
+  },
+  variantGameCommands: (slot, variantId) => {
+    // 演示数据只供浏览器预览，桌面端按对应 Mod 的脚本读取。
+    const demo = slot === "wol" && variantId === demoslots[0]?.variants[0]?.id;
+    const defaults = { developer: false, scope: "", usage: "", aliases: [] };
+    return delay({
+      partial: false,
+      commands: demo ? [
+        { ...defaults, command: "thievescant", description: "显示作弊码列表" },
+        { ...defaults, command: "-minerals", aliases: ["-m"], description: "增加 5000 晶矿" },
+        { ...defaults, command: "gimmetalent", usage: "天赋名称", description: "赋予指定天赋" },
+        { ...defaults, command: "Stage2", developer: true, scope: "解放日", description: "进入第二阶段" },
+      ] : [],
+    });
+  },
   variantDoc: () => delay(null),
   listLibraryMods: () => delay(demoLibraryMods()),
   listGameMods: () => delay(demoGameMods()),

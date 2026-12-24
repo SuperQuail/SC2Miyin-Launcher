@@ -19,6 +19,7 @@
 mod decision;
 mod fresh;
 mod fsops;
+mod overlay;
 mod transaction;
 mod uninstall;
 use transaction::Changes;
@@ -72,6 +73,7 @@ impl Owner {
 /// 一条安装项：把 `source` 放到游戏目录的 `target`。
 #[derive(Debug, Clone)]
 pub struct Item {
+    pub(crate) tree: Option<super::compose::Tree>,
     pub source: PathBuf,
     /// 相对**游戏根目录**的路径，用 `/` 分隔。
     pub target: String,
@@ -96,6 +98,7 @@ impl Plan {
     /// 加一条（目标用 `/` 分隔的相对路径）。
     pub fn push(&mut self, source: impl Into<PathBuf>, target: impl Into<String>) {
         self.items.push(Item {
+            tree: None,
             source: source.into(),
             target: target.into(),
         });
@@ -256,7 +259,7 @@ impl Manifest {
         &mut self,
         installation: &Installation,
         target: &str,
-        tree: Option<&Path>,
+        tree: Option<&Item>,
     ) -> Result<()> {
         let target = target.replace('\\', "/");
         let mut needed: Vec<String> = Vec::new();
@@ -275,19 +278,9 @@ impl Manifest {
 
         let parent_count = needed.len();
         // 目录载荷：拷贝时会把整棵子树一起建出来
-        if let Some(source) = tree.filter(|source| source.is_dir()) {
+        if let Some(item) = tree.filter(|i| i.source.is_dir()) {
             needed.push(target.clone());
-            for entry in walkdir::WalkDir::new(source)
-                .into_iter()
-                .filter_map(std::result::Result::ok)
-            {
-                if entry.file_type().is_dir() && entry.path() != source {
-                    if let Ok(relative) = entry.path().strip_prefix(source) {
-                        let relative = relative.to_string_lossy().replace('\\', "/");
-                        needed.push(format!("{target}/{relative}"));
-                    }
-                }
-            }
+            item.append_dirs(&target, &mut needed);
         }
 
         for (i, relative) in needed.into_iter().enumerate() {
@@ -612,7 +605,10 @@ impl Manifest {
             let entry = PreviewEntry {
                 target: item.target.clone(),
                 existing_bytes: path_bytes(&target),
-                incoming_bytes: path_bytes(&item.source),
+                incoming_bytes: item
+                    .tree
+                    .as_ref()
+                    .map_or_else(|| path_bytes(&item.source), |tree| tree.bytes()),
                 // 自己占着的位置不算"接管"，只是重铺一遍
                 owner: existing.filter(|other| **other != plan.owner).cloned(),
             };
@@ -740,7 +736,7 @@ impl Manifest {
             }
 
             // 3) 记下这次要新建的目录 —— 撤装时靠它把空文件夹一起收掉
-            self.record_dirs(installation, &item.target, Some(&item.source))?;
+            self.record_dirs(installation, &item.target, Some(item))?;
 
             // 4) 目标已存在（多半是原版文件，或用户自己放的）：先挪进备份区
             let backup = if target.try_exists()? {
@@ -779,7 +775,7 @@ impl Manifest {
 
             // 6) 铺进去；失败就把备份还回去、把这条账撤掉
             changes.before_copy(&target);
-            if let Err(error) = copy_entry(&item.source, &target) {
+            if let Err(error) = copy_entry(item, &target) {
                 if changes.recording() {
                     return Err(error);
                 }

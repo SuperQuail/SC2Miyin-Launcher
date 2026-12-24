@@ -34,7 +34,8 @@ pub(crate) fn pick_mod_source(kind: String) -> Option<String> {
         .add_filter(
             "模组包",
             &[
-                "zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "sc2mod",
+                "zip", "7z", "rar", "7z.*", "zip.*", "z??", "r??", "tar", "gz", "tgz", "bz2", "xz",
+                "sc2mod",
             ],
         )
         .add_filter("所有文件", &["*"])
@@ -61,7 +62,12 @@ pub(crate) fn preview_mod(
         declared_version.as_deref(),
         password.as_deref(),
     )
-    .map_err(|error| error.to_string())
+    .map_err(|error| match error {
+        miyin_core::Error::PasswordRequired(_) | miyin_core::Error::WrongPassword => {
+            "MOD_PASSWORD".into()
+        }
+        _ => error.to_string(),
+    })
 }
 
 /// 从包里读 modid 与版本号（裸目录 / .SC2Mod 没有元数据，返回 None）。

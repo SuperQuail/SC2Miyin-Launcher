@@ -9,12 +9,12 @@
 //! 2. 和**当前这台安装**绑死的东西（激活清单 / 已装记录 / 开发历史 / 官方文件备份）
 //!    一律以游戏目录那份为准 —— 两份 active.json 合起来没有任何意义。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::Library;
+use super::{Library, LibraryIndex, binding_key};
 use crate::error::Result;
 
 /// 和当前安装绑死、一律以游戏目录那份为准的条目（只用来展示）。
@@ -91,6 +91,10 @@ pub fn plan(local: &Path, target: &Path) -> Result<MergePlan> {
     for (slug, slot) in &local_index.slots {
         let existing = target_index.slots.get(slug);
         for variant in &slot.variants {
+            // 旧库因保留补丁原件而仍在，已搬走的版本不再询问。
+            if !version_dir(local, slug, &variant.id).is_dir() {
+                continue;
+            }
             let found =
                 existing.and_then(|it| it.variants.iter().find(|item| item.id == variant.id));
             match found {
@@ -146,8 +150,10 @@ pub fn apply(
     choices: &BTreeMap<String, MergeChoice>,
 ) -> Result<MergeReport> {
     let library = Library::new(target);
-    let local_index = Library::new(&plan.local).index();
-    let mut index = library.index();
+    let local = Library::new(&plan.local);
+    let local_index = local.read_index()?;
+    let mut index = library.read_index()?;
+    let patch_ids = copy_patches(&local, &local_index, &library, &mut index, plan, choices)?;
     let mut report = MergeReport::default();
 
     // ① 不冲突的直接搬
@@ -157,6 +163,8 @@ pub fn apply(
             continue;
         }
         let to = version_dir(target, &addition.slot, &addition.variant);
+        let key = binding_key(&addition.slot, &addition.variant);
+        import_bindings(&local_index, &mut index, &patch_ids, &key, &key);
         crate::platform::move_path(&from, &to)?;
         if let Some(record) = find_variant(&local_index, &addition.slot, &addition.variant) {
             index
@@ -165,11 +173,6 @@ pub fn apply(
                 .or_default()
                 .variants
                 .push(record);
-            super::patch::attach_all_patches_to_variant(
-                &mut index,
-                &addition.slot,
-                &addition.variant,
-            );
         }
         report.added += 1;
         // 每搬完一条就落一次索引 —— 中途失败也不会留下「磁盘上有、界面上看不见」的版本
@@ -190,6 +193,9 @@ pub fn apply(
         let to = version_dir(target, &conflict.slot, &conflict.variant);
 
         if choice == MergeChoice::Local {
+            if find_variant(&index, &conflict.slot, &conflict.variant).is_none() {
+                import_bindings(&local_index, &mut index, &patch_ids, &key, &key);
+            }
             // 原来那份改名留着 —— 用户选错了还能捞回来
             let backup = superseded_name(&to);
             if to.exists() {
@@ -224,6 +230,13 @@ pub fn apply(
             // 两份都留：换个没人用的目录名进去
             let new_id = free_variant_id(&index, &conflict.slot, &conflict.variant);
             let renamed_to = version_dir(target, &conflict.slot, &new_id);
+            import_bindings(
+                &local_index,
+                &mut index,
+                &patch_ids,
+                &key,
+                &binding_key(&conflict.slot, &new_id),
+            );
             crate::platform::move_path(&from, &renamed_to)?;
             if let Some(mut record) = record {
                 record.id = new_id.clone();
@@ -233,7 +246,6 @@ pub fn apply(
                     .or_default()
                     .variants
                     .push(record);
-                super::patch::attach_all_patches_to_variant(&mut index, &conflict.slot, &new_id);
             }
             report.renamed += 1;
             library.save_index(&index)?;
@@ -244,11 +256,91 @@ pub fn apply(
 
     // 都并完了就把本地那份删掉 —— **留着它下次启动还会被当成「另一份数据」再问一遍**。
     // 还有没并的（用户选了「保持游戏目录那份」，或者本地还有别的槽位/版本）就留着，别动。
-    if !local_has_versions(&plan.local) {
+    // 旧版合并流程只搬当前目录，不能将仍有历史版本或增量备份的库作为空壳清理。
+    if !local_has_versions(&plan.local)
+        && local_index.patches.is_empty()
+        && !local.patches_dir().exists()
+        && !plan.local.join("version-history").try_exists()?
+        && !plan.local.join("version-backups").try_exists()?
+    {
         crate::platform::remove_path(&plan.local);
         report.removed_local = true;
     }
     Ok(report)
+}
+
+fn copy_patches(
+    local: &Library,
+    local_index: &LibraryIndex,
+    library: &Library,
+    index: &mut LibraryIndex,
+    plan: &MergePlan,
+    choices: &BTreeMap<String, MergeChoice>,
+) -> Result<BTreeMap<String, String>> {
+    // 旧版全挂清理后可能剩下没有归属的补丁。并入补丁库供重新选择，不给任何改版补挂。
+    let mut patch_ids = BTreeMap::new();
+    let selected: BTreeSet<_> = plan
+        .additions
+        .iter()
+        .map(|addition| binding_key(&addition.slot, &addition.variant))
+        .chain(
+            plan.conflicts
+                .iter()
+                .map(|conflict| binding_key(&conflict.slot, &conflict.variant))
+                .filter(|key| {
+                    matches!(
+                        choices.get(key),
+                        Some(MergeChoice::Both | MergeChoice::Local)
+                    )
+                }),
+        )
+        .collect();
+    if !selected.is_empty() {
+        let mut needed: BTreeSet<_> = local_index.patches.keys().collect();
+        for (key, bindings) in &local_index.bindings {
+            if !selected.contains(key) {
+                for binding in bindings {
+                    needed.remove(&binding.patch_id);
+                }
+            }
+        }
+        for key in &selected {
+            if let Some(bindings) = local_index.bindings.get(key) {
+                needed.extend(bindings.iter().map(|binding| &binding.patch_id));
+            }
+        }
+        for id in needed {
+            if let Some(patch) = local_index.patches.get(id)
+                && let Some(new_id) = super::patch::copy_to_library(local, library, index, patch)?
+            {
+                patch_ids.insert(id.clone(), new_id);
+            }
+        }
+    }
+    Ok(patch_ids)
+}
+
+/// 新改版只继承来源的明确绑定。同名补丁使用新 ID，原目标库的绑定保持不变。
+fn import_bindings(
+    source: &LibraryIndex,
+    index: &mut LibraryIndex,
+    patch_ids: &BTreeMap<String, String>,
+    from: &str,
+    to: &str,
+) {
+    index.bindings.remove(to);
+    for binding in source.bindings.get(from).into_iter().flatten() {
+        if let Some(id) = patch_ids.get(&binding.patch_id) {
+            index
+                .bindings
+                .entry(to.to_owned())
+                .or_default()
+                .push(super::Binding {
+                    patch_id: id.clone(),
+                    ..binding.clone()
+                });
+        }
+    }
 }
 
 /// 换下来那份的落脚处：**目录名后面接** `.superseded`。

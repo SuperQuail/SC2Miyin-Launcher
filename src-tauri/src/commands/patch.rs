@@ -7,7 +7,8 @@ use std::path::Path;
 use miyin_core::library::{self, Binding, Patch};
 use tauri::State;
 
-use crate::AppState;
+use crate::{AppState, require_installation};
+use library::patch::Target;
 
 pub(crate) mod incremental;
 
@@ -44,7 +45,7 @@ pub(crate) fn list_bindings(
         .and_then(|campaign| campaign.variants.iter().find(|item| item.id == variant))
         .cloned();
 
-    library::compose::bindings_of(&state.library, &slot, &variant)
+    library::compose::bindings_with_index(&index, &slot, &variant)
         .into_iter()
         .map(|(binding, patch)| BoundPatch {
             matched: variant_record
@@ -57,7 +58,7 @@ pub(crate) fn list_bindings(
         .collect()
 }
 
-/// 库里还没挂到某个改版上的补丁（保留给后端调用；新 UI 不再使用）。
+/// 库里还没挂到某个改版上的补丁。
 #[tauri::command(async)]
 pub(crate) fn list_available_patches(
     slot: String,
@@ -65,7 +66,7 @@ pub(crate) fn list_available_patches(
     state: State<'_, AppState>,
 ) -> Vec<BoundPatch> {
     let index = state.library.index();
-    let bound: Vec<String> = library::compose::bindings_of(&state.library, &slot, &variant)
+    let bound: Vec<String> = library::compose::bindings_with_index(&index, &slot, &variant)
         .into_iter()
         .map(|(binding, _)| binding.patch_id)
         .collect();
@@ -90,18 +91,23 @@ pub(crate) fn list_available_patches(
         .collect()
 }
 
-/// 导入一个补丁包（补丁不归任何战役，导入后需要挂到战役上）。
+/// 导入普通补丁并仅启用到所选改版。
 #[tauri::command(async)]
 pub(crate) fn import_patch(
     path: String,
     password: Option<String>,
+    slot: String,
+    variant: String,
+    name: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Patch, String> {
-    library::patch::import_patch_with_password(
+    Target::new(
         &state.library,
-        Path::new(&path),
-        password.as_deref(),
+        &require_installation(&state)?,
+        &slot,
+        &variant,
     )
+    .import(Path::new(&path), password.as_deref(), name.as_deref())
     .map_err(|e| e.to_string())
 }
 
@@ -126,7 +132,14 @@ pub(crate) fn bind_patch(
     patch_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    library::patch::bind(&state.library, &slot, &variant, &patch_id).map_err(|e| e.to_string())
+    Target::new(
+        &state.library,
+        &require_installation(&state)?,
+        &slot,
+        &variant,
+    )
+    .bind(&patch_id)
+    .map_err(|e| e.to_string())
 }
 
 /// 解绑（补丁本身还在库里）。
@@ -137,10 +150,17 @@ pub(crate) fn unbind_patch(
     patch_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    library::patch::unbind(&state.library, &slot, &variant, &patch_id).map_err(|e| e.to_string())
+    Target::new(
+        &state.library,
+        &require_installation(&state)?,
+        &slot,
+        &variant,
+    )
+    .unbind(&patch_id)
+    .map_err(|e| e.to_string())
 }
 
-/// 改挂载设置：启用状态 / 优先级。**改完需要重新启用一次战役才会生效。**
+/// 改挂载设置：启用状态 / 优先级。已启用时同步刷新该 Mod。
 #[tauri::command(async)]
 pub(crate) fn configure_patch(
     slot: String,
@@ -150,14 +170,13 @@ pub(crate) fn configure_patch(
     priority: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<Binding, String> {
-    library::patch::configure_binding(
+    Target::new(
         &state.library,
+        &require_installation(&state)?,
         &slot,
         &variant,
-        &patch_id,
-        enabled,
-        priority,
     )
+    .configure_binding(&patch_id, enabled, priority)
     .map_err(|error| error.to_string())
 }
 
@@ -190,7 +209,7 @@ pub(crate) fn export_patch(
         .map_err(|error| error.to_string())
 }
 
-/// 从库里彻底删掉一个补丁。
+/// 仅可移除无引用的补丁，保留原件备份。
 #[tauri::command(async)]
 pub(crate) fn delete_patch(patch_id: String, state: State<'_, AppState>) -> Result<(), String> {
     library::patch::remove_patch(&state.library, &patch_id).map_err(|e| e.to_string())
@@ -216,10 +235,7 @@ pub(crate) fn preview_composition(
         .clone()
         .or_else(|| kind.sub_directory().map(str::to_string));
 
-    Ok(library::compose::compose(
-        &state.library,
-        &slot,
-        &variant,
-        sub.as_deref(),
-    ))
+    library::compose::compose_with_index(&state.library, &index, &slot, &variant, sub.as_deref())
+        .map(|composition| composition.into_preview())
+        .map_err(|error| error.to_string())
 }

@@ -3,6 +3,12 @@
 > 前端 `ui/src/api/` ↔ 桌面壳 `src-tauri/src/commands/`。
 > 本文只写**约定**；命令清单以代码为准，一致性由 `scripts/check-ipc.py` 检查。
 
+### 分卷预检
+
+`package_groups({ paths })` 按同目录、同名和分卷格式归组，返回入口 `path`、卷数 `count`、合计字节 `bytes`、卷组标识 `stamp` 和错误 `error`。普通文件或目录的标识为空。选择任意一卷后，预检、确认和权限助手使用同一入口路径。确认时重新读取卷组，标识变化时要求重新检测。标识只用于发现文件变动，内容完整性由解压程序校验。
+
+独立模组的 `preview_mod`、`import_mod` 接收可选 `password`，预检返回 `MOD_PASSWORD` 时通过密码框重试。完整更新包的预检信号为 `VERSION_PASSWORD`。
+
 ## 1 形状
 
 ```text
@@ -34,6 +40,54 @@ Tauri 自动把 `campaignId` 映射到 `campaign_id`；**不要**在 TS 侧手�
   界面据此弹提权说明（`ui/src/react/state/usePermission.tsx`）。**不要用中文文本判断错误类型。**
 - 需要新增一类可判断的错误时，加一个 `[CODE] ` 前缀并写进这张表，不要靠文本匹配。
 - 新命令返回 `Result`，别静默成功：`companion_panel_action` 的未知动作现在是 `Err`。
+
+### 说明与指令
+
+`variant_author_notes(slot, variantId)` 返回当前版本的 `{ source, text }[]`，没有可读说明时返回空数组。只接受已登记的版本标识，文件筛选和大小限制见[随包文本说明](package-format.md#随包文本说明)。`source` 为版本内相对路径或「版本简介」。界面按纯文本展示并复制，不解析 Markdown、打开链接或执行指令。
+
+`variant_game_commands(slot, variantId, refresh)` 是独立的异步查询。前端打开页签时传 `false`，点击「重新扫描」时传 `true`。后端仅接受已登记的槽位和版本，在阻塞线程池核对当前载荷与补丁。返回 `{ commands: GameCommand[], partial: boolean }`，所有字段均保留。
+
+| GameCommand 字段 | 含义 |
+| --- | --- |
+| `command: string`、`aliases: string[]` | 原始指令及同一动作的别名。每项可单独复制，不含说明或参数提示。 |
+| `description: string` | 可确认的中文用途，空串显示「用途未确认」。 |
+| `developer: boolean` | 调试、开发者条件、默认禁用或有清档风险的指令，默认折叠。 |
+| `scope: string` | 只在某张地图中注册时返回关卡名，公共指令为空串。 |
+| `usage: string` | 需自行填写的参数提示，无已知参数时为空串。 |
+
+无可确认的指令时 `commands` 为空数组。超限、成员不可读或遇到无法处理的注册时 `partial` 为 `true`，已识别的结果仍然可用。版本不存在、索引异常或版本根路径不安全时返回错误。静态识别范围与缓存规则见[游戏内指令](package-format.md#游戏内指令)。
+
+### 单个 Mod 的版本管理
+
+- `list_variant_versions(slot, variantId)` 返回 `current` 和 `history`。当前项的 `id` 是本次操作需回传的指纹，历史项的 `id` 是本地记录标识。两者都不能作为任意路径传入。
+- `preview_variant_version(slot, variantId, path, targetVersion?, password?)` 只核对选中卡片上的更新目标。完整包按注册 ID 匹配，缺 ID 时要求名称唯一且已知作者一致。增量包按名称或注册 ID 以及当前版本匹配，聚合包默认取当前基线可达的最新版本，也可以选择中间版本。重复版本、其他战役和覆盖层补丁会被拒绝。
+- `manage_variant_version(slot, variantId, expected, action, path?, password?)` 在写入前再次校验。操作 `import` 传入 `preview` 和单独的包来源 `path`，`switch` 和 `delete` 传历史 `id`，`delete_current` 要指定 `replacement`，`delete_last` 必须没有历史版本。启用时，导入、切换、选择接替版本都保持启用。退出游戏后即可操作，无需先停用。安装目录中其他 Mod 的文件受到保护。`deactivate` 只停用所选 Mod，不会移除同时启用的其他自制战役。卡片原有的 `delete_variant` 直接移除整组内容和增量备份。
+
+库索引只收录当前版本。旧目录按槽位及卡片 ID 保存在 `version-history/<slot>/<variantId>/v-*/files`，本地版本记录 `variant.json` 放在该目录旁，包内同名文件没有管理权限。切换沿用卡片目录、补丁绑定、面板数据及存档组。增量更新对未变化的游戏载荷优先使用硬链接，其他文件独立复制。列表显示逻辑大小。直接在库目录原位改写共享载荷会同时改变关联版本，应通过更新包替换。旧版 `version-backups` 仍从增量备份入口回退，回退前的版本会加入可切换历史。
+
+### 普通补丁
+
+`import_patch` 传入 `path`、`slot`、`variant` 和可选的 `password`、`name`。核心层校验目标，入库和启用绑定在同一次索引写入中完成。提权助手接收相同参数，前端成功后重新读取绑定，无需依赖助手返回的 ID。无目标的桌面调用直接拒绝。核心库保留仅入库的接口，供不需要绑定的调用方使用。
+
+`list_available_patches` 列出当前改版尚未绑定的补丁。管理页使用 `bind_patch`、`unbind_patch` 和 `configure_patch` 管理当前改版，三者均传 `slot`、`variant`、`patchId`。重命名使用 `update_patch`，补丁库和引用方共用显示名。旧 `delete_patch` 仅允许移除无绑定的记录，原件改名备份。以上写操作均支持提权重放。
+
+包预检与补丁记录中的 `file_overlay` 为真时，表示该补丁逐文件合成到现有的展开目录。旧索引缺少该字段时按原规则处理。`preview_composition` 返回的 `overridden` 包含实际被覆盖的文件路径，对应的 `files` 项给出胜出层。安装清单和占用检查仍按整张地图或整个模组记录。目标未启用时也会在写入绑定前做兼容性检查。
+
+### 存档隔离
+
+桌面启动时由后端初始化，两种界面模式共用同一份偏好。`save_isolation` 返回 `enabled`、`manage_saves`、`active`、`assignments` 和 `warning`。前端读取时不调用 `set_save_isolation`。只有用户操作开关时才写入选择。启动时备份受阻的提示通过 `take_mount_warnings` 一并送达。已有分组归属或已启用其他战役时，`launch_game` 需要明确的战役槽位，避免从首页误用其他组。
+
+### 战役快捷键
+
+`list_campaign_units` 返回的每个命令用 `button` 标识按钮，`slot` 是首个展示位置，`positions` 保留命令出现的卡页及格位。若 `missing_default` 为真，空的 `key` 代表默认键未知。若返回 `binding_id`，读写玩家档案时使用该条目，否则使用 `按钮/单位`。
+
+可选参数 `mode` 省略时核对战役文件清单，复用已解析的命令卡。传 `preload` 时后台生成相同的缓存，成功返回空数组。传 `refresh` 时跳过两级缓存，重新解析并返回命令卡。首次载入战役库只登记已安装版本，后续导入或覆盖的版本在页面空闲时逐个预读。
+
+战役页用玩家档案及当前草稿覆盖默认键，检查同一单位、同一张卡不同格位的主键和备用键。共用条目或同一非空 `hotkey_set` 的按钮之间不报冲突。保存前仅确认新增的冲突，取消时保留草稿。
+
+批量预览会读取其他已安装版本，核对共用条目在各自命令卡上的冲突。未能读取的版本在预览中列出。智能解决优先保留玩家改键，并尝试用冲突技能的格位键或空闲字母替换冲突键。网格键位按 `QWERT / ASDFG / ZXCVB` 三行分配主键，跳过跨格条目，默认保护已修改或已清除的按键。两个方案都先应用到草稿，点击保存才调用 `update_hotkey_profile`。
+
+`restore_hotkey_profile(path, expected)` 将所选账号的整份热键档恢复到上次由弥音保存前的版本，返回恢复后的条目。恢复点按规范路径分开记录。恢复前校验当前条目、文件摘要和备份摘要，并为当前文件另存备份。档案被外部修改、备份已损坏或没有对应恢复点时拒绝覆盖。
 
 ## 4 事件通道
 

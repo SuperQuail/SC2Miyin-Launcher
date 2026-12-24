@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
-import { api } from "../../../api/bridge";
-import { errorText } from "../../../api/errors";
+import { useHotkeyProfile } from "./useHotkeyProfile";
 import type { HotkeyEntry, HotkeyProfileInfo } from "../../../api/types";
 import { Button, Sheet } from "../../ui";
 import { KeyCaps } from "./KeyCaps";
@@ -55,14 +54,11 @@ export function GameHotkeySheet({
   notify: (kind: "info" | "success" | "error", text: string) => void;
   onClose: () => void;
 }) {
-  const [profiles, setProfiles] = useState<HotkeyProfileInfo[]>([]);
-  const [selected, setSelected] = useState<HotkeyProfileInfo | null>(null);
-  const [entries, setEntries] = useState<HotkeyEntry[]>([]);
+  const { profiles, target, active, entries, ready, loading, saving, selectProfile, writeChanges } =
+    useHotkeyProfile(notify, false);
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const [original, setOriginal] = useState<Record<string, string>>({});
+  const original = useMemo(() => displays(entries), [entries]);
   const [editing, setEditing] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
 
   const filtered = useMemo(() => {
@@ -76,89 +72,58 @@ export function GameHotkeySheet({
 
   const capture = useKeyCapture(
     (combo) => {
-      if (!editing) return;
+      if (!editing || !ready) return;
       setDraft((current) => ({ ...current, [editing]: combo }));
       setEditing(null);
     },
     () => setEditing(null),
   );
 
-  useEffect(() => {
-    let alive = true;
-    void api.listHotkeyProfiles().then(
-      (list) => {
-        if (alive) setProfiles(list);
-      },
-      (error: unknown) => notify("error", errorText(error)),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [notify]);
+  const changed = entries.filter((entry) => {
+    const key = entryKey(entry);
+    return draft[key] !== undefined && draft[key] !== original[key];
+  });
 
-  async function open(profile: HotkeyProfileInfo): Promise<void> {
-    setSelected(profile);
-    setLoading(true);
+  function open(profile: HotkeyProfileInfo): void {
+    if (saving || active?.path === profile.path) return;
+    if (changed.length && !window.confirm("当前热键档有未保存的修改，确定放弃并切换？")) return;
     setEditing(null);
     capture.cancel();
-    try {
-      const list = await api.readHotkeyProfile(profile.path);
-      setEntries(list);
-      setDraft(displays(list));
-      setOriginal(displays(list));
-    } catch (error) {
-      notify("error", errorText(error));
-    } finally {
-      setLoading(false);
+    setDraft({});
+    selectProfile(profile.path);
+  }
+
+  async function save(): Promise<void> {
+    if (!active || !ready || editing || !changed.length) return;
+    const changes = changed.map((entry) => ({
+      section: entry.section,
+      id: entry.id,
+      value: toSc2Combo(draft[entryKey(entry)]) + alternates(entry.value),
+    }));
+    if (await writeChanges(changes)) {
+      setDraft({});
+      notify("success", "已写回 " + active.name);
     }
   }
 
-  const changed = useMemo(
-    () => entries.filter((entry) => draft[entryKey(entry)] !== original[entryKey(entry)]),
-    [entries, draft, original],
-  );
-
-  async function save(): Promise<void> {
-    if (!selected || changed.length === 0) {
-      onClose();
-      return;
-    }
-    setSaving(true);
-    try {
-      const changes = changed.map((entry) => {
-        const display = draft[entryKey(entry)] ?? "";
-        return {
-          section: entry.section,
-          id: entry.id,
-          value: display ? toSc2Combo(display) + alternates(entry.value) : "",
-        };
-      });
-      const updated = await api.updateHotkeyProfile(selected.path, changes);
-      setEntries(updated);
-      setDraft(displays(updated));
-      setOriginal(displays(updated));
-      notify("success", "已写回 " + selected.name);
-    } catch (error) {
-      notify("error", errorText(error));
-    } finally {
-      setSaving(false);
-    }
+  function close() {
+    if (!saving) onClose();
   }
 
   return (
     <Sheet
       title="游戏热键档"
       className="gh-sheet"
-      onClose={onClose}
+      onClose={close}
       actions={
         <>
-          <Button variant="text" onClick={onClose}>
+          <Button variant="text" disabled={saving} onClick={close}>
             取消
           </Button>
           <Button
             variant="primary"
             loading={saving}
-            disabled={!selected || changed.length === 0}
+            disabled={!ready || !!editing || changed.length === 0}
             onClick={() => void save()}
           >
             保存
@@ -185,8 +150,9 @@ export function GameHotkeySheet({
               <button
                 key={profile.path}
                 type="button"
-                className={"gh__profile" + (selected?.path === profile.path ? " gh__profile--on" : "")}
-                onClick={() => void open(profile)}
+                className={"gh__profile" + (target?.path === profile.path ? " gh__profile--on" : "")}
+                disabled={saving}
+                onClick={() => open(profile)}
               >
                 <span className="gh__name">{profile.name}</span>
                 <span className="gh__account">{profile.account ?? "离线"}</span>
@@ -197,10 +163,12 @@ export function GameHotkeySheet({
         </aside>
 
         <section className="gh__main">
-          {!selected ? (
+          {!target ? (
             <p className="gh__empty">选择左侧热键档</p>
           ) : loading ? (
             <p className="gh__empty">读取中</p>
+          ) : !active ? (
+            <p className="gh__empty">读取失败，请重新选择热键档</p>
           ) : (
             <>
               {editing ? (
@@ -215,7 +183,7 @@ export function GameHotkeySheet({
               <div className="gh__rows">
                 {entries.map((entry) => {
                   const key = entryKey(entry);
-                  const display = draft[key] ?? "";
+                  const display = draft[key] ?? original[key];
                   const extras = extraKeys(entry.value);
                   const edited = display !== original[key];
                   return (
@@ -225,6 +193,7 @@ export function GameHotkeySheet({
                       {edited && <span className="gh__changed">已改</span>}
                       <button
                         className="gh__key"
+                        disabled={!ready || (entry.section !== "commands" && entry.section !== "hotkeys")}
                         type="button"
                         onClick={() => {
                           setEditing(key);

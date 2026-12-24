@@ -129,6 +129,8 @@ pub struct PackageInspection {
     pub tags: Vec<String>,
     /// 包类型：战役本体，还是覆盖层补丁。
     pub kind: PackageKind,
+    /// 仅包含已有展开地图或模组的局部文件，需要按相对路径合成。
+    pub file_overlay: bool,
     /// 注册 ID（补丁靠它引用战役）。
     pub id: Option<String>,
     /// 补丁依赖的战役（注册 ID 或战役名）。
@@ -229,6 +231,7 @@ pub(crate) fn unusable(path: &Path, code: &str, message: String, hint: &str) -> 
         declared_mods: Vec::new(),
         modid: None,
         kind: PackageKind::Campaign,
+        file_overlay: false,
         id: None,
         requires: Vec::new(),
         priority: None,

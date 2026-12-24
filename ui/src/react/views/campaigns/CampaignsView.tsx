@@ -1,7 +1,8 @@
-import type { MouseEvent as ReactMouseEvent } from "react";
+import { useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import { MIYIN } from "../../../api/art";
 import { Support } from "./Support";
+import { LaunchButton } from "./LaunchButton";
 import { SlotMenu } from "./SlotMenu";
 import { VariantEditorView } from "./VariantEditorView";
 import { SlotCard } from "../../components/SlotCard";
@@ -25,6 +26,12 @@ export function CampaignsView(host: CampaignsHost) {
  */
 function ClassicCampaignsView(host: CampaignsHost) {
   const view = useCampaigns(host);
+  // 管理未启用的 Mod 并返回时，保持选中它，避免下一次操作落到已启用的另一份上。
+  const [managed, setManaged] = useState<{ slot: string; id: string } | null>(null);
+  function manage(id: string) {
+    if (view.opened) setManaged({ slot: view.opened, id });
+    view.setVariant(id);
+  }
   const openSlot = findSlot(host.slots, view.opened);
   const openVariant = openSlot?.variants.find((variant) => variant.id === view.openedVariant) ?? null;
 
@@ -33,7 +40,7 @@ function ClassicCampaignsView(host: CampaignsHost) {
     host.showMenu(
       event,
       [
-        { id: "import", label: "导入战役包…" },
+        { id: "import", label: "从压缩包导入…" },
         { id: "importFolder", label: "从文件夹导入…" },
         { id: "reload", label: "重新读取战役库" },
         { id: "cheats", label: "作弊码查询", separatorBefore: true },
@@ -81,7 +88,7 @@ function ClassicCampaignsView(host: CampaignsHost) {
           variantId={openVariant.id}
           host={host}
           onBack={() => view.setVariant(null)}
-          onSwitch={view.setVariant}
+          onSwitch={manage}
         />
       </div>
     );
@@ -95,8 +102,12 @@ function ClassicCampaignsView(host: CampaignsHost) {
           key={openSlot.slug}
           slot={openSlot}
           host={host}
-          onBack={() => view.setOpened(null)}
-          onEditVariant={view.setVariant}
+          initialSelection={managed?.slot === openSlot.slug ? managed.id : null}
+          onBack={() => {
+            setManaged(null);
+            view.setOpened(null);
+          }}
+          onEditVariant={manage}
         />
       </div>
     );
@@ -137,9 +148,7 @@ function ClassicCampaignsView(host: CampaignsHost) {
                 <Support notify={host.notify} />
 
                 <div className="hero__actions">
-                  <button className="btn btn-primary btn-lg" type="button" onClick={() => host.launch()}>
-                    开始游戏
-                  </button>
+                  <LaunchButton host={host} />
                   <button
                     className="btn btn-outline"
                     type="button"
@@ -175,26 +184,16 @@ function ClassicCampaignsView(host: CampaignsHost) {
             <div className="section-head">
               <h3 className="section-head__title">
                 战役
-                <span className="section-head__count">{host.slots.length}</span>
+                <span className="section-head__count">{official.length}</span>
               </h3>
               <div className="section-head__actions">
-                <button className="btn btn-text" type="button" disabled={host.loading} onClick={host.refresh}>
-                  {host.loading ? "读取中…" : "重新读取"}
-                </button>
                 <button className="btn btn-text" type="button" onClick={openTools}>
                   工具 ▾
                 </button>
                 <button
                   className="btn btn-outline"
                   type="button"
-                  onClick={() => host.openInstall()}
-                >
-                  更新已安装战役包…
-                </button>
-                <button
-                  className="btn btn-outline"
-                  type="button"
-                  disabled={view.busy !== null}
+                  disabled={host.busy || host.loading}
                   onClick={() => host.openInstallFolder()}
                 >
                   从文件夹导入
@@ -202,17 +201,16 @@ function ClassicCampaignsView(host: CampaignsHost) {
                 <button
                   className="btn btn-primary"
                   type="button"
-                  disabled={view.busy !== null}
+                  disabled={host.busy || host.loading}
                   onClick={() => host.openInstall()}
                 >
-                  ＋ 导入战役包
+                  ＋ 从压缩包导入
                 </button>
               </div>
             </div>
 
             <p className="section-hint">
-              导入时启动器会读取包内信息并归入对应战役。每部战役默认使用原版；
-              可在战役详情页导入并切换玩家制作的改版，多个改版可并存。
+              导入后打开对应战役，选择 Mod 即可启用。在「管理此 Mod」里添加补丁、切换版本或查看说明与指令。
             </p>
 
             <div className="grid">

@@ -13,6 +13,9 @@ export function useKeyCapture(onCommit: (combo: string) => void, onCancel?: () =
   const [keys, { start, stop, resetKeys, isRecording }] = useRecordHotkeys(false, ["escape"]);
   const keysRef = useRef(keys);
   keysRef.current = keys;
+  // 取消、重录或卸载后，让已排队的 keyup 提交失效。
+  const session = useRef(0);
+  useEffect(() => () => { session.current++; }, []);
   const pressed = useRef(new Set<string>());
   const commitRef = useRef(onCommit);
   commitRef.current = onCommit;
@@ -33,6 +36,7 @@ export function useKeyCapture(onCommit: (combo: string) => void, onCancel?: () =
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        session.current++;
         stop();
         resetKeys();
         cancelRef.current?.();
@@ -44,8 +48,11 @@ export function useKeyCapture(onCommit: (combo: string) => void, onCancel?: () =
       pressed.current.delete(event.code);
       if (pressed.current.size > 0) return;
       // 等一拍，让库把最后一次 keydown 写进 Set（React 事件批处理之后）
+      const recording = session.current;
       window.setTimeout(() => {
+        if (session.current !== recording || pressed.current.size) return;
         if (!hasMainKey(keysRef.current)) return;
+        session.current++;
         const combo = formatCombo(keysRef.current);
         stop();
         resetKeys();
@@ -64,11 +71,14 @@ export function useKeyCapture(onCommit: (combo: string) => void, onCancel?: () =
     isRecording,
     live,
     begin: () => {
+      session.current++;
       pressed.current.clear();
       resetKeys();
       start();
     },
     cancel: () => {
+      session.current++;
+      pressed.current.clear();
       stop();
       resetKeys();
     },

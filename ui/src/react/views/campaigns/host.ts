@@ -30,7 +30,7 @@ export interface CampaignActions {
   /** 启动游戏。 */
   launch: (slot?: string) => void;
   /** 启用某个版本；variantId 为 null 表示切回原版。返回是否成功。 */
-  activate: (slot: string, variantId: string | null) => Promise<boolean>;
+  activate: (slot: string, variantId: string | null, playAfter?: boolean) => Promise<boolean>;
   /** 从库里删掉一个版本。返回是否成功。 */
   removeVariant: (slot: string, variantId: string) => Promise<boolean>;
   /** 重新读一遍战役库（外壳的 `refresh`）。 */

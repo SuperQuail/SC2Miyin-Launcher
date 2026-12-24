@@ -20,16 +20,13 @@ fn enable_isolation(root: &Path) {
 }
 
 #[test]
-fn isolation_defaults_to_disabled() {
+fn read_only_queries_do_not_initialize_an_unknown_data_root() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let library = tmp.path().join("data");
 
-    // 没有 state.json 时：默认**关着**，什么归属都没有
+    // 启动初始化之前，单纯的读取不能接管存档。
     let state = isolation(&library).expect("读");
-    assert!(
-        !state.enabled,
-        "没有 state.json 时默认关着（不替用户动 Banks）"
-    );
+    assert!(!state.enabled, "单纯的读取不能启用隔离");
     assert!(state.active.is_none(), "还没归过档");
     assert!(state.assignments.is_empty(), "也不该有归属");
 }
@@ -244,18 +241,18 @@ fn saving_into_a_named_group_targets_that_group() {
 }
 
 #[test]
-fn default_off_leaves_banks_and_state_alone() {
+fn before_bootstrap_leave_banks_and_state_alone() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let banks = tmp.path().join("Banks");
     let library = tmp.path().join("data");
     write(&banks, "进度.SC2Bank", "玩到第三章");
     let before = std::fs::read(banks.join("进度.SC2Bank")).expect("读");
 
-    // 用户没打开隔离（没有 state.json）：启用战役一律不碰 Banks
+    // 尚未初始化（没有 state.json）：底层函数不能擅自启用隔离
     assert_eq!(
         ensure_for_slot(&library, &banks, "wol", "自由之翼").expect("调"),
         None,
-        "默认关着就不该切档"
+        "未初始化就不该切档"
     );
     assert_eq!(
         std::fs::read(banks.join("进度.SC2Bank")).expect("读"),
@@ -267,10 +264,7 @@ fn default_off_leaves_banks_and_state_alone() {
         1,
         "文件不多不少"
     );
-    assert!(
-        !state_file(&library).exists(),
-        "默认关着时连 state.json 都不写"
-    );
+    assert!(!state_file(&library).exists(), "初始化前不写 state.json");
     assert!(backups(&library).expect("列").is_empty(), "也不该凭空建组");
 }
 

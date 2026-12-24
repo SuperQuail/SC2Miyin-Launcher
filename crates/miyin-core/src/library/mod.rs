@@ -42,9 +42,13 @@ pub mod incremental_patch;
 pub mod merge;
 pub mod patch;
 pub mod store;
+pub use store::versions;
 
+mod author_notes;
+mod cache;
 mod conflict;
 mod data_root;
+mod game_commands;
 mod import_installed;
 mod main_map;
 mod mod_keys;
@@ -55,12 +59,14 @@ mod slot;
 mod tests;
 
 pub use activation::{ActiveConflict, activate, conflicts, deactivate, preview};
+pub use author_notes::AuthorNote;
 pub use conflict::{
     Conflict, ImportMode, VersionRelation, compare_versions, conflict_for, slot_for,
 };
 pub use data_root::{
     DATA_DIR_NAME, DataPaths, DataRootPlan, data_paths, data_root, resolve_data_root,
 };
+pub use game_commands::{GameCommand, GameCommands};
 pub use import_installed::{
     ImportedVariant, import_for_installation, import_for_installation_with,
 };
@@ -182,11 +188,10 @@ impl Library {
         model::migrate_index(&mut index);
         if index.version != version {
             // 迁移前留一份旧索引，出问题还能人工对照。
-            let backup = path.with_extension("json.v1.bak");
-            if !backup.exists() {
-                let _ = std::fs::copy(&path, &backup);
+            let backup = path.with_extension(format!("json.v{version}.bak"));
+            if backup.is_file() || std::fs::copy(&path, &backup).is_ok() {
+                let _ = self.save_index(&index);
             }
-            let _ = self.save_index(&index);
         }
         // 旧索引里没有面板指针（老版本导入，或导入时预检没拿到）：
         // 按版本目录的 metadata.json 补回来，否则卡片上永远不出现「进入自定义启动器」。

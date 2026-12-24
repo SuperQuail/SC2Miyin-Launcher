@@ -168,8 +168,14 @@ pub(crate) fn rollback_incremental_patch(
     backup_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    patch::restore_backup(&state.library, &slot, &variant_id, &backup_id)
-        .map_err(|error| error.to_string())
+    patch::restore_for_installation(
+        &state.library,
+        Some(&crate::require_installation(&state)?),
+        &slot,
+        &variant_id,
+        &backup_id,
+    )
+    .map_err(|error| error.to_string())
 }
 
 /// 删除一份保留的版本备份。

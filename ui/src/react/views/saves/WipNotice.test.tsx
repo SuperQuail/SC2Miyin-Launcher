@@ -25,6 +25,7 @@ const mounted: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const unmount of mounted.splice(0)) await unmount();
   document.body.innerHTML = "";
+  localStorage.clear();
 });
 
 async function mount(isolationWarning: string | null = null) {
@@ -75,6 +76,13 @@ function isolationCheckbox(): HTMLInputElement {
   return label?.querySelector("input") as HTMLInputElement;
 }
 
+it("存档面板对所有用户可见，开发者模式默认关闭", async () => {
+  await mount();
+  expect(isolationCheckbox(), "存档面板不该被任何开关藏起来").toBeTruthy();
+  expect(document.body.textContent).toContain("开发者模式");
+  expect(document.body.textContent).not.toContain("进入开发者房间");
+});
+
 describe("设置页开启隔离：先确认", () => {
   it("勾开关只弹确认框，不直接开", async () => {
     const { toggleSaveIsolation } = await mount();
@@ -119,8 +127,6 @@ describe("设置页开启隔离：先确认", () => {
     expect(toggleSaveIsolation).not.toHaveBeenCalled();
     expect(document.querySelector(".sheet")).toBeNull();
   });
-
-
 
   it("状态文件读不出来时把提示摆出来（不静默当关闭）", async () => {
     await mount("存档隔离的状态文件读不出来");

@@ -4,8 +4,8 @@
 //! （那个闸门只管安装目录里的文件）。但同样守两条：**动之前先备份**、
 //! **先给人看**（[`SaveSet`] 就是给人看的那一份）。
 //!
-//! **存档隔离**：**默认关着**，用户主动打开才生效；打开之后每个战役用自己的那份
-//! Banks 与可加载存档。切组时按存档组完整保留所有 .SC2Save，Banks 整套保留。
+//! **存档隔离**：默认关闭，用户在设置页确认后开启；打开之后每个战役用自己的那份
+//! Banks 与可加载存档。切组时按账号、区服和相对路径保留全部 .SC2Save，Banks 整套保留。
 //! 官方战役的**原版**按槽位一组、**每个改版**各一组
 //! （同一部改版的各个版本按注册 ID 同组）；自制战役**每部一组**（键是
 //! `custom/<身份>`，见 [`isolation_key`]）。
@@ -24,7 +24,9 @@ mod groups;
 pub(crate) use groups::{identity_of, leave_custom};
 mod roots;
 mod scan;
+mod startup;
 mod transaction;
+pub use startup::{check_save_paths, initialize_isolation};
 
 #[cfg(test)]
 mod tests;
@@ -94,17 +96,12 @@ pub struct BackupEntry {
 
 /// 隔离状态。存在 `<data>/saves/state.json`。
 ///
-/// **默认关**（2026-10 产品决定）：版本管理还没做完，不替用户动 Banks；用户在设置页
-/// 主动打开之后才按战役分开管，换战役不会把上一部的进度冲掉。关掉只是不再自动切，
-/// 已经存下的组一个都不删。
-///
-/// **没有 state.json 就是关着**（`enabled = false`、`active = None`）。用户打开的那一刻
-/// 还没归过档，而任何一次切组 / 存回之前都会先 `save_active` —— 也就是先把游戏里这份
-/// 收成「原版」。所以打开隔离不会丢进度。
+/// 只读查询不会自动接管存档。启动初始化负责区分新安装和已有配置。
+/// 关闭后停止自动切换，保留各组及归属。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Isolation {
     pub enabled: bool,
-    /// 仅在用户确认新版规则后启用，旧版只切换 Banks。
+    /// 用户确认后管理游戏存档，旧版只切换 Banks。
     #[serde(default)]
     pub manage_saves: bool,
     /// 现在游戏里这份 Banks 属于哪个组。没有组名表示还没归过档。

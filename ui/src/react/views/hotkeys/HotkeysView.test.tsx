@@ -1,0 +1,342 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { HotkeyEntry } from "../../../api/types";
+import { HotkeysView } from "./HotkeysView";
+
+const api = vi.hoisted(() => ({
+  listHotkeyProfiles: vi.fn(),
+  readHotkeyProfile: vi.fn(),
+  updateHotkeyProfile: vi.fn(),
+  restoreHotkeyProfile: vi.fn(),
+  listCampaignUnits: vi.fn(),
+}));
+const notify = vi.hoisted(() => vi.fn());
+const slots = vi.hoisted(() => [{ slug: "test", display_name: "战役", variants: [{ id: "v", name: "测试" }] }]);
+vi.mock("../../../api/bridge", () => ({ api }));
+vi.mock("../../state/AppState", () => ({
+  useAppState: () => ({
+    notify,
+    library: { slots: slots.slice() },
+  }),
+}));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let host: HTMLDivElement;
+let root: Root;
+const entry = (value: string): HotkeyEntry => ({ section: "commands", id: "Fire/U", value });
+const profile = (path: string, modified: number) =>
+  ({ path, name: "键位.SC2Hotkeys", account: path, modified, size: 40 });
+
+function pending<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+function element(selector: string, text = "") {
+  const el = Array.from(document.querySelectorAll<HTMLButtonElement>(selector))
+    .find((item) => item.textContent?.trim().startsWith(text));
+  if (!el) throw new Error("未找到控件 " + selector + " " + text);
+  return el;
+}
+
+async function click(selector: string, text = "") {
+  await act(async () => element(selector, text).click());
+}
+
+async function select(label: string, option: string) {
+  await click('[aria-label="' + label + '"]');
+  await click('[role="option"]', option);
+}
+
+async function key(letter: string) {
+  for (const type of ["keydown", "keyup"]) {
+    await act(async () => {
+      document.body.dispatchEvent(new KeyboardEvent(type, {
+        key: letter, code: "Key" + letter, bubbles: true, cancelable: true,
+      }));
+    });
+  }
+  await act(async () => { await new Promise((done) => window.setTimeout(done, 10)); });
+}
+
+function bindings() {
+  return Array.from(document.querySelectorAll(".ct__key-hit"), (item) => item.textContent);
+}
+
+beforeEach(async () => {
+  vi.resetAllMocks();
+  slots.length = 1;
+  const records: Record<string, HotkeyEntry[]> = { A: [entry("Control+J,E")], B: [entry("T,Y")] };
+  api.listHotkeyProfiles.mockResolvedValue([profile("A", 2), profile("B", 1)]);
+  api.readHotkeyProfile.mockImplementation(async (path: string) => records[path]);
+  api.updateHotkeyProfile.mockImplementation(async (path: string, changes: HotkeyEntry[]) => {
+    records[path] = changes;
+    return changes;
+  });
+  api.listCampaignUnits.mockResolvedValue([{
+    id: "U", name: "单位", group: "模组",
+    commands: [
+      { button: "Fire", name: "开火", key: "B", slot: 0 },
+      { button: "Heal", name: "治疗", key: "H", slot: 0 },
+    ],
+  }]);
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => root.render(<HotkeysView />));
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.restoreAllMocks();
+});
+
+describe("战役快捷键", () => {
+  it("打开预览才检查同档的其他战役，取消后迟到的响应不能修改或重开草稿", async () => {
+    slots.push({ slug: "other", display_name: "其他", variants: [{ id: "v2", name: "示例" }] });
+    await click("button", "刷新");
+    await select("已安装战役", "战役");
+    expect(api.listCampaignUnits).toHaveBeenCalledTimes(1);
+    const late = pending<unknown[]>();
+    api.listCampaignUnits.mockReturnValueOnce(late.promise);
+    await click(".ct__tools button", "网格键位");
+    expect(api.listCampaignUnits).toHaveBeenLastCalledWith("other", "v2");
+    expect(element(".sheet__note").textContent).toContain("正在检查");
+    await click(".sheet__actions button", "取消");
+    await act(async () => late.resolve([]));
+    expect(host.querySelector(".sheet")).toBeNull();
+    expect(element(".ct__head button").disabled).toBe(true);
+    api.listCampaignUnits.mockRejectedValueOnce(new Error("无法读取"));
+    await click(".ct__tools button", "网格键位");
+    expect(element(".ct-plan__warning").textContent).toContain("其他 · 示例");
+    expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
+  });
+
+  it("从冲突清单定位到另一个分组的同格命令，预览、取消和撤销都不写入", async () => {
+    api.listCampaignUnits.mockResolvedValueOnce([
+      { id: "U", name: "单位", group: "默认", commands: [{ button: "Unrelated", name: "无关", key: "E", slot: 0 }] },
+      { id: "V", name: "目标", group: "其他", commands: [
+        { button: "Main", name: "主键", key: "W", slot: 0 },
+        { button: "Alt", name: "同格", key: "Q", slot: 0 },
+        { button: "Jump", name: "跳跃", key: "Q", slot: 2 },
+      ] },
+    ]);
+    await select("已安装战役", "战役");
+    const group = host.querySelector("select.ct__group") as HTMLSelectElement;
+    await act(async () => { group.value = "默认"; group.dispatchEvent(new Event("change", { bubbles: true })); });
+    await click("button.hotkeys__conflict");
+    await click(".ct-plan__pair button", "同格");
+    expect(group.value).toBe("全部");
+    expect(element(".ct__editor-id").textContent).toBe("Alt");
+    expect(element(".ct__cards-tab--on").title).toBe("同格 · Alt");
+    await click(".ct__tools button", "智能解决");
+    expect(element(".ct-plan__summary").textContent).toContain("1 → 0");
+    await click(".sheet__actions button", "取消");
+    expect(element(".ct__head button").disabled).toBe(true);
+    await click(".ct__tools button", "查看冲突");
+    await click(".sheet__actions button", "智能解决");
+    await click(".sheet__actions button", "应用到草稿");
+    expect(element(".hotkeys__conflict").textContent).toContain("无冲突");
+    expect(element(".ct__tools button", "恢复").disabled).toBe(true);
+    await click(".ct__tools button", "撤销批量修改");
+    expect(element(".hotkeys__conflict").textContent).toContain("战役冲突 1");
+    expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
+  });
+
+  it("网格默认保护自定义按键，明确替换后保存并确认恢复整档", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    api.restoreHotkeyProfile.mockResolvedValueOnce([entry("Control+J,E")]);
+    await select("已安装战役", "战役");
+    await click(".ct__tools button", "网格键位");
+    expect(element(".ct-plan__keys").textContent).toBe("QWERTASDFGZXCVB");
+    expect(element(".ct-plan__filters button", "已保留").textContent).toContain("1");
+    await click(".ct-plan input[type=checkbox]");
+    await click(".sheet__actions button", "应用到草稿");
+    expect(bindings()).toEqual(["Q", "E"]);
+    expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
+    await click(".ct__head button");
+    const expected = [entry("Q,E"), { section: "commands", id: "Heal/U", value: "Q" }];
+    expect(api.updateHotkeyProfile).toHaveBeenCalledWith("A", expected, [entry("Control+J,E")]);
+    await click(".ct__tools button", "恢复");
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("A · 键位.SC2Hotkeys"));
+    expect(api.restoreHotkeyProfile).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    await click(".ct__tools button", "恢复");
+    expect(api.restoreHotkeyProfile).toHaveBeenCalledWith("A", expected);
+    expect(bindings()).toEqual(["Ctrl+J", "E"]);
+    expect(element(".ct__head button").disabled).toBe(true);
+    await click("button", "刷新");
+    expect(api.listCampaignUnits).toHaveBeenLastCalledWith("test", "v", "refresh");
+  });
+
+  it("未保存的网格草稿不会跟随切档，保存失败时保留草稿供重试", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await select("已安装战役", "战役");
+    await click(".ct__tools button", "网格键位");
+    await click(".sheet__actions button", "应用到草稿");
+    api.updateHotkeyProfile.mockRejectedValueOnce(new Error("档案已变更"));
+    await click(".ct__head button");
+    expect(element(".ct__head button").disabled).toBe(false);
+    await select("游戏热键档", "B");
+    expect(bindings()).toEqual(["Ctrl+J", "E"]);
+    confirm.mockReturnValue(true);
+    await select("游戏热键档", "B");
+    expect(bindings()).toEqual(["T", "Y"]);
+    expect(element(".ct__head button").disabled).toBe(true);
+    expect(host.textContent).not.toContain("撤销批量修改");
+    expect(api.updateHotkeyProfile).toHaveBeenCalledOnce();
+    expect(api.restoreHotkeyProfile).not.toHaveBeenCalled();
+  });
+
+  it("缺默认键时可以赋键、确认新增冲突和解绑，已有冲突不重复询问", async () => {
+    api.listCampaignUnits.mockResolvedValueOnce([{
+      id: "U", name: "单位", group: "模组", commands: [
+        { button: "Cloud", name: "毒云", key: "", missing_default: true, slot: 0 },
+        { button: "Heal", name: "治疗", key: "Q", slot: 1 },
+        { button: "Jump", name: "跳跃", key: "Q", slot: 2 },
+      ],
+    }]);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    await select("已安装战役", "战役");
+    expect(element(".ct__unbound").textContent).toBe("战役未提供默认键");
+    await click("button", "修改按键");
+    await key("Q");
+    expect(element(".hotkeys__conflict").textContent).toContain("冲突 3");
+    await click(".ct__head button", "保存");
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("新增 2 处"));
+    expect(api.updateHotkeyProfile).toHaveBeenCalledWith("A",
+      [{ section: "commands", id: "Cloud/U", value: "Q" }], [entry("Control+J,E")]);
+    await click("button", "清除按键");
+    await click(".ct__head button", "保存");
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(element(".ct__unbound").textContent).toBe("未绑定");
+    expect(element(".hotkeys__conflict").textContent).toContain("冲突 1");
+    await select("游戏热键档", "B");
+    expect(element(".ct__unbound").textContent).toBe("战役未提供默认键");
+    await select("游戏热键档", "A");
+    expect(element(".ct__unbound").textContent).toBe("未绑定");
+  });
+
+  it("战役冲突跟随备用键、草稿与热键档更新，取消保存不会丢失改键", async () => {
+    api.listCampaignUnits.mockResolvedValueOnce([{
+      id: "U", name: "单位", group: "模组", commands: [
+        { button: "Fire", name: "开火", key: "B", slot: 0 },
+        { button: "Heal", name: "治疗", key: "E", slot: 1 },
+        { button: "Jump", name: "跳跃", key: "Q", slot: 1 },
+      ],
+    }]);
+    await select("已安装战役", "战役");
+    expect(element(".hotkeys__conflict").textContent).toContain("冲突 1");
+    expect(element(".ct__conflict-hint").textContent).toContain("治疗");
+    expect(host.querySelectorAll(".ct__cell--conflict")).toHaveLength(2);
+    await select("游戏热键档", "B");
+    expect(host.querySelector(".hotkeys__conflict--bad")).toBeNull();
+    await click("button", "修改按键");
+    await key("Q");
+    expect(element(".ct__conflict-hint").textContent).toContain("跳跃");
+    expect(element(".ct__additional button").className).toContain("conflict");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await click(".ct__head button", "保存");
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
+    expect(bindings()).toEqual(["Q", "Y"]);
+    await click("button", "修改按键");
+    await key("Z");
+    expect(host.querySelector(".hotkeys__conflict--bad")).toBeNull();
+    await click(".ct__head button", "保存");
+    expect(api.updateHotkeyProfile).toHaveBeenCalledWith("B", [entry("Z,Y")], [entry("T,Y")]);
+    expect(confirm).toHaveBeenCalledOnce();
+  });
+
+  it("按实际覆盖值追加或修改主键，重读后保留备用键和显式解绑", async () => {
+    await select("已安装战役", "战役");
+    expect(bindings()).toEqual(["Ctrl+J", "E"]);
+    await click("button", "添加按键");
+    await key("R");
+    await click(".ct__head button", "保存");
+    expect(api.updateHotkeyProfile).toHaveBeenCalledWith("A", [entry("Control+J,E,R")], [entry("Control+J,E")]);
+    await click("button", "修改按键");
+    await key("P");
+    await click(".ct__head button", "保存");
+    await click("button", "刷新");
+    expect(bindings()).toEqual(["P", "E", "R"]);
+    await click("button", "清除按键");
+    await click(".ct__head button", "保存");
+    await click("button", "刷新");
+    expect(bindings()).toEqual([]);
+    await click(".ct__additional button");
+    expect(element(".ct__editor-id").textContent).toBe("Heal");
+    expect(bindings()).toEqual(["H"]);
+    const loading = pending<unknown[]>();
+    const units = await api.listCampaignUnits.mock.results[0].value;
+    api.listCampaignUnits.mockReturnValueOnce(loading.promise);
+    await click("button", "刷新");
+    expect(host.querySelector(".hotkeys__conflict")).toBeNull();
+    await act(async () => loading.resolve(units));
+    expect(element(".ct__editor-id").textContent).toBe("Heal");
+    expect(bindings()).toEqual(["H"]);
+  });
+
+  it("切档取消录制，过期响应不能影响 A 档，改回默认键时仍提示未保存", async () => {
+    await select("已安装战役", "战役");
+    const late = pending<HotkeyEntry[]>();
+    api.readHotkeyProfile.mockReturnValueOnce(late.promise);
+    await click("button", "修改按键");
+    await select("游戏热键档", "B");
+    expect(element("button", "修改按键").disabled).toBe(true);
+    await select("游戏热键档", "A");
+    await act(async () => late.resolve([entry("T,Y")]));
+    await key("X");
+    expect(bindings()).toEqual(["Ctrl+J", "E"]);
+    await click("button", "清除按键");
+    await click("button", "修改按键");
+    await key("B");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await select("游戏热键档", "B");
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(bindings()).toEqual(["B"]);
+    expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
+  });
+
+  it("正在保存时锁定档案，写入失败后仍可重试原草稿", async () => {
+    await select("已安装战役", "战役");
+    const saving = pending<HotkeyEntry[]>();
+    api.updateHotkeyProfile.mockReturnValueOnce(saving.promise.then(() => { throw new Error("保存失败"); }));
+    await click("button", "修改按键");
+    await key("P");
+    await click(".ct__head button", "保存");
+    expect(element('[aria-label="游戏热键档"]').disabled).toBe(true);
+    expect(element("button", "清除按键").disabled).toBe(true);
+    await act(async () => saving.resolve([]));
+    expect(bindings()).toEqual(["P", "E"]);
+    expect(element(".ct__head button", "保存").disabled).toBe(false);
+    await click(".ct__head button", "保存");
+    expect(api.updateHotkeyProfile).toHaveBeenLastCalledWith("A", [entry("P,E")], [entry("Control+J,E")]);
+  });
+
+  it("档案面板切换后，不允许在读取中或读取失败时写入上一档的草稿", async () => {
+    await click("button", "游戏档案");
+    const profiles = document.querySelectorAll<HTMLButtonElement>(".gh__profile");
+    await act(async () => profiles[0].click());
+    await click(".gh__key");
+    await key("Z");
+    expect(element(".sheet__actions button", "保存").disabled).toBe(false);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const late = pending<HotkeyEntry[]>();
+    api.readHotkeyProfile.mockReturnValueOnce(late.promise.then(() => { throw new Error("读取失败"); }));
+    await act(async () => profiles[1].click());
+    expect(element(".sheet__actions button", "保存").disabled).toBe(true);
+    expect(document.querySelector(".gh__key")).toBeNull();
+    await act(async () => late.resolve([]));
+    await click(".sheet__actions button", "保存");
+    expect(element(".sheet__actions button", "保存").disabled).toBe(true);
+    expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
+    await act(async () => profiles[1].click());
+    expect(element(".gh__key").textContent).toContain("T, Y");
+  });
+});

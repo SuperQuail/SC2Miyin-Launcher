@@ -35,7 +35,7 @@ const LABELS: Record<string, string> = {
   backslash: "\\",
   semicolon: ";",
   quote: "'",
-  comma: ",",
+  comma: "Comma",
   period: ".",
   slash: "/",
 };
@@ -83,6 +83,8 @@ const TO_SC2: Record<string, string> = {
   "→": "Right",
   Esc: "Escape",
   Del: "Delete",
+  PgUp: "PageUp",
+  PgDn: "PageDown",
   鼠标左键: "LeftMouseButton",
   鼠标右键: "RightMouseButton",
   鼠标中键: "MiddleMouseButton",
@@ -101,7 +103,7 @@ const FROM_SC2: Record<string, string> = {
   BackSlash: "\\",
   Semicolon: ";",
   Quote: "'",
-  Comma: ",",
+  Comma: "Comma",
   Period: ".",
   Slash: "/",
   Up: "↑",
@@ -246,6 +248,7 @@ export interface Conflict {
 export function findConflicts(
   scope: string,
   commands: Array<{ id: string; name: string; hotkey: string }>,
+  canConflict?: (a: string, b: string) => boolean,
 ): Conflict[] {
   const groups = new Map<string, Array<{ id: string; name: string; hotkey: string }>>();
   for (const command of commands) {
@@ -262,12 +265,19 @@ export function findConflicts(
   const conflicts: Conflict[] = [];
   for (const group of groups.values()) {
     for (let index = 1; index < group.length; index += 1) {
-      conflicts.push({
-        scope,
-        hotkey: group[0].hotkey,
-        a: { id: group[0].id, name: group[0].name },
-        b: { id: group[index].id, name: group[index].name },
-      });
+      const b = group[index];
+      // 战役的首个同键按钮可能在其他卡页，仍需比较其余命令。
+      for (let previous = 0; previous < index; previous += 1) {
+        const a = group[previous];
+        if (canConflict && !canConflict(a.id, b.id)) continue;
+        conflicts.push({
+          scope,
+          hotkey: a.hotkey,
+          a: { id: a.id, name: a.name },
+          b: { id: b.id, name: b.name },
+        });
+        if (!canConflict) break;
+      }
     }
   }
   return conflicts;

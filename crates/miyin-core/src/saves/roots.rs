@@ -30,6 +30,13 @@ pub struct SavesRoots {
     banks: Vec<PathBuf>,
 }
 
+fn accounts_missing(documents: &Path) -> bool {
+    documents
+        .join("Accounts")
+        .symlink_metadata()
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
 impl SavesRoots {
     /// 老位置：只有 `documents/Banks` 一个目录。组里存的是**相对这个目录**的平铺路径
     /// （旧 API / 单元测试用；既有的组也是这个形状）。
@@ -51,8 +58,7 @@ impl SavesRoots {
     /// `Accounts` 在、但一个 `Banks` 都不存在（还没玩过）时返回空集合 ——
     /// 那是「没地方可动」，不是「退回旧目录」。
     pub fn discover(documents: &Path) -> Self {
-        let accounts = documents.join("Accounts");
-        if !accounts.is_dir() {
+        if accounts_missing(documents) {
             return Self::single(&documents.join("Banks"));
         }
         let mut roots = Self {
@@ -73,6 +79,12 @@ impl SavesRoots {
             return Ok(Vec::new());
         }
         let accounts = self.documents.join("Accounts");
+        metadata(&self.documents)?;
+        if !metadata(&accounts)?.is_some_and(|meta| meta.is_dir()) {
+            return Err(Error::PackageRejected(
+                "账号目录不可用，请检查存档路径和访问权限。".into(),
+            ));
+        }
         let mut regions = Vec::new();
         for item in walkdir::WalkDir::new(accounts)
             .follow_root_links(false)
@@ -94,6 +106,19 @@ impl SavesRoots {
             .first()
             .is_some_and(|path| path == &self.documents)
         {
+            if self
+                .documents
+                .file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case("Banks"))
+                && let Some(parent) = self.documents.parent()
+            {
+                metadata(parent)?;
+                if !accounts_missing(parent) {
+                    return Err(Error::PackageRejected(
+                        "账号目录已变化，请重新读取存档。".into(),
+                    ));
+                }
+            }
             return Ok(BankLayout {
                 regions: Vec::new(),
                 banks: self.banks.clone(),
@@ -126,7 +151,7 @@ impl SavesRoots {
     /// 老的平铺组 / 测试目录（旁边没有 `Accounts`）仍是单目录模式，行为不变。
     pub fn from_banks(banks: &Path) -> Self {
         match banks.parent() {
-            Some(parent) if parent.join("Accounts").is_dir() => Self::discover(parent),
+            Some(parent) if !accounts_missing(parent) => Self::discover(parent),
             _ => Self::single(banks),
         }
     }

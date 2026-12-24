@@ -45,13 +45,13 @@ fn patch_overlays_the_campaign_and_can_be_toggled() {
     let auto = patch::auto_bind(&fixture.library).expect("auto bind");
     assert!(auto.is_empty(), "没有依赖的补丁不该被自动挂上");
 
-    // 新补丁默认已经挂到全部现有改版；这里的 bind 是幂等的
+    assert!(compose::bindings_of(&fixture.library, "wol", &variant.id).is_empty());
     patch::bind(&fixture.library, "wol", &variant.id, &patch.id).expect("bind");
     let composition = {
         // 先看合成清单：补丁的模组应当出现在里面
         let index = fixture.library.index();
         let variant_now = index.slots["wol"].variants[0].clone();
-        compose::compose(&fixture.library, "wol", &variant_now, Some(""))
+        compose::compose(&fixture.library, "wol", &variant_now, Some("")).unwrap()
     };
     assert_eq!(
         composition.patched_count(),
@@ -294,6 +294,7 @@ fn exporting_with_merged_patches_puts_them_on_top() {
         &[
             ("metadata.txt", "title=本体\ncampaign=WOL\n"),
             ("a.SC2Map", "本体"),
+            ("Mods/shared.SC2Mod", "本体模组"),
         ],
     );
     let variant = import(&fixture.library, &campaign, "wol", ImportMode::Rename).expect("import");
@@ -301,7 +302,10 @@ fn exporting_with_merged_patches_puts_them_on_top() {
     let patch_zip = build_zip(
         fixture.work.path(),
         "p.zip",
-        &[("Mods/Only.SC2Mod", "补丁")],
+        &[
+            ("Mods/Only.SC2Mod", "补丁"),
+            ("Mods/Shared.SC2Mod", "补丁模组"),
+        ],
     );
     let patch = patch::import_patch(&fixture.library, &patch_zip).expect("patch");
     patch::bind(&fixture.library, "wol", &variant.id, &patch.id).expect("bind");
@@ -319,7 +323,12 @@ fn exporting_with_merged_patches_puts_them_on_top() {
         },
     )
     .expect("export plain");
-    assert_eq!(report.mods, 0, "附加模式不该把补丁放进顶层");
+    assert_eq!(report.mods, 1, "附加模式保留被覆盖的本体模组");
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&plain).unwrap()).unwrap();
+    assert_eq!(
+        std::io::read_to_string(zip.by_name("shared.SC2Mod").unwrap()).unwrap(),
+        "本体模组"
+    );
 
     // 合成模式：顶层是打完补丁的样子
     let merged = fixture.work.path().join("merged.zip");
@@ -334,10 +343,15 @@ fn exporting_with_merged_patches_puts_them_on_top() {
         },
     )
     .expect("export merged");
-    assert_eq!(report.mods, 1, "合成模式应当把补丁的模组并进顶层");
+    assert_eq!(report.mods, 2, "合成模式应当把补丁的模组并进顶层");
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&merged).unwrap()).unwrap();
+    assert_eq!(
+        std::io::read_to_string(zip.by_name("Shared.SC2Mod").unwrap()).unwrap(),
+        "补丁模组"
+    );
 
     let back = package::inspect(&merged).expect("inspect");
-    assert_eq!(back.mod_count, 1);
+    assert_eq!(back.mod_count, 2);
 }
 
 #[test]
@@ -501,7 +515,7 @@ fn removing_a_patch_unbinds_it_and_removes_its_directory() {
 }
 
 #[test]
-fn v1_slot_bindings_migrate_to_each_variant_and_unowned_patches_reach_all() {
+fn v1_migrates_only_explicit_slot_bindings() {
     let fixture = fixture();
 
     let mut index = LibraryIndex {
@@ -561,7 +575,7 @@ fn v1_slot_bindings_migrate_to_each_variant_and_unowned_patches_reach_all() {
     .expect("write v1");
 
     let loaded = fixture.library.index();
-    assert_eq!(loaded.version, 2, "索引应当升到 v2");
+    assert_eq!(loaded.version, 3, "索引应当升到 v3");
     assert!(
         fixture
             .library
@@ -581,8 +595,172 @@ fn v1_slot_bindings_migrate_to_each_variant_and_unowned_patches_reach_all() {
         assert_eq!(bound.priority, 400);
         assert!(!bound.enabled, "旧的启用状态要原样带过来");
         assert!(
-            list.iter().any(|binding| binding.patch_id == "free"),
-            "无归属补丁应当落到全部改版"
+            !list.iter().any(|binding| binding.patch_id == "free"),
+            "无归属补丁只保留在库里"
         );
     }
+}
+
+#[test]
+fn targeted_import_is_scoped_and_unbinding_never_destroys_an_original() {
+    let f = fixture();
+    let lib = &f.library;
+    let base = super::fixture::package(&f, "base.zip", "按需挂载", &["a.SC2Map"]);
+    let a = import(lib, &base, "wol", ImportMode::Rename).unwrap();
+    let b = import(lib, &base, "wol", ImportMode::Rename).unwrap();
+    let overlay = f.work.path().join("单个.sC2Mod");
+    std::fs::write(&overlay, "one").unwrap();
+    std::fs::write(f.work.path().join("other.SC2Mod"), "two").unwrap();
+    assert!(patch::import_patch_for(lib, &overlay, None, "wol", "missing", None).is_err());
+    assert!(lib.index().patches.is_empty());
+    let p = patch::import_patch_for(lib, &overlay, None, "wol", &a.id, None).unwrap();
+    assert_eq!(p.name, "单个");
+    assert_eq!(p.mod_count, 1);
+    let dir = lib.patch_dir(&p.id);
+    assert!(dir.join("Mods/单个.sC2Mod").is_file());
+    assert!(dir.join(&p.payloads[0].source).is_file());
+    assert!(!dir.join("Mods/other.SC2Mod").exists());
+    assert_eq!(
+        compose::compose(lib, "wol", &a, None)
+            .unwrap()
+            .patched_count(),
+        1
+    );
+    let c = import(lib, &base, "wol", ImportMode::Rename).unwrap();
+    for other in [&b, &c] {
+        assert!(compose::bindings_of(lib, "wol", &other.id).is_empty());
+    }
+    patch::bind(lib, "wol", &b.id, &p.id).unwrap();
+    patch::configure_binding(lib, "wol", &b.id, &p.id, Some(false), Some(43)).unwrap();
+    patch::unbind(lib, "wol", &a.id, &p.id).unwrap();
+    assert!(patch::remove_patch(lib, &p.id).is_err());
+    let other = compose::bindings_of(lib, "wol", &b.id);
+    assert!(!other[0].0.enabled);
+    assert_eq!(other[0].0.priority, 43);
+    patch::unbind(lib, "wol", &b.id, &p.id).unwrap();
+    assert!(lib.index().patches.contains_key(&p.id));
+    assert!(dir.is_dir());
+}
+
+#[test]
+fn v2_releases_ambiguous_defaults_but_preserves_user_choices() {
+    let f = fixture();
+    let lib = &f.library;
+    let mut index = LibraryIndex {
+        version: 2,
+        ..Default::default()
+    };
+    for id in ["A", "B", "C"] {
+        index
+            .slots
+            .entry("wol".into())
+            .or_default()
+            .variants
+            .push(Variant {
+                id: id.into(),
+                name: id.into(),
+                ..Default::default()
+            });
+        for patch_id in ["generic", "named", "manual", "partial"] {
+            if patch_id == "partial" && id != "A" {
+                continue;
+            }
+            index.patches.insert(
+                patch_id.into(),
+                Patch {
+                    id: patch_id.into(),
+                    priority: 100,
+                    requires: if patch_id == "named" {
+                        vec!["A".into()]
+                    } else {
+                        vec![]
+                    },
+                    ..Default::default()
+                },
+            );
+            index
+                .bindings
+                .entry(binding_key("wol", id))
+                .or_default()
+                .push(Binding {
+                    patch_id: patch_id.into(),
+                    enabled: patch_id != "manual" || id != "B",
+                    priority: if patch_id == "manual" && id == "A" {
+                        400
+                    } else {
+                        100
+                    },
+                });
+        }
+    }
+    lib.save_index(&index).unwrap();
+    let original = std::fs::read(lib.index_path()).unwrap();
+    let loaded = lib.index();
+    assert_eq!(loaded.version, 3);
+    assert_eq!(loaded.patches.len(), 4);
+    assert_eq!(
+        std::fs::read(lib.index_path().with_extension("json.v2.bak")).unwrap(),
+        original
+    );
+    let a = &loaded.bindings["wol/A"];
+    assert_eq!(
+        a.iter().map(|b| b.patch_id.as_str()).collect::<Vec<_>>(),
+        ["named", "manual", "partial"]
+    );
+    assert_eq!(a[1].priority, 400);
+    assert!(!loaded.bindings["wol/B"][0].enabled);
+    assert!(!loaded.bindings.contains_key("wol/C"));
+    patch::bind(lib, "wol", "C", "generic").unwrap();
+    assert_eq!(lib.index().bindings["wol/C"].len(), 1);
+}
+
+#[test]
+fn zip_and_folder_import_only_attach_to_the_selected_variant_and_preview_conflicts() {
+    let f = fixture();
+    let lib = &f.library;
+    let base = super::fixture::package(&f, "base.zip", "Base", &["a.SC2Map"]);
+    let a = import(lib, &base, "wol", ImportMode::Rename).unwrap();
+    let b = import(lib, &base, "wol", ImportMode::Rename).unwrap();
+    let archive = build_zip(
+        f.work.path(),
+        "overlay.zip",
+        &[
+            ("patch.txt", "name=高优先级\npriority=300\nrequires=Base\n"),
+            ("Mods/Shared.SC2Mod", "zip"),
+        ],
+    );
+    let folder = f.work.path().join("folder");
+    std::fs::create_dir_all(folder.join("Mods")).unwrap();
+    std::fs::write(folder.join("Mods/shared.SC2Mod"), "folder").unwrap();
+    patch::import_patch_for(lib, &folder, None, "wol", &a.id, None).unwrap();
+    let top = patch::import_patch_for(lib, &archive, None, "wol", &a.id, Some("自定义")).unwrap();
+    assert!(import(lib, &archive, "wol", ImportMode::Overwrite).is_err());
+    assert_eq!(top.name, "自定义");
+    assert!(!top.requires.is_empty());
+    assert_eq!(compose::bindings_of(lib, "wol", &a.id).len(), 2);
+    assert!(compose::bindings_of(lib, "wol", &b.id).is_empty());
+    let preview = compose::compose(lib, "wol", &a, None).unwrap();
+    assert_eq!(preview.overridden.len(), 1);
+    assert_eq!(preview.patched_count(), 1);
+    let winner = preview
+        .files
+        .iter()
+        .find(|item| item.target.ends_with("Shared.SC2Mod"))
+        .unwrap();
+    assert_eq!(winner.target, "Mods/Shared.SC2Mod");
+    assert_eq!(preview.overridden[0].target, "Mods/shared.SC2Mod");
+    assert_eq!(std::fs::read_to_string(&winner.source).unwrap(), "zip");
+    activate(lib, &f.installation, "wol", Some(&a.id)).unwrap();
+    // Windows 上 exists() 无法验证大小写，读取模拟目录的实际文件名。
+    let names = std::fs::read_dir(&f.installation.mods_root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect::<Vec<_>>();
+    assert_eq!(names, [std::ffi::OsString::from("Shared.SC2Mod")]);
+    assert_eq!(
+        std::fs::read_to_string(f.installation.mods_root.join("Shared.SC2Mod")).unwrap(),
+        "zip"
+    );
+    assert!(patch::import_patch_for(lib, &base, None, "wol", &a.id, None).is_err());
+    assert_eq!(lib.index().patches.len(), 2);
 }

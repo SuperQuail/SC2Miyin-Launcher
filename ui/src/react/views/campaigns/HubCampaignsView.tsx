@@ -1,3 +1,5 @@
+import { LaunchButton } from "./LaunchButton";
+import { Support } from "./Support";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { MIYIN, slotArt } from "../../../api/art";
@@ -255,16 +257,9 @@ export function HubCampaignsView({ host }: { host: CampaignsHost }) {
               })}
             </div>
 
+            <Support notify={host.notify} />
             <div className="hub-launch">
-              <button
-                className="btn btn-primary btn-lg"
-                type="button"
-                disabled={host.busy || host.loading}
-                onClick={() => host.launch(activeSlot?.slug)}
-              >
-                <HubGlyph name="play" />
-                开始游戏
-              </button>
+              <LaunchButton host={host} />
             </div>
           </>
         )}

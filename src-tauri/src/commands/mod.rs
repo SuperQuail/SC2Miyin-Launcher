@@ -4,6 +4,7 @@
 //! 所有命令一律 `#[tauri::command(async)]`（见 AGENTS §16），由 `lib.rs` 的
 //! `generate_handler!` 注册。
 
+pub(crate) mod author_notes;
 pub(crate) mod campaign;
 pub(crate) mod companion;
 pub(crate) mod dev;
@@ -14,4 +15,5 @@ pub(crate) mod saves;
 pub(crate) mod scnexus;
 pub(crate) mod settings;
 pub(crate) mod ui;
+pub(crate) mod versions;
 pub(crate) mod window;

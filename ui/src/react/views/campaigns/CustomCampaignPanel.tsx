@@ -7,8 +7,7 @@ import type { DocInfo, MainMapChoice, MapEntry, ModEntry, Variant } from "../../
 import { CompanionLauncher } from "../../components/CompanionLauncher";
 import { copyText } from "../../lib/clipboard";
 import { usePermissionGate } from "../../state/usePermission";
-import { Button, Sheet } from "../../ui";
-import { IncrementalPatchRollback } from "./IncrementalPatchRollback";
+import { deactivateMod } from "./deactivateMod";
 import type { CampaignMenuItem } from "./host";
 import "./custom-campaign.css";
 
@@ -26,6 +25,7 @@ export function CustomCampaignPanel({
   notify,
   showMenu,
   onOpenDoc,
+  onManage,
   activate,
   onCompanion,
 }: {
@@ -38,6 +38,7 @@ export function CustomCampaignPanel({
   notify: (kind: "info" | "success" | "error", text: string) => void;
   showMenu: (event: ReactMouseEvent, items: CampaignMenuItem[], onPick: (id: string) => void) => void;
   onOpenDoc: (doc: DocInfo) => void;
+  onManage: () => void;
   onCompanion?: (slot: string, variantId: string) => void | Promise<void>;
   /**
    * 外壳统一的启用流程（含预演 / 冲突确认）；不传时退回直连 API。
@@ -55,8 +56,6 @@ export function CustomCampaignPanel({
   const [cover, setCover] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  /** 已选好、等用户确认覆盖的压缩包路径。 */
-  const [updatePath, setUpdatePath] = useState<string | null>(null);
   const [keyword, setKeyword] = useState("");
   /** 折叠起来的章节；默认全展开。 */
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -141,53 +140,23 @@ export function CustomCampaignPanel({
   async function toggleActive(): Promise<void> {
     setBusy(true);
     try {
-      if (activate) {
-        const ok = await activate(slot, active ? null : variant.id);
-        if (ok) refresh();
+      if (active) {
+        const warnings = await deactivateMod(permission, slot, variant.id);
+        refresh();
+        if (warnings?.length) notify("info", warnings.join("\n"));
+        else notify("success", "已停用此 Mod，其他战役的启用状态不变。");
         return;
       }
-      await permission.run(() => api.activateVariant(slot, active ? null : variant.id), {
+      if (activate) {
+        await activate(slot, variant.id);
+        return;
+      }
+      await permission.run(() => api.activateVariant(slot, variant.id), {
         op: "activate",
-        args: { slot, variantId: active ? null : variant.id },
+        args: { slot, variantId: variant.id },
       });
       refresh();
-      notify("success", active ? "已停用，已从游戏目录移除本战役写入的文件" : "已启用");
-    } catch (error) {
-      notify("error", errorText(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /** 选一个压缩包，先问一句再覆盖当前版本。 */
-  async function pickUpdatePackage(): Promise<void> {
-    try {
-      const path = await api.pickPackage();
-      if (!path) return;
-      setUpdatePath(path);
-    } catch (error) {
-      notify("error", errorText(error));
-    }
-  }
-
-  /** 用户确认覆盖：删旧装新；面板数据由后端带过去。 */
-  async function confirmUpdate(): Promise<void> {
-    const path = updatePath;
-    if (!path) return;
-    setUpdatePath(null);
-    setBusy(true);
-    try {
-      const result = await permission.run(
-        () => api.updateVariantFromPackage(slot, variant.id, path),
-        {
-          op: "update_variant_from_package",
-          args: { slot, variantId: variant.id, path },
-        },
-      );
-      await load();
-      refresh();
-      notify("success", result ? "已更新「" + result.variant.name + "」" : "已更新");
-      if (result && result.warnings.length > 0) notify("info", result.warnings[0]);
+      notify("success", "已启用");
     } catch (error) {
       notify("error", errorText(error));
     } finally {
@@ -285,14 +254,6 @@ export function CustomCampaignPanel({
             </p>
           </div>
           <div className="banner__actions">
-            <IncrementalPatchRollback
-              slot={slot}
-              variantId={variant.id}
-              disabled={busy || loading}
-              active={active}
-              refresh={refresh}
-              notify={notify}
-            />
             {doc && (
               <button className="btn btn-text banner__btn" type="button" onClick={() => onOpenDoc(doc)}>
                 查看说明
@@ -302,10 +263,9 @@ export function CustomCampaignPanel({
               className="btn btn-text banner__btn"
               type="button"
               disabled={busy || loading}
-              title="使用新压缩包替换此版本的文件，并保留控制面板数据。"
-              onClick={() => void pickUpdatePackage()}
+              onClick={onManage}
             >
-              更新战役包
+              管理此 Mod
             </button>
             {/*
               **这个按钮显示的是"现在的状态"，不是"点了会发生什么"** ——
@@ -457,27 +417,6 @@ export function CustomCampaignPanel({
           ))}
         </div>
       </div>
-
-      {/* 用压缩包覆盖当前版本：先把后果说清楚，再动手 */}
-      {updatePath && (
-        <Sheet
-          title={"更新「" + variant.name + "」？"}
-          onClose={() => setUpdatePath(null)}
-          actions={
-            <>
-              <Button onClick={() => setUpdatePath(null)}>取消</Button>
-              <Button variant="primary" onClick={() => void confirmUpdate()}>
-                覆盖更新
-              </Button>
-            </>
-          }
-        >
-          <p className="sheet__text">
-            将用所选压缩包覆盖当前版本的文件。
-            <strong>面板数据（.miyin-data）会保留。</strong>
-          </p>
-        </Sheet>
-      )}
     </section>
   );
 }

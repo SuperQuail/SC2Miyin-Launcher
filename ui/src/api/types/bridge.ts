@@ -1,7 +1,10 @@
 // 桥接契约：真实桌面桥（../bridge.ts）与演示后端（../demo/）都实现这一张表。
 //
 // 参数名是 camelCase，Rust 侧命令是 snake_case，由调用处的对象显式映射。
+import type { VariantVersions, VersionPreview, VersionRequest } from "./versions";
 import type {
+  AuthorNote,
+  GameCommands,
   BoundPatch,
   CompanionLaunch,
   CompanionRunning,
@@ -103,6 +106,12 @@ export interface CampaignUnitCommand {
   name: string;
   key: string;
   slot: number;
+  /** 同一命令可能在当前单位的多个卡页上出现。 */
+  positions?: { card: string; slot: number }[];
+  /** 有别名或通用键时，使用实际的 Commands 条目。 */
+  binding_id?: string;
+  hotkey_set?: string;
+  missing_default?: boolean;
 }
 
 /** 战役里的一个单位及其命令卡按键。 */
@@ -146,6 +155,9 @@ export interface ImportProgressEvent {
 }
 
 export interface LauncherApi {
+  listVariantVersions(slot: string, variantId: string): Promise<VariantVersions>;
+  previewVariantVersion(slot: string, variantId: string, path: string, targetVersion?: string, password?: string): Promise<VersionPreview>;
+  manageVariantVersion(request: VersionRequest): Promise<string[]>;
   detectInstallation(): Promise<Installation | null>;
   /** 拉起（或复用）管理员助手；返回是否已就绪（用户取消 UAC 时是 false）。 */
   requestPrivilegedWorker(): Promise<boolean>;
@@ -283,7 +295,7 @@ export interface LauncherApi {
   listPatches(): Promise<Patch[]>;
   listBindings(slot: string, variant: string): Promise<BoundPatch[]>;
   listAvailablePatches(slot: string, variant: string): Promise<BoundPatch[]>;
-  importPatch(path: string, password?: string | null): Promise<Patch>;
+  importPatch(path: string, password: string | null, slot: string, variant: string, name?: string | null): Promise<Patch>;
   inspectIncrementalPatch(path: string): Promise<IncrementalPatchImport | null>;
   previewIncrementalPatch(path: string, slot: string, variantId: string, targetVersion: string): Promise<IncrementalPatchPreview>;
   applyIncrementalPatch(args: IncrementalPatchApply): Promise<void>;
@@ -340,11 +352,13 @@ export interface LauncherApi {
   /** 读取并解析一个热键档。 */
   readHotkeyProfile(path: string): Promise<HotkeyEntry[]>;
   /** 只改点名的条目；写前备份。 */
-  updateHotkeyProfile(path: string, changes: HotkeyEntry[]): Promise<HotkeyEntry[]>;
+  updateHotkeyProfile(path: string, changes: HotkeyEntry[], expected: HotkeyEntry[]): Promise<HotkeyEntry[]>;
+  /** 只恢复同账号同档案最后一次保存前的备份。 */
+  restoreHotkeyProfile(path: string, expected: HotkeyEntry[]): Promise<HotkeyEntry[]>;
   /** 解析某个已安装战役自带的默认热键。 */
   listCampaignHotkeys(slot: string, variantId: string): Promise<CampaignHotkeyEntry[]>;
   /** 按单位归组解析战役命令卡与默认键。 */
-  listCampaignUnits(slot: string, variantId: string): Promise<CampaignUnit[]>;
+  listCampaignUnits(slot: string, variantId: string, mode?: "preload" | "refresh"): Promise<CampaignUnit[]>;
   /** 修改战役默认热键；写前备份。 */
   updateCampaignHotkeys(
     slot: string,
@@ -408,6 +422,9 @@ export interface LauncherApi {
   quitLauncher(): Promise<void>;
   /** 最小化到托盘（确认框里选了「最小化到托盘」）：面板继续在后台运行。 */
   hideLauncher(): Promise<void>;
+  /** 该版本可直接阅读的纯文本说明。 */
+  variantAuthorNotes(slot: string, variantId: string): Promise<AuthorNote[]>;
+  variantGameCommands(slot: string, variantId: string, refresh: boolean): Promise<GameCommands>;
   /** 版本自带的说明文档；没有就是 null。 */
   variantDoc(slot: string, variantId: string): Promise<DocInfo | null>;
   /** 读出说明文档的字节，交给 PDF 渲染器。 */
@@ -450,9 +467,9 @@ export interface LauncherApi {
   /** 选一个模组包：file（压缩包 / .SC2Mod）或 folder。 */
   pickModSource(kind: "file" | "folder"): Promise<string | null>;
   /** 导入前的预检：这个包是谁、库里有没有同族的。 */
-  previewMod(path: string): Promise<ModPreview>;
+  previewMod(path: string, password?: string): Promise<ModPreview>;
   /** 导入模组包。 */
-  importMod(path: string, mode?: ModImportMode): Promise<ModImport>;
+  importMod(path: string, mode?: ModImportMode, password?: string): Promise<ModImport>;
   /** 改模组信息。 */
   updateMod(id: string, changes: ModChanges): Promise<StandaloneMod>;
   /**

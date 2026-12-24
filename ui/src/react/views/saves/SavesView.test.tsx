@@ -52,6 +52,13 @@ async function mount(data: SaveInventory | null = inventory) {
 }
 
 describe("存档页", () => {
+  it("存档标题、筛选、分组和说明不直接叠在壁纸上", async () => {
+    await mount();
+    for (const selector of ["h2", "h3", "h4", ".saves__foot", '[aria-label="按账号筛选"]', '[aria-label="按存档位置筛选"]']) {
+      expect(document.querySelector(selector)?.closest(".card"), selector).toBeTruthy();
+    }
+  });
+
   it("列出每份真存档（名字 + 时间 + 大小 + 账号/地域 + 位置）", async () => {
     await mount();
     const rows = [...document.querySelectorAll(".saves__row")];

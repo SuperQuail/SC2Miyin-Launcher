@@ -26,7 +26,10 @@ impl Format {
             .filter_map(|line| line.split_once(" = "))
             .collect();
         let kind = *header.get("Type")?;
-        if kind == "zip" {
+        if kind == "zip"
+            && !header.contains_key("Volumes")
+            && header.get("Multivolume") != Some(&"+")
+        {
             return Some(Self::Zip);
         }
         if *header.get("Solid")? != "-"
@@ -82,6 +85,7 @@ pub(crate) fn extract_campaign(
     temp: &TempDir,
     password: Option<&str>,
 ) -> Result<Vec<RawEntry>> {
+    let _guard = super::volumes::lock(archive)?;
     let (entries, format) = checked_entries(archive, password)?;
     let workers = thread::available_parallelism()
         .map_or(1, usize::from)
@@ -259,6 +263,7 @@ mod tests {
                 is_dir: false,
                 encrypted: false,
                 special: false,
+                unsafe_entry: false,
             })
             .collect()
     }

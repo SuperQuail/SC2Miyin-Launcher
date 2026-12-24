@@ -4,6 +4,7 @@ import { repository } from "../../../package.json";
 
 import { api } from "../../api/bridge";
 import { contextMenuHandledRecently, showContextMenu } from "../lib/contextMenu";
+import { dropHint, routePackageDrop, type DropBinding, type DropHint } from "../lib/packageDrop";
 import { useAppState, type AppState } from "../state/AppState";
 
 /** 会出水波纹的元素。加新组件时把类名补进来就行。 */
@@ -93,9 +94,10 @@ async function editAction(element: HTMLElement, action: string): Promise<void> {
  * 全部用 `latest` 读当下的状态：监听器与定时器只挂一次，但里面要调的动作每次渲染
  * 都是新的（React 没有 Vue 那种"响应式 ref 自动是最新的"这回事）。
  */
-export function useShellEffects(): { dragging: boolean } {
+export function useShellEffects() {
   const app = useAppState();
-  const [dragging, setDragging] = useState(false);
+  const [dragging, setDragging] = useState<DropHint | null>(null);
+  const receiver = useRef<DropBinding>(null);
   const latest = useRef<AppState>(app);
   latest.current = app;
 
@@ -161,6 +163,7 @@ export function useShellEffects(): { dragging: boolean } {
     const toolsTimer = setTimeout(() => void latest.current.ensureTools(), 2600);
 
     let cancelled = false;
+    let started: DropBinding | undefined;
     let stopWatching: (() => void) | null = null;
     // 浏览器演示模式没有这个 API，静默跳过
     if (latest.current.isDesktop) {
@@ -169,18 +172,24 @@ export function useShellEffects(): { dragging: boolean } {
           .onDragDropEvent((event) => {
             const payload = event.payload;
 
-            if (payload.type === "over") {
-              setDragging(true);
+            if (cancelled) return;
+            if (payload.type === "enter" || payload.type === "over") {
+              if (payload.type === "enter" || started === undefined) {
+                started = receiver.current;
+                setDragging(dropHint(started));
+              }
             } else if (payload.type === "leave") {
-              setDragging(false);
+              started = undefined;
+              setDragging(null);
             } else if (payload.type === "drop") {
-              setDragging(false);
-              // **一次全收下**：以前只取 paths[0]，拖进来 5 个也只装 1 个
-              const paths = payload.paths.filter((path) => path.trim().length > 0);
-              if (paths.length === 0) return;
-              // 拖到哪个页面都行：直接进安装页 —— 以前是切回战役页，人在别处拖完还得自己退回去看
-              latest.current.nav.openInstall();
-              latest.current.library.setDroppedPackages(paths);
+              setDragging(null);
+              const app = latest.current;
+              routePackageDrop(payload.paths, started, receiver.current, (paths) => {
+                // 通用导入仍支持批量，已在安装页时直接追加，保留自制战役归属。
+                if (app.nav.view !== "install") app.nav.openInstall(app.nav.view === "custom" ? "custom" : "campaign");
+                app.library.setDroppedPackages(paths);
+              }, (message) => app.notify("warning", message), () => receiver.current);
+              started = undefined;
             }
           })
           .then((unlisten) => {
@@ -206,5 +215,5 @@ export function useShellEffects(): { dragging: boolean } {
     };
   }, []);
 
-  return { dragging };
+  return { dragging, receiver };
 }
