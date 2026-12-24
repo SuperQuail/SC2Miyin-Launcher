@@ -9,8 +9,8 @@ use crate::error::{Error, Result};
 use crate::safety;
 
 const MAX_FILES: usize = 12;
-const FILE_BYTES: usize = 128 * 1024;
-const TOTAL_BYTES: usize = 512 * 1024;
+const FILE_BYTES: usize = 1024 * 1024;
+const TOTAL_BYTES: usize = 4 * 1024 * 1024;
 
 /// 一份只作为纯文本展示的说明。
 #[derive(Debug, serde::Serialize)]
