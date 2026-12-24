@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "version": "1.0.2-alpha.6",
-  "created_at": "2026-12-24T12:41:34.779739799Z",
+  "version": "1.0.2-alpha.7",
+  "created_at": "2026-12-24T13:57:16.809385312Z",
   "mode": "pr",
   "channel": "alpha",
-  "fingerprint": "sha256:1fefbd6c98925359a00450d3a6eebb926c324a9976795193163c7d4608eba3ff",
+  "fingerprint": "sha256:baa92fb231a2517eef01a6cfee2d4383ca2e221490ce0fb33cef64dea58c2e95",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -16,55 +16,55 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2026-12-24T12:41:34.779740289Z"
+    "at": "2026-12-24T13:57:16.809385965Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.2-alpha.5",
-      "next": "1.0.2-alpha.6",
+      "current": "1.0.2-alpha.6",
+      "next": "1.0.2-alpha.7",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.6",
+      "tag": "v1.0.2-alpha.7",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.2-alpha.5",
-      "next": "1.0.2-alpha.6",
+      "current": "1.0.2-alpha.6",
+      "next": "1.0.2-alpha.7",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.6",
+      "tag": "v1.0.2-alpha.7",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.2-alpha.5",
-      "next": "1.0.2-alpha.6",
+      "current": "1.0.2-alpha.6",
+      "next": "1.0.2-alpha.7",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.6",
+      "tag": "v1.0.2-alpha.7",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.2-alpha.5",
-      "next": "1.0.2-alpha.6",
+      "current": "1.0.2-alpha.6",
+      "next": "1.0.2-alpha.7",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.6",
+      "tag": "v1.0.2-alpha.7",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.2-alpha.6",
-      "tag": "v1.0.2-alpha.6",
-      "previous_tag": "v1.0.2-alpha.5",
+      "version": "1.0.2-alpha.7",
+      "tag": "v1.0.2-alpha.7",
+      "previous_tag": "v1.0.2-alpha.6",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
@@ -313,6 +313,22 @@
       "author": "yinyuhang121-bit"
     },
     {
+      "file": ".changes/macos-build-speed.md",
+      "type": "perf",
+      "scope": "build",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-cli",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "Speed up macOS CI and release builds: use thin LTO with parallel codegen units, build once for arm64 without a separate `--target` directory, and pin macOS runners to the stable `macos-15` image.",
+      "commit": "75ec7719a0534939e4f7ee80ca64f40783a82835",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/75ec7719a0534939e4f7ee80ca64f40783a82835",
+      "author": "mmsTangTian"
+    },
+    {
       "file": ".changes/macos-support.md",
       "type": "feat",
       "scope": "macos",
@@ -555,6 +571,7 @@
     ".changes/file-overlay.md",
     ".changes/first-snapshot.md",
     ".changes/formalize-copy.md",
+    ".changes/glass-ui.md",
     ".changes/hotkey-plans.md",
     ".changes/import-community-campaign.md",
     ".changes/keep-every-save.md",
@@ -565,6 +582,7 @@
     ".changes/mod-commands.md",
     ".changes/mod-versions.md",
     ".changes/overlay-index.md",
+    ".changes/random-wallpaper.md",
     ".changes/record-tab-mode.md",
     ".changes/remove-guide-tour.md",
     ".changes/remove-startup-announcements.md",
