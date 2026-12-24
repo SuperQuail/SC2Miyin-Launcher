@@ -1,6 +1,6 @@
 //! 分层合成：**战役本体 + 若干补丁 → 一份"落到游戏目录的清单"**。
 //!
-//! 这是补丁机制的地基。补丁不复制战役内容，而是在**铺盘那一刻**按优先级叠加：
+//! 补丁机制的基础：补丁不复制战役内容，而是在**铺盘那一刻**按优先级叠加：
 //!
 //! ```text
 //! 第 0 层   data/campaigns/<战役>/<版本>/     战役本体
@@ -10,7 +10,7 @@
 //! 合成 = 每个目标路径取"最高优先级那一层"的文件
 //! ```
 //!
-//! 好处正是需求里的三条：
+//! 三个设计目标：
 //!
 //! - **省空间**：补丁内容全程只存一份，不复制战役
 //! - **可恢复**：合成不改动任何原始层，铺盘的文件全部记账，撤下即还原
@@ -135,13 +135,12 @@ impl Composition {
 /// | 原版战役（含改版） | 进 `Maps/Campaign[/子目录]/` | 进 `Mods/` |
 /// | 自制战役 | 进 `Maps/CustomCampaigns/<战役目录>/` | 进 `Mods/` |
 ///
-/// **自制战役的地图要真的装到游戏目录里**（`Maps/CustomCampaigns`）——
-/// 那是 CCM 和同类工具约定俗成的位置，玩家和别的工具都去那里找。
-/// （早先这里判成「留在库里不进游戏目录」，结果自制战役根本装不上，
-/// 用户看到的就是「导入成功了但游戏里没有」。）
+/// **自制战役的地图要装到游戏目录里**（`Maps/CustomCampaigns`）——
+/// 那是 CCM 和同类工具约定俗成的位置，玩家和别的工具都去那里找；
+/// 若不装进去，用户看到的是「导入成功但游戏里没有」。
 ///
 /// 模组两类战役都要进 `Mods/`：**地图里写死了依赖路径**。
-/// 实测 SCMR 的 `Terran01.SC2Map` 里声明的是 `Mods\SCMRmod.SC2Mod` ——
+/// 例如 SCMR 的 `Terran01.SC2Map` 里声明的是 `Mods\SCMRmod.SC2Mod` ——
 /// 这是相对游戏根目录的路径，游戏与编辑器只会去 `<游戏>/Mods/` 下找。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Placement {
@@ -220,8 +219,8 @@ pub fn payload_target_path(target: &PayloadTarget, placement: &Placement) -> Opt
 
 /// 作者声明的覆盖规则：`from` 命中的文件按 `to` 落，没写 `to` 就原样覆盖同一个相对路径。
 ///
-/// `to` 当**目录**用：文件落在 `to/<文件名>`。这样"覆盖文件夹"的语义是唯一的
-/// —— 否则 `to` 到底是文件还是目录，得看它带不带扩展名，那种猜法迟早出错。
+/// `to` 按**目录**处理：文件落在 `to/<文件名>`。这样"覆盖文件夹"的语义唯一
+/// —— 否则 `to` 是文件还是目录只能按扩展名猜测，容易出错。
 fn override_target(source: &str, overrides: &[OverrideRule]) -> Option<String> {
     let source = source.replace('\\', "/");
     for rule in overrides {
@@ -457,7 +456,7 @@ mod tests {
             },
         ];
 
-        // 目录映射：底下的东西整体挪到 to 那一层
+        // 目录映射：下层内容整体移到 to 那一层
         assert_eq!(
             override_target("extra/a.xml", &rules).as_deref(),
             Some("Maps/CustomCampaigns/Terran/a.xml")
@@ -472,14 +471,14 @@ mod tests {
             override_target("SC2Data/base.SC2Data/x", &rules).as_deref(),
             Some("SC2Data/base.SC2Data/x")
         );
-        // 没命中就不能瞎改
+        // 未命中时保持原路径
         assert_eq!(override_target("别的.txt", &rules), None);
         // 第一条命中就停（extra 在 说明.txt 之前）
         assert_eq!(
             override_target("extra/说明.txt", &rules).as_deref(),
             Some("Maps/CustomCampaigns/Terran/说明.txt")
         );
-        // 空规则 / 空 from 都不该误伤
+        // 空规则 / 空 from 不应改写路径
         assert_eq!(override_target("a.txt", &[]), None);
     }
 
@@ -648,10 +647,9 @@ mod tests {
 
         // 自制战役：整包进 `Maps/CustomCampaigns/<战役目录>/`。
         //
-        // **这里改过一次**：早先判成「地图留在库里不进游戏目录」，理由是
-        // 「SC2 不支持自制战役」。结论是错的 —— CustomCampaigns 正是 CCM
+        // 自制战役的地图必须装进游戏目录：CustomCampaigns 是 CCM
         // 和同类工具约定俗成的位置，玩家和别的工具都去那里找。
-        // 照旧写法，用户看到的是「导入成功了但游戏里没有」。
+        // 若不装进去，用户看到的是「导入成功但游戏里没有」。
         let custom = Placement::of("custom", "qunyou", None);
         assert_eq!(
             custom,
@@ -670,7 +668,7 @@ mod tests {
             "地图要真的装进去"
         );
 
-        // 但模组**必须**进 Mods/ —— 实测 SCMR 的地图里写死了
+        // 但模组**必须**进 Mods/ —— SCMR 的地图里写死了
         // Mods\SCMRmod.SC2Mod 这个依赖路径，游戏与编辑器只去那里找
         let mod_target = PayloadTarget::Mod {
             name: "SCMRmod.SC2Mod".to_string(),
@@ -680,7 +678,7 @@ mod tests {
             Some("Mods/SCMRmod.SC2Mod")
         );
 
-        // 官方战役（含其改版）还是老地方
+        // 官方战役（含其改版）仍落在 Maps/Campaign
         let official = Placement::of("lotv", "ignored", Some("void"));
         assert_eq!(official.base(), "Maps/Campaign");
         assert_eq!(

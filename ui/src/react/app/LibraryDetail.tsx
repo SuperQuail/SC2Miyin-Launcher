@@ -20,7 +20,7 @@ function provider(link: string) {
   return providers[new URL(link).hostname] || "资源分享";
 }
 
-// 预览稿的九幅主题插画按战役归属使用。同一作品切换改版时保持封面不变。
+// 九幅主题插画按战役归属使用；同一作品切换改版时封面保持不变。
 const familyScenes: Record<string, number> = {
   帝国之翼: 1, 起义狂潮: 2, 苏联之翼: 3, 盟军之翼: 3, 肉鸽之翼: 4, 混合体之翼: 4, 真实比例自由之翼: 0,
 };

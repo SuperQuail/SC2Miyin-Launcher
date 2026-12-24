@@ -52,7 +52,7 @@ fn mod_import_dedupes_and_picks_versions() {
         "完全一样就该直接复用"
     );
     assert_eq!(mods::list(&data).len(), 1, "库里不该出现第二份一样的内容");
-    // 复用的是原来那条，id 也应当是原来那个
+    // 复用已有记录，id 应保持相同
     assert_eq!(two.record.id, one.record.id);
 
     // ---- 3) 内容不同、版本号撞了：自动改版本号 ----
@@ -80,7 +80,7 @@ fn mod_import_dedupes_and_picks_versions() {
     assert_ne!(
         renamed.record.version.as_deref(),
         Some("1.2"),
-        "撞号要自动换个版本号"
+        "版本号冲突时应自动换号"
     );
 
     // ---- 4) 作为独立改版：即使 modid 相同也单独一个模组 ----
@@ -100,7 +100,7 @@ fn mod_import_dedupes_and_picks_versions() {
 
     // ---- 5) 预检能认出「库里已有同族的」 ----
     //
-    // 用一份**全新的内容** —— 拿 other 的话，它在第 3 步已经进库了，
+    // 用一份**全新的内容** —— 若用 other，它在第 3 步已经入库，
     // 预检会正确地说这是重复的（那也是一种正确行为，但不是这一步要验的）。
     let fresh = make("src5", "brand new content nobody has");
     let preview = mods::preview(&data, &fresh, Some("demo.mod"), Some("1.5")).expect("预检");
@@ -245,7 +245,7 @@ fn imported_mods_keep_their_original_folder_shape() {
             .mods_root
             .join("Alenger.SC2Mod")
             .exists(),
-        "绝不能自作主张加 .SC2Mod 后缀 —— 加了地图就找不到这个模组"
+        "不得自行添加 .SC2Mod 后缀 —— 添加后地图无法找到该模组"
     );
 
     // ---- 2) 单文件形态：一个 .SC2Mod 文件 ----
@@ -311,7 +311,7 @@ fn importing_a_campaign_archive_picks_the_mod_inside() {
     assert_eq!(one.record.kind, ModKind::Folder);
     assert_eq!(one.record.parts, 2, "只应当有模组自己的两个文件");
 
-    // 地图不能跟着进来 —— 不然它会被当成模组内容一起铺到游戏目录里
+    // 地图不应一并导入 —— 否则会被当作模组内容铺进游戏目录
     mods::set_enabled(fixture.library.root(), &one.record.id, true).expect("启用");
     mods::sync(fixture.library.root(), &fixture.installation).expect("铺");
 
@@ -400,7 +400,7 @@ fn a_package_with_several_mods_imports_all_of_them() {
         .expect("应当有单文件那个");
     assert_eq!(single.kind, ModKind::File);
 
-    // 全部启用后铺一遍：层级必须和原来一致
+    // 全部启用后铺一遍：层级必须与包内一致
     for record in &result.records {
         mods::set_enabled(fixture.library.root(), &record.id, true).expect("启用");
     }
@@ -437,8 +437,8 @@ fn mods_keep_their_subfolders() {
     // 地图依赖里写的是 Mods\Alenger\1钢铁.SC2Mod 这种**相对游戏根**的路径，
     // 所以 Mods/ 之后的目录结构必须原样保留。
     //
-    // （以前这里还带一层「包名目录」，靠落点解析在整条路径里搜 Mods/ 段兜底；
-    //  现在那层由布局分析剥掉，见 package::layout —— 落点只认内容根相对路径的开头。）
+    // （「包名目录」这一层由布局分析剥离，见 package::layout ——
+    //  落点只认内容根相对路径的开头。）
     let campaign = Placement::Campaign { sub: None };
 
     let nested = payload_target("Mods/Alenger/1钢铁.SC2Mod", true, "", true);
@@ -466,7 +466,7 @@ fn mods_keep_their_subfolders() {
         Some("Maps/Campaign/thanson01.SC2Map")
     );
 
-    // 顶层就是 Mods/ 的老写法照样对
+    // 顶层直接是 Mods/ 的写法同样正确
     let plain = payload_target("Mods/SCMRmod.SC2Mod", true, "", false);
     assert_eq!(
         payload_target_path(&plain, &campaign).as_deref(),

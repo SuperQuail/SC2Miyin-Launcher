@@ -2,8 +2,8 @@
 //!
 //! # 为什么要脚本
 //!
-//! 两个平台都**不能覆盖正在运行的程序文件**。所以流程都是：把新版本先放好，
-//! 写一个脚本，它等主程序退出后完成替换、再启动新版本，最后删掉自己。
+//! 两个平台都**不能覆盖正在运行的程序文件**。因此流程一致：先把新版本放好，
+//! 再写一个脚本，等主程序退出后完成替换、启动新版本，最后删除自身。
 //!
 //! - **Windows**：`.cmd`（`copy /y` 重试 + `start`）。绿色版软件的标准做法，
 //!   也避免了往系统里装任何东西。
@@ -47,7 +47,7 @@ pub fn updates_dir(data_dir: &Path) -> PathBuf {
 ///
 /// `version` 只用来给目录命名；解压完会**从包里找出真正的载荷**，
 /// 因为 release 里那个 exe 叫 `SC2Miyin Launcher.exe`（macOS 是 `.app`），
-/// 而用户机器上可能是任意名字（甚至被改过名），不能写死。
+/// 而用户机器上可能是任意名字（甚至已被改名），不能写死。
 pub fn stage(
     asset: &ReleaseAsset,
     settings: &NetworkSettings,
@@ -85,7 +85,7 @@ fn stage_windows_like(
 ) -> Result<Staged> {
     let (root, mut guard) = fresh_staging(data_dir)?;
 
-    // 下载 / 解包任何一步失败都删掉半成品；成功才让它留到安装。
+    // 下载 / 解包任何一步失败都删除残缺产物；成功才让它留到安装。
     let archive = root.join("package.zip");
     let outcome = check::download(asset, settings, &archive, reporter)?;
 
@@ -148,7 +148,7 @@ fn stage_macos(
     })
 }
 
-/// 暂存目录的守卫：失败时删掉半成品。
+/// 暂存目录的守卫：失败时删除残缺产物。
 struct StagingGuard {
     root: PathBuf,
     keep: bool,
@@ -238,7 +238,7 @@ fn unpack_macos_payload(archive: &Path, unpacked: &Path) -> Result<(PathBuf, Vec
 
 /// 生成并启动替换脚本，返回脚本路径。
 ///
-/// 调用方拿到返回值后**应当立刻退出程序** —— 脚本在等我们让出程序文件。
+/// 调用方拿到返回值后**应立即退出程序** —— 脚本正在等待程序文件被释放。
 pub fn apply(
     staged: &Staged,
     current_exe: &Path,
@@ -282,7 +282,7 @@ fn apply_windows_like(
     Ok(script)
 }
 
-/// macOS：写一个 `sh` 脚本，等我们退出后换掉 `.app` 再重新打开。
+/// macOS：写一个 `sh` 脚本，等本进程退出后替换 `.app` 并重新打开。
 #[cfg(target_os = "macos")]
 fn apply_macos(
     staged: &Staged,
@@ -341,7 +341,7 @@ fn build_script(staged: &Staged, current_exe: &Path) -> Result<String> {
     let mut lines = vec![
         "@echo off".to_string(),
         "chcp 65001 >nul".to_string(),
-        "rem 由 SC2Miyin Launcher 的自动更新生成；跑完会把自己删掉".to_string(),
+        "rem 由 SC2Miyin Launcher 的自动更新生成；运行完成后会删除自身".to_string(),
         String::new(),
         format!("set \"SRC={}\"", staged.executable.display()),
         format!("set \"DST={}\"", current_exe.display()),
@@ -407,7 +407,7 @@ mod tests {
             root: gone.clone(),
             keep: false,
         });
-        assert!(!gone.exists(), "失败时半成品要删掉");
+        assert!(!gone.exists(), "失败时残缺产物要删除");
     }
 
     #[test]

@@ -67,7 +67,7 @@ export const hotkeysDemo = {
       throw new Error("热键档不存在");
     }
     if (JSON.stringify(entries) !== JSON.stringify(expected)) {
-      throw new Error("热键档内容已变化，未写入。请刷新后重新编辑");
+      throw new Error("热键档内容已变化，未写入。请刷新后重新编辑。");
     }
     previous = entries;
     entries = entries.map((entry) => {

@@ -15,7 +15,7 @@ const MENU_ROWS = [
   { key: "open", label: "打开" },
   { key: "select", label: "勾选（含子目录）" },
   // 危险项：业务侧靠类名上色（见 MenuLayer.tsx 与 ide.css 的 .ctx__item--danger）
-  { key: "forget", label: "删掉这条记录", className: "ctx__item--danger" },
+  { key: "forget", label: "删除这条记录", className: "ctx__item--danger" },
 ];
 
 /** 包信息里的「标签 / 依赖模组」就是它。 */

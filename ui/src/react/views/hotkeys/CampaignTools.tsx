@@ -164,7 +164,7 @@ export function CampaignTools({
             </div>
             <p className="sheet__note">
               {total > 0 && "已检查其他 " + (total - failed.length) + " 个战役版本。"}
-              应用到草稿后，点击“保存”才会备份并写入热键档。共用同一条目的其他战役也会生效。
+              应用到草稿后，点击「保存」才备份并写入热键档。共用同一条目的其他战役也会生效。
               {plan.after.length > 0 && "剩余冲突可在主界面逐项定位。"}
             </p>
             {failed.length > 0 && <p className="ct-plan__warning" role="alert">

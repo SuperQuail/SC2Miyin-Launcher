@@ -1,8 +1,8 @@
-// 平台能力（docs/macos-port.md §2.12 / §6）：bootstrap 时向后端取一次，
-// 各入口按能力隐藏或禁用 —— 而不是每个组件自己猜平台。
+// 平台能力（docs/macos-port.md §2.12 / §6）：bootstrap 时向后端获取一次，
+// 各入口按能力隐藏或禁用，避免各组件自行判断平台。
 //
-// `null` = 还没读到（或读失败）。消费方一律走 `can*` 辅助函数：
-// 没读到时按「可用」对待，保持 Windows 上的现有行为，不让按钮闪没。
+// `null` 表示尚未读取（或读取失败）。消费方统一使用 `can*` 辅助函数：
+// 未读到时按「可用」处理，保持 Windows 上的现有行为，避免按钮闪现后消失。
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { api } from "../../api/bridge";
@@ -10,7 +10,7 @@ import type { PlatformCapabilities, ToolStatus } from "../../api/types";
 
 const CapabilitiesContext = createContext<PlatformCapabilities | null>(null);
 
-/** 外壳用：取一次能力并挂进 context。失败时留在 null（各入口按可用处理）。 */
+/** 供外壳使用：获取一次能力并挂载到 context。失败时保持 null（各入口按可用处理）。 */
 export function CapabilitiesProvider({ children }: { children: ReactNode }) {
   const [capabilities, setCapabilities] = useState<PlatformCapabilities | null>(null);
 
@@ -22,7 +22,7 @@ export function CapabilitiesProvider({ children }: { children: ReactNode }) {
         if (alive) setCapabilities(value);
       })
       .catch(() => {
-        // 读不到就算了：界面按「全能力」渲染，真实后端拒绝时命令层还会兜底报错
+        // 读取失败时忽略：界面按「全能力」渲染，真实后端拒绝时由命令层报错
       });
     return () => {
       alive = false;
@@ -32,25 +32,25 @@ export function CapabilitiesProvider({ children }: { children: ReactNode }) {
   return <CapabilitiesContext.Provider value={capabilities}>{children}</CapabilitiesContext.Provider>;
 }
 
-/** 读当前平台能力；还没读到就是 null。 */
+/** 读取当前平台能力；尚未读取时为 null。 */
 export function useCapabilities(): PlatformCapabilities | null {
   return useContext(CapabilitiesContext);
 }
 
 /**
- * 能不能把战役自带启动器托管进我们的窗口。
- * `caps == null`（还没读到）按可用对待：Windows 上能力表一到就位，不该闪没入口。
+ * 是否可以把战役自带的启动器托管到本程序窗口。
+ * `caps == null`（尚未读取）按可用处理：Windows 上能力表会立即到达，避免入口闪现后消失。
  */
 export function canHostNativeLauncher(caps: PlatformCapabilities | null): boolean {
   return caps?.native_launcher !== false;
 }
 
-/** 能不能拉起管理员助手（提权重放）。 */
+/** 是否可以启动管理员助手（提权重放）。 */
 export function canElevate(caps: PlatformCapabilities | null): boolean {
   return caps?.privileged_worker !== false;
 }
 
-/** 能不能应用内自动更新。 */
+/** 是否支持应用内自动更新。 */
 export function canSelfUpdate(caps: PlatformCapabilities | null): boolean {
   return caps?.self_update !== false;
 }

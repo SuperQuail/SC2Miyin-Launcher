@@ -26,7 +26,7 @@ pub(super) fn state_file(root: &Path) -> PathBuf {
 /// 只读查询。尚未初始化的目录不允许隐式接管进度。
 ///
 /// 状态文件**读不出来**时不静默当成「关着」：那等于把用户的组绑定全丢掉还不吭声。
-/// 现在返回同样的默认值，但带上 `warning`（界面在隔离卡里原样展示）。
+/// 返回同样的默认值，但带上 `warning`（界面在隔离卡里原样展示）。
 pub fn isolation(root: &Path) -> Result<Isolation> {
     let file = state_file(root);
     transaction::check(&saves_root(root))?;
@@ -50,13 +50,13 @@ pub(super) fn write_isolation(root: &Path, state: &Isolation) -> Result<()> {
     let dir = root.join("saves");
     std::fs::create_dir_all(&dir)?;
     let file = state_file(root);
-    // 读不出来的旧文件先挪到一边再覆盖：直接盖掉的话，里面还记得的归属就彻底没了
+    // 无法解析的既有文件先移到一旁再覆盖：直接覆盖会丢失其中记录的归属
     if let Ok(old) = std::fs::read_to_string(&file)
         && serde_json::from_str::<Isolation>(&old).is_err()
     {
         std::fs::rename(&file, dir.join(format!("state.json.corrupt-{}", stamp())))?;
     }
-    // warning 只是这一趟读出来的提示，不落盘
+    // warning 只是本次读取产生的提示，不落盘
     let clean = Isolation {
         warning: None,
         ..state.clone()
@@ -72,12 +72,12 @@ pub(super) fn write_isolation(root: &Path, state: &Isolation) -> Result<()> {
 ///
 /// 打开时若还没归过档，**先把现在这份 Banks 存成「原版」** —— 这就是
 /// "初始存档按照原版存"。Banks 还是空的（还没玩过）就只把开关打开：没有东西可收，
-/// 第一份进度会在第一次存回时归成「原版」。关掉只是不再自动切，已经存下的组一个都不删。
+/// 第一份进度会在第一次存回时归成「原版」。关闭后只是不再自动切换，已保存的组全部保留。
 ///
 /// **关掉 / 重新打开时把 active 清掉**：关着的那段时间 Banks 里是谁的进度不可知
 /// （用户可能直接进游戏玩了别的战役），旧的 active 已经不成立了 —— 留着它，
 /// 重新打开后第一次切组会把那份进度写进上一个战役的组。重新打开时当前这份会被
-/// 当成「原版」收下（一组新的，不是接着改上一次那个组）。
+/// 按「原版」接受（新建一组，而不是继续改上一次那个组）。
 pub fn set_isolation(root: &Path, banks: &Path, enabled: bool) -> Result<Isolation> {
     set_isolation_paths(root, &SavesRoots::from_banks(banks), enabled)
 }
@@ -225,7 +225,7 @@ pub fn save_into_paths(root: &Path, roots: &SavesRoots, name: &str) -> Result<Is
 /// 切到某个组：**先把现在这份存回去**，再把目标组铺出来。
 ///
 /// 目标组是空的（新建的战役组）=> Banks 会被清空，也就是"这个战役从头开始"。
-/// 原来那份已经安全地存在它自己的组里了。
+/// 原先那份已安全保存在它自己的组里。
 pub fn switch(root: &Path, banks: &Path, name: &str) -> Result<Isolation> {
     switch_paths(root, &SavesRoots::from_banks(banks), name)
 }
@@ -325,10 +325,10 @@ pub fn profile_for_original(root: &Path) -> Result<Option<String>> {
 ///
 /// 为什么会有这种数据：升级前隔离键只到战役级、而且「原版」那个组是开隔离时自动收的、
 /// 从来没有绑定。用户切到改版再切回原版之后，`active` 还指着那个组 —— 界面上就成了
-/// 「当前在用 未分类」，其实那是原版存档。
+/// 「当前在用 未分类」，实际那是原版存档。
 ///
 /// **只改 `assignments`**：不动组名、不动文件、不新建组、不碰 Banks。幂等。
-/// 返回是否真的改过（测试与日志用）。
+/// 返回是否确实发生了改动（测试与日志用）。
 pub fn reconcile_active_binding(library: &Library, root: &Path) -> Result<bool> {
     let state = isolation(root)?;
     if state.manage_saves {
@@ -391,7 +391,7 @@ fn bind_unbound_active(library: &Library, root: &Path, active: &str) -> Result<b
             continue;
         }
         let slot = kind.slug();
-        // 库里根本没有这个槽位：不算候选（它就是没启用过，不是「正用着原版」）
+        // 库里没有这个槽位：不算候选（它从未启用过，不是「正使用原版」）
         let Some(entry) = index.slots.get(slot) else {
             continue;
         };
@@ -476,7 +476,7 @@ pub(crate) fn identity_of(variant: &Variant) -> String {
 ///
 /// 身份见 [`identity_of`]：注册 ID 优先，没写才退回版本目录名。
 /// 没写注册 ID 的包换版本会各自一组，用户可以在存档页手动把归属改到同一组
-/// （不猜 —— 猜测才会串档）。
+/// （不做推测 —— 推测会导致存档串组）。
 ///
 /// 老数据里的 `custom` 键**不会被新键匹配到**（新键形如 `custom/<身份>`）：
 /// 宁可让用户手动指一次，也不要猜错版本、把两部自制战役的存档串在一起。
@@ -501,7 +501,7 @@ pub fn isolation_key(library: &Library, slot: &str, variant_id: Option<&str>) ->
 /// 一个槽位里的变体按隔离键归并：同一部（共享注册 ID）只留一条。
 ///
 /// 名字取「当前启用那版」，都没启用就取导入时间最新的 —— 稳定，不随遍历顺序漂
-/// （不然页面上同一个条目会忽然换名字）。
+/// （否则页面上同一条目会突然改名）。
 fn picked_variants(
     index: &LibraryIndex,
     slot: &str,
@@ -562,7 +562,7 @@ fn picked_variants(
 /// 把「键 + 版本名」变成下拉里的一条，**重名时补上版本号**。
 ///
 /// 两个不同的组可能版本名一模一样（不同注册 ID、名字相同），
-/// 不补版本的话下拉里就是两条完全一样的选项，用户根本没法选。
+/// 不补版本的话下拉中会出现两条完全相同的选项，用户无法区分。
 fn named_targets(
     campaign: &str,
     picked: Vec<(String, String, Option<String>, bool)>,
@@ -593,7 +593,7 @@ fn named_targets(
     out
 }
 
-/// 某个隔离键对应的**组名**（`dir_name` 之前那份，给人看的）。
+/// 某个隔离键对应的**组名**（`dir_name` 之前那份，供界面展示）。
 ///
 /// 规则和启用时造组一致：
 /// - 原版（键 = 槽位）-> 战役名；
@@ -679,8 +679,8 @@ pub fn targets(library: &Library, installed: &[(String, String)]) -> Vec<SaveTar
 /// 调用方负责算，别在这里再推一次规则。
 ///
 /// 新改版与自制战役从空组开始。原版优先接续未绑定的原版组。
-/// 旧版只管理 Banks，保留首次启用官方战役时继承当前进度的行为。
-/// 已经有组就照旧切过去。返回切到了哪个组（没开隔离返回 `None`）。
+/// 仅管理 Banks，保留首次启用官方战役时继承当前进度的行为。
+/// 已有组则直接切换过去。返回切到了哪个组（未开启隔离返回 `None`）。
 pub fn ensure_for_slot(
     root: &Path,
     banks: &Path,

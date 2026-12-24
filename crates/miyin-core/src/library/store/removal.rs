@@ -22,7 +22,7 @@ pub fn remove_variant(
     )
 }
 
-/// 同 [`remove_variant`]，但把「删不掉的文件怎么办」交给 `decision`。
+/// 同 [`remove_variant`]，但由 `decision` 决定如何处理无法删除的文件。
 pub fn remove_variant_with(
     library: &Library,
     installation: &Installation,
@@ -43,9 +43,9 @@ pub(super) fn deactivate_locked(
     decision: &mut dyn BusyDecision,
 ) -> Result<Option<Vec<String>>> {
     // **「装着没」看安装清单，不看 `slot.active`** —— 后者只记「最后选中的那个」：
-    // 历史上多装的那几部、上次激活半途失败的、手改过索引的都不在里面。
-    // 按 `active` 判会直接删库目录，把游戏目录里的文件和清单记录一起落下 ——
-    // 从此没人认领（R4）。
+    // 多装的版本、上次激活中途失败的、手工改过索引的都不在其中。
+    // 按 `active` 判断会直接删库目录，游戏目录里的文件与清单记录一起留下，
+    // 从此无人认领（R4）。
     if let Some(reason) = Manifest::health(library.root()) {
         return Err(Error::ManifestMismatch(reason));
     }

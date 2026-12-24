@@ -1,4 +1,4 @@
-//! 存档管理：游戏真正读的存档目录（`Accounts/<账号>/<地域>/Banks`）的备份与还原（issue #20）。
+//! 存档管理：游戏真正读的存档目录（`Accounts/<账号>/<地域>/Banks`）的备份与还原。
 //!
 //! **存档是用户数据**，不是游戏本体 —— 所以它不走游戏目录那套写盘闸门
 //! （那个闸门只管安装目录里的文件）。但同样守两条：**动之前先备份**、
@@ -9,10 +9,10 @@
 //! 官方战役的**原版**按槽位一组、**每个改版**各一组
 //! （同一部改版的各个版本按注册 ID 同组）；自制战役**每部一组**（键是
 //! `custom/<身份>`，见 [`isolation_key`]）。
-//! 关着的时候启动器一律不碰 Banks；关掉之后已经存下的组都留着。
+//! 关闭时启动器一律不碰 Banks；关闭后已保存的组全部保留。
 //!
 //! **「一份存档」不是一个目录**：游戏真正读的是
-//! `Documents/StarCraft II/Accounts/<账号>/<地域>/Banks`（本机核实，2026-10），
+//! `Documents/StarCraft II/Accounts/<账号>/<地域>/Banks`，
 //! `Documents/StarCraft II/Banks` 通常存在但是空的。所以一组 = **所有账号的 Banks
 //! 一起**（见 [`SavesRoots`]），组里按 `Accounts/<账号>/<地域>/Banks/…` 的层级存。
 //! 带 `_paths` 的函数直接收 [`SavesRoots`]；不带的那几个是等价的老入口
@@ -101,7 +101,7 @@ pub struct BackupEntry {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Isolation {
     pub enabled: bool,
-    /// 用户确认后管理游戏存档，旧版只切换 Banks。
+    /// 用户确认后管理游戏存档，仅切换 Banks。
     #[serde(default)]
     pub manage_saves: bool,
     /// 现在游戏里这份 Banks 属于哪个组。没有组名表示还没归过档。
@@ -111,7 +111,7 @@ pub struct Isolation {
     pub assignments: BTreeMap<String, String>,
     /// 读状态文件时碰到的问题（人话）。**不落盘**：界面拿到就展示，下一个写盘动作会忽略它。
     ///
-    /// 现在只有一种：`state.json` 坏了（[isolation] 不再静默当成「关着」）。
+    /// 目前只有一种：`state.json` 损坏（[isolation] 不会静默视为「关闭」）。
     /// 坏文件在下次写盘前会被改名成 `state.json.corrupt-<时间戳>`，不会悄悄被覆盖掉。
     #[serde(default)]
     pub warning: Option<String>,

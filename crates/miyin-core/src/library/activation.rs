@@ -12,19 +12,18 @@ use super::{Library, LibraryIndex, require_slot};
 /// 撤下**所有战役**装的东西（独立模组不动），索引里的「启用」与存档组一并回原版。
 ///
 /// **按安装清单撤，不看 `index.slots[..].active`**：后者只记「最后选中的那个」，
-/// 崩溃 / 手改 / 历史上多装的那几部都不在里面，只按它撤会留下永远没人认领的幽灵文件。
+/// 崩溃、手工改动、多装的版本都不在其中，只按它撤会留下无人认领的残留文件。
 pub fn deactivate(library: &Library, installation: &Installation) -> Result<Vec<String>> {
     deactivate_with(library, installation, &mut AbortOnBusy)
 }
 
-/// 同 [`deactivate`]，但把「删不掉的文件怎么办」交给 `decision`。
+/// 同 [`deactivate`]，但由 `decision` 决定如何处理无法删除的文件。
 pub fn deactivate_with(
     library: &Library,
     installation: &Installation,
     decision: &mut dyn BusyDecision,
 ) -> Result<Vec<String>> {
-    // 用迁移版：老清单（active.json）里的东西也要认得出来，
-    // 否则那些文件会变成没人认领的孤儿
+    // 读取时并入旧格式清单（active.json），否则其中记录的文件会失去归属
     let mut manifest = Manifest::load_migrating(library.root(), installation);
     let mut warnings = Vec::new();
 
@@ -39,7 +38,7 @@ pub fn deactivate_with(
         )?);
     }
 
-    // 索引里的「启用」也跟着清 —— 不清的话界面还写着「已启用」，游戏目录已经空了。
+    // 索引中的「启用」一并清除，否则界面仍显示「已启用」而游戏目录已为空。
     let mut index = library.index();
     for entry in index.slots.values_mut() {
         entry.active = None;
@@ -69,8 +68,8 @@ fn campaign_slots(manifest: &Manifest) -> Vec<String> {
 
 /// 撤掉某个槽位里**所有**装着的东西（按清单）。
 ///
-/// `activate` 换版本时先调它。以前只撤 `index.slots[..].active` 那一个 ——
-/// 历史上多装的那几部、以及上次半途失败留下来的，都会永远躺在游戏目录里。
+/// `activate` 换版本时先调用它：只撤 `index.slots[..].active` 会遗留多装的版本，
+/// 以及上次中途失败留下的文件。
 fn clear_slot(
     manifest: &mut Manifest,
     library: &Library,
@@ -101,9 +100,9 @@ pub use saves::{prepare_launch_saves, switch_saves};
 ///
 /// 只影响这一个槽位 —— 别的槽位、以及独立模组装的东西都不动。
 ///
-/// 三件事一次做完（用户点一下「启用」，这三件必须一起成立）：
+/// 三件事一次性完成：
 /// 1. 按**安装清单**撤掉这个槽位**所有**装着的东西（不是只看 `slot.active`）；
-/// 2. 铺新版本；**失败就回滚**成原版，不留半装状态；
+/// 2. 铺新版本；**失败即回滚**为原版，不留半装状态；
 /// 3. 开启隔离时先切组，切换失败停止启用。
 ///
 pub fn activate(
@@ -132,7 +131,7 @@ pub fn prepare_map_launch(
     activate_inner(library, installation, slot, Some(variant), decision, true)
 }
 
-/// 同 [`activate`]，但把「删不掉的文件怎么办」交给 `decision`。
+/// 同 [`activate`]，但由 `decision` 决定如何处理无法删除的文件。
 pub fn activate_with(
     library: &Library,
     installation: &Installation,
@@ -153,8 +152,7 @@ fn activate_inner(
 ) -> Result<Vec<String>> {
     let kind = require_slot(slot_slug)?;
     let mut index = library.index();
-    // 用迁移版：老清单（active.json）里的东西也要认得出来，
-    // 否则那些文件会变成没人认领的孤儿
+    // 读取时并入旧格式清单（active.json），否则其中记录的文件会失去归属
     let mut manifest = Manifest::load_migrating(library.root(), installation);
     let mut warnings = Vec::new();
 
@@ -216,7 +214,7 @@ fn activate_inner(
                 if let Some(slot) = index.slots.get_mut(slot_slug) {
                     slot.active = None;
                 }
-                // 这里保存索引失败也不该盖住真正的失败原因，忽略即可
+                // 保存索引失败不得覆盖真正的失败原因，忽略此处的写入错误
                 let _ = library.save_index(&index);
                 // 游戏目录回了原版，**存档组也要跟着回去**：只回文件不回组的话，游戏里是原版、
                 // 启动器却还停在上次那部战役的组上，下一次切换会把两份进度搅在一起。
@@ -239,13 +237,13 @@ fn activate_inner(
     Ok(warnings)
 }
 
-/// 撤掉**一个** owner 已经铺在游戏目录里的东西（独立模组也行）。
+/// 撤掉**一个** owner 已铺在游戏目录里的东西（独立模组同样适用）。
 ///
-/// 和 `activate` 的区别：只撤指定的那一份，不动同槽位其它版本 ——
-/// 「删除某个版本」用它：删之前先把它自己撤下来，别把同槽位别的版本一起卸掉。
+/// 与 `activate` 的区别：只撤指定的那一份，不动同槽位其它版本。删除单个版本时
+/// 使用：先撤下该版本自身，不影响同槽位的其他版本。
 ///
-/// 撤完如果索引里的「启用」正指着它、或这个槽位已经什么都不剩，就一并清掉，
-/// 存档组回原版（否则删掉之后存档还留在那一版的组里，下次玩会串档）。
+/// 撤完若索引中的「启用」仍指向它、或该槽位已无其它版本，则一并清除，
+/// 存档组回到原版，避免删除后存档仍留在该版本的存档组中造成串档。
 pub fn remove_owner(
     library: &Library,
     installation: &Installation,
@@ -254,7 +252,7 @@ pub fn remove_owner(
     remove_owner_with(library, installation, owner, &mut AbortOnBusy)
 }
 
-/// 同 [`remove_owner`]，但把「删不掉的文件怎么办」交给 `decision`。
+/// 同 [`remove_owner`]，但由 `decision` 决定如何处理无法删除的文件。
 pub fn remove_owner_with(
     library: &Library,
     installation: &Installation,
@@ -275,7 +273,7 @@ pub fn remove_owner_with(
         .any(|item| matches!(&item.owner, Owner::Campaign { slot: other, .. } if other == slot));
     let points_at_removed = index_active(library, slot).as_deref() == Some(variant.as_str());
     if !points_at_removed && slot_still_installed {
-        // 槽位里还装着别的版本，而且「启用」也不是刚删的这个 —— 别动它
+        // 槽位里还装着别的版本，且「启用」并非刚删的这个 —— 保持不动
         return Ok(warnings);
     }
 
@@ -301,7 +299,7 @@ fn index_active(library: &Library, slot_slug: &str) -> Option<String> {
 /// 已安装的战役版本（槽位、版本 id），按安装清单计算。
 ///
 /// **别拿 `index.slots[..].active` 当「装了没」**：它只记得最后选中的那一个。
-/// 自制战役可以同时装好几部 —— 清单里有几条就是几部在游戏目录里。
+/// 自制战役可以同时安装多部 —— 清单中有几条记录，就有几部位于游戏目录中。
 pub fn enabled_variants(library: &Library, installation: &Installation) -> Vec<(String, String)> {
     installed_variants(&Manifest::load_migrating(library.root(), installation))
 }
@@ -320,19 +318,19 @@ fn installed_variants(manifest: &Manifest) -> Vec<(String, String)> {
     out
 }
 
-/// **完整性检查**：上次装上 / 启用的版本，文件是不是还在游戏目录里。
+/// **完整性检查**：上一次安装 / 启用的版本，其文件是否仍在游戏目录里。
 ///
 /// 启动游戏前问一句。返回空 = 没问题；否则每条是**给人看的一句话**（哪一版缺几个文件，
 /// 该去哪修）。只读，一个字节都不写。
 ///
-/// 为什么要它：游戏目录被清过 / 重装过游戏 / 上次铺盘半途失败之后，索引与界面都还写着
-/// 「已启用」，游戏却直接退到主菜单 —— 用户看到的是「点启动没反应」。自动挂载只修
-/// `Mods/`（见 [`sync_mods`]），地图落点不在它的范围里，所以这里补一次**检测**。
+/// 用于发现索引与界面仍标为「已启用」但文件已缺失的情况（游戏目录被清空、游戏重装、
+/// 上次铺盘中途失败）。自动挂载只修 `Mods/`（见 [`sync_mods`]），地图落点不在其范围内，
+/// 因此在此补一次**检测**。
 pub fn incomplete_installation(library: &Library, installation: &Installation) -> Vec<String> {
     let index = library.index();
 
     // 要查的版本：**清单里装着的每一部**（真值），再加**槽位当前选中的那版**兜底
-    // （清单被清掉、但索引还记得上次启用了什么 —— 这正是「游戏重装过」的样子）。
+    // （安装清单已被清除、但索引仍记录上次启用的版本 —— 即「游戏重装过」的情形）。
     let mut wanted = enabled_variants(library, installation);
     for (slot, entry) in &index.slots {
         let Some(variant) = &entry.active else {
@@ -389,16 +387,16 @@ pub fn incomplete_installation(library: &Library, installation: &Installation) -
 }
 /// **启动时自动挂载**：把已启用版本的模组铺回 `<游戏>/Mods/`。
 ///
-/// 模组挂载由启动器自己管 —— 用户不该为了「重装过 / `Mods` 被删过 / 上次没铺完」
-/// 再去点一次启用。返回的是提示（冲突、失败），不阻断启动。
+/// 模组挂载由启动器负责，无需因游戏重装、`Mods` 被删除或上次未铺完而手动重新启用。
+/// 返回值是提示（冲突、失败），不阻断启动。
 ///
-/// 幂等：清单已经一致且文件都在就跳过，不重拷。只动 `Mods/` ——
-/// 地图落点与补丁归 `activate` / 补丁那套管，这里一概不碰。
+/// 幂等：清单一致且文件齐全时跳过，不重复拷贝。只动 `Mods/`，
+/// 地图落点与补丁由 `activate` 及补丁流程负责，这里不涉及。
 pub fn sync_mods(library: &Library, installation: &Installation) -> Result<Vec<String>> {
     sync_mods_with(library, installation, &mut AbortOnBusy)
 }
 
-/// 同 [`sync_mods`]，但把「删不掉的文件怎么办」交给 `decision`。
+/// 同 [`sync_mods`]，但由 `decision` 决定如何处理无法删除的文件。
 pub fn sync_mods_with(
     library: &Library,
     installation: &Installation,
@@ -528,8 +526,8 @@ fn composed_plan(
     Ok(plan)
 }
 
-/// 攒出「启用这个版本」要铺的那份计划。`activate` 与 `preview` 共用同一份 ——
-/// 两处各写一遍的话，预演说"会覆盖 A"，实际却动了 B，那种错最要命。
+/// 生成「启用这个版本」所需的铺盘计划。`activate` 与 `preview` 共用同一份，
+/// 避免两处各写一遍导致「预演报覆盖 A、实际动了 B」。
 pub(super) fn plan_for(
     library: &Library,
     index: &LibraryIndex,
@@ -547,10 +545,9 @@ pub(super) fn plan_for(
     Ok(plan)
 }
 
-/// **预演**：不写盘，只说清楚「启用这个版本会把游戏目录改成什么样」。
+/// **预演**：不写盘，只说明「启用这个版本会把游戏目录改成什么样」。
 ///
-/// 这是「落点放开到整个游戏目录」之后的安全网 —— 用户先看见要动哪些文件
-/// （新增 / 覆盖 / 接管 / 删除，各自多大），再决定按不按。
+/// 用户先看到将要改动的文件（新增 / 覆盖 / 接管 / 删除及其大小），再决定是否执行。
 pub fn preview(
     library: &Library,
     installation: &Installation,
@@ -566,7 +563,7 @@ pub fn preview(
         .ok_or_else(|| Error::CampaignNotFound(variant_id.to_string()))?;
 
     let plan = plan_for(library, &index, slot_slug, variant, &kind)?;
-    // 用迁移版：老清单里的东西也要认得出来，否则预演会漏报"接管"
+    // 读取时并入旧格式清单，否则预演会漏报「接管」
     let manifest = Manifest::load_migrating(library.root(), installation);
     manifest.preview(installation, &plan)
 }
@@ -617,14 +614,14 @@ fn variant_label(index: &super::LibraryIndex, slot: &str, variant: &str) -> Stri
 
 /// **只读**：启用这个版本会覆盖哪些**别的已启用战役**的东西。
 ///
-/// 判三件事（这三条错一条，用户就会看到假警告、或者在真冲突时被静默覆盖）：
-/// 1. **只跟已启用的比** —— 数据源是安装清单（`installed.json`；老库的 `active.json`
-///    会先迁过来），也就是"真的已经铺在游戏目录里的"。没启用的版本不占任何位置。
+/// 判三件事（任一条出错都会造成假警告或真冲突被静默覆盖）：
+/// 1. **只与已启用的比较** —— 数据源是安装清单（`installed.json`；`active.json` 格式
+///    在读取时并入），即"确实已铺在游戏目录里的"。未启用的版本不占任何位置。
 /// 2. **同一个战役自己上次留下的不算冲突** —— 换版本 / 重新启用同一版只是重铺自己的东西。
 /// 3. 路径按**平台大小写规则**比较（见 [`same_path`]）。
 ///
-/// 和 `preview` 共用 `plan_for` 与同一份清单，所以"预演说会撞、实际却没撞"这种分叉不会有。
-/// 调用方（界面）必须在**写盘之前**调它 —— 它一个字节都不写。
+/// 与 `preview` 共用 `plan_for` 与同一份清单，因此不会出现「预演报冲突、实际未冲突」。
+/// 调用方（界面）必须在**写盘之前**调用 —— 本函数不写任何字节。
 pub fn conflicts(
     library: &Library,
     installation: &Installation,
@@ -670,7 +667,7 @@ pub fn conflicts(
         }
     }
 
-    // 同一条目标可能被多个人记着（历史遗留），去重后按路径排序 —— 界面才好稳定显示
+    // 同一目标可能被多个 owner 记录，去重后按路径排序，保证界面显示顺序稳定
     found.sort();
     found.dedup();
     Ok(found)
@@ -678,9 +675,8 @@ pub fn conflicts(
 
 /// 启用失败时的错误：权限错误必须保留 `[PERMISSION]` 前缀。
 ///
-/// 界面靠这个前缀判断要不要走提权重放；以前这里统一包成 InstallRolledBack，
-/// 前缀被“「x」安装失败…”盖住，结果启用战役卡在普通权限里报错，
-/// 而安装同一份包却能正常弹提权。
+/// 界面依据该前缀决定是否提权重放；若统一包成 InstallRolledBack，前缀会被
+/// 「x 安装失败…」覆盖，导致启用战役时无法弹出提权提示。
 fn activation_failure(variant_name: &str, error: &Error, suffix: &str) -> Error {
     // 「文件被占用」要保留成可识别的类型：命令层据此询问用户继续还是取消
     if let Error::FileBusy { path, reason } = error {
@@ -747,7 +743,7 @@ mod tests {
             ("custom".to_string(), "乙".to_string()),
         ];
         expected.sort();
-        assert_eq!(enabled, expected, "两部自制都装着 -> 两条都在");
+        assert_eq!(enabled, expected, "两部自制战役均已安装，应返回两条");
 
         // 撤掉一部 -> 只剩一条
         manifest

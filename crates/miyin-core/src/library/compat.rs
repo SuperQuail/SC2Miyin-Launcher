@@ -1,11 +1,11 @@
 //! **两套安装约定的兼容性对比**：同一个包，按我们装 vs 按枢纽（CCM）装，
 //! 各自有哪些文件会落进**游戏会扫描的目录**。
 //!
-//! 为什么需要它：纸面上两边都"兼容 CCM 格式"，但**落点约定并不一样** ——
+//! 纸面上两边都"兼容 CCM 格式"，但**落点约定并不一样** ——
 //! 我们按包内声明的 `campaign` 把官方改版放进 `Maps/Campaign/…`，
 //! 而枢纽那一套**不看声明**，一律当自制战役塞进 `Maps/CustomCampaigns/<名字>/`。
 //! 同一个包两边算出来的路径不同，能不能被游戏认出来也就可能不同。
-//! 这个模块把那笔账逐文件算清楚，而不是让人凭印象猜"应该兼容吧"。
+//! 本模块逐文件比较两套落点，不做主观推测。
 //!
 //! # 两套约定
 //!
@@ -25,7 +25,7 @@
 //! 不在（被摆进 `Maps/` 下别的目录、`SC2Data/` 之类）就是 `false`。
 //! 这个判据**只看目录**，不看文件是不是真的能跑 —— 那是另一个问题。
 //!
-//! 注意与写盘闸门区分开：闸门放行的是"安装目录里任意位置"（AGENTS.md §10.5），
+//! 与写盘闸门区分：闸门放行的是"安装目录里任意位置"（AGENTS.md §10.5），
 //! 那是**允许写**的边界；这里是**游戏认不认**的边界，两者不是一回事。
 
 use serde::Serialize;
@@ -40,11 +40,11 @@ const SCANNED_ROOTS: [&str; 3] = ["Maps/Campaign", "Maps/CustomCampaigns", "Mods
 /// 某个载荷在**一套**约定下的落点。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ConventionPlacement {
-    /// 游戏目录内的相对路径；`None` 表示这套约定下它压根不进游戏目录。
+    /// 游戏目录内的相对路径；`None` 表示这套约定下它不会进入游戏目录。
     pub target: Option<String>,
     /// 落点是否在游戏会扫描的目录里。
     pub recognized: bool,
-    /// 为什么认 / 不认；两套结果不同时也会给一句。
+    /// 是否被识别及其原因；两套结果不同时也给出说明。
     pub why: String,
 }
 
@@ -74,14 +74,14 @@ pub struct CompatSummary {
     pub total: usize,
     pub ours: ConventionSummary,
     pub nexus: ConventionSummary,
-    /// 值得提一句的地方（没认出归属、两套结论相反……）。
+    /// 需要提示的情况（未识别归属、两套结论相反等）。
     pub warnings: Vec<String>,
 }
 
 /// 一份兼容性报告。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CompatReport {
-    /// 我们认出来的归属槽位；`None` = 认不出来（照样给两套落点，不猜）。
+    /// 识别出的归属槽位；`None` 表示无法识别（仍给出两套落点，不做猜测）。
     pub slot: Option<String>,
     pub files: Vec<CompatFile>,
     pub summary: CompatSummary,
@@ -92,13 +92,13 @@ pub struct CompatReport {
 /// `folder` 是自制战役在 `Maps/CustomCampaigns/` 下面那层目录名：调用方传包建议的
 /// 安装目录名（`PackageInspection::suggested_dir_name`），取不到时退回压缩包文件名。
 pub fn analyze(inspection: &PackageInspection, folder: &str) -> CompatReport {
-    // 我们这一套：按包内声明的归属算（认不出来就按官方战役的默认落点 —— 反正也装不上）
+    // 本启动器约定：按包内声明的归属计算，无法识别时按官方战役的默认落点
     let ours = Placement::of(
         inspection.campaign_type.slug(),
         folder,
         inspection.campaign_type.sub_directory(),
     );
-    // 枢纽这一套：**不看 campaign**，整包当自制战役
+    // 枢纽约定：**不看 campaign**，整包按自制战役处理
     let nexus = Placement::of(CampaignType::Custom.slug(), folder, None);
 
     let files: Vec<CompatFile> = inspection
@@ -196,9 +196,9 @@ fn summarize(files: &[CompatFile], slot: Option<&str>, campaign: &CampaignType) 
 
 /// 落点是不是落在游戏会扫描的目录里。
 ///
-/// 按**路径组件**比，不用字符串前缀 —— 否则 `Maps/CampaignX/…` 会被当成
-/// `Maps/Campaign` 的子目录。分隔符两种都收（包内路径理论上统一用正斜杠，
-/// 但这条判据是给别人当契约用的，别在标点上栽跟头）。
+/// 按**路径组件**比较，不用字符串前缀 —— 否则 `Maps/CampaignX/…` 会被当成
+/// `Maps/Campaign` 的子目录。两种分隔符都接受（包内路径统一使用正斜杠，
+/// 但此判据对外作为契约，需兼容两种写法）。
 pub fn recognized(target: &str) -> bool {
     let normalized = target.replace('\\', "/");
     let trimmed = normalized.trim_matches('/');
@@ -210,10 +210,10 @@ pub fn recognized(target: &str) -> bool {
     })
 }
 
-/// 这条路径没被认出来的话，话说清楚；两套结果不同时也说一句。
+/// 说明该路径为何未被识别；两套结果不同时也给出说明。
 ///
-/// `mirror` 载荷的落点是**包作者写死的**，两套约定都不改它 —— 那种情况下
-/// "两套不同"是假象，所以这里只在真的不一样时才提。
+/// `mirror` 载荷的落点是**包作者写死的**，两套约定都不修改它，此时
+/// "两套不同"只是表象，因此仅在落点确实不同时才给出说明。
 fn why(
     recognized: bool,
     other_recognized: bool,
@@ -361,7 +361,7 @@ mod tests {
         let module = &report.files[1];
         assert_eq!(module.ours.target.as_deref(), Some("Mods/X.SC2Mod"));
         assert_eq!(module.nexus.target.as_deref(), Some("Mods/X.SC2Mod"));
-        assert_eq!(module.ours.why, "", "落点一样就不啰嗦");
+        assert_eq!(module.ours.why, "", "落点相同时不输出说明");
 
         assert!(
             report
@@ -432,7 +432,7 @@ mod tests {
         );
     }
 
-    /// 判据本身：只看扫描目录，别被相似前缀骗了。
+    /// 判据本身：只看扫描目录，相似前缀不应误判。
     #[test]
     fn recognition_rule_is_component_wise() {
         assert!(recognized("Maps/Campaign/a.SC2Map"));
@@ -452,7 +452,7 @@ mod tests {
         assert!(!recognized(""));
     }
 
-    /// "为什么"要能区分三种情况：不认、两边相反、只是落点不同。
+    /// 说明需区分三种情况：不可识别、两边结论相反、仅落点不同。
     #[test]
     fn why_explains_each_case() {
         let stray = analyze(

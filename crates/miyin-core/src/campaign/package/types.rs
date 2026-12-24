@@ -14,15 +14,15 @@ use crate::campaign::{CampaignFormat, HealthIssue};
 /// 允许的最大条目数。十几 GB 的整合包动辄十万级文件，所以放宽到 50 万，
 /// 仍足够挡住「一个包里塞几百万条空文件」这类畸形包。
 ///
-/// 解压后**体积**不设上限：十几 GB 的整合改版是常态，用一条拍脑袋的字节数
-/// 把正经包挡在门外，比防「zip 炸弹」更伤用户。
+/// 解压后**体积**不设上限：十几 GB 的整合改版是常态，用一个随意设定的字节数
+/// 把正常包挡在门外，对用户的伤害大于防「zip 炸弹」。
 pub const MAX_ENTRIES: usize = 2_000_000;
 
 /// 当前启动器支持的**弥音扩展格式**版本（见 `docs/package-format.md` §5）。
 ///
-/// 包内 `miyin.format` 高于这个值时会被明确拒绝，而不是猜着解析。
+/// 包内 `miyin.format` 高于该值时会明确拒绝，而非推测解析。
 ///
-/// 三档分别是（和文档里的对应关系要一致）：
+/// 三档分别如下（须与文档保持一致）：
 ///
 /// - `1` 基础字段：name / author / version / campaign / id / cover / tags
 /// - `2` 补丁字段：kind / priority / requires（这些**必须理解**才能正确安装）
@@ -43,8 +43,8 @@ pub struct Payload {
     pub expanded: bool,
     /// 载荷性质：`true` 是模组（`.SC2Mod`），`false` 是地图（`.SC2Map`）。
     ///
-    /// 单独记一份，是因为落点类型不代表性质 —— 旧记录里的模组落点可能是
-    /// `GamePath`（包内写死了 `Mods/…`），但它仍然是模组。
+    /// 单独记录，是因为落点类型不代表性质 —— 模组的落点可能是
+    /// `GamePath`（包内写死了 `Mods/…`），但其性质仍是模组。
     pub is_mod: bool,
 }
 
@@ -71,14 +71,14 @@ impl Payload {
     }
 }
 
-/// 载荷的落点（三种语义，判定表见 `package::paths@@payload_target`）。
+/// 载荷的落点（三种语义，判定表见 `package::paths::payload_target`）。
 ///
-/// 序列化后的 `kind` 值保持旧写法（`mirror@@mod@@map`）——
-/// 战役库 `library.json` 与前端 IPC 都按它读，改语义不能改协议。
+/// 序列化后的 `kind` 值固定为 `mirror` / `mod` / `map` ——
+/// 战役库 `library.json` 与前端 IPC 都按它读取，可改语义不可改协议。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum PayloadTarget {
-    /// **包内写死了游戏目录内的相对路径**（序列化写作 `mirror`，沿用旧名）：
+    /// **包内写死了游戏目录内的相对路径**（序列化写作 `mirror`）：
     /// `Maps/Campaign/…`、`Mods/…`、`Interfaces/…` 或镜像根下的兄弟目录。
     #[serde(rename = "mirror", alias = "game_path")]
     GamePath { path: String },
@@ -91,7 +91,7 @@ pub enum PayloadTarget {
     /// 最终落点由导入槽位决定：官方改版进 `<游戏>/Maps/Campaign[/子目录]/`，
     /// 自制战役进 `<游戏>/Maps/CustomCampaigns/<版本目录>/`。
     ///
-    /// 序列化沿用旧名 `map`（见上一条：协议不能改）。
+    /// 序列化沿用 `map`（见上一条：协议不可改）。
     #[serde(rename = "map", alias = "campaign_map")]
     CampaignMap { name: String },
 }
@@ -114,8 +114,8 @@ pub struct PackageInspection {
     pub installable: bool,
     /// 是不是**缺密码 / 密码不对**（加密包）。
     ///
-    /// 界面据此弹密码框：填完带着密码再预检一次。别的失败（包坏了、越界条目）
-    /// 都是 `false` —— 那些再问密码也没用。
+    /// 界面据此弹出密码框：填完后带密码再预检一次。其它失败（包损坏、越界条目）
+    /// 均为 `false` —— 这些情况下再索取密码无意义。
     pub needs_password: bool,
     pub format: CampaignFormat,
     pub name: Option<String>,
@@ -253,8 +253,8 @@ pub(crate) fn unusable(path: &Path, code: &str, message: String, hint: &str) -> 
 mod tests {
     use super::*;
 
-    /// 序列化协议不能变：战役库 `library.json` 与前端 IPC 都按 `kind` 读，
-    /// 旧记录（`mirror`/`mod`/`map`）必须还能读，新记录旧版启动器也要能读。
+    /// 序列化协议不能变：战役库 `library.json` 与前端 IPC 都按 `kind` 读取；
+    /// 已有的 `mirror` / `mod` / `map` 记录必须仍可读，新记录也须能被既有版本读取。
     #[test]
     fn payload_target_json_stays_backward_compatible() {
         let game: PayloadTarget =

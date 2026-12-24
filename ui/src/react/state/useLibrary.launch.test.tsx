@@ -33,7 +33,7 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-it("先核对冲突和预览，全部同意后才启动指定战役一次", async () => {
+it("先核对冲突与预演，全部同意后才启动指定战役一次", async () => {
   await act(async () => { await library.requestActivation("wol","first",true); });
   expect(library.pendingConflict).not.toBeNull();
   await act(async () => { await library.confirmConflict(); });

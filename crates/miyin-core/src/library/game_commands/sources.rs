@@ -183,7 +183,7 @@ fn loose(pkg: &mut Package, left: &mut usize, partial: &mut bool) -> Option<()> 
     Some(())
 }
 
-// 保留原来的脚本与语言表白名单，只替换每个文件的实际读取来源。
+// 保留脚本与语言表白名单，仅替换每个文件的实际读取来源。
 fn merged(
     lib: &Library,
     pkg: &mut Package,

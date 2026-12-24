@@ -103,8 +103,8 @@ pub(crate) fn extract_campaign(
     Ok(entries)
 }
 
-/// 小包不值得多起进程。文件名无法原样写入清单、同名覆盖或文件与目录冲突时，
-/// 保持原来的顺序交给单个 7-Zip 处理。
+/// 小包不值得多起进程。文件名无法原样写入清单、存在同名覆盖或文件与目录冲突时，
+/// 保持原有顺序交给单个 7-Zip 处理。
 fn batches(entries: &[RawEntry], workers: usize, format: Format) -> Option<Vec<String>> {
     let mut files: Vec<_> = entries.iter().filter(|entry| !entry.is_dir).collect();
     let bytes = files

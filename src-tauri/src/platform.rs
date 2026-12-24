@@ -1,4 +1,4 @@
-//! 平台相关实现：单实例锁、外部浏览器、资源管理器、WebView2 调教、崩溃现场记录。
+//! 平台相关实现：单实例锁、外部浏览器、资源管理器、WebView2 快捷键拦截、崩溃现场记录。
 //!
 //! 这里只放和具体操作系统打交道的东西，业务规则都在 `miyin-core` / `commands` 里。
 
@@ -39,9 +39,9 @@ fn confirm_continue_after_delete(path: &Path, reason: &str) -> bool {
 
 /// 当前进程的完整性级别（Windows RID）：0x1000 = Low、0x2000 = Medium、0x3000 = High。
 ///
-/// 解压在**低完整性目录**里的 exe 会被 Windows 以低完整性启动；低完整性进程写不了
-/// `%LOCALAPPDATA%` 里的 WebView2 profile，浏览器进程必崩。启动前用它给一句人话，
-/// 比让用户看到“窗口没建出来”好排查。
+/// 解压在**低完整性目录**里的 exe 会被 Windows 以低完整性启动；低完整性进程无法写
+/// `%LOCALAPPDATA%` 里的 WebView2 profile，浏览器进程必然崩溃。启动前据此给出明确说明，
+/// 便于排查「窗口未创建」这类现象。
 #[cfg(windows)]
 pub(crate) fn process_integrity_level() -> Option<u32> {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
@@ -116,7 +116,7 @@ pub(crate) fn claim_single_instance() -> bool {
                 let _ = CloseHandle(handle);
                 return false;
             }
-            // 句柄不再关闭：关掉就等于释放锁。Windows 句柄不随变量销毁而关闭，
+            // 句柄故意不关闭：关闭即等于释放锁。Windows 句柄不随变量销毁而关闭，
             // 进程退出时由系统统一回收。
             return true;
         }
@@ -133,7 +133,7 @@ pub(crate) fn claim_single_instance() -> bool {
                 true
             }
             Err(error) => {
-                // 连内核对象都建不出来：宁可放过（否则用户永远打不开），只记一笔
+                // 连内核对象都建不出来：放行启动（否则用户永远无法打开），仅记录日志
                 eprintln!("[miyin] 无法获取单实例锁：{error}");
                 true
             }
@@ -141,7 +141,7 @@ pub(crate) fn claim_single_instance() -> bool {
     }
 }
 
-/// 非 Windows：不做单实例限制。
+/// 其它平台：不做单实例限制。
 #[cfg(all(not(windows), not(target_os = "macos")))]
 pub(crate) fn claim_single_instance() -> bool {
     true
@@ -150,7 +150,7 @@ pub(crate) fn claim_single_instance() -> bool {
 /// macOS：flock 单实例锁。
 ///
 /// 锁文件放在启动器自己的 `Application Support` 目录里；`flock` 是 BSD 文件锁，
-/// 进程退出（或崩溃）时由内核自动释放，不会留下「锁死了」的残骸。
+/// 进程退出（或崩溃）时由内核自动释放，不会残留「锁死」的锁文件。
 /// 成功后**故意不关文件句柄**（`mem::forget`）——提前关掉就等于把锁放了，
 /// 与 Windows 侧「句柄不关」是同一个约定。
 #[cfg(target_os = "macos")]
@@ -166,7 +166,7 @@ pub(crate) fn claim_single_instance() -> bool {
     const LOCK_NB: i32 = 4;
 
     let Some(dir) = app_support_dir() else {
-        eprintln!("[miyin] 解析不出 Application Support 目录：跳过单实例检查");
+        eprintln!("[miyin] 无法解析 Application Support 目录：跳过单实例检查");
         return true;
     };
     let _ = std::fs::create_dir_all(&dir);
@@ -176,7 +176,7 @@ pub(crate) fn claim_single_instance() -> bool {
         .truncate(false)
         .open(dir.join("single-instance.lock"))
     else {
-        eprintln!("[miyin] 单实例锁文件打不开：放行启动");
+        eprintln!("[miyin] 无法打开单实例锁文件：放行启动");
         return true;
     };
     // SAFETY: fd 来自上面的文件句柄，在调用期间存活；flock 只对该 fd 加非阻塞排它锁。
@@ -200,7 +200,7 @@ fn app_support_dir() -> Option<PathBuf> {
     })
 }
 
-/// 把已有启动器的窗口拎到前台。找不到窗口返回 false。
+/// 将已有启动器的窗口置于前台。找不到窗口返回 false。
 #[cfg(windows)]
 pub(crate) fn focus_existing_window() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -220,7 +220,7 @@ pub(crate) fn focus_existing_window() -> bool {
     }
 }
 
-/// 非 Windows：没有窗口可找。
+/// 其它平台：无窗口可查找。
 #[cfg(all(not(windows), not(target_os = "macos")))]
 pub(crate) fn focus_existing_window() -> bool {
     false
@@ -264,7 +264,7 @@ pub(crate) fn notify_already_running() {
         .show();
 }
 
-/// 其它平台沿用原文案。
+/// 其它平台：与 Windows 同文案。
 #[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn notify_already_running() {
     rfd::MessageDialog::new()
@@ -278,7 +278,7 @@ pub(crate) fn notify_already_running() {
 /// 用系统默认浏览器打开链接。
 #[cfg(windows)]
 pub(crate) fn open_in_browser(url: &str) -> std::io::Result<()> {
-    // 不能直接 `start url`：cmd 会把 & 当分隔符。用 rundll32 更稳
+    // 不能直接 `start url`：cmd 会把 & 当作分隔符。改用 rundll32
     std::process::Command::new("rundll32")
         .args(["url.dll,FileProtocolHandler", url])
         .spawn()
@@ -300,10 +300,9 @@ pub(crate) fn open_in_browser(url: &str) -> std::io::Result<()> {
 
 /// Windows：打开这个目录，或者**在它的文件夹里选中它**。
 ///
-/// **不走 explorer 命令行** —— 那条路我赌错了两次（`/select,` 的参数解析、以及给 arg 手工加引号
-/// 会把引号字符本身传进去，于是 explorer 拿到无效参数、**静默回退到「文档」**）。
-/// 现在走 Shell API：目录用 `ShellExecuteW("open")`，文件用 `SHOpenFolderAndSelectItems`。
-/// 失败会**明确报错**，不会再悄悄打开一个不相干的地方。
+/// 使用 Shell API 而非 explorer 命令行：后者对 `/select,` 的参数解析会在手工加引号时
+/// 把引号字符本身传进去，导致 explorer 拿到无效参数并静默回退到「文档」目录。
+/// 目录用 `ShellExecuteW("open")`，文件用 `SHOpenFolderAndSelectItems`；失败会**明确报错**。
 #[cfg(windows)]
 pub(crate) fn reveal_in_file_manager(target: &Path) -> Result<(), String> {
     use windows::Win32::UI::Shell::{ILCreateFromPathW, SHOpenFolderAndSelectItems, ShellExecuteW};
@@ -406,7 +405,7 @@ pub(crate) fn tame_webview(webview: &tauri::webview::PlatformWebview) {
         match settings.cast::<ICoreWebView2Settings3>() {
             Ok(settings3) => {
                 if let Err(error) = settings3.SetAreBrowserAcceleratorKeysEnabled(false) {
-                    eprintln!("[miyin] 关 WebView2 浏览器加速键失败：{error}");
+                    eprintln!("[miyin] 关闭 WebView2 浏览器加速键失败：{error}");
                 }
             }
             Err(error) => eprintln!("[miyin] WebView2 版本过旧，无法获取 Settings3：{error}"),
@@ -437,7 +436,7 @@ fn crash_log_paths() -> Vec<PathBuf> {
 }
 
 /// 往数据根 `logs/`（不可写时退到 exe 同级）的 `miyin-crash.log` 追加一段现场。
-/// 写不进去就算了 —— 这里**绝不能**再出事。
+/// 写入失败即忽略 —— 此处**绝不能**再出错。
 fn append_crash_log(text: &str) {
     let at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -463,9 +462,9 @@ fn append_crash_log(text: &str) {
 
 /// 启动失败时弹的原生框。
 ///
-/// release 是 `windows_subsystem = "windows"`（没有控制台），Tauri 起不来时
-/// 只写 stderr 等于没写；用户看到的会是「双击没反应」或「窗口一闪就没、进程还在」。
-/// 只用在最后一道出口，弹完调用方就退出。
+/// release 是 `windows_subsystem = "windows"`（没有控制台），Tauri 启动失败时
+/// 只写 stderr 对用户不可见；用户看到的会是「双击无反应」或「窗口一闪即逝、进程仍在」。
+/// 仅用于最后一道出口，弹完调用方即退出。
 #[cfg(windows)]
 pub(crate) fn fatal_dialog(text: &str) {
     use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
@@ -479,7 +478,7 @@ pub(crate) fn fatal_dialog(text: &str) {
     }
 }
 
-/// panic 的载荷一般是 &str 或 String，别的类型就只能含糊一点了。
+/// panic 载荷通常是 `&str` 或 `String`，其它类型只能给出通用文本。
 pub(crate) fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     if let Some(text) = payload.downcast_ref::<&str>() {
         (*text).to_string()
@@ -503,10 +502,10 @@ pub(crate) fn fatal_dialog(text: &str) {
 
 /// 装 panic 现场记录：写进数据根 `logs/`（不可写时 exe 同级），再弹一个原生框。
 ///
-/// 为什么要它：release 版是 `windows_subsystem = "windows"`（main.rs:2），没有控制台，
-/// stderr 是黑洞。用户报「白屏 / 双击没反应」时，这个文件是唯一能拿到现场的东西。
+/// release 版是 `windows_subsystem = "windows"`（main.rs:2），没有控制台，
+/// stderr 无人可见。用户报「白屏 / 双击无反应」时，该文件是唯一能取到现场的来源。
 ///
-/// 规矩：hook 里只做加法、失败一律忽略 —— 在这里再 panic 就是递归，会直接把进程带走。
+/// 约束：hook 内只做追加、失败一律忽略 —— 在此再次 panic 会造成递归并终止进程。
 pub(crate) fn install_crash_hook() {
     std::panic::set_hook(Box::new(|info| {
         let name = std::thread::current()
@@ -540,14 +539,14 @@ pub(crate) fn install_crash_hook() {
     }));
 }
 
-/// 绿色版不带安装器：这台机器上可能压根没有 WebView2 运行时。
+/// 绿色版不带安装器：该机器上可能未安装 WebView2 运行时。
 ///
 /// 缺少运行时会导致 WebView 创建失败。在创建窗口之前检查，
 /// 缺失时交给 [`crate::webview2_install`] 引导安装。
 ///
 /// 探测优先用 Tauri 的官方接口（`tauri::webview_version`，走 WebView2 自己的加载器）；
-/// 它读不到时再查注册表 —— 运行时装了但 API 探测拿不到版本（少数精简 / 多用户配置的系统）时，
-/// 不该把人赶去重装一遍。
+/// 它读不到时再查注册表 —— 运行时已安装但 API 探测拿不到版本（少数精简 / 多用户配置的系统）时，
+/// 不应让用户重装。
 #[cfg(windows)]
 pub(crate) fn webview2_version() -> Option<String> {
     tauri::webview_version().ok().or_else(registry_version)
@@ -582,9 +581,9 @@ fn registry_version() -> Option<String> {
 
 /// 找到暴雪战网客户端（`Battle.net.exe`）。
 ///
-/// 星际争霸 II 必须**从战网登录后**才能玩；直接拉游戏本体只会停在未登录状态。
-/// 所以「开始游戏」改成启动战网 —— 战网可以装在任意盘（本机就在 `F:\`），
-/// 先读它注册的 `battlenet://` 协议（安装器一定会写），再退回卸载项，最后试默认位置。
+/// 星际争霸 II 必须**从战网登录后**才能玩；直接拉起游戏本体只会停在未登录状态。
+/// 因此「开始游戏」实为启动战网 —— 战网可安装在任意盘，先读它注册的 `battlenet://`
+/// 协议（安装器会写入），再退回卸载项，最后尝试默认位置。
 #[cfg(windows)]
 pub(crate) fn battle_net_executable() -> Option<std::path::PathBuf> {
     use std::path::PathBuf;
@@ -639,7 +638,7 @@ pub(crate) fn battle_net_executable() -> Option<std::path::PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-/// 非 Windows：没有战网客户端可找。
+/// 其它平台：无战网客户端可查找。
 #[cfg(all(not(windows), not(target_os = "macos")))]
 pub(crate) fn battle_net_executable() -> Option<std::path::PathBuf> {
     None
@@ -653,7 +652,7 @@ pub(crate) fn battle_net_executable() -> Option<std::path::PathBuf> {
 pub(crate) fn battle_net_executable() -> Option<std::path::PathBuf> {
     let bases = [
         PathBuf::from("/Applications"),
-        // HOME 缺失（极少见）时退回 /Applications，别让候选列表整体丢失。
+        // HOME 缺失（极少见）时退回 /Applications，避免候选列表整体丢失。
         std::env::var_os("HOME")
             .map(PathBuf::from)
             .map(|home| home.join("Applications"))
@@ -667,7 +666,7 @@ pub(crate) fn battle_net_executable() -> Option<std::path::PathBuf> {
 
 /// 从注册表里的「可执行文件 + 参数」写法中取出可执行文件路径。
 ///
-/// 见过两种：`"...\Battle.net.exe" --uri="%1"`（带引号，后面跟参数）
+/// 已知两种写法：`"...\Battle.net.exe" --uri="%1"`（带引号，后面跟参数）
 /// 与 `...\Battle.net.exe,0`（`DisplayIcon` 用逗号跟图标序号）。
 #[cfg(windows)]
 fn executable_from_spec(spec: &str) -> Option<std::path::PathBuf> {

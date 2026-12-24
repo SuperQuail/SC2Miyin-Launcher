@@ -1,20 +1,20 @@
 //! **统一安装引擎**：所有往游戏目录写东西的操作都走这里。
 //!
-//! 为什么要有这一层：原来战役和独立模组各有一套安装代码、各写一份清单
-//! （`active.json` / `mods-active.json`），于是：
+//! 为什么统一成这一层：若战役与独立模组各有一套安装代码、各写一份清单
+//! （`active.json` / `mods-active.json`），则：
 //!
 //! - 两边会**互相打架**：战役铺了 `Mods/Alenger/`，独立模组也想铺同一个位置，
 //!   谁后写谁赢，两份清单还各说各话
 //! - **回滚对不上**：撤战役不知道独立模组放过什么，反之亦然
-//! - 同一件事要维护两遍 —— 前两个 bug 就是两条路各错了一遍
+//! - 同一件事要维护两遍
 //!
-//! 现在统一成一条流水线：
+//! 因此统一成一条流水线：
 //!
 //! `@text
 //! 谁要装什么  ->  攒一份 Plan  ->  Manifest::apply() 执行
 //! `@
 //!
-//! 白名单校验、备份还原、记账、回滚加起来只有这一份实现。
+//! 白名单校验、备份还原、记账、回滚只有这一份实现。
 
 mod decision;
 mod fresh;
@@ -115,34 +115,34 @@ impl Plan {
 pub struct PreviewEntry {
     /// 相对游戏根目录，`/` 分隔。
     pub target: String,
-    /// 这个位置现在多大（不存在就是 0）。
+    /// 这个位置当前多大（不存在则为 0）。
     pub existing_bytes: u64,
     /// 我们准备放进去的多大。
     pub incoming_bytes: u64,
-    /// 现在归谁（别人占着才是 `Some`）。
+    /// 当前归谁（被别人占着才是 `Some`）。
     pub owner: Option<Owner>,
 }
 
 /// 铺盘前的**预演**：会把游戏目录改成什么样。
 ///
-/// 一个字都不写盘。这是导入 / 启用确认框要显示的内容 —— 用户先看见要动哪些文件
-/// 再决定，也是"落点不限制"的安全感来源。
+/// 不写盘。这是导入 / 启用确认框要显示的内容 —— 用户先看到要改动哪些文件
+/// 再决定是否继续。
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Preview {
     /// 目标原本不存在。
     pub add: Vec<PreviewEntry>,
     /// 目标存在（官方文件、用户自己放的、或我们上次装的），**会先备份再覆盖**。
     pub overwrite: Vec<PreviewEntry>,
-    /// 目标现在归**别人** —— 覆盖会从对方账上转过来。
+    /// 目标当前归**别人** —— 覆盖会从对方账上转过来。
     pub takeover: Vec<PreviewEntry>,
-    /// 我们上次装的、这次不要了：会被删掉（删之前同样备份）。
+    /// 由启动器此前安装、本次不再需要：会被删除（删除前同样备份）。
     pub delete: Vec<String>,
     /// 要拷进游戏目录的总字节。
     pub bytes: u64,
 }
 
 impl Preview {
-    /// 一共要动几个位置（不含"我们自己的东西被删掉"）。
+    /// 一共要改动几个位置（不含「由启动器安装的文件被删除」）。
     pub fn touched(&self) -> usize {
         self.add.len() + self.overwrite.len() + self.takeover.len()
     }
@@ -165,7 +165,7 @@ pub struct Installed {
     pub source: Option<String>,
 }
 
-/// 安装清单：游戏目录里现在有哪些是我们放的。
+/// 安装清单：游戏目录里当前有哪些由启动器放置。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifest {
     #[serde(default = "default_version")]
@@ -174,7 +174,7 @@ pub struct Manifest {
     pub files: Vec<Installed>,
     /// 安装时**由我们新建**的目录（相对游戏根，`/` 分隔）。
     ///
-    /// 撤装时只对记过的目录试 `remove_dir`：空就一起收掉（游戏会把空模组目录当成坏包），
+    /// 撤装时只对记过的目录试 `remove_dir`：为空就一并移除（游戏会把空模组目录当成坏包），
     /// 里面还有别人的东西就留着。用户自己建的目录不在账上，永远不会被删。
     #[serde(default)]
     pub dirs: Vec<String>,
@@ -195,10 +195,10 @@ impl Default for Manifest {
 }
 
 impl Manifest {
-    /// 读清单。文件不在就当空 —— 大不了下次重装，不能让界面起不来。
+    /// 读清单。文件不存在时按空清单处理 —— 最多重装一次，但不能让界面无法启动。
     ///
-    /// 读坏了则**留证据**（改名成 .corrupt）：直接当空清单的话，我们铺进
-    /// 游戏目录的那些文件就再也没人认领了，删不掉也还原不回去。
+    /// 读坏了则**留证据**（改名成 `.corrupt`）：若直接按空清单处理，已铺进
+    /// 游戏目录的文件将无人认领，既无法删除也无法还原。
     pub fn load(data: &Path) -> Self {
         let path = Self::path(data);
         let Ok(text) = std::fs::read_to_string(&path) else {
@@ -213,12 +213,12 @@ impl Manifest {
         }
     }
 
-    /// **清单健康检查**：读坏了就给一句人话，**一个字节都不写**。
+    /// **清单健康检查**：读坏了就返回一句可读说明，**不写任何字节**。
     ///
-    /// 为什么要单独一个：[`load`](Self::load) 遇到坏文件会把它改名成 `.corrupt`
-    /// 再当空清单 —— 那时文件已经不在原位，界面看到的只是「什么都没装」。
-    /// 这个函数给界面一个**事先**的确认（R9：账本坏了 ≠ 磁盘上是空的）。
-    /// 返回 `None` = 文件不在（没装过）或者读得出来。
+    /// 单独提供的原因是：[`load`](Self::load) 遇到坏文件会把它改名成 `.corrupt`
+    /// 再当空清单处理 —— 那时文件已不在原位，界面看到的只是「什么都没装」。
+    /// 本函数给界面一个**事先**的确认（账本损坏不等于磁盘为空）。
+    /// 返回 `None` = 文件不存在（未安装）或者可以正常读取。
     pub fn health(data: &Path) -> Option<String> {
         let path = Self::path(data);
         if !path.is_file() {
@@ -299,7 +299,7 @@ impl Manifest {
         Ok(())
     }
 
-    /// 收掉我们建过、现在已经空了的目录；返回清单有没有变化。
+    /// 移除由我们创建、现已为空的目录；返回清单是否变化。
     ///
     /// 只试 `remove_dir`（非空会失败），所以用户往里放过东西的目录一定留下；
     /// 路径来自清单，仍然过一次 `resolve` 的越界校验。
@@ -310,14 +310,14 @@ impl Manifest {
             .filter(|relative| relative.starts_with(scope))
             .cloned()
             .collect();
-        // 深的先收，不然父目录还非空、永远轮不到它
+        // 先收深层目录，否则父目录非空、永远无法删除
         candidates.sort_by_key(|relative| std::cmp::Reverse(relative.matches('/').count()));
 
         let mut keep: Vec<String> = Vec::new();
         let mut changed = false;
         for relative in candidates {
             let Ok(path) = resolve(installation, &relative) else {
-                // 清单是可以被手改的：坏一条不该挡住卸载，丢掉这条记录即可
+                // 清单可能被手工修改：单条损坏不应阻碍卸载，丢弃该记录即可
                 changed = true;
                 continue;
             };
@@ -343,7 +343,7 @@ impl Manifest {
         true
     }
 
-    /// 某个 owner 现在装了哪些。
+    /// 某个 owner 当前安装了哪些。
     pub fn of(&self, owner: &Owner) -> Vec<Installed> {
         self.files
             .iter()
@@ -352,14 +352,14 @@ impl Manifest {
             .collect()
     }
 
-    /// 把**老格式的清单**迁过来；已经是新格式就直接读。
+    /// 读取安装清单，并并入**旧格式清单**的内容。
     ///
-    /// 老代码分成两份：战役的 `active.json`（单槽位、存绝对路径）、
+    /// 旧格式分为两份：战役的 `active.json`（单槽位、存绝对路径）、
     /// 独立模组的 `mods-active.json`（只存名字）。
-    /// 不迁的话，游戏目录里那些我们放的文件就变成**没人认领的孤儿** ——
-    /// 用户点「切回原版」也清理不掉，只能手动去游戏目录里翻。
+    /// 若不并入，游戏目录里由启动器放置的文件将**无人认领** ——
+    /// 用户点「切回原版」也无法清理，只能手动到游戏目录中删除。
     ///
-    /// 迁移只做一次：写完 `installed.json` 就把老文件删掉。
+    /// 迁移只执行一次：写完 `installed.json` 后删除旧文件。
     pub fn load_migrating(data: &Path, installation: &Installation) -> Self {
         let path = Self::path(data);
         if path.is_file() {
@@ -436,7 +436,7 @@ impl Manifest {
                         target: relative,
                         owner: owner.clone(),
                         backup,
-                        // 老清单没记来源 —— 打开地图时会退回用库里那一份
+                        // 旧格式清单未记录来源，打开地图时会退回使用库中的文件
                         source: None,
                     });
                 }
@@ -454,18 +454,18 @@ impl Manifest {
                 };
                 manifest.files.push(Installed {
                     target: format!("Mods/{name}"),
-                    // 老格式没记是哪个模组，只能记成一个「历史遗留」
+                    // 旧格式未记录所属模组，只能归入 legacy
                     owner: Owner::Mod {
                         id: "legacy".to_string(),
                     },
                     backup: None,
-                    // 老格式没记来源
+                    // 旧格式未记录来源
                     source: None,
                 });
             }
         }
 
-        // 迁移完就把老文件收掉，免得下次又迁一遍
+        // 迁移完成后删除旧文件，避免重复迁移
         let _ = std::fs::remove_file(&legacy_campaign);
         let _ = std::fs::remove_file(&legacy_mods);
         let _ = manifest.save(data);
@@ -475,17 +475,17 @@ impl Manifest {
 
     /// 库里这个路径的东西，装到游戏目录之后在哪。
     ///
-    /// **打开地图必须用这个**：库里那份只是留底（切回原版时能还原），
-    /// 而游戏和编辑器要读的是装好的那一份。实测从库里打开会报「无法打开地图」——
-    /// 库里那份不在游戏目录下，地图里 `GameSetNextMap("Starcraft Mass Recall/…")`
-    /// 这种相对 `Maps/` 的串联路径也就落空了。
+    /// **打开地图必须用这个**：库里那份只是留底（切回原版时用于还原），
+    /// 而游戏和编辑器要读的是已装好的那一份。从库里直接打开会报「无法打开地图」：
+    /// 库里那份不在游戏目录下，地图中 `GameSetNextMap("Starcraft Mass Recall/…")`
+    /// 这类相对 `Maps/` 的串联路径也就无法解析。
     ///
-    /// 三种结果要分开：`Ok(None)` = 清单里没这条来源（没装过）；`Ok(Some(_))` = 装好了就在那；
-    /// `Err` = 清单说装了却反查不到 —— 账实对不上，调用方不能当「没装」静默退回库里那份。
+    /// 三种结果要分开：`Ok(None)` = 清单里没有这条来源（未安装）；`Ok(Some(_))` = 已装好；
+    /// `Err` = 清单记录已安装却反查不到 —— 账实不符，调用方不得当作「未安装」静默退回库中文件。
     ///
-    /// `library_root` 是**当前**的库根：新记录存的是相对库根的路径（库根会跟着数据迁移 /
-    /// 游戏目录搬家而变），老记录存的是绝对路径 —— 两种都要认，否则搬过一次家就再也
-    /// 反查不出装到哪了，打开地图只能退回库里那份（那份在游戏目录外，打不开）。
+    /// `library_root` 是**当前**的库根：记录中既有相对库根的路径（库根会随数据迁移 /
+    /// 游戏目录变动而改变），也有绝对路径 —— 两种都要识别，否则迁移后无法反查安装位置，
+    /// 打开地图只能退回库中文件（该文件在游戏目录之外，无法打开）。
     pub fn target_of(
         &self,
         library_root: &Path,
@@ -624,7 +624,7 @@ impl Manifest {
             }
         }
 
-        // 本次计划里没有、但我们上次装过的：会被撤掉
+        // 不在本次计划中、但此前由启动器安装的：将被撤掉
         let planned: HashSet<_> = plan.items.iter().map(|item| item.target.as_str()).collect();
         for installed in &self.files {
             if installed.owner == plan.owner && !planned.contains(installed.target.as_str()) {
@@ -638,7 +638,7 @@ impl Manifest {
     /// **应用一份计划**：先撤掉同一个 owner 的旧东西，再按计划装。
     ///
     /// 返回冲突提示（目标被别的 owner 占着）—— 不阻断，但要让用户知道
-    /// 谁盖了谁。以前是静默覆盖，出了问题根本查不出来。
+    /// 谁盖了谁，避免覆盖后无法追溯。
     ///
     /// 删不掉的文件一律停下（[`AbortOnBusy`]）；要询问用户请走
     /// [`apply_scoped_with`](Self::apply_scoped_with)。
@@ -693,7 +693,7 @@ impl Manifest {
         decision: &mut dyn BusyDecision,
         changes: &mut Changes<'_>,
     ) -> Result<Vec<String>> {
-        // 1) 这个 owner 在 scope 内之前装的先全撤掉 —— 保证「计划就是当前状态」
+        // 1) 先撤掉该 owner 在 scope 内已装的记录，保证「计划即当前状态」
         let mut warnings =
             self.remove_scoped_with(data, installation, &plan.owner, scope, decision, changes)?;
 
@@ -735,10 +735,10 @@ impl Manifest {
                 ));
             }
 
-            // 3) 记下这次要新建的目录 —— 撤装时靠它把空文件夹一起收掉
+            // 3) 记下本次要新建的目录 —— 撤装时据此一并移除空文件夹
             self.record_dirs(installation, &item.target, Some(item))?;
 
-            // 4) 目标已存在（多半是原版文件，或用户自己放的）：先挪进备份区
+            // 4) 目标已存在（多半是原版文件，或用户自己放置的）：先移入备份区
             let backup = if target.try_exists()? {
                 let relative = format!("{}/{}", plan.owner.key(), item.target);
                 let backup = safety::ensure_within(
@@ -767,13 +767,13 @@ impl Manifest {
                 None
             };
 
-            // 5) **先记账再落地**：官方文件已经从原位挪走，这一步万一失败，
+            // 5) **先记账再落地**：官方文件已经从原位移走，这一步万一失败，
             //    账上必须留着备份路径 —— 否则它就永远躺在备份区没人认领
             self.files
                 .push(item.installed(data, &plan.owner, backup.clone()));
             self.save(data)?;
 
-            // 6) 铺进去；失败就把备份还回去、把这条账撤掉
+            // 6) 铺设到位；失败则还原备份并撤销这条记录
             changes.before_copy(&target);
             if let Err(error) = copy_entry(item, &target) {
                 if changes.recording() {

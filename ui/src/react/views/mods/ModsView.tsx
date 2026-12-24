@@ -12,13 +12,13 @@ import { useModEdit, useModImport, useModRemove, useMods, type ModsHost } from "
 import "./mods.css";
 
 /**
- * 模组管理页（React 版，从 `views/ModsView.vue` 整块迁过来）。
+ * 模组管理页。
  *
- * 把库里所有战役的模组摊平在一页、一键开关 —— 官方战役的改版包一样可能带模组
- * （换了单位的重制版就是），以前只能进某个战役里一个个勾。
+ * 把库里所有战役的模组集中在一页并支持一键开关：官方战役的改版包同样可能带模组
+ * （例如替换了单位的重制版），无需逐个战役分别勾选。
  *
- * 拆成了四块：状态与动作在 `useMods`（外加导入/编辑/删除三个小 hook），
- * 弹窗在 `ModSheets`，纯逻辑在 `data`，这里只管画。
+ * 分为四块：状态与动作在 `useMods`（外加导入 / 编辑 / 删除三个小 hook），
+ * 弹窗在 `ModSheets`，纯逻辑在 `data`，这里只负责渲染。
  */
 export function ModsView(host: ModsHost) {
   const mods = useMods(host);

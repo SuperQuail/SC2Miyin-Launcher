@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { joinWith } from "./paths";
 
 /**
- * 界面里拼出来的路径要原样交给 Rust 去 `open` —— 分隔符错了，mac 上得到的是
- * 一个名字里带反斜杠的假路径（"路径不存在"），Windows 上倒是什么都能开，
- * 所以这个问题在 Windows 上永远测不出来。
+ * 界面中拼接出的路径需原样交给 Rust 侧 `open`：分隔符错误时 macOS 会得到
+ * 名字中携带反斜杠的无效路径（提示「路径不存在」）。Windows 接受任意分隔符，
+ * 因此该问题在 Windows 上无法复现。
  */
 describe("joinWith", () => {
   it("mac：用 / 拼", () => {

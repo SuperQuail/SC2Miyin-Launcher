@@ -249,8 +249,8 @@ fn exported_package_is_ccm_readable_and_round_trips() {
 
     // 用启动器自己的预检读回来：必须仍被认成 CCM 包、归属不变
     let back = package::inspect(&destination).expect("inspect export");
-    // 弥音包现在多写一份根 metadata.json（我们的标准格式，读回时保真），
-    // 所以启动器自己认 Standard；CCM 那边仍然读 metadata.txt（下面会断言它在）。
+    // 弥音包还会写一份根 metadata.json（我们的标准格式，读回时保真），
+    // 因此启动器识别为 Standard；CCM 那边读取 metadata.txt（下方断言其存在）。
     assert_eq!(
         back.format,
         crate::campaign::CampaignFormat::Standard,
@@ -487,7 +487,7 @@ fn patch_metadata_can_be_edited() {
             .is_file()
     );
 
-    // 空名字要被拒绝
+    // 空名称应被拒绝
     assert!(
         patch::update_patch(
             &fixture.library,
@@ -533,9 +533,9 @@ fn removing_a_patch_unbinds_it_and_removes_its_directory() {
             .values()
             .flatten()
             .all(|binding| binding.patch_id != patch.id),
-        "挂载记录应当清掉"
+        "挂载记录应当清除"
     );
-    assert!(!dir.exists(), "补丁目录应当被删掉");
+    assert!(!dir.exists(), "补丁目录应当被删除");
     assert!(
         patch::remove_patch(&fixture.library, &patch.id).is_err(),
         "重复删除要报错"
@@ -610,7 +610,7 @@ fn v1_migrates_only_explicit_slot_bindings() {
             .index_path()
             .with_extension("json.v1.bak")
             .is_file(),
-        "迁移前应当留一份旧索引"
+        "迁移前应保留一份原索引"
     );
 
     for variant_id in ["v1", "v2"] {
@@ -621,7 +621,7 @@ fn v1_migrates_only_explicit_slot_bindings() {
             .find(|binding| binding.patch_id == "bound")
             .expect("old slot binding kept");
         assert_eq!(bound.priority, 400);
-        assert!(!bound.enabled, "旧的启用状态要原样带过来");
+        assert!(!bound.enabled, "原有启用状态应原样保留");
         assert!(
             !list.iter().any(|binding| binding.patch_id == "free"),
             "无归属补丁只保留在库里"

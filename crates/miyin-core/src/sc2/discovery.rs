@@ -293,7 +293,7 @@ impl Installation {
     /// 扫一遍游戏目录的 `Mods/`，列出里面已经放着的模组。
     ///
     /// 给「模组管理」用：让用户看见游戏目录里**实际**有什么 ——
-    /// 包括我们自己铺进去的，也包括他手动放的、别的工具留下的。
+    /// 包括本程序铺设的、用户手动放置的以及其它工具留下的。
     pub fn game_mods(&self) -> Vec<GameModEntry> {
         let mut rows = Vec::new();
         let Ok(entries) = std::fs::read_dir(&self.mods_root) else {

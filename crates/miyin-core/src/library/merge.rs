@@ -1,7 +1,7 @@
 //! 多个启动器实例之间的数据合并。
 //!
-//! 绿色版可以拷好几份，每份旁边都可能留着一个旧的 `data/`。启动器把数据放到游戏安装
-//! 目录旁边之后，这些散落的库要能**并成一份**：不冲突的直接并进来，撞上的交给用户选。
+//! 绿色版可复制多份，每份旁边都可能留有一个 `data/`。启动器把数据放在游戏安装
+//! 目录旁边，这些散落的库需要**并成一份**：不冲突的直接并进来，撞上的交给用户选。
 //!
 //! 两条底线：
 //! 1. `plan()` 不改**数据**，界面可以放心地先算给人看。（唯一的例外：索引坏了的时候，
@@ -50,7 +50,7 @@ pub struct MergePlan {
 }
 
 impl MergePlan {
-    /// 没有要并的、也没有要问的 —— 界面就不该弹窗。
+    /// 没有要合并的、也没有需要询问的 —— 界面不应弹窗。
     pub fn is_empty(&self) -> bool {
         self.additions.is_empty() && self.conflicts.is_empty()
     }
@@ -61,7 +61,7 @@ impl MergePlan {
 pub enum MergeChoice {
     /// 保持游戏目录那份（缺省）。
     Target,
-    /// 用本地这份换掉它（原来的会改名留一份）。
+    /// 用本地这份替换它（被换下的那份改名保留）。
     Local,
     /// 两份都留，本地这份换个目录名进去。
     Both,
@@ -74,9 +74,9 @@ pub struct MergeReport {
     pub replaced: usize,
     pub renamed: usize,
     pub skipped_same: usize,
-    /// 换掉的那份原来的位置（留着，确认没问题可以自己删）。
+    /// 被换下那份的保留位置（确认无误后可自行删除）。
     pub superseded: Vec<PathBuf>,
-    /// 本地那份是不是已经整个删掉了（都并完了才删）。
+    /// 本地库是否已整体删除（全部合并完成后才删）。
     pub removed_local: bool,
 }
 
@@ -91,7 +91,7 @@ pub fn plan(local: &Path, target: &Path) -> Result<MergePlan> {
     for (slug, slot) in &local_index.slots {
         let existing = target_index.slots.get(slug);
         for variant in &slot.variants {
-            // 旧库因保留补丁原件而仍在，已搬走的版本不再询问。
+            // 源库因保留补丁原件而仍存在，已搬走的版本不再询问。
             if !version_dir(local, slug, &variant.id).is_dir() {
                 continue;
             }
@@ -115,7 +115,7 @@ pub fn plan(local: &Path, target: &Path) -> Result<MergePlan> {
                     variant_name: variant.name.clone(),
                     bytes: variant.size_bytes,
                 }),
-                // shortcut: 只比体积和地图/模组数，不逐字节比对 —— 同样的包在两边导入体积必然一致；
+                // 简化比较：只比体积和地图/模组数，不逐字节比对 —— 同一个包在两处导入体积必然一致；
                 // 真出现体积相同内容不同的情况，用户选「两份都留」即可，不会丢东西。
                 Some(same)
                     if same.size_bytes == variant.size_bytes
@@ -196,15 +196,15 @@ pub fn apply(
             if find_variant(&index, &conflict.slot, &conflict.variant).is_none() {
                 import_bindings(&local_index, &mut index, &patch_ids, &key, &key);
             }
-            // 原来那份改名留着 —— 用户选错了还能捞回来
+            // 被换下的那份改名保留，用户误选时仍可恢复
             let backup = superseded_name(&to);
             if to.exists() {
                 crate::platform::move_path(&to, &backup)?;
                 report.superseded.push(backup);
             }
             crate::platform::move_path(&from, &to)?;
-            // **有记录就替换、没有就补一条**。S2 那条分支恰恰是「目标有目录、索引里没记录」——
-            // 只替换不补的话，搬进去的版本会留在磁盘上、索引里却没有，界面上看不见（verifier 实测 N1）。
+            // **有记录就替换、没有就补一条**。存在「目标有目录、索引里无记录」的情况：
+            // 若只替换不补记录，搬进去的版本会留在磁盘上而索引中缺失，界面上看不见。
             if let Some(mut record) = record {
                 let slot = index.slots.entry(conflict.slot.clone()).or_default();
                 match slot
@@ -254,9 +254,9 @@ pub fn apply(
 
     library.save_index(&index)?;
 
-    // 都并完了就把本地那份删掉 —— **留着它下次启动还会被当成「另一份数据」再问一遍**。
-    // 还有没并的（用户选了「保持游戏目录那份」，或者本地还有别的槽位/版本）就留着，别动。
-    // 旧版合并流程只搬当前目录，不能将仍有历史版本或增量备份的库作为空壳清理。
+    // 全部合并完成后删除本地库 —— **留着它下次启动仍会被当成「另一份数据」再次询问**。
+    // 仍有未合并内容（用户选择「保持游戏目录那份」，或本地还有别的槽位/版本）时保留不动。
+    // 合并只搬当前目录，因此仍有历史版本或增量备份的库不得作为空壳清理。
     if !local_has_versions(&plan.local)
         && local_index.patches.is_empty()
         && !local.patches_dir().exists()
@@ -277,7 +277,7 @@ fn copy_patches(
     plan: &MergePlan,
     choices: &BTreeMap<String, MergeChoice>,
 ) -> Result<BTreeMap<String, String>> {
-    // 旧版全挂清理后可能剩下没有归属的补丁。并入补丁库供重新选择，不给任何改版补挂。
+    // 清理后可能剩下无归属的补丁：并入补丁库供重新选择，不为任何改版自动挂载。
     let mut patch_ids = BTreeMap::new();
     let selected: BTreeSet<_> = plan
         .additions
@@ -345,9 +345,9 @@ fn import_bindings(
 
 /// 换下来那份的落脚处：**目录名后面接** `.superseded`。
 ///
-/// **不能用 `with_extension`** —— 那会把版本 id 里的点当扩展名吃掉：
+/// **不能用 `with_extension`** —— 那会把版本 id 里的点当扩展名截断：
 /// `军械库2.4` 变成 `军械库2.superseded`，于是 `军械库2.4` 与 `军械库2.5` 两份备份撞进同一个目录，
-/// 后一份把前一份**覆盖掉**（verifier 实测出来的真丢内容）。id 里带点是常态，不能赌。
+/// 后一份把前一份**覆盖掉**，造成真实内容丢失。id 含点是常态，不能依赖扩展名切分。
 fn superseded_name(dir: &Path) -> PathBuf {
     let name = dir
         .file_name()

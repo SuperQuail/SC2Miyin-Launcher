@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 领域核心：最快的一组，三个平台都跑，确保没有平台相关的问题
+  # 核心库：耗时最短的一组，三个平台都跑，覆盖平台相关差异
   core:
     name: 核心测试 (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -70,7 +70,7 @@ jobs:
         run: pnpm -C ui install --frozen-lockfile
       - name: 类型检查 + 打包
         run: pnpm -C ui build
-      # 行数只是信号不是判据：**告警不拦路**（脚本永远 exit 0）
+      # 行数仅作信号，不作为阻断条件（脚本恒返回 0）
       - name: 文件行数门禁（告警）
         run: python3 scripts/check-file-size.py
 
@@ -112,11 +112,11 @@ jobs:
         run: cargo test --workspace
 
       - name: release 构建
-        # 少了 custom-protocol 就不会内嵌前端，启动后一片 ERR_CONNECTION_REFUSED
+        # 缺少 custom-protocol 不会内嵌前端，启动后只会报 ERR_CONNECTION_REFUSED
         run: cargo build --release -p miyin-launcher --features custom-protocol
 
       - name: 打包 .app（验证 bundle 配置可用）
-        # 只出 .app 不出 .dmg：dmg 要走 hdiutil + AppleScript，CI 里没必要花这个时间。
+        # 只产出 .app：.dmg 依赖 hdiutil 与 AppleScript，CI 无需承担这部分时间。
         # 依赖 src-tauri/tauri.macos.conf.json 里的 bundle.targets 与 ui 的 @tauri-apps/cli devDep。
         if: runner.os == 'macOS'
         run: |
@@ -137,8 +137,8 @@ jobs:
           # 普通 cargo build 产出的名字取自 [package] name；
           # tauri.conf.json 的 productName 只影响 tauri build 的打包阶段
           $exe = 'target/release/miyin-launcher.exe'
-          if (-not (Test-Path $exe)) { throw "没找到 $exe" }
+          if (-not (Test-Path $exe)) { throw "未找到 $exe" }
           $size = (Get-Item $exe).Length / 1MB
           Write-Host "产物大小: $[math]::Round($size, 2) MB"
-          # 只嵌了壳的话只有 7 MB 出头；带上前端会明显更大
-          if ($size -lt 8) { throw 'exe 太小了，前端多半没内嵌进去' }
+          # 只含外壳时约 7 MB；内嵌前端后体积明显更大
+          if ($size -lt 8) { throw 'exe 体积过小，前端可能未内嵌' }

@@ -78,9 +78,8 @@ fn unconfigured_variants_mount_every_mod() {
         ..Variant::default()
     };
 
-    // 老记录没有 mounted_mods 字段 -> 按「全挂」算。
-    // 这是防回归：曾经用空 Vec 表示"没配过"，结果官方战役包里带的模组
-    // 会突然一个都不铺。
+    // 缺少 mounted_mods 字段的记录 -> 按「全挂」计算。
+    // 防回归：若用空 Vec 表示"没配过"，官方战役包里带的模组会一个都不铺。
     assert_eq!(variant.mounted_mods, None);
     assert_eq!(
         effective_mounted_mods(&variant),
@@ -128,7 +127,7 @@ fn mods_are_grouped_by_folder_not_by_file() {
     // 不在 Mods/ 下 —— 不是模组
     assert!(mod_key_of("Maps/Campaign/a.SC2Map").is_none());
 
-    // 作者写依赖时偷懒不写前缀，也得认
+    // 作者书写依赖时省略前缀，也应识别
     for raw in ["Mods/Alenger", "Mods/Alenger/", "Alenger", "Alenger.SC2Mod"] {
         assert_eq!(normalize_mod_key(raw), "Alenger", "写的是 {raw}");
     }
@@ -162,9 +161,9 @@ fn mods_are_grouped_by_folder_not_by_file() {
 
 /// 没启用的战役版本：**配置里的挂载照样是勾上的**，但文件还没铺进游戏目录。
 ///
-/// 这条以前断言「没启用 = 显示未挂载」，结果用户勾的模组下次读回来又变未勾，
-/// 启动前的挂载检查也跟着把「配置里全挂着」误判成「一个都没挂」（issue 反馈）。
-/// 现在用 `in_game` 表达「真的铺了没」。
+/// 若把「未启用」等同于「未挂载」，用户勾选的模组再次读取时会回到未勾状态，
+/// 启动前的挂载检查也会把「配置里全挂着」误判成「一个都没挂」。
+/// 是否真的铺进游戏目录由 `in_game` 表达。
 #[test]
 fn inactive_variant_reports_configured_mounts_but_not_in_game() {
     if !crate::archive::test_sevenzip_available() {
@@ -200,8 +199,8 @@ fn inactive_variant_reports_configured_mounts_but_not_in_game() {
 
 /// 自动挂载**不抢**用户手动放的模组：账上没有、盘上已有一份，就跳过并提示。
 ///
-/// 现实场景：installed.json 丢了 / 读坏了（读坏会被当空清单，见 install.rs），
-/// 而游戏目录里已经躺着同一个模组 —— 那是用户自己的东西，不能悄悄覆盖。
+/// 现实场景：installed.json 丢失 / 读坏（读坏时按空清单处理，见 install.rs），
+/// 而游戏目录里已存在同一个模组 —— 那属于用户自己的文件，不得静默覆盖。
 #[test]
 fn startup_sync_does_not_clobber_unmanaged_files() {
     if !crate::archive::test_sevenzip_available() {
@@ -250,7 +249,7 @@ fn startup_sync_does_not_clobber_unmanaged_files() {
     );
 }
 
-/// 启动时的自动挂载：模组被手动删掉后自动补回；取消挂载后自动从游戏目录撤掉。
+/// 启动时的自动挂载：模组被手动删除后自动补回；取消挂载后自动从游戏目录撤下。
 #[test]
 fn startup_sync_repairs_missing_mods_and_respects_unmount() {
     if !crate::archive::test_sevenzip_available() {
@@ -286,8 +285,8 @@ fn startup_sync_repairs_missing_mods_and_respects_unmount() {
         "启用后模组应当铺进 Mods/"
     );
 
-    // 手动删掉（重装游戏 / 用户清理）—— 启动时自动补回来，不用再点一次启用
-    std::fs::remove_dir_all(&mod_dir).expect("删掉模组");
+    // 手动删除（重装游戏 / 用户清理）—— 启动时自动补回，无需再次启用
+    std::fs::remove_dir_all(&mod_dir).expect("删除模组");
     let warnings = crate::library::activation::sync_mods(&fixture.library, &fixture.installation)
         .expect("自动挂载");
     assert!(warnings.is_empty(), "正常补挂不该有提示：{warnings:?}");

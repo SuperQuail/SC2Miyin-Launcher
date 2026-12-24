@@ -48,7 +48,7 @@ fn independent_map_reads_preserve_declaration_order_and_scan_limit() {
     }
 }
 
-/// issue #36 的复现：声明侧不带 `.SC2Mod`、实际侧带，两边必须认定为同一个模组。
+/// 声明侧不带 `.SC2Mod`、实际侧带时，两边必须认定为同一个模组。
 #[test]
 fn declared_mod_without_suffix_matches_payload_with_suffix() {
     let payload = |source: &str| Payload {
@@ -197,10 +197,10 @@ fn nested_metadata_inside_a_game_mirror_keeps_sibling_mods() {
 }
 
 /// 真实样本「机翻版（中文启动）」：包根是游戏目录镜像（`Maps/` + `Mods/`），
-/// `metadata.txt` 在 `Maps/` 里，地图直接躺在 `Maps/` 根上。
+/// `metadata.txt` 在 `Maps/` 里，地图直接位于 `Maps/` 根下。
 ///
-/// 以前这些地图被当成镜像路径，激活后落在 `<游戏>/Maps/xxx.SC2Map` ——
-/// 游戏根本不扫那里：导入显示成功，战役一动不动。
+/// 这些地图必须被认作战役地图：若按镜像路径处理会落在 `<游戏>/Maps/xxx.SC2Map`，
+/// 游戏不扫描该位置，导入显示成功但战役无任何变化。
 #[test]
 fn flat_maps_inside_a_game_mirror_land_in_campaign_maps() {
     if !crate::archive::test_sevenzip_available() {
@@ -262,8 +262,8 @@ fn flat_maps_inside_a_game_mirror_land_in_campaign_maps() {
 
 /// 没有元数据、包名那层里才是 `Maps/` + `Mods/`（真实样本「疯批帝国军械库2.4」）。
 ///
-/// 内容根要剥掉包名那层 —— 以前靠落点解析在整条路径里搜 `Maps`/`Mods` 段兜底，
-/// 包名会跟着进库（载荷源路径全带前缀），现在布局这一步就剥干净。
+/// 内容根要剥掉包名那层 —— 否则包名会跟着进库（载荷源路径全带前缀），
+/// 必须在布局阶段就剥离。
 #[test]
 fn metadata_less_wrapped_mirror_strips_the_package_folder() {
     if !crate::archive::test_sevenzip_available() {

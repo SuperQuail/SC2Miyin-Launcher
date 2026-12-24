@@ -1,6 +1,6 @@
 //! macOS（Apple Silicon）专属的安装发现辅助。
 //!
-//! 目录布局依据 `docs/macos-port.md` §1（2026-12 本机实测）：
+//! 目录布局依据 `docs/macos-port.md` §1：
 //! 安装根 `/Applications/StarCraft II`，根上有 `.build.info` 与
 //! `StarCraft II.app`（bootstrapper），客户端在
 //! `Versions/Base<build>/SC2.app/Contents/MacOS/SC2`，全部为 x86_64（依赖 Rosetta 2）。
@@ -65,7 +65,7 @@ pub fn is_install_root(root: &Path) -> bool {
 /// macOS 安装的各推导路径：`(executable, switcher, editor, documents_root)`。
 ///
 /// `documents_root` 优先用户数据目录 `~/Library/Application Support/Blizzard/StarCraft II`，
-/// 不存在时退回 `~/Documents/StarCraft II`（旧版布局，见 docs §2.1）。
+/// 不存在时退回 `~/Documents/StarCraft II`（兼容布局，见 docs §2.1）。
 pub fn layout(root: &Path) -> (PathBuf, Option<PathBuf>, Option<PathBuf>, Option<PathBuf>) {
     let executable = root.join(MARKER_APP);
     let switcher = existing_dir(root.join("Support").join("SC2Switcher.app"));
@@ -117,7 +117,7 @@ fn plist_executable_name(plist: &Path) -> Option<String> {
     (!name.is_empty()).then(|| name.to_string())
 }
 
-/// 目录下唯一的文件；不是恰好一个就返回 `None`（宁可交给上层报错，也不猜）。
+/// 目录下唯一的文件；不是恰好一个则返回 `None`（交由上层报错，不做推测）。
 fn sole_file(dir: &Path) -> Option<PathBuf> {
     let entries = std::fs::read_dir(dir).ok()?;
     let mut files = entries
@@ -134,8 +134,8 @@ fn existing_dir(path: PathBuf) -> Option<PathBuf> {
 
 /// 本机能否运行 x86_64 二进制（Rosetta 2 是否已安装）。
 ///
-/// 两条路取或：运行时标记路径存在，或 `arch -x86_64` 真的能跑起来。
-/// 两者都是推断（见 docs §2.1「未实测」），误判为未安装只会多提示一次安装命令。
+/// 两条判据取或：运行时标记路径存在，或 `arch -x86_64` 能执行成功。
+/// 两条判据都只是尽力而为的检测；误判为未安装只会多提示一次安装命令。
 pub fn rosetta_installed() -> bool {
     if Path::new(ROSETTA_MARKER).exists() {
         return true;
@@ -227,7 +227,7 @@ mod tests {
 
         assert_eq!(bundle_executable(&app), Some(binary.clone()));
 
-        // 两个文件时无法确定，宁可返回 None 也不猜
+        // 两个文件时无法确定，返回 None，不做推测
         std::fs::write(app.join("Contents").join("MacOS").join("helper"), b"stub")
             .expect("second binary");
         assert_eq!(bundle_executable(&app), None, "两个候选时不能猜");

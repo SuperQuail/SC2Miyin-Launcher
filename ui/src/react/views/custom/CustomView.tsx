@@ -21,14 +21,13 @@ import type { CustomHost } from "./host";
 import "./custom.css";
 
 /**
- * 自制战役页（React 版，从 `views/CustomView.vue` 整块迁过来）。
+ * 自制战役页。
  *
- * 与「战役」页是**并列的顶层选项**，不是它的一个分组 —— 因为两者根本不是一类：
- * 原版战役是游戏自己驱动的，自制战役要单独挂模组、直接启动游戏进图。
- * 混在一页里会让人以为「自制战役也就是某个战役的改版」。
+ * 与「战役」页是并列的顶层选项，不归入任何战役分组：原版战役由游戏自身驱动，
+ * 自制战役需单独挂载模组，并由启动器直接载入地图。
  *
- * 这一整块（列表 + 导入对话框 + 地图/模组面板 + 说明阅读器）都在同一棵 React 树里，
- * 外壳只递数据（槽位 / 库根目录 / 读取中）和几个动作（见 `host.ts`）。
+ * 全部内容（列表 + 导入对话框 + 地图 / 模组面板 + 说明阅读器）都在同一棵 React 树里，
+ * 外壳只提供数据（槽位 / 库根目录 / 读取中）和几个动作（见 `host.ts`）。
  * 枢纽样式下由 HubCustomView 接管版式，业务动作不变。
  */
 export function CustomView(host: CustomHost) {
@@ -64,7 +63,7 @@ export function CustomView(host: CustomHost) {
         onContextMenu={(event) => event.target === event.currentTarget && showPageMenu(event)}
       >
         {/*
-          看板：这一页的内容直接压在壁纸上，没有这块半透明底板的话深色文字根本读不出来。
+          看板：页面内容直接压在壁纸上，需要这块半透明底板保证文字可读。
           样式与战役页的 hero 保持一致（半透明 + 背景模糊）。
         */}
         <section className="hero">
@@ -170,7 +169,7 @@ export function CustomView(host: CustomHost) {
           />
         )}
 
-        {/* 导出向导：和战役页同一个组件，不再走"直接选保存位置"的老路 */}
+        {/* 导出向导：与战役页共用同一个组件 */}
         {exportTarget && (
           <ExportSheet
             slot="custom"
@@ -192,7 +191,7 @@ export function CustomView(host: CustomHost) {
         )}
       </div>
 
-      {/* 铺盘前的预演：和战役页共用同一个对话框（以前这里从来没渲染，点了像没反应） */}
+      {/* 写入前的预演：与战役页共用同一个对话框 */}
       {host.pendingActivation && host.pendingActivation.slot === "custom" && (
         <ActivationPreviewDialog
           variantId={host.pendingActivation.variantId}
@@ -213,7 +212,7 @@ function useCustomState(host: CustomHost) {
   const [opened, setOpened] = useState<string | null>(null);
   /** 正在读的说明文档。 */
   const [openedDoc, setOpenedDoc] = useState<DocInfo | null>(null);
-  /** 等待确认删除的那个版本 —— 删战役是不可逆的，先问一句。 */
+  /** 等待确认删除的那个版本；删除不可逆，需二次确认。 */
   const [confirming, setConfirming] = useState<Variant | null>(null);
   /** 编辑元数据的弹窗。 */
   const [editing, setEditing] = useState<Variant | null>(null);
@@ -232,18 +231,17 @@ function useCustomState(host: CustomHost) {
   }, []);
 
   /**
-   * 这一页在 URL 里的位置就是 `slot=custom` —— 和战役页共用同一个字段
-   * （语义都是"开着哪一部"）。页内的变体选择这一轮仍留在页面里。
+   * 这一页在 URL 中的位置是 `slot=custom`，与战役页共用同一个字段
+   * （语义都是「打开哪一部」）。页内选中的版本仍保存在组件状态里。
    */
   useEffect(() => {
     if (route.slot !== "custom") setParams({ slot: "custom", variant: "" });
   }, [route.slot]);
 
   const customSlot = host.slots.find((slot) => slot.slug === "custom") ?? null;
-  // 保住数组身份：顺序 hook 的依赖里有它，每次新建数组会让键盘监听反复重挂
+  // 保持数组引用稳定：键盘监听相关 hook 的依赖里有它，每次新建数组会反复重挂监听
   const variants = useMemo(() => customSlot?.variants ?? [], [customSlot]);
   const openedVariant = variants.find((item) => item.id === opened) ?? null;
-  /** 自制战役的版本卡片顺序（和各个官方战役各记各的）。 */
 
   const installed = (id: string) => customSlot?.enabled_variants?.includes(id) ?? customSlot?.active === id;
 
@@ -264,10 +262,10 @@ function useCustomState(host: CustomHost) {
   }
 
   /**
-   * **版本卡片上的右键菜单**。
+   * 版本卡片上的右键菜单。
    *
-   * 卡片自己会回调 menu / drop（删除按钮也在卡片上），这一页两个都得接 ——
-   * 漏掉的话「删除」就是假按钮、右键也没菜单。
+   * 卡片自身会回调 menu / drop（删除按钮也在卡片上），两者都必须接上，
+   * 否则「删除」无效且没有右键菜单。
    */
   function showVariantMenu(event: ReactMouseEvent, variant: Variant, open: (id: string) => void = setOpened): void {
     host.showMenu(
@@ -296,7 +294,7 @@ function useCustomState(host: CustomHost) {
     );
   }
 
-  /** 把版本目录路径塞进剪贴板，方便自己去翻地图。 */
+  /** 复制版本目录路径到剪贴板。 */
   async function copyVariantPath(variant: Variant): Promise<void> {
     const path = variantPath(host.libraryRoot, "custom", variant.id);
     const ok = await copyText(path);
@@ -316,8 +314,7 @@ function useCustomState(host: CustomHost) {
   /**
    * 页面空白处的右键菜单。
    *
-   * 这一页高频操作就三件：导入、看工具、刷新 —— 都给到右键里，
-   * 不用去顶栏找按钮。
+   * 导入、工具与刷新等高频操作都集中在这里，无需回到顶栏。
    */
   function showPageMenu(event: ReactMouseEvent): void {
     host.showMenu(
@@ -337,7 +334,7 @@ function useCustomState(host: CustomHost) {
     );
   }
 
-  /** 顶部「小工具」：作弊码这类查询工具挂在这里，不单开标签页。 */
+  /** 顶部「工具」菜单：作弊码等查询工具挂在这里，不单开标签页。 */
   function openTools(event: ReactMouseEvent): void {
     host.showMenu(
       event,

@@ -42,6 +42,4 @@ macOS 没有内嵌图形「7-Zip 解压工具」（7zFM 只有 Windows 版），
 
 ## 前端转盘
 
-**没有第三方转盘依赖。** 轮盘是 `WheelDisc.tsx` 用 SVG 自绘的，指针是页面上的 DOM + CSS transform；
-`react-custom-roulette` 与 `lucky-canvas` 都已在试玩后移除。选型过程见
-`docs/design/wheel-library-report.md`。
+**没有第三方转盘依赖。** 轮盘由 `WheelDisc.tsx` 用 SVG 自绘，指针是页面上的 DOM + CSS transform。

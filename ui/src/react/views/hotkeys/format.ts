@@ -40,7 +40,7 @@ const LABELS: Record<string, string> = {
   slash: "/",
 };
 
-/** 一个键的显示名；认不出来就首字母大写。 */
+/** 一个键的显示名；未收录的键按首字母大写处理。 */
 export function keyLabel(key: string): string {
   const lower = key.toLowerCase();
   if (LABELS[lower]) return LABELS[lower];
@@ -48,7 +48,7 @@ export function keyLabel(key: string): string {
   return key.charAt(0).toUpperCase() + key.slice(1);
 }
 
-/** 有没有"主键"：只按修饰键不算一个可用的组合。 */
+/** 是否存在主键：只按修饰键不构成可用组合。 */
 export function hasMainKey(keys: Iterable<string>): boolean {
   for (const key of keys) if (!MODIFIERS.has(key.toLowerCase())) return true;
   return false;
@@ -176,7 +176,7 @@ export function fromSc2Combo(value: string): string {
     .join(",");
 }
 
-/** 比大小写、修饰键顺序用：Ctrl+A 和 a+control 视为同一个键。 */
+/** 用于比较大小写与修饰键顺序：Ctrl+A 与 a+control 视为同一个键。 */
 export function normalizeCombo(combo: string): string {
   const parts = combo.split("+").map((part) => part.trim()).filter(Boolean);
   const known = new Set(["ctrl", "control", "shift", "alt", "meta", "win"]);
@@ -223,7 +223,7 @@ export function parseProfile(text: string): ParsedProfile {
   return { settings, hotkeys };
 }
 
-/** 生成 .SC2Hotkeys 文本；顺序就是传入顺序，方便 diff。extras 是已经写好 SC2 形式的行（如 TargetChoose）。 */
+/** 生成 .SC2Hotkeys 文本；保持传入顺序以便比对。extras 是已写好 SC2 形式的行（如 TargetChoose）。 */
 export function buildProfile(entries: Array<[string, string]>, extras: Array<[string, string]> = []): string {
   const lines = ["[Settings]", "AllowSetConflicts=1", "", "[Hotkeys]"];
   for (const [id, combo] of entries) {

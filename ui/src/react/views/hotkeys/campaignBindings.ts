@@ -12,7 +12,7 @@ export function bindingIds(unit: string, command: CampaignUnitCommand) {
 }
 
 export function overrideValue(unit: string, command: CampaignUnitCommand, overrides: Values, draft?: Values) {
-  // 保留旧版本按原按钮名写入的记录，显式空值不可回退到默认键。
+  // 兼容按原按钮名写入的记录；显式空值不回退到默认键。
   for (const key of bindingIds(unit, command)) {
     if (draft && Object.hasOwn(draft, key)) return draft[key];
     if (Object.hasOwn(overrides, key)) return overrides[key];

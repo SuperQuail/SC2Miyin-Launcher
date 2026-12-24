@@ -26,9 +26,9 @@ pub struct MacReplacePlan {
     pub new_app: PathBuf,
     /// 当前运行的 `.app`：原地替换的目标。
     pub target_app: PathBuf,
-    /// 旧版本先挪去这里；新版本装不上时用它滚回来。
+    /// 旧版本先移到此处；新版本安装失败时用于回滚。
     pub backup_app: PathBuf,
-    /// 更新暂存目录（成功后连更新包一起删掉）。
+    /// 更新暂存目录（成功后连更新包一起删除）。
     pub staging_root: PathBuf,
     /// 替换过程的日志 —— 程序已经退出了，出问题只能看这个文件。
     pub log: PathBuf,
@@ -37,7 +37,7 @@ pub struct MacReplacePlan {
 /// 生成 macOS 的替换脚本内容（`/bin/sh` 可直接跑）。
 ///
 /// 步骤：等旧进程退出 → 备份旧 `.app` → `ditto` 换上新 `.app` → 去隔离属性 →
-/// 清暂存 → `open` 重启 → 删掉脚本自己。中途失败则把旧包挪回原位再重开。
+/// 清暂存 → `open` 重启 → 删除脚本自身。中途失败则把旧包移回原位再重开。
 pub fn build_macos_script(plan: &MacReplacePlan) -> String {
     let new_app = sh_quote(&plan.new_app.to_string_lossy());
     let target = sh_quote(&plan.target_app.to_string_lossy());
@@ -48,7 +48,7 @@ pub fn build_macos_script(plan: &MacReplacePlan) -> String {
 
     format!(
         r#"#!/bin/sh
-# 由 SC2Miyin Launcher 的自动更新生成；跑完会把自己删掉。
+# 由 SC2Miyin Launcher 的自动更新生成；运行完成后会删除自身。
 set -u
 
 NEW_APP={new_app}
@@ -139,7 +139,7 @@ pub fn find_app_bundle(root: &Path) -> Option<PathBuf> {
 ///
 /// 例：`/Applications/Miyin Launcher.app/Contents/MacOS/miyin-launcher`
 /// → `/Applications/Miyin Launcher.app`。找不到就是没在包内运行（`cargo run`、
-/// 直接跑二进制），那种情况没法原地替换。
+/// 直接运行二进制），该情况无法原地替换。
 pub fn current_app_bundle(current_exe: &Path) -> Option<PathBuf> {
     let mut path = current_exe;
     while let Some(parent) = path.parent() {

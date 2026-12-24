@@ -1,8 +1,8 @@
 /**
  * 演示后端：存档隔离与存档组。
  *
- * 开关、组列表、改归属、切换、存回都真的会动这份内存数据；
- * 「官方战役组继承当前存档 / 自制战役是空组」也照着后端语义模拟了一遍。
+ * 开关、组列表、改归属、切换、存回都会实际修改这份内存数据；
+ * 「官方战役组继承当前存档 / 自制战役是空组」按后端语义模拟。
  */
 import type {
   BankEntry,
@@ -18,15 +18,15 @@ import type {
 import { demoInstalledIn, demoIsInstalled, demoslots } from "./fixtures";
 
 /**
- * 演示模式的存档隔离模型（内存里那份）。
+ * 演示模式的存档隔离模型（内存数据）。
  *
- * 只为了把存档页跑起来：开关、组列表、改归属、切换、存回都真的会动这份内存数据；
- * "官方战役组继承当前存档 / 自制战役是空组"也照着后端语义模拟了一遍，
- * 好让验收里那三条在浏览器里看得见（**内容**是假的，目录和文件都是编的）。
+ * 仅用于支撑存档页运行：开关、组列表、改归属、切换、存回都会实际修改这份内存数据；
+ * 「官方战役组继承当前存档 / 自制战役是空组」按后端语义模拟，使验收三条在浏览器中可见
+ * （**内容**为演示数据，目录与文件名均为构造值）。
  */
 const demoSaveGroups: SaveBackup[] = [
   { name: "原版-1790000000", label: "原版", bytes: 1_842_000, files: 3, auto: false },
-  // 第二个组是给「组详情 → 挪到…」演示用的：两个组各有一份存档，挪动看得出来
+  // 第二个组用于「组详情 → 挪到…」演示：两个组各有一份存档，可观察移动结果
   {
     name: "自由之翼 · 重生 v1.4.2-1790000100",
     label: "自由之翼 · 重生 v1.4.2",
@@ -39,10 +39,10 @@ const demoSavesState: SaveIsolation = {
   enabled: false,
   manage_saves: false,
   active: "原版-1790000000",
-  // 键的规则和后端一致：原版 = 槽位；有版本 = 槽位/身份
+  // 键的规则与后端一致：原版 = 槽位；有版本 = 槽位/身份
   assignments: { "自由之翼 · 重生 v1.4.2-1790000100": "wol/自由之翼：重生 v1.4.2" },
 };
-/** 游戏里这份 Banks 现在长什么样（切组会换）。 */
+/** 游戏当前这份 Banks 的内容（切换存档组时会变化）。 */
 let demoBanks: SaveSet = {
   files: [
     { name: "ENS.SC2Bank", bytes: 611_000 },
@@ -58,8 +58,8 @@ function demoIsolation(): SaveIsolation {
 }
 
 /**
- * 演示模式的**组内文件**：名字是真的、字节是编的（按组的平均大小）。
- * 挪动会真的改这些数组，这样组详情弹层在演示里也能看到"少了一份 / 多了一份"。
+ * 演示模式的**组内文件**：文件名为真实命名规则，字节数按组的平均值构造。
+ * 移动操作会实际修改这些数组，使组详情弹层在演示中能看到「少了一份 / 多了一份」。
  */
 const demoGroupFiles: Record<string, string[]> = {};
 
@@ -68,14 +68,14 @@ function demoFilesOf(name: string): string[] {
     const group = demoSaveGroups.find((item) => item.name === name);
     demoGroupFiles[name] = Array.from(
       { length: group?.files ?? 0 },
-      // 带上组名：两个组不能有同名文件，否则「挪到…」永远撞车，演示看不出效果
+      // 带上组名：不同组之间不能出现同名文件，否则「挪到…」始终冲突，演示无法体现效果
       (_, index) => (group?.label ?? name) + (index + 1) + ".SC2Bank",
     );
   }
   return demoGroupFiles[name];
 }
 
-/** 按组的体积 / 文件数编一份"Banks 长这样"—— 演示模式只求自洽。 */
+/** 按组的字节数与文件数构造一份 Banks 内容；演示模式只要求自洽。 */
 function demoBanksOf(group: SaveBackup): SaveSet {
   const each = group.files > 0 ? Math.round(group.bytes / group.files) : 0;
   return {
@@ -89,10 +89,10 @@ function demoBanksOf(group: SaveBackup): SaveSet {
 }
 
 /**
- * 演示模式的「真实存档」清单：两个账号、含 `Unsaved/Campaign`，十几份存档 + 几份 Banks。
+ * 演示模式的「真实存档」清单：两个账号，含 `Unsaved/Campaign`，十余份存档与若干 Banks。
  *
- * 目录形状照真机来（`Accounts/<账号>/<地域>/Saves/**`、`Banks/<地图 key>/`）——
- * 界面在演示模式里看到的层级、账号分组和真机一致。
+ * 目录结构与真实机器一致（`Accounts/<账号>/<地域>/Saves/**`、`Banks/<地图 key>/`），
+ * 界面在演示模式中看到的层级与账号分组与真机相同。
  */
 function demoSaveInventory(): SaveInventory {
   const base = "C:\\Users\\演示\\Documents\\StarCraft II";
@@ -152,8 +152,8 @@ function demoSaveInventory(): SaveInventory {
 }
 
 /**
- * 演示模式的隔离键 —— 和后端同规则：**有版本就是 `槽位/身份`**（官方改版也一样），
- * 原版才是槽位本身；身份优先注册 ID、没有就用版本 id。
+ * 演示模式的隔离键，规则与后端一致：**有版本时为 `槽位/身份`**（官方改版同样如此），
+ * 原版为槽位本身；身份优先取注册 ID，缺省时用版本 id。
  */
 export function demoIsolationKey(slot: string, variantId: string): string {
   const item = demoslots
@@ -174,8 +174,8 @@ export function demoEnsureSaves(key: string, label: string): void {
   }
   const custom = key.startsWith("custom/") || key === "custom";
   const campaign = !custom && !key.includes("/");
-  // 原版键：先复用还没归属的老组（「原版」优先）—— 它的内容就是原版进度，
-  // 别新建一个空组把它晾在一边（后端 ensure_for_slot 同规则）
+  // 原版键：先复用尚未归属的既有组（优先「原版」）。该组内容即原版进度，
+  // 不应新建空组使其闲置（与后端 ensure_for_slot 规则相同）
   if (campaign) {
     const bound = (name: string) => name in demoSavesState.assignments;
     const legacy =
@@ -188,7 +188,7 @@ export function demoEnsureSaves(key: string, label: string): void {
       return;
     }
   }
-  // 只有「还没归过档」才收编当前这份；已经有组在用就从空组开始（别串档）
+  // 仅在尚未归档时收编当前这份存档；已有组在用则从空组开始，避免串档
   const adopt = campaign && demoSavesState.active === null;
   const name = label + "-" + (1790000200 + demoSaveGroups.length);
   demoSaveGroups.push({
@@ -204,11 +204,11 @@ export function demoEnsureSaves(key: string, label: string): void {
   else demoBanks = { files: [], bytes: 0, missing: false };
 }
 
-/** 演示模式的归属候选：和后端 `targets()` 同规则（官方：原版 + 每个改版；自制每部一条）。 */
+/** 演示模式的归属候选，规则与后端 `targets()` 一致（官方：原版 + 每个改版；自制：每部一条）。 */
 function demoTargets(): SaveTarget[] {
   const out: SaveTarget[] = [];
-  // 键相同的只留一条（同一部战役的多个版本共用一个组）；重名补版本号/身份，
-  // 否则下拉里会出现两条一模一样的选项 —— 和 core 里 named_targets 的规则一致
+  // 相同键只保留一条（同一部战役的多个版本共用一个组）；重名时补版本号或身份，
+  // 避免下拉中出现两条完全相同的选项，规则与 core 中的 named_targets 一致
   const push = (key: string, label: string, enabled: boolean, version?: string | null) => {
     if (out.some((item) => item.key === key)) return;
     const clash = out.some((item) => item.label === label);
@@ -219,9 +219,9 @@ function demoTargets(): SaveTarget[] {
       : "";
     out.push({ key, label: label + suffix, enabled });
   };
-  // 官方：每个槽位先「（原版）」（键 = 槽位），再跟上它的每个改版（同一部只一条）
+  // 官方：每个槽位先输出「（原版）」（键 = 槽位），随后是它的每个改版（同一部只一条）
   for (const slot of demoslots.filter((item) => item.slug !== "custom")) {
-    // 原版「装着」= 这个槽位一个版本都没装
+    // 原版「已安装」= 该槽位没有任何版本安装在游戏目录
     push(slot.slug, slot.display_name + "（原版）", demoInstalledIn(slot.slug).length === 0);
     for (const item of slot.variants) {
       push(
@@ -232,7 +232,7 @@ function demoTargets(): SaveTarget[] {
       );
     }
   }
-  // 自制：每部一条（可以同时好几部 true）
+  // 自制：每部一条，可同时多部为 true
   const custom = demoslots.find((slot) => slot.slug === "custom");
   for (const item of custom?.variants ?? []) {
     push(
@@ -245,7 +245,7 @@ function demoTargets(): SaveTarget[] {
   return out;
 }
 
-/** 演示模式：把一份存档从一个组挪到另一个组（同名不覆盖、目标不存在就建）。 */
+/** 演示模式：把一份存档从一个组移动到另一个组（同名不覆盖；目标组不存在时新建）。 */
 function demoMoveFile(from: string, file: string, to: string): void {
   if (from === to) throw new Error("源组与目标组相同");
   const source = demoSaveGroups.find((item) => item.name === from);
@@ -289,7 +289,7 @@ export const savesDemo = {
   },
   assignSaveProfile: async (name, slot) => {
     if (slot) {
-      // 一个战役只占一个组：先把别的组身上这个归属摘掉
+      // 一个战役只占一个组：先移除其他组上的同一归属
       for (const key of Object.keys(demoSavesState.assignments)) {
         if (demoSavesState.assignments[key] === slot) delete demoSavesState.assignments[key];
       }
@@ -318,14 +318,14 @@ export const savesDemo = {
   },
   moveSaveFile: async (from, file, to) => demoMoveFile(from, file, to),
   moveSaveToKey: async (from, file, key) => {
-    // 已经有组绑着这个键：挪进那个组
+    // 已有组绑定该键：移入该组
     const bound = Object.entries(demoSavesState.assignments).find(([, value]) => value === key)?.[0];
     if (bound) {
       demoMoveFile(from, file, bound);
       return bound;
     }
 
-    // 没有就按 targets 的 label 建一个新组，自动绑上这个键
+    // 否则按 targets 的 label 新建组，并自动绑定该键
     const target = demoTargets().find((item) => item.key === key);
     if (!target) throw new Error("未知的归属：" + key);
     const name = target.label + "-" + (1790000500 + demoSaveGroups.length);
@@ -350,12 +350,12 @@ export const savesDemo = {
   listSaveBackups: async () =>
     demoSaveGroups.map((item) => ({
       ...item,
-      // 和后端一致：没有绑定的组标 legacy（名字不代表内容）
+      // 与后端一致：未绑定的组标记 legacy（名称不代表内容）
       legacy: !item.auto && !(item.name in demoSavesState.assignments),
     })),
   scanSaves: async () => demoSaveInventory(),
   restoreSaves: async (name) => {
-    // 和后端一样：还原前先留一份自动备份（它不是"用户意义上的组"）
+    // 与后端一致：还原前先保留一份自动备份（它不属于用户可选择的存档组）
     const safety = "还原前-" + (1790000400 + demoSaveGroups.length);
     demoSaveGroups.push({
       name: safety,

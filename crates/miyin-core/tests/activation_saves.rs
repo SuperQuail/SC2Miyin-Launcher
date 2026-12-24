@@ -137,8 +137,8 @@ fn vanilla_group(sandbox: &Sandbox) -> PathBuf {
     saves::root(sandbox.library.root()).join(entry.name)
 }
 
-/// R1：隔离开着时切版本，`Banks` 要跟着切组 ——
-/// 新版本从空档开始，旧版本的进度存回**它自己**的组，原版那份一个字节不动。
+/// R1：开启隔离时切换版本，`Banks` 应随之切组 ——
+/// 新版本从空档开始，原版本的进度存回**它自己**的组，原版那份不变。
 #[test]
 fn switching_versions_switches_the_banks_group() {
     if !miyin_core::archive::test_sevenzip_available() {
@@ -150,7 +150,7 @@ fn switching_versions_switches_the_banks_group() {
     std::fs::create_dir_all(&banks).expect("建 Banks");
     std::fs::write(banks.join("原版.SC2Bank"), b"vanilla").expect("原版存档");
 
-    // 用户在设置页打开存档隔离：现在这份被收成「原版」组
+    // 用户在设置页开启存档隔离：当前这份被收成「原版」组
     saves::set_isolation(sandbox.library.root(), &banks, true).expect("打开隔离");
 
     let a = sandbox.import_variant("wol", "a.zip", "版本A", "WOL", &["A.SC2Map"]);
@@ -237,7 +237,7 @@ fn removing_an_installed_but_unselected_version_clears_the_game_folder() {
     );
     assert!(
         !sandbox.library.slot_dir("custom").join(&a.id).exists(),
-        "库里的版本目录删掉"
+        "库里的版本目录应被删除"
     );
     assert!(
         sandbox.library.slot_dir("custom").join(&b.id).is_dir(),
@@ -385,7 +385,7 @@ fn a_failed_activation_switches_the_save_group_back_to_vanilla() {
     assert_eq!(
         saves::profile_for(sandbox.library.root(), "wol").expect("查"),
         Some(vanilla),
-        "原版组要顺手绑到这个槽位的原版键上"
+        "原版组要同时绑定到这个槽位的原版键上"
     );
 }
 

@@ -52,7 +52,7 @@ it("首页选择时显示已启用 Mod 名称，明确传入战役", async () =>
   expect(launch).toHaveBeenCalledExactlyOnceWith("wol");
 });
 
-it("有存档组时取消不启动，状态异常时拒绝盲启动", async () => {
+it("有存档组时取消不启动，状态异常时报错且不启动", async () => {
   isolation.mockResolvedValue({ enabled:true, assignments:{ x:"wol" } });
   await press();
   await act(async () => button("取消").click());

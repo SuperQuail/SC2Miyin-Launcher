@@ -159,7 +159,7 @@ fn switching_between_versions_swaps_files() {
             .campaign_maps_root
             .join("A.SC2Map")
             .exists(),
-        "切换后旧版本的文件必须消失"
+        "切换后原版本的文件应消失"
     );
     assert!(
         fixture
@@ -269,7 +269,7 @@ fn different_owners_do_not_clobber_each_other() {
         .apply(data, &fixture.installation, &plan_a)
         .expect("装 A");
 
-    // 战役 B（**另一个槽位**）也铺一张 —— 老代码会把 A 的整个撤掉
+    // 战役 B（**另一个槽位**）也铺一张 —— 撤装按槽位进行，不应影响 A 的文件
     let mut plan_b = Plan::new(Owner::Campaign {
         slot: "lotv".to_string(),
         variant: "v1".to_string(),
@@ -278,7 +278,10 @@ fn different_owners_do_not_clobber_each_other() {
     let warnings = manifest
         .apply(data, &fixture.installation, &plan_b)
         .expect("装 B");
-    assert!(warnings.is_empty(), "目标不冲突就不该报警：{warnings:?}");
+    assert!(
+        warnings.is_empty(),
+        "目标不冲突时不应给出警告：{warnings:?}"
+    );
 
     let alpha = fixture.installation.campaign_maps_root.join("alpha.SC2Map");
     let beta = fixture
@@ -286,8 +289,8 @@ fn different_owners_do_not_clobber_each_other() {
         .campaign_maps_root
         .join("void")
         .join("beta.SC2Map");
-    assert!(alpha.is_file(), "A 的还在");
-    assert!(beta.is_file(), "B 的也装上了 —— 两个槽位互不干扰");
+    assert!(alpha.is_file(), "A 的地图应仍存在");
+    assert!(beta.is_file(), "B 的地图也应安装 —— 两个槽位互不干扰");
 
     // 撤掉 A：只撤 A 的
     manifest
@@ -300,8 +303,8 @@ fn different_owners_do_not_clobber_each_other() {
             },
         )
         .expect("撤 A");
-    assert!(!alpha.exists(), "A 的该撤掉");
-    assert!(beta.is_file(), "B 的一个字节都不该动");
+    assert!(!alpha.exists(), "A 的地图应被撤下");
+    assert!(beta.is_file(), "B 的文件不应被改动");
 }
 
 #[test]
@@ -338,14 +341,14 @@ fn conflicting_targets_warn_instead_of_silently_overwriting() {
         .apply(data, &fixture.installation, &plan_b)
         .expect("装 B");
 
-    assert_eq!(warnings.len(), 1, "抢同一个位置要说一声：{warnings:?}");
+    assert_eq!(warnings.len(), 1, "抢占同一位置应给出警告：{warnings:?}");
     assert!(warnings[0].contains("Mods/Shared.SC2Mod"));
 
     // 后装的赢，内容确实是它的
     let content = std::fs::read(fixture.installation.mods_root.join("Shared.SC2Mod")).expect("读");
     assert_eq!(content, b"second");
 
-    // A 已经不再拥有那个位置了（账已经转给 B）
+    // A 已不再拥有该位置（安装记录已转给 B）
     assert!(
         manifest
             .of(&Owner::Campaign {
@@ -353,12 +356,12 @@ fn conflicting_targets_warn_instead_of_silently_overwriting() {
                 variant: "v1".to_string(),
             })
             .is_empty(),
-        "位置被接管后，原来的 owner 不该还记着它"
+        "位置被接管后，原 owner 不应再持有该记录"
     );
 }
 
-/// 位置撞车时只让出**那一条**，不是把别人的整套文件都撤掉 ——
-/// 全撤的话，库里还写着「启用中」，游戏目录里却已经空了。
+/// 位置冲突时只让出**那一条**，不撤掉对方的整套文件 ——
+/// 全撤会导致索引仍标「启用中」而游戏目录已为空。
 #[test]
 fn a_conflict_takes_over_one_path_not_the_whole_owner() {
     use crate::library::install::{Manifest, Owner, Plan};
@@ -396,19 +399,19 @@ fn a_conflict_takes_over_one_path_not_the_whole_owner() {
     let warnings = manifest
         .apply(data, &fixture.installation, &plan_b)
         .expect("装 B");
-    assert_eq!(warnings.len(), 1, "抢同一个位置要说一声");
+    assert_eq!(warnings.len(), 1, "抢占同一位置应给出警告");
 
     let mods = fixture.installation.mods_root.clone();
     assert_eq!(
         std::fs::read(mods.join("Shared.SC2Mod")).expect("读"),
         b"new",
-        "后装的赢"
+        "后安装者胜出"
     );
     assert!(
         mods.join("WolOnly.SC2Mod").is_file(),
-        "撞车只让出一条，别人其余的还在"
+        "冲突只让出一条，其余文件仍在"
     );
-    assert_eq!(manifest.of(&campaign).len(), 1, "账上也只剩那一条");
+    assert_eq!(manifest.of(&campaign).len(), 1, "安装清单中只剩该条记录");
 }
 
 /// 造一个「带同一个模组」的战役包；槽位决定 metadata 里声明的资料片。
@@ -506,18 +509,18 @@ fn activation_conflicts_report_targets_owned_by_another_active_campaign() {
     assert_eq!(found[0].variant, wol.id);
     assert_eq!(found[0].variant_name, "自由之翼：重生");
 
-    // **检查本身不写盘**：虫群之心的东西一个都不该出现，启用状态也没变
+    // **检查本身不写盘**：不应出现虫群之心的文件，启用状态也不应改变
     assert!(
         !fixture
             .installation
             .mods_root
             .join("Evolution.SC2Mod")
             .exists(),
-        "只是查了一下，不该往游戏目录写东西"
+        "仅做检查，不应写入游戏目录"
     );
     assert!(
         slot(&fixture, "hots").active.is_none(),
-        "查冲突不该改启用状态"
+        "检查冲突不应改变启用状态"
     );
 
     // 真的启用虫群之心之后：那个位置归它自己了，再查就不算冲突
@@ -631,7 +634,7 @@ fn activation_conflicts_compare_paths_the_way_the_platform_does() {
 
 #[test]
 fn same_path_follows_platform_rules() {
-    // 直接钉住判据本身：别哪天顺手把大小写折叠的规则改了
+    // 直接固定判据本身，避免大小写折叠规则被误改
     use crate::library::activation::same_path;
     assert_eq!(
         same_path("Mods/Foo.SC2Mod", "mods/foo.sc2mod"),

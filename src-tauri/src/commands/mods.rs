@@ -45,7 +45,7 @@ pub(crate) fn pick_mod_source(kind: String) -> Option<String> {
 
 /// 导入前的预检：这个包是谁、库里有没有同族的。
 ///
-/// 界面拿它决定要不要问一句「作为新版本还是独立改版」。
+/// 界面据此决定是否询问「作为新版本还是独立改版」。
 #[tauri::command(async)]
 pub(crate) fn preview_mod(
     path: String,
@@ -72,8 +72,8 @@ pub(crate) fn preview_mod(
 
 /// 从包里读 modid 与版本号（裸目录 / .SC2Mod 没有元数据，返回 None）。
 ///
-/// **版本号必须一起读**：不读的话，库里只能从已有版本去推，
-/// 结果「作者发的 1.2 版」会被当成「1.0 撞号」而改名叫 1.0.2。
+/// **必须同时读取版本号**：否则库里只能从已有版本推断，
+/// 导致「作者发布的 1.2 版」被判定为与 1.0 撞号而改名为 1.0.2。
 fn read_mod_meta(source: &Path, password: Option<&str>) -> (Option<String>, Option<String>) {
     if !source.is_file() {
         return (None, None);
@@ -84,7 +84,7 @@ fn read_mod_meta(source: &Path, password: Option<&str>) -> (Option<String>, Opti
     }
 }
 
-/// 导入一个独立模组包（目录 / .SC2Mod / 压缩包都行）。
+/// 导入一个独立模组包（目录 / .SC2Mod / 压缩包均可）。
 ///
 /// `mode` 决定跟库里同 modid 的模组怎么处：
 /// - `version` —— 作为它的**新版本**归到一起，可切换
@@ -182,12 +182,12 @@ pub(crate) fn edit_mod(
     mods::update(data, &id, changes).map_err(|error| error.to_string())
 }
 
-/// 删掉一个独立模组。
+/// 删除一个独立模组。
 #[tauri::command(async)]
 pub(crate) fn remove_mod(id: String, state: State<'_, AppState>) -> Result<Vec<String>, String> {
     mods::remove(state.library.root(), &id).map_err(|error| error.to_string())?;
 
-    // 记录删掉之后把它铺进游戏目录的文件一并撤下（否则要等下次同步）
+    // 记录删除之后，把它铺进游戏目录的文件一并撤下（否则要等下次同步）
     if let Ok(installation) = require_installation(&state) {
         let report = mods::sync_with(state.library.root(), &installation, &mut AskOnBusy)
             .map_err(decision_error)?;
@@ -228,8 +228,8 @@ pub(crate) fn compare_mods(
 
 /// 把**选中的若干模组版本**打包成一个 zip。
 ///
-/// 让用户挑是刻意的：一个模组攒了十几个版本之后全打包又大又没人要，
-/// 而「把 1.0 和 1.3 一起发过去对比」是很实际的需求。
+/// 由用户挑选是有意为之：一个模组积累十几个版本后整体打包体积大且少有人用，
+/// 而「只把 1.0 与 1.3 一起发出对比」是常见需求。
 #[tauri::command(async)]
 pub(crate) fn export_mods(ids: Vec<String>, state: State<'_, AppState>) -> Result<String, String> {
     let data = state.library.root();
@@ -264,7 +264,7 @@ pub(crate) fn set_mod_enabled(
     // 先落状态，再同步 —— 顺序不能反，sync 读的就是这份记录
     mods::set_enabled(state.library.root(), &id, enabled).map_err(|error| error.to_string())?;
 
-    // 有游戏目录就顺手铺进去；没设游戏目录的话只记状态，等设置好再说
+    // 已设置游戏目录就同时同步到游戏目录；未设置时只记录状态，待设置后再同步
     if let Ok(installation) = require_installation(&state) {
         let report = mods::sync_with(state.library.root(), &installation, &mut AskOnBusy)
             .map_err(decision_error)?;
@@ -279,7 +279,7 @@ pub(crate) fn set_mod_enabled(
 pub(crate) fn list_library_mods(state: State<'_, AppState>) -> Result<Vec<LibraryMod>, String> {
     let mut rows = state.library.all_mods();
 
-    // 独立模组「真的铺在 Mods/ 里」与否（它们不走战役的 owner 记账）
+    // 独立模组是否真的铺在 Mods/ 里（它们不走战役的 owner 记账）
     let installed: std::collections::BTreeSet<String> =
         miyin_core::library::Manifest::load(state.library.root())
             .files
@@ -290,7 +290,7 @@ pub(crate) fn list_library_mods(state: State<'_, AppState>) -> Result<Vec<Librar
             })
             .collect();
 
-    // 把独立模组并进来 —— 用户要的是**一张表**，不该分两个地方看
+    // 把独立模组并进来 —— 界面需要**一张表**，不分两处展示
     for record in mods::list(state.library.root()) {
         rows.push(LibraryMod {
             slot: String::new(),

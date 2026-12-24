@@ -1,23 +1,23 @@
 //! 压缩包读写的唯一入口：内置的 7-Zip。
 //!
 //! 读（列清单 / 读单个条目 / 整包解压）与写（打 zip）都交给它：
-//! 一个实现、一套编码处理、一套加密处理，读完与写出不会各自为政。
+//! 一个实现、一套编码处理、一套加密处理，读写行为保持一致。
 //!
 //! # 没有回退
 //!
 //! 只认启动器释放出来的那一份：进程内注册（[`register_program`]）优先，其次环境变量
-//! MIYIN_7Z。找不到就说明程序自己的准备流程失败了 —— 回退到 PATH 里的 7z 只会把
-//! 「程序坏了」伪装成「用户没装 7-Zip」，所以这里直接报错（见 AGENTS 14.8）。
+//! `MIYIN_7Z`。找不到说明程序自身的准备流程失败 —— 回退到 PATH 里的 7z 会把
+//! 「程序故障」误报为「用户未安装 7-Zip」，因此此处直接报错（见 AGENTS 14.8）。
 //!
 //! # 编码
 //!
 //! 所有调用都带 -sccUTF-8：7-Zip 默认按系统本地编码输出（中文 Windows 是 GBK），
-//! 中文条目名会变成乱码，按名字回读条目就再也对不上。
+//! 中文条目名会变成乱码，按名字回读条目将无法匹配。
 //!
 //! # 密码
 //!
 //! 一律显式传 -p（没有密码就传空的）：缺了它，加密包会让 7-Zip 等键盘输入，
-//! 界面上看起来就是卡死。
+//! 界面上表现为无响应。
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -33,7 +33,7 @@ pub mod volumes;
 pub(crate) use parallel::extract_campaign;
 pub use staging::Staging;
 
-/// 缺密码时给用户看的那句话（各处提示保持一致）。
+/// 缺密码时返回给用户的提示（各处保持一致）。
 const NEED_PASSWORD: &str = "压缩包已加密，请输入密码后导入";
 
 /// 进程内注册的内置 7z.exe（见 [`register_program`]）。
@@ -41,8 +41,8 @@ static PROGRAM: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
 
 /// 告诉 core 内置的 7z.exe 在哪：启动器每释放完一次 7-Zip 就调一次。
 ///
-/// 比 MIYIN_7Z 优先，而且**运行时可以改** —— 「诊断并修复」把 7-Zip 重解到另一个目录时，
-/// 运行中改环境变量在 Rust 里是 unsafe（别的线程可能正在读），改这个不是。
+/// 比 `MIYIN_7Z` 优先，且**运行时可以修改** —— 「诊断并修复」把 7-Zip 重解到另一目录时，
+/// 运行中修改环境变量在 Rust 里是 unsafe（其它线程可能正在读），修改此注册值则不是。
 pub fn register_program(path: impl Into<PathBuf>) {
     let slot = PROGRAM.get_or_init(|| Mutex::new(None));
     *slot.lock().unwrap_or_else(|poison| poison.into_inner()) = Some(path.into());
@@ -50,11 +50,11 @@ pub fn register_program(path: impl Into<PathBuf>) {
 
 /// 内置 7z.exe 的路径。
 ///
-/// 来源只有 [`register_program`] 与 MIYIN_7Z 两个，前者优先 —— 都是启动器在释放完
-/// 内嵌 7-Zip 之后给的。找不到就是程序自己的准备流程失败了，直接报错（见 module 注释）。
+/// 来源只有 [`register_program`] 与 `MIYIN_7Z` 两个，前者优先 —— 都由启动器在释放完
+/// 内嵌 7-Zip 之后提供。找不到即表示程序自身的准备流程失败，直接报错（见 module 注释）。
 ///
-/// 调试构建里额外认仓库里的那份资产：cargo test / cargo run 不会走启动器的准备流程，
-/// 没这一条，所有压缩包测试都得各自去设环境变量。release 构建没有这条。
+/// 调试构建里额外识别仓库内的资产：cargo test / cargo run 不会走启动器的准备流程，
+/// 缺少这条，所有压缩包测试都需各自设置环境变量。release 构建不含此路径。
 pub fn program() -> Result<PathBuf> {
     let registered = PROGRAM.get().and_then(|slot| {
         slot.lock()
@@ -68,10 +68,10 @@ pub fn program() -> Result<PathBuf> {
     checked(path)
 }
 
-/// MIYIN_7Z 指过来的路径必须真的在：不在就把这个路径报出来，界面上才知道去哪儿看。
+/// `MIYIN_7Z` 指向的路径必须真实存在：不存在时把该路径报出来，便于界面定位。
 ///
-/// 裸程序名（调试构建从 PATH 找到的）交给系统解析，不能用 is_file 验；
-/// MIYIN_7Z 永远是绝对路径，所以这一条只在测试与 cargo run 时用得上。
+/// 裸程序名（调试构建从 PATH 找到的）交给系统解析，不能用 `is_file` 校验；
+/// `MIYIN_7Z` 始终是绝对路径，因此这一分支只在测试与 cargo run 时用到。
 fn checked(path: PathBuf) -> Result<PathBuf> {
     let bare = path.components().count() == 1 && !path.is_absolute();
     if !bare && !path.is_file() {
@@ -85,14 +85,13 @@ fn checked(path: PathBuf) -> Result<PathBuf> {
 
 /// 调试构建里的 7z：先看仓库自带的那份，再退回 PATH 里的 `7z`。
 ///
-/// PATH 只在这一条里出现，而且只在调试构建：仓库里的资产是 Windows 可执行文件，
-/// Linux 上跑不了，那里用发行版的 p7zip 跑测试。release 构建没有这条（见下）。
+/// PATH 只在这一条里出现，且只在调试构建：仓库里的资产是 Windows 可执行文件，
+/// Linux 上无法执行，那里用发行版的 p7zip 跑测试。release 构建没有这条（见下）。
 /// macOS 先探 PATH 里的 7zz / 7z（`brew install sevenzip`），没有再退回仓库里的 aarch64
 /// `7zz` 资产（`src-tauri/assets/7zip-mac/7zz`，与 Windows 用仓库里的 7z.exe 对等）。
 #[cfg(all(debug_assertions, target_os = "macos"))]
 fn debug_asset() -> Option<PathBuf> {
-    // macOS：先探 PATH 里的 7zz / 7z（Homebrew 7-Zip / p7zip 的可执行名，docs/macos-port.md §2.6），
-    // 都没有再退回仓库里的 7zz 资产（I2 落盘，见 [`macos_bundled_asset`]）。
+    // 优先 PATH 里的 7zz / 7z（Homebrew 7-Zip / p7zip 的可执行名，docs/macos-port.md §2.6）。
     if let Some(found) = ["7zz", "7z"].iter().find_map(|name| probe_path(name)) {
         return Some(found);
     }
@@ -111,7 +110,7 @@ fn debug_asset() -> Option<PathBuf> {
             return Some(bundled);
         }
     }
-    // PATH 里有没有 7z：跑一次 i 子命令，跑得起来才算有
+    // PATH 里是否有 7z：执行一次 i 子命令，成功才视为可用
     let output = Command::new("7z").arg("i").output().ok()?;
     output.status.success().then(|| PathBuf::from("7z"))
 }
@@ -288,11 +287,11 @@ pub fn extract_entry(
 
 /// 把整个包解到 destination。
 ///
-/// 先列一遍清单：越界条目（..、绝对路径、盘符）在这里就整体拒绝，
-/// 而不是指望解压器替我们挡住。
+/// 先列一遍清单：越界条目（`..`、绝对路径、盘符）在此整体拒绝，
+/// 不依赖解压器代为拦截。
 ///
 /// `-bsp1` 让 7-Zip 把百分比写到 stdout，经 `progress::report` 报给界面。
-/// 进度只是装饰：解析不出来照常解压，出错时仍然用整段输出归因。
+/// 进度仅用于展示：解析不出时照常解压，出错时仍用整段输出归因。
 pub fn extract(archive: &Path, destination: &Path, password: Option<&str>) -> Result<()> {
     let _guard = volumes::lock(archive)?;
     checked_entries(archive, password)?;
@@ -373,7 +372,7 @@ fn extract_files(
             }
             let chunk = String::from_utf8_lossy(&buffer[..read]).into_owned();
             stdout_text.push_str(&chunk);
-            // 百分比可能被两次读切断：带上上一段的尾巴一起认
+            // 百分比可能被两次读取切断：带上上一段尾部一起解析
             let window = format!("{tail}{chunk}");
             if let Some(percent) = percent_in(&window) {
                 if percent > last && percent < 100 {
@@ -438,10 +437,10 @@ fn percent_in(text: &str) -> Option<u8> {
     best
 }
 
-/// 把 staging 目录整个打成 zip（target 已存在时先删掉）。
+/// 把 staging 目录整体打包成 zip（target 已存在时先删除）。
 ///
-/// -mcu=on 让 7-Zip 用 UTF-8 记条目名 —— 包里全是从库目录抄来的中文名，
-/// 少了它，别家工具读出来就是乱码。
+/// `-mcu=on` 让 7-Zip 以 UTF-8 记录条目名 —— 包里都是从库目录复制来的中文名，
+/// 缺少它时其它工具读出来会是乱码。
 pub fn create_zip(staging: &Path, target: &Path) -> Result<()> {
     if target.exists() {
         std::fs::remove_file(target)?;
@@ -473,7 +472,7 @@ pub fn create_zip(staging: &Path, target: &Path) -> Result<()> {
     )))
 }
 
-/// 解压 / 打包用的临时目录，离开作用域自动删掉。
+/// 解压 / 打包用的临时目录，离开作用域自动删除。
 pub struct TempDir(PathBuf);
 
 impl TempDir {
@@ -508,22 +507,22 @@ impl Drop for TempDir {
 fn run(args: &[OsString]) -> Result<Output> {
     let mut command = Command::new(program()?);
     command.args(args);
-    // 从界面点导入时闪一个黑框很难看
+    // 从界面触发导入时不应闪出控制台窗口
     crate::platform::hide_console(&mut command);
     command
         .output()
         .map_err(|error| Error::SevenZip(format!("无法启动内置 7-Zip：{error}")))
 }
 
-/// 跑一次 `i` 子命令确认这个可执行名真的能用；跑不起来就不算数。
-/// 只给调试构建的 [`debug_asset`] 用：release 构建没有 PATH 探测。
+/// 执行一次 `i` 子命令确认该可执行名可用；执行失败即视为不可用。
+/// 只给调试构建的 [`debug_asset`] 使用：release 构建没有 PATH 探测。
 #[cfg(all(target_os = "macos", debug_assertions))]
 fn probe_path(name: &str) -> Option<PathBuf> {
     let output = Command::new(name).arg("i").output().ok()?;
     output.status.success().then(|| PathBuf::from(name))
 }
 
-/// 测试用：内置 7z.exe 的路径（资产不在就返回 None，别把测试变成环境检查）。
+/// 测试用：内置 7z.exe 的路径（资产不存在时返回 None，避免把测试变成环境检查）。
 ///
 /// 只有 Windows 上的测试会用 —— 7-Zip 资产是 Windows 的可执行文件。
 #[cfg(all(test, windows))]
@@ -554,7 +553,7 @@ fn macos_bundled_asset() -> PathBuf {
 ///
 /// 本机没有这份资产时返回 None —— 那些归档测试只做「跳过」，不失败。
 #[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
-// 只有带 aarch64 7zz 资产的 CI 机器会用到；本地没有资产时没人调用，但留着给 CI。
+// 只有带 aarch64 7zz 资产的 CI 机器会用到；本地无资产时不会被调用，保留供 CI 使用。
 #[allow(dead_code)]
 pub(crate) fn bundled_for_tests() -> Option<PathBuf> {
     macos_bundled_asset()
@@ -564,8 +563,8 @@ pub(crate) fn bundled_for_tests() -> Option<PathBuf> {
 }
 
 /// 测试用：把 MIYIN_7Z 指向给定路径（调用方自己保证串行）。
-// 归档读写测试目前只在有 7zz 资产的机器上跑（调用方按 cfg 挑）；
-// 没有 7zz 的开发机上这两个函数就是没人调 —— 留着给 CI 用，不是死代码。
+// 归档读写测试只在有 7zz 资产的机器上运行（调用方按 cfg 挑选）；
+// 没有 7zz 的开发机上这两个函数不会被调用 —— 保留供 CI 使用，并非死代码。
 #[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
 #[allow(dead_code)]
 pub(crate) fn use_for_tests(path: &Path) {
@@ -573,7 +572,7 @@ pub(crate) fn use_for_tests(path: &Path) {
     unsafe { std::env::set_var("MIYIN_7Z", path) };
 }
 
-/// -p 加上密码；没有密码时传空的，别让 7-Zip 等键盘输入。
+/// `-p` 加上密码；没有密码时传空值，避免 7-Zip 等待键盘输入。
 fn password_arg(password: Option<&str>) -> OsString {
     OsString::from(format!("-p{}", password.unwrap_or("")))
 }
@@ -638,7 +637,7 @@ fn classify(text: &str, password: Option<&str>) -> Error {
     Error::PackageRejected(format!("压缩包无法读取：{detail}"))
 }
 
-/// 条目名能不能安全落到盘上：不许绝对路径、盘符，也不许 ..
+/// 条目名能否安全落盘：不允许绝对路径、盘符，也不允许 `..`
 pub(crate) fn is_safe_name(name: &str) -> bool {
     let normalized = name.replace('\\', "/");
     if normalized.starts_with('/') {
@@ -657,7 +656,7 @@ fn parse_listing(text: &str) -> Vec<RawEntry> {
     let mut entries = Vec::new();
     let mut started = false;
 
-    // 7-Zip 在 Windows 上按 CRLF 输出：先归一，否则「空行」根本对不上
+    // 7-Zip 在 Windows 上按 CRLF 输出：先归一，否则「空行」无法匹配
     let normalized = text.replace("\r\n", "\n");
     for block in normalized.split("\n\n") {
         let mut path: Option<String> = None;
@@ -722,7 +721,7 @@ fn parse_listing(text: &str) -> Vec<RawEntry> {
 /// 先把测试资产接到 MIYIN_7Z（单测构建里有的话），再确认 7-Zip 可用；
 /// 本机没有 7zz（例如没带 aarch64 资产的 macOS 开发机）时返回 false，
 /// 归档类测试据此跳过 —— 约定与 [`crate::campaign::contents`] 的测试一致；
-/// 带了资产的机器（Windows、CI）上这些测试照常真跑。
+/// 带了资产的机器（Windows、CI）上这些测试照常执行。
 /// 集成测试链接的是不带 `cfg(test)` 的库，所以这条不能被 cfg(test) 门控。
 #[doc(hidden)]
 pub fn test_sevenzip_available() -> bool {
@@ -768,7 +767,7 @@ mod tests {
     #[test]
     fn listing_skips_the_archive_header_and_keeps_utf8_names() {
         let entries = parse_listing(&sample_listing());
-        assert_eq!(entries.len(), 2, "压缩包自身那份不算条目");
+        assert_eq!(entries.len(), 2, "压缩包自身的信息不计入条目");
         assert_eq!(entries[0].name, "肉鸽之翼Hags50版-新阵营.txt");
         assert_eq!(entries[0].size, 300);
         assert!(entries[0].encrypted);
@@ -828,7 +827,7 @@ mod tests {
         let text = error.to_string();
         assert!(
             text.contains(&missing.display().to_string()),
-            "报错要带上是哪个路径：{text}"
+            "报错需包含具体路径：{text}"
         );
     }
 }

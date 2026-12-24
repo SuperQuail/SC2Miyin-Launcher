@@ -29,7 +29,7 @@ export function VariantCard({
   active: boolean;
   selected: boolean;
   onPick: () => void;
-  /** 双击：直接启用这一份（已经启用的就不重复动作）。 */
+  /** 双击：直接启用该版本（已启用时不重复操作）。 */
   onActivate: () => void;
   onDrop: () => void;
   removal?: ReactNode;

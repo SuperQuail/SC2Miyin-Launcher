@@ -101,7 +101,7 @@ const desktop: LauncherApi = {
   moveSaveFile: (from, file, to) => invoke<void>("move_save_file", { from, file, to }),
   moveSaveToKey: (from, file, key) => invoke<string>("move_save_to_key", { from, file, key }),
 
-  /** 启用前先看：会往游戏目录里放什么、覆盖什么、删什么（不写盘）。 */
+  /** 启用前预览：将向游戏目录写入、覆盖、删除哪些文件（不写盘）。 */
   previewActivation: (slot, variantId) =>
     invoke<Preview>("preview_activation", { slot, variantId }),
   activateVariant: (slot, variantId) =>
@@ -200,13 +200,13 @@ const desktop: LauncherApi = {
   stopCompanion: (campaignId, variantId) =>
     invoke<void>("companion_stop", { campaignId, variantId }),
   runningCompanions: () => invoke<CompanionRunning[]>("companion_running"),
-  /** exe 式自定义启动器：托管进我们的窗口。 */
+  /** exe 式自定义启动器：托管到本程序窗口内。 */
   openNativeLauncher: (campaignId, variantId) =>
     invoke<void>("native_launcher_open", { campaignId, variantId }),
-  /** exe 式自定义启动器：只启动它自己的进程，不托管。 */
+  /** exe 式自定义启动器：只启动其自身进程，不做托管。 */
   spawnNativeLauncher: (campaignId, variantId) =>
     invoke<void>("native_launcher_spawn", { campaignId, variantId }),
-  /** 结束启动器子进程（托管与独立进程一起收）。 */
+  /** 结束启动器子进程（同时结束托管与独立启动的进程）。 */
   stopNativeLauncher: () => invoke<void>("native_launcher_stop"),
   quitLauncher: () => invoke<void>("quit_launcher"),
   hideLauncher: () => invoke<void>("hide_launcher"),
@@ -282,7 +282,7 @@ const desktop: LauncherApi = {
     listen<UpdateProgress>("update://progress", (event) => handler(event.payload)),
   onUpdateLog: async (handler) =>
     listen<string>("update://log", (event) => handler(event.payload)),
-  // 解压阶段报 7-Zip 的百分比，铺放阶段报已完成文件数；事件来不了时界面停在不确定态。
+  // 解压阶段上报 7-Zip 的百分比，铺放阶段上报已完成文件数；事件不可用时界面保持不确定状态。
   onImportProgress: async (handler) =>
     listen<ImportProgressEvent>("import://progress", (event) => handler(event.payload)),
 };
@@ -291,10 +291,10 @@ const desktop: LauncherApi = {
 export const api: LauncherApi = isDesktop ? desktop : demo;
 
 /**
- * 启用前查一次：这次会不会覆盖**别的已启用战役**的文件。
+ * 启用前检查：是否会覆盖**其他已启用战役**的文件。
  *
- * **只读** —— 后端那条命令一个字节都不写，界面必须在写盘之前调它。
- * 单独导出、没塞进 `LauncherApi`：它只在启用流程里用一次，不值得为它多开一张接口表。
+ * **只读**：后端该命令不写入任何文件，界面必须在写盘之前调用。
+ * 单独导出而未纳入 `LauncherApi`：该函数只在启用流程中使用一次，无须扩展接口表。
  */
 export async function activationConflicts(
   slot: string,

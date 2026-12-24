@@ -1,4 +1,4 @@
-// 演示后端的平台能力：与 Windows 桌面壳一致，让截图/演示不受影响。
+// 演示后端的平台能力：与 Windows 桌面壳一致，保证截图与演示不受影响。
 import type { PlatformCapabilities } from "../types";
 
 export const platformDemo: PlatformCapabilities = {

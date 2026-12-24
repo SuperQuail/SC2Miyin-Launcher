@@ -19,10 +19,10 @@ export function CampaignsView(host: CampaignsHost) {
 }
 
 /**
- * 战役列表页（React 版，从 `views/CampaignsView.vue` 整块迁过来）。
+ * 战役列表页。
  *
- * 一整块都在这棵 React 树里：列表 → 某个战役的菜单 → 导入 / 更新 / 补丁。
- * 外壳只递数据（安装信息、槽位、库根目录）和几个动作（见 `host.ts`）。
+ * 完整流程都在这一棵 React 树里：列表 → 某个战役的菜单 → 导入 / 更新 / 补丁。
+ * 外壳只提供数据（安装信息、槽位、库根目录）和几个动作（见 `host.ts`）。
  */
 function ClassicCampaignsView(host: CampaignsHost) {
   const view = useCampaigns(host);

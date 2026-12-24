@@ -6,22 +6,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SlotView, Variant } from "../../../api/types";
 
 /**
- * 自制战役页的**接线**测试。
+ * 自制战役页的接线测试。
  *
- * 为什么专门测这个：版本卡片会回调 drop（卡片上就有删除按钮）和 menu（右键），
- * 而自制战役页曾经两个都没接 —— 于是「删除」点了没反应（假按钮）、右键也没菜单。
+ * 版本卡片会回调 drop（卡片上就有删除按钮）和 menu（右键），两者都必须接上。
+ * 这类缺陷在编译期与类型检查时不可见（回调合法但无人接收），后端单测也覆盖不到，
+ * 只能在挂载之后实际触发一次点击。
  *
- * 这类 bug **编译过了、类型也过了**（回调是合法的，只是没人听），
- * 单测后端更测不到。只能在挂载之后真的点一下。
- *
- * 没有 @testing-library/react（也不许装），所以自己用 createRoot + act 挂。
+ * 不引入 @testing-library/react，因此直接用 createRoot + act 挂载。
  */
 
 const deactivate = vi.fn(async (_args: unknown) => []);
 const removeVariant = vi.fn(async (_slot: string, _variantId: string) => true);
 const activate = vi.fn(async (_slot: string, _variantId: string | null) => true);
 
-/** 最近一次弹出来的菜单项与回调 —— 省得去翻 mock.calls（那里是 any）。 */
+/** 最近一次弹出的菜单项与回调，避免翻查 mock.calls（那里是 any）。 */
 let lastItems: CampaignMenuItem[] | null = null;
 let lastPick: ((id: string) => void) | null = null;
 const showMenu = vi.fn(
@@ -127,7 +125,7 @@ beforeEach(() => {
   lastPick = null;
 });
 
-/** 挂一页出来，返回它所在的容器。 */
+/** 挂载页面，返回容器。 */
 async function mountView(host: CustomHost): Promise<HTMLElement> {
   const element = document.createElement("div");
   document.body.appendChild(element);
@@ -152,7 +150,7 @@ async function fire(target: Element, type: string): Promise<void> {
 }
 
 describe("自制战役页的卡片接线", () => {
-  it("卡片上的删除按钮真的会去删（不是假按钮）", async () => {
+  it("卡片上的删除按钮执行删除", async () => {
     const view = await mountView(makeHost());
 
     const drop = view.querySelector(".variant__drop");
@@ -210,7 +208,7 @@ describe("自制战役页的卡片接线", () => {
     expect(document.body.textContent).toContain("弥音包格式");
   });
 
-  it("卡片的右键真的会弹菜单，可在卡片上取消删除", async () => {
+  it("卡片右键弹出菜单，可在卡片上取消删除", async () => {
     const view = await mountView(makeHost());
 
     const card = view.querySelector("article.variant");
@@ -250,7 +248,7 @@ it("停用一部自制战役时保留同槽位的其他战役", async () => {
 });
 
 describe("自制战役页的枢纽布局", () => {
-  it("枢纽样式渲染新版卡片，详情、启用、卸载照常接线", async () => {
+  it("枢纽样式渲染枢纽卡片，详情、启用、卸载接线正常", async () => {
     setLayoutMode("hub");
     const view = await mountView(makeHost());
     expect(view.querySelector(".variant")).toBeNull();

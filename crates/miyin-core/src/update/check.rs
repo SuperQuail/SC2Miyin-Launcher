@@ -78,8 +78,8 @@ impl AssetPlatform {
 /// - Windows：`*-win64.zip` 优先，退而认任意非 CLI 的 `.zip`（老的命名）
 /// - macOS：`*-macos-arm64.zip` 优先，其次 `*-macos-arm64.dmg`
 /// - **CLI 附件永不入选**：它是给开发者的独立工具，也以 `.zip` 结尾。
-///   以前只按后缀挑，CLI 排在列表前面时被当成更新包下下来，
-///   解包后拿 miyin-cli 顶替启动器，用户直接打不开（真事故，a9 踩过）。
+///   必须同时按名称判断：只按后缀挑选时，列表前面的 CLI 会被当成更新包下载，
+///   解包后以 miyin-cli 顶替启动器，导致用户无法打开。
 fn asset_rank(name: &str, platform: AssetPlatform) -> Option<u8> {
     if name.contains("-cli") {
         return None;
@@ -159,7 +159,7 @@ impl ReleaseInfo {
 pub struct UpdateCheck {
     /// 当前版本。
     pub current: String,
-    /// 找到的最新版本；一个都没找到就是 `None`。
+    /// 找到的最新版本；一个都没有则为 `None`。
     pub latest: Option<ReleaseInfo>,
     /// 有没有更新。
     pub available: bool,
@@ -169,7 +169,7 @@ pub struct UpdateCheck {
     pub error: Option<String>,
 }
 
-/// GitHub 的 release 载荷（只取我们要的字段）。
+/// GitHub 的 release 载荷（只取所需字段）。
 #[derive(Debug, Deserialize)]
 struct GhRelease {
     tag_name: String,
@@ -207,7 +207,7 @@ fn parse_digest(digest: Option<&str>) -> Option<String> {
         .then(|| hex.to_ascii_lowercase())
 }
 
-/// 把 GitHub 的载荷转成我们的模型。
+/// 把 GitHub 的载荷转成本模块的数据模型。
 fn to_release(dto: GhRelease) -> ReleaseInfo {
     ReleaseInfo {
         version: dto
@@ -238,7 +238,7 @@ fn to_release(dto: GhRelease) -> ReleaseInfo {
 /// 从列表里挑出**版本号最大**的那个。
 ///
 /// 不能直接用 `/releases/latest`，也不能取列表第一个 —— GitHub 是按**创建时间**
-/// 排序的，补发的旧版本会排在前面（参考实现踩过这个坑）。
+/// 排序，补发的旧版本会排在前面。
 /// 认不出预发行段的 tag 会被跳过（`compare` 返回 None 的不参与排序）。
 pub fn pick_latest(releases: Vec<ReleaseInfo>, include_prerelease: bool) -> Option<ReleaseInfo> {
     releases
@@ -618,7 +618,7 @@ mod tests {
     }
 
     /// a9 真事故：CLI 附件也以 `-win64.zip` 结尾，排在前面时被当成更新包下下来，
-    /// 解包后拿 miyin-cli 顶替启动器 —— 用户直接打不开。
+    /// 解包后以 miyin-cli 顶替启动器 —— 用户将无法打开。
     ///
     /// 用显式平台参数而不是 `cfg!`：这条规则在 Windows 上就能测 macOS 的挑选，
     /// 反之亦然（CI 的 macos job 平时只保证编译）。

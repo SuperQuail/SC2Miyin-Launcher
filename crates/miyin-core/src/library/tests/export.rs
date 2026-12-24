@@ -346,11 +346,11 @@ fn scnexus_preview_lists_losses_instead_of_dropping_content() {
         "导出与预览的 loss 必须一致"
     );
 
-    // 落到 Maps/ 之外的载荷不进 metadata，但**内容仍然在包里**（不许静默删）
+    // 落到 Maps/ 之外的载荷不进 metadata，但**内容仍然在包里**（不得静默删除）
     let names = read_zip_names(&destination);
     assert!(
         names.iter().any(|name| name == "Interfaces/x.SC2Map"),
-        "内容不能静默丢：{names:?}"
+        "内容不得静默丢失：{names:?}"
     );
 }
 
@@ -403,9 +403,9 @@ fn custom_campaign_is_unsupported_for_scnexus_but_still_exportable() {
     );
 }
 
-/// 空内容直接报错，不生成一个打不开的 zip。
+/// 空内容直接报错，不生成无法打开的 zip。
 ///
-/// 导入层不允许空包，所以这里直接往索引里放一条没有载荷的记录。
+/// 导入层不允许空包，因此这里直接往索引写入一条没有载荷的记录。
 #[test]
 fn exporting_an_empty_variant_is_rejected() {
     use crate::library::{CampaignSlot, LibraryIndex};

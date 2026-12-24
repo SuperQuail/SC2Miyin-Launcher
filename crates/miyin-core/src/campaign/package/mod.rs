@@ -1,18 +1,18 @@
 //! 战役包预检。
 //!
-//! 在真正解压之前，先把压缩包"读一遍"，回答三个问题：
+//! 在真正解压之前先「读一遍」压缩包，回答三个问题：
 //!
 //! 1. **这是什么格式**（CCM `metadata.txt` / 弥音标准 `metadata.json` / 无元数据）
 //! 2. **里面写了什么**（名称、作者、版本、归属资料片、地图数量）
 //! 3. **能不能装**（条目名是否越界、是否超过体积与条目数上限、是否根本没有地图）
 //!
-//! # 相比参考实现修正了什么
+//! # 安全与兼容性约束
 //!
-//! - **补上了 zip-slip 校验**。参考实现完全依赖第三方库的路径处理行为，
-//!   一旦换库或升级就可能把文件写到游戏目录之外。
+//! - **zip-slip 校验**：不能只依赖第三方库的路径处理行为，
+//!   否则换库或升级后可能把文件写到游戏目录之外。
 //! - **解压前先算总字节数与条目数**，挡掉 zip bomb。
 //! - **识别元数据所在的内容根**（`MyCampaign/metadata.txt` 这种最常见布局），
-//!   解压时剥离该前缀 —— 参考实现处理这种包时必然报 `EPERM/ENOTEMPTY`。
+//!   解压时剥离该前缀 —— 否则这类包会因目标目录非空而失败。
 //! - **zip 内文件名编码异常时给出提示**，而不是让用户面对乱码文件夹。
 //!
 //! # 拆分
@@ -119,8 +119,8 @@ fn inspect_source_with(
     // ---- 元数据 ----
     let (mut declared, mut campaign_type) = read_declarations(&mut archive, &entries, &mut issues);
 
-    // companion 的内容根是安装契约，优先于历史布局推断；面板清单本身有问题时
-    // 仍按旧布局安装战役，只把面板标为不可用。
+    // companion 的内容根是安装契约，优先于常规布局推断；面板清单本身有问题时
+    // 仍按既有布局安装战役，仅把面板标为不可用。
     let companion_layout = companion::inspect(
         &mut archive,
         &entries,
@@ -191,8 +191,8 @@ fn inspect_source_with(
     // 按**载荷**数（单文件和目录树都算一个），模组再按文件夹去重
     let (map_count, mod_count) = count_payloads(&payloads);
 
-    // 空包直接判为不可安装，而不是"可安装但没有内容" ——
-    // 现实里这多半意味着包是坏的或下载不完整
+    // 空包直接判为不可安装，而非「可安装但无内容」——
+    // 实际情况下这通常意味着包已损坏或下载不完整
     if payloads.is_empty() {
         issues.push(
             HealthIssue::broken("NO_CONTENT", "包内没有找到 .SC2Map 地图或 .SC2Mod 模组")
@@ -270,7 +270,7 @@ fn inspect_source_with(
 
 /// 「缺密码 / 密码不对」那一份结果。
 ///
-/// **不是错误** —— 加密包本来就该先问密码，把它报成「读不了」会让用户以为文件坏了。
+/// **不是错误** —— 加密包本就应先索取密码，报成「无法读取」会让用户以为文件已损坏。
 fn password_needed(path: &Path, error: &Error) -> PackageInspection {
     let mut result = match error {
         Error::PasswordRequired(message) => unusable(
@@ -290,7 +290,7 @@ fn password_needed(path: &Path, error: &Error) -> PackageInspection {
     result
 }
 
-/// 唯一子文件夹兜底：用户「从文件夹导入」时常常选的是**包外面那一层**。
+/// 唯一子文件夹兜底：用户「从文件夹导入」时常会选中**包外面那一层**。
 ///
 /// 只在来源是文件夹、预检说不清归属、且顶层恰好只有一个子目录时，拿那个子目录
 /// 当根再读一次（**最多一层**）。读到东西就换成它的结果，并把那一层补进内容根 ——
@@ -344,8 +344,8 @@ fn fallback_single_subdir(path: &Path, inspection: PackageInspection) -> Result<
 /// 压缩包里**多套了一层目录**时的兜底：顶层恰好只有一个目录、而第一遍读不出可安装的包时，
 /// 把这一层剥掉当包根再读一次（最多一层）。
 ///
-/// 只在**已经读不通**（有阻断级问题，比如找不到地图）时才兜底 —— 正常包（包括顶层只有
-/// `Maps/` 或一个战役目录的那种）一个字节都不动。
+/// 只在**已经读不通**（有阻断级问题，例如找不到地图）时才兜底 —— 正常包（包括顶层只有
+/// `Maps/` 或单个战役目录的情况）不做任何改动。
 fn fallback_single_top_dir(
     path: &Path,
     password: Option<&str>,
@@ -504,7 +504,7 @@ fn entry_path(entry: &Entry) -> String {
 /// - **单文件 MPQ**：扫里面的 zlib 流再解压（见 [`identify::inflate_streams`]）
 ///
 /// 只扫前 [`MAX_SCANNED_MAPS`] 张地图 —— 同一个包里的地图几乎不会有不同归属，
-/// 扫太多张既慢又没用。
+/// 多扫无益且耗时。
 fn collect_map_declarations(
     archive: &contents::Contents,
     entries: &[Entry],
@@ -578,11 +578,11 @@ fn build_payloads(
 ) -> Vec<Payload> {
     let payloads = collect_payloads(entries, &layout.content_root, layout.game_root_mirror);
 
-    // 启发式：**只有模组、一张地图都没有** 且元数据没表态 -> 判定为补丁。
-    // 现实里的补丁（幼儿园补丁、优化覆盖补丁……）正是这个样子：一堆 .SC2Mod，没有 metadata。
+    // 启发式：**只有模组、一张地图都没有** 且元数据未表态 -> 判定为补丁。
+    // 常见的覆盖型补丁正是这种形态：一堆 .SC2Mod，没有 metadata。
     //
-    // **必须排在归属判定之前**：补丁本来就没有"归属"这回事（目标由挂到谁身上决定），
-    // 先判补丁就不会去猜它是哪部战役的，也不会刷无意义的 CAMPAIGN_UNKNOWN。
+    // **必须排在归属判定之前**：补丁本身没有「归属」概念（目标由挂到谁身上决定），
+    // 先判补丁就不会去推断它属于哪部战役，也不会产生无意义的 CAMPAIGN_UNKNOWN。
     if *kind == PackageKind::Campaign
         && !payloads.is_empty()
         && payloads.iter().all(|payload| payload.is_mod)
@@ -599,8 +599,8 @@ fn build_payloads(
 
 /// 两个载荷算出来会落到同一个位置 —— **后落盘的静默盖掉先落盘的**。
 ///
-/// 这几乎总是包内文件名撞了（两个分类目录里各有一个同名地图，拍平后同一个落点），
-/// 或者作者的覆盖规则写重了。落盘不会报错、游戏里只会少东西，所以必须提前说一声。
+/// 这通常源于包内文件名冲突（两个分类目录里各有一个同名地图，拍平后落点相同），
+/// 或作者的覆盖规则重复。落盘不会报错、游戏内只会缺少文件，因此必须提前提示。
 ///
 /// Windows 路径不区分大小写，所以比较时按小写。
 fn check_duplicate_targets(payloads: &[Payload], issues: &mut Vec<HealthIssue>) {
@@ -639,8 +639,8 @@ fn resolve_identification(
     campaign_type: &mut CampaignType,
     issues: &mut Vec<HealthIssue>,
 ) -> Option<Identification> {
-    // 包是空的就没什么可判的 —— 已经报过 NO_CONTENT，不必再刷一条；
-    // 补丁也不参与：它的目标战役由"挂到谁身上"决定，不由包里声明。
+    // 包为空时无需判定 —— 已经报过 NO_CONTENT，不再重复；
+    // 补丁也不参与：其目标战役由「挂到谁身上」决定，而非包内声明。
     if kind != PackageKind::Campaign || campaign_type.is_actionable() || payloads.is_empty() {
         return None;
     }
@@ -675,8 +675,8 @@ fn resolve_identification(
             *campaign_type = found.campaign_type.clone();
         }
         None => issues.push(
-            // 补丁本来就没有"归属"这回事 —— 它的目标由挂到谁身上决定，
-            // 所以这里只对战役包报错，免得刷无意义的告警。
+            // 补丁本身没有「归属」概念 —— 其目标由挂到谁身上决定，
+            // 因此此处只对战役包报错，避免产生无意义的告警。
             HealthIssue::warning("CAMPAIGN_UNKNOWN", "无法判断这个包属于哪部战役")
                 .with_hint("导入时请手动选择目标战役"),
         ),
@@ -685,8 +685,8 @@ fn resolve_identification(
     identification
 }
 
-/// 依赖模组：归一化成键（作者写不写 Mods/ 前缀都认），
-/// 再核对包里是不是真有 —— 声明了却没有，几乎总是写错了名字。
+/// 依赖模组：归一化成键（作者是否写 `Mods/` 前缀均可），
+/// 再核对包内是否存在 —— 声明了却没有，通常是名称写错。
 fn resolve_declared_mods(
     declared: &[String],
     payloads: &[Payload],
@@ -717,11 +717,11 @@ fn resolve_declared_mods(
 /// 包里有没有这个模组。
 ///
 /// **两边都要归一化**：声明侧已经过 `normalize_mod_key`（去掉 `.SC2Mod`），
-/// 而 `mod_identity` 的 key 是目录里的真名（可能带后缀）。直接 `==` 会误报
-/// 「元数据声明依赖模组 X，但包里没有它」—— issue #36。
+/// 而 `mod_identity` 的 key 是目录里的真名（可能带后缀）。直接用 `==` 会误报
+/// 「元数据声明依赖模组 X，但包里没有它」。
 fn declared_mod_present(payloads: &[Payload], key: &str) -> bool {
-    // 传进来的 key 可能已经是归一化的（正常调用路径），也可能是作者手写的原始名字（测试/诊断用）——
-    // 两边都过一遍，这个函数才对调用方无害。
+    // 传入的 key 可能已归一化（正常调用路径），也可能是作者手写的原始名称（测试 / 诊断用）——
+    // 两边都归一化一次，使该函数对调用方无害。
     let wanted = crate::library::normalize_mod_key(key);
     payloads.iter().any(|payload| {
         crate::library::mod_identity(payload)
@@ -743,8 +743,8 @@ pub fn source_stem(path: &Path) -> Option<String> {
 
 /// 阶段 6：安装目录名。
 ///
-/// 元数据里的名字不可用时（空、纯点、保留名、全是非法字符）退回压缩包文件名，
-/// 而不是像参考实现那样硬着头皮拿去拼路径。
+/// 元数据里的名字不可用时（空、纯点、保留名、全为非法字符）退回压缩包文件名，
+/// 不直接用于拼接路径。
 fn resolve_dir_name(
     path: &Path,
     name: Option<&str>,

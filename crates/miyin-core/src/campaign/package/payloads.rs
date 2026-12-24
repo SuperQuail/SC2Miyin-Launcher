@@ -261,8 +261,8 @@ mod tests {
     /// 真实样本「机翻版（中文启动）」：包根是游戏目录镜像（`Maps/` + `Mods/`），
     /// metadata.txt 在 `Maps/` 里，地图直接躺在 `Maps/` 根上。
     ///
-    /// 地图必须被认成战役地图而不是游戏路径 —— 否则会落到游戏不扫的 `Maps/` 根，
-    /// 导入成功、战役却一动不动。
+    /// 地图必须被认作战役地图而非游戏路径 —— 否则会落到游戏不扫描的 `Maps/` 根，
+    /// 导入成功但战役无任何变化。
     #[test]
     fn flat_maps_beside_metadata_inside_a_game_mirror_are_campaign_maps() {
         let entries = vec![
