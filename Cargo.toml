@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "src-tauri"]
 
 [workspace.package]
-version = "1.0.2-alpha.7"
+version = "1.0.2-alpha.8"
 edition = "2024"
 rust-version = "1.85"
 authors = ["TangTian <3331347593@qq.com>"]

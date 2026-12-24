@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "version": "1.0.2-alpha.7",
-  "created_at": "2026-12-24T13:57:16.809385312Z",
+  "version": "1.0.2-alpha.8",
+  "created_at": "2026-12-24T14:58:45.481947037Z",
   "mode": "pr",
   "channel": "alpha",
-  "fingerprint": "sha256:baa92fb231a2517eef01a6cfee2d4383ca2e221490ce0fb33cef64dea58c2e95",
+  "fingerprint": "sha256:67a5c9d5acd1a6be0596239a27e15c0922ef3c7c60f9ad2507be15ded9373281",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -16,55 +16,55 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2026-12-24T13:57:16.809385965Z"
+    "at": "2026-12-24T14:58:45.481947538Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.2-alpha.6",
-      "next": "1.0.2-alpha.7",
+      "current": "1.0.2-alpha.7",
+      "next": "1.0.2-alpha.8",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.7",
+      "tag": "v1.0.2-alpha.8",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.2-alpha.6",
-      "next": "1.0.2-alpha.7",
+      "current": "1.0.2-alpha.7",
+      "next": "1.0.2-alpha.8",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.7",
+      "tag": "v1.0.2-alpha.8",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.2-alpha.6",
-      "next": "1.0.2-alpha.7",
+      "current": "1.0.2-alpha.7",
+      "next": "1.0.2-alpha.8",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.7",
+      "tag": "v1.0.2-alpha.8",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.2-alpha.6",
-      "next": "1.0.2-alpha.7",
+      "current": "1.0.2-alpha.7",
+      "next": "1.0.2-alpha.8",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.7",
+      "tag": "v1.0.2-alpha.8",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.2-alpha.7",
-      "tag": "v1.0.2-alpha.7",
-      "previous_tag": "v1.0.2-alpha.6",
+      "version": "1.0.2-alpha.8",
+      "tag": "v1.0.2-alpha.8",
+      "previous_tag": "v1.0.2-alpha.7",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
@@ -578,6 +578,7 @@
     ".changes/layout-style.md",
     ".changes/library-filters.md",
     ".changes/library-swaps.md",
+    ".changes/macos-build-speed.md",
     ".changes/macos-support.md",
     ".changes/mod-commands.md",
     ".changes/mod-versions.md",

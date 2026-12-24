@@ -1,7 +1,7 @@
 {
   "name": "miyin-launcher-ui",
   "private": true,
-  "version": "1.0.2-alpha.7",
+  "version": "1.0.2-alpha.8",
   "repository": "https://github.com/SuperQuail/SC2Miyin-Launcher",
   "type": "module",
   "scripts": {
