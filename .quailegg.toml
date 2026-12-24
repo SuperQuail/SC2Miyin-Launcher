@@ -86,14 +86,12 @@ artifacts = ["SC2Miyin-Launcher-*-win64.zip", "miyin-cli-*.zip"]
 
 [[release.build]]
 name = "macos"
-runner = "macos-latest"
+runner = "macos-15"
 timeout_minutes = 60
 yaml = """
 - uses: actions/checkout@v4
   with: { fetch-depth: 0 }
 - uses: dtolnay/rust-toolchain@stable
-  with:
-    targets: aarch64-apple-darwin
 - uses: Swatinem/rust-cache@v2
   with:
     workspaces: .
@@ -112,18 +110,18 @@ yaml = """
     set -euo pipefail
     chmod +x src-tauri/assets/7zip-mac/7zz
     src-tauri/assets/7zip-mac/7zz i | head -n 4
-- name: 前端产物
+- name: 前端依赖
   run: |
     set -euo pipefail
     pnpm -C ui install --frozen-lockfile
-    pnpm -C ui build
 - name: 构建 .app / .dmg 与 CLI
   run: |
     set -euo pipefail
-    # tauri CLI 只在 ui/ 的 cwd 下找 src-tauri；链接不入库（.gitignore 已忽略）
+    # macos-15 为 arm64 runner，直接按宿主机目标构建，与 CLI 共用 target/release 缓存
     ln -sfn ../src-tauri ui/src-tauri
-    pnpm -C ui exec tauri build --target aarch64-apple-darwin --features custom-protocol --bundles app,dmg
-    cargo build --release --target aarch64-apple-darwin -p miyin-cli
+    pnpm -C ui exec tauri build --features custom-protocol --bundles app,dmg
+    file target/release/miyin-launcher | grep arm64 >/dev/null || { echo '产物不是 arm64' >&2; exit 1; }
+    cargo build --release -p miyin-cli
 - name: 打包
   # 使用 bash + python3 而非 pwsh：该步骤运行在 macOS 上
   run: |
@@ -136,7 +134,7 @@ yaml = """
       exit 1
     fi
 
-    bundle=target/aarch64-apple-darwin/release/bundle
+    bundle=target/release/bundle
     app=$(find "$bundle/macos" -maxdepth 1 -name '*.app' | head -n 1)
     if [ -z "$app" ]; then echo "未找到 .app" >&2; exit 1; fi
     # ditto 打包可保留 .app 的权限位、符号链接与扩展属性（启动器内更新同样用 ditto 解包）
@@ -148,7 +146,7 @@ yaml = """
 
     cli="miyin-cli-$version-macos-arm64"
     mkdir -p "$cli"
-    cp target/aarch64-apple-darwin/release/miyin-cli "$cli/"
+    cp target/release/miyin-cli "$cli/"
     ditto -c -k --keepParent "$cli" "$cli.zip"
 
     ls -lh SC2Miyin-Launcher-*-macos-arm64.zip SC2Miyin-Launcher-*-macos-arm64.dmg "$cli.zip"
