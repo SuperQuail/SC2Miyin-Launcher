@@ -28,7 +28,7 @@ miyin-core = { path = "../crates/miyin-core", version = "1.0.2-alpha.2", feature
 tauri-build = "~2.7.6"
 
 [dependencies]
-miyin-core = { path = "../crates/miyin-core", version = "1.0.2-alpha.4" }
+miyin-core = { path = "../crates/miyin-core", version = "1.0.2-alpha.5" }
 rfd = "0.17.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
