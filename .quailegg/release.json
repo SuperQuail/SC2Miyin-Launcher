@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "version": "1.0.2-alpha.5",
-  "created_at": "2026-12-24T10:46:48.394437579Z",
+  "version": "1.0.2-alpha.6",
+  "created_at": "2026-12-24T12:41:34.779739799Z",
   "mode": "pr",
   "channel": "alpha",
-  "fingerprint": "sha256:29f4679c3a6083baa870c5fee8b3945afd069e3409536a0662a81b5033a6fb9f",
+  "fingerprint": "sha256:1fefbd6c98925359a00450d3a6eebb926c324a9976795193163c7d4608eba3ff",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -16,55 +16,55 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2026-12-24T10:46:48.39443817Z"
+    "at": "2026-12-24T12:41:34.779740289Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.2-alpha.4",
-      "next": "1.0.2-alpha.5",
+      "current": "1.0.2-alpha.5",
+      "next": "1.0.2-alpha.6",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.5",
+      "tag": "v1.0.2-alpha.6",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.2-alpha.4",
-      "next": "1.0.2-alpha.5",
+      "current": "1.0.2-alpha.5",
+      "next": "1.0.2-alpha.6",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.5",
+      "tag": "v1.0.2-alpha.6",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.2-alpha.4",
-      "next": "1.0.2-alpha.5",
+      "current": "1.0.2-alpha.5",
+      "next": "1.0.2-alpha.6",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.5",
+      "tag": "v1.0.2-alpha.6",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.2-alpha.4",
-      "next": "1.0.2-alpha.5",
+      "current": "1.0.2-alpha.5",
+      "next": "1.0.2-alpha.6",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.5",
+      "tag": "v1.0.2-alpha.6",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.2-alpha.5",
-      "tag": "v1.0.2-alpha.5",
-      "previous_tag": "v1.0.2-alpha.4",
+      "version": "1.0.2-alpha.6",
+      "tag": "v1.0.2-alpha.6",
+      "previous_tag": "v1.0.2-alpha.5",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
@@ -209,6 +209,19 @@
       "pull_number": 76,
       "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76",
       "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/glass-ui.md",
+      "type": "fix",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "Align settings page and hotkey editor panels with the translucent glass surface used by other pages, including hub layout opacity adjustments.",
+      "commit": "9e9b760cdf46d18517e04d2c02da1ac430aef015",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/9e9b760cdf46d18517e04d2c02da1ac430aef015",
+      "author": "mmsTangTian"
     },
     {
       "file": ".changes/hotkey-plans.md",
@@ -357,6 +370,20 @@
       "commit": "7b951216222b6a5938c1de9e8ef52ff0ca599a24",
       "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/7b951216222b6a5938c1de9e8ef52ff0ca599a24",
       "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/random-wallpaper.md",
+      "type": "feat",
+      "scope": "appearance",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-launcher"
+      ],
+      "body": "Add a random wallpaper pool (original backdrop plus nine built-in wallpapers) with random selection by default, per-launch reshuffling, manual wallpaper selection in settings, and custom wallpaper import persisted under the data directory.",
+      "commit": "9e9b760cdf46d18517e04d2c02da1ac430aef015",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/9e9b760cdf46d18517e04d2c02da1ac430aef015",
+      "author": "mmsTangTian"
     },
     {
       "file": ".changes/record-tab-mode.md",
@@ -521,15 +548,32 @@
   "previous_changes": [
     ".changes/add-a-settings.md",
     ".changes/add-change-record.md",
+    ".changes/author-notes-size.md",
+    ".changes/campaign-hotkeys.md",
+    ".changes/catalog-videos.md",
+    ".changes/declared-document-path.md",
+    ".changes/file-overlay.md",
+    ".changes/first-snapshot.md",
     ".changes/formalize-copy.md",
+    ".changes/hotkey-plans.md",
     ".changes/import-community-campaign.md",
     ".changes/keep-every-save.md",
     ".changes/layout-style.md",
+    ".changes/library-filters.md",
+    ".changes/library-swaps.md",
+    ".changes/macos-support.md",
+    ".changes/mod-commands.md",
+    ".changes/mod-versions.md",
+    ".changes/overlay-index.md",
     ".changes/record-tab-mode.md",
     ".changes/remove-guide-tour.md",
     ".changes/remove-startup-announcements.md",
+    ".changes/scoped-patches.md",
     ".changes/splash-screen.md",
+    ".changes/split-archives.md",
+    ".changes/support-cycle.md",
     ".changes/support-links.md",
+    ".changes/text-audit.md",
     ".changes/ui-interaction-fixes.md",
     ".changes/update-notes-markdown.md"
   ],
