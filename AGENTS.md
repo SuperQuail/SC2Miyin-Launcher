@@ -230,7 +230,7 @@ PR 模板在 `.github/PULL_REQUEST_TEMPLATE.md`，请把**真跑过的**验证�
    | 阶段 | 触发 | 动作 |
    | --- | --- | --- |
    | `version` | 功能 PR 合入 `main` | 升版本、更新 `release` 分支并创建 / 刷新发布 PR「chore(release): bump versions」；不打包 |
-   | `publish` | 发布 PR 合入 `main` | `build-windows` job 在 `windows-latest` 构建前端与 release exe，打出 `SC2Miyin-Launcher-<version>-win64.zip` 与 `miyin-cli-<version>.zip`；`build-macos` job 在 `macos-15` 出 `SC2Miyin-Launcher-<version>-macos-arm64.zip` / `.dmg` 与 `miyin-cli-<version>-macos-arm64.zip`；`publish` job 打 tag `v<version>`、创建 GitHub Release（版本号带字母自动标预发行）并上传两平台 zip 与 `checksums.txt` |
+   | `publish` | 发布 PR 合入 `main` | `build-windows` job 在 `windows-latest` 构建前端与 release exe，打出 `SC2Miyin-Launcher-<version>-win64.zip` 与 `miyin-cli-<version>.zip`；`publish` job 打 tag `v<version>`、创建 GitHub Release（版本号带字母自动标预发行）并上传 Windows 包与 `checksums.txt`；macOS 包改为特定版本手动触发 CI 构建上传 |
 
 3. 发布 PR 合入后即完成，**不需要手动打 tag 或手动触发工作流**。
    `docs/release-notes/` 是历史存档，自动化发布不读取它。
@@ -239,12 +239,11 @@ PR 模板在 `.github/PULL_REQUEST_TEMPLATE.md`，请把**真跑过的**验证�
    或按仓库既定流程合并。
 5. 构建 job 定义在 `.quailegg.toml` 的 `[[release.build]]`；改它之后要重跑
    `qegg init --force --no-input --no-add-packages` 刷新生成的工作流。
-6. **macOS 产物也由 QuailEgg 构建**：`[[release.build]] name = "macos"` 在
-   `macos-15`（arm64）上出未签名 `.app` 的 `SC2Miyin-Launcher-<版本>-macos-arm64.zip`
-   与 `.dmg`，外加 `miyin-cli-<版本>-macos-arm64.zip`，由 `qegg-assets-macos`
-   交给 `publish` job 一并附到 Release。命令行列对应 `qegg-release.yml` 里的
-   `build-macos` job；macOS 上的**应用内自动更新只认 `*-macos-arm64.zip`**
-   （zip 优先于 dmg，排除含 `-cli` 的资产）。
+6. **macOS 不参与自动发布**：自动发布只构建 Windows 包。特定版本需要 macOS 更新时，在 GitHub Actions 手动触发
+   「macOS 手动构建」（`.github/workflows/macos-build.yml`），填写目标 Release 标签并选择是否上传；
+   工作流在 `macos-15` 上产出未签名 `.app` 的 `SC2Miyin-Launcher-<版本>-macos-arm64.zip`、同名 `.dmg` 与
+   `miyin-cli-<版本>-macos-arm64.zip`，上传时合并更新 `checksums.txt`。命令参数见 `docs/macos-port.md`。
+   macOS 上的**应用内自动更新只认 `*-macos-arm64.zip`**（zip 优先于 dmg，排除含 `-cli` 的资产）。
 7. ⚠️ **改完版本号务必确认文件仍是 UTF-8**：PowerShell 的 `Set-Content` 默认按 ANSI 写盘，
    会把中文写成非法字节 —— `cargo` 会直接报 `path was not valid utf-8`。
    用编辑器以 UTF-8 保存，或用 Python 脚本改。
@@ -395,7 +394,7 @@ PR 模板在 `.github/PULL_REQUEST_TEMPLATE.md`，请把**真跑过的**验证�
 | 主菜单范围 | 只列**四大战役**（自由之翼 / 虫群之心 / 虚空之遗 / 诺娃），进化与序章归并到父战役 |
 | 游戏运行时 | 不做进程探测预判；启用 / 停用 / 铺模组照做，文件被占用时由用户决定（§14.11） |
 | 反向导入 | `campaign::collect` 扫 `Maps/CustomCampaigns/*`，设置页列出还没进库的一键收编，**不删原目录** |
-| CI | `.github/workflows/ci.yml`：核心测试 Linux + Windows、前端构建、桌面端整工作区 Windows + macOS（macOS 由桌面端 job 覆盖核心测试并验证 `tauri build` 可出 `.app`） |
+| CI | `.github/workflows/ci.yml`：核心测试 Linux + Windows、前端构建、桌面端整工作区 Windows；macOS 包按需通过手动的「macOS 手动构建」工作流生成 |
 
 ---
 

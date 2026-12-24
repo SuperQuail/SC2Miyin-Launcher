@@ -101,28 +101,29 @@ macOS 上前三项（`privileged_worker`、`native_launcher`、`sevenzip_file_ma
   （Apple Silicon 宿主机默认即 `aarch64-apple-darwin`）。tauri CLI 只在 `ui/` 的 cwd 下找 `src-tauri`，
   非 Windows 需先 `ln -sfn ../src-tauri ui/src-tauri`（不入库，`.gitignore` 已忽略）。
 - CI（`.github/workflows/ci.yml`）：核心测试矩阵为 `[ubuntu-latest, windows-latest]`；
-  桌面端矩阵 `[windows-latest, macos-15]`，macOS 用随仓库分发的 `7zz` 跑整工作区测试（覆盖核心库）并验证 `tauri build … --bundles app` 产物是 arm64。
-- 发布（`.quailegg.toml` 的 `[[release.build]] name = "macos"` → `qegg-release.yml` 的 `build-macos`）：
-  先确认内嵌 `7zz` 可执行，再 `tauri build --bundles app,dmg` 与 `cargo build --release -p miyin-cli`，
-  用 `ditto -c -k --keepParent` 打 `SC2Miyin-Launcher-<版本>-macos-arm64.zip`（应用内更新认这个包），
-  `.dmg` 改名成同名，`miyin-cli-<版本>-macos-arm64.zip` 同样用 ditto；
-  上传 artifact `qegg-assets-macos`，由 `publish` job 附到 Release。
-  改 `.quailegg.toml` 后重跑 `qegg init --force --no-input --no-add-packages`。
-  版本号三处一致性校验在 macOS 上用 python3 + bash（不写 pwsh）。
+  桌面端矩阵仅保留 `windows-latest`，macOS 不再随 PR 自动构建。自动发布同样只出 Windows 包。
+- 手动 CI 构建（仅特定版本执行）：在 GitHub Actions 手动触发「macOS 手动构建」（`.github/workflows/macos-build.yml`），
+  填写目标 Release 标签（如 `v1.0.2-alpha.7`）并选择是否直接上传。工作流 checkout 该标签，在 `macos-15` 上依次校验三处版本号、
+  检查内置 `7zz`、安装前端依赖、执行 `tauri build --features custom-protocol --bundles app,dmg` 与
+  `cargo build --release -p miyin-cli`，生成以下文件并上传 artifact `macos-assets`：
+  - `SC2Miyin-Launcher-<版本>-macos-arm64.zip`（应用内更新只认这个文件名，`ditto` 保留权限与符号链接）
+  - `SC2Miyin-Launcher-<版本>-macos-arm64.dmg`
+  - `miyin-cli-<版本>-macos-arm64.zip`
+  勾选上传时，工作流校验标签与版本号一致后用 `gh release upload` 附到该 Release，并合并更新 `checksums.txt`。
+  自动发布流程不要求每个预发布版本都提供 macOS 资产。
 
 ## 4. 验证
 
-CI 上的自动化覆盖：
+自动化覆盖（Linux / Windows）：
 
 - `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --all-features -- -D warnings`、
-  `cargo test --workspace` 在 Windows 与 macOS 都跑；核心库另在 Ubuntu 跑一遍。
-- macOS 上 `pnpm -C ui build` 后能产出 arm64 的 `.app`。
-- 资产挑选规则（`update::check`）在任意平台跑；替换脚本的生成在任何平台跑；
-  `ditto` 解包与替换流程在 macOS 的 `update::apply::macos_tests` 里跑。
+  `cargo test --workspace` 在 Windows 跑；核心库另在 Ubuntu 跑一遍。
+- 资产挑选规则（`update::check`）在任意平台跑；替换脚本的生成在任何平台跑。
 
-以下行为未纳入 CI，需在 Apple Silicon 真机上手动确认：未签名 `.app` 首次打开被 Gatekeeper 拦截，
-需右键 → 打开或 `xattr -cr`；dmg 打包依赖 `hdiutil` 与 AppleScript；LaunchServices 传地图参数
-与直接执行包内可执行文件的行为一致；单实例锁在多用户会话下的互斥。
+以下行为需在 Apple Silicon 真机上确认：手动触发「macOS 手动构建」并抽检产物（含 arm64 校验与
+`update::apply::macos_tests` 中 `ditto` 解包与替换流程）；未签名 `.app` 首次打开被 Gatekeeper 拦截
+（需右键 → 打开或 `xattr -cr`）、dmg 打包依赖 `hdiutil` 与 AppleScript、LaunchServices 传地图参数
+与直接执行包内可执行文件的行为一致、单实例锁在多用户会话下的互斥。
 
 ## 5. 已知限制
 

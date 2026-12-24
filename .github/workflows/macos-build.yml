@@ -1,0 +1,118 @@
+name: macOS 手动构建
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要构建的 Release 标签，例如 v1.0.2-alpha.7"
+        required: true
+        type: string
+      upload:
+        description: "构建完成后上传到该 Release 并更新 checksums.txt"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: macOS (macos-15)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - name: 检查内置 7-Zip（7zz）
+        run: |
+          set -euo pipefail
+          chmod +x src-tauri/assets/7zip-mac/7zz
+          src-tauri/assets/7zip-mac/7zz i | head -n 4
+      - name: 前端依赖
+        run: |
+          set -euo pipefail
+          pnpm -C ui install --frozen-lockfile
+      - name: 构建 .app / .dmg 与 CLI
+        run: |
+          set -euo pipefail
+          ln -sfn ../src-tauri ui/src-tauri
+          pnpm -C ui exec tauri build --features custom-protocol --bundles app,dmg
+          file target/release/miyin-launcher | grep arm64 >/dev/null || { echo '产物不是 arm64' >&2; exit 1; }
+          cargo build --release -p miyin-cli
+      - name: 打包
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json;print(json.load(open("ui/package.json"))["version"])')
+          cargo=$(awk -F'"' '/^version = /{print $2; exit}' Cargo.toml)
+          tauri=$(python3 -c 'import json;print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          if [ "$cargo" != "$version" ] || [ "$tauri" != "$version" ]; then
+            echo "版本号不一致（ui=$version cargo=$cargo tauri=$tauri），拒绝打包" >&2
+            exit 1
+          fi
+
+          bundle=target/release/bundle
+          app=$(find "$bundle/macos" -maxdepth 1 -name '*.app' | head -n 1)
+          if [ -z "$app" ]; then echo "未找到 .app" >&2; exit 1; fi
+          # ditto 打包可保留 .app 的权限位、符号链接与扩展属性（启动器内更新同样用 ditto 解包）
+          ditto -c -k --keepParent "$app" "SC2Miyin-Launcher-$version-macos-arm64.zip"
+
+          dmg=$(find "$bundle/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)
+          if [ -z "$dmg" ]; then echo "未找到 .dmg" >&2; exit 1; fi
+          cp "$dmg" "SC2Miyin-Launcher-$version-macos-arm64.dmg"
+
+          cli="miyin-cli-$version-macos-arm64"
+          mkdir -p "$cli"
+          cp target/release/miyin-cli "$cli/"
+          ditto -c -k --keepParent "$cli" "$cli.zip"
+          ls -lh "SC2Miyin-Launcher-$version-macos-arm64.zip" "SC2Miyin-Launcher-$version-macos-arm64.dmg" "$cli.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-assets
+          if-no-files-found: error
+          path: |
+            SC2Miyin-Launcher-*-macos-arm64.zip
+            SC2Miyin-Launcher-*-macos-arm64.dmg
+            miyin-cli-*-macos-arm64.zip
+      - name: 上传到 Release
+        if: inputs.upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json;print(json.load(open("ui/package.json"))["version"])')
+          if [ "$TAG" != "v$version" ]; then
+            echo "标签与版本号不一致（tag=$TAG version=$version），拒绝上传" >&2
+            exit 1
+          fi
+
+          zip="SC2Miyin-Launcher-$version-macos-arm64.zip"
+          dmg="SC2Miyin-Launcher-$version-macos-arm64.dmg"
+          cli="miyin-cli-$version-macos-arm64.zip"
+          checksums=checksums.txt
+
+          # 合并 Release 已有校验与本次产物，按文件名排序。
+          if gh release download "$TAG" -p checksums.txt -O existing-checksums.txt 2>/dev/null; then
+            grep -vE '  (SC2Miyin-Launcher-.*-macos-arm64\.(zip|dmg)|miyin-cli-.*-macos-arm64\.zip)$' existing-checksums.txt > "$checksums" || true
+          else
+            : > "$checksums"
+          fi
+          shasum -a 256 "$zip" "$dmg" "$cli" >> "$checksums"
+          LC_ALL=C sort -k2 "$checksums" -o "$checksums"
+
+          gh release upload "$TAG" "$zip" "$dmg" "$cli" "$checksums" --clobber
