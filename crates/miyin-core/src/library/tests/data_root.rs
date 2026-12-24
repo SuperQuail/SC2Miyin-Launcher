@@ -256,14 +256,15 @@ fn restart_before_import_preserves_isolation_and_original_progress() {
     crate::saves::set_isolation(&root, &docs.join("Banks"), true).unwrap();
     crate::saves::set_isolation(&root, &docs.join("Banks"), false).unwrap();
     assert!(!root.join("library.json").exists());
-    let plan = crate::library::resolve_data_root(&game, &exe(base.path()), None);
+    let plan = resolve(base.path(), None, None, &game, &exe(base.path()), None);
+    assert_eq!(plan.root, expected_root(base.path()), "{}", plan.note);
     assert!(
         !crate::saves::initialize_isolation(&plan.root, Some(&docs))
             .unwrap()
             .enabled
     );
     assert_eq!(
-        std::fs::read_to_string(root.join("save-original/Saves/a.SC2Save")).unwrap(),
+        std::fs::read_to_string(plan.root.join("save-original/Saves/a.SC2Save")).unwrap(),
         "原版"
     );
 }
