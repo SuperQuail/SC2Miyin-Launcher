@@ -119,6 +119,8 @@ const desktop: LauncherApi = {
   pickDataRoot: () => invoke<string | null>("pick_data_root"),
   setDataRoot: (path) => invoke<void>("set_data_root", { path }),
   pickGameDirectory: () => invoke<string | null>("pick_game_directory"),
+  pickCustomWallpaper: () => invoke<string>("pick_custom_wallpaper"),
+  loadCustomWallpaper: () => invoke<string>("load_custom_wallpaper"),
   variantCover: (slot, variantId) => invoke<string | null>("variant_cover", { slot, variantId }),
 
   listInstalledCampaigns: () => invoke<InstalledCampaign[]>("list_installed_campaigns"),

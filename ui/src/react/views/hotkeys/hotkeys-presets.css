@@ -43,10 +43,11 @@
 }
 
 .preset--on {
-  background: var(--surface-1);
-  border-color: transparent;
+  background: color-mix(in srgb, var(--surface-1) 68%, transparent);
+  border-color: var(--panel-glass-border, color-mix(in srgb, var(--outline) 42%, transparent));
   color: var(--on-surface);
   box-shadow: var(--shadow-2);
+  backdrop-filter: blur(12px) saturate(1.12);
 }
 
 .preset__row {
@@ -162,7 +163,7 @@
   padding: 22px 16px;
   border: 1px dashed var(--outline);
   border-radius: var(--radius-md);
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--surface-1) 48%, transparent);
   text-align: center;
   font-size: 12.5px;
   color: var(--on-surface-variant);
@@ -220,8 +221,9 @@
   gap: 10px;
   margin-top: 12px;
   padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--outline) 32%, transparent);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--surface-1) 48%, transparent);
   font-size: 10.5px;
   color: var(--on-surface-variant);
 }

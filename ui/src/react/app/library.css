@@ -295,8 +295,9 @@
   inset: -10% 0 -52%;
   z-index: -2;
   transform: scaleX(-1);
-  background: url(./library-scenes.jpg) no-repeat;
-  background-size: 305% 305%;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center;
 }
 .atlas-cover::after {
   content: "";

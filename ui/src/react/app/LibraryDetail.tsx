@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 
+import { BACKDROP, campaignArt } from "../../api/art";
 import { api } from "../../api/bridge";
 import { errorText } from "../../api/errors";
 import { copyText } from "../lib/clipboard";
@@ -20,15 +21,20 @@ function provider(link: string) {
   return providers[new URL(link).hostname] || "资源分享";
 }
 
-// 九幅主题插画按战役归属使用；同一作品切换改版时封面保持不变。
-const familyScenes: Record<string, number> = {
-  帝国之翼: 1, 起义狂潮: 2, 苏联之翼: 3, 盟军之翼: 3, 肉鸽之翼: 4, 混合体之翼: 4, 真实比例自由之翼: 0,
-};
-const categoryScenes = [0, 0, 7, 8, 6, 5, 2];
+// 四个官方战役分类使用与改版页面相同的美术，其余分类使用默认背景图。
+const categoryArt: (string | null)[] = [
+  BACKDROP,
+  campaignArt("wol"),
+  campaignArt("hots"),
+  campaignArt("lotv"),
+  campaignArt("nova"),
+  BACKDROP,
+  BACKDROP,
+];
 
 export function LibraryDetail({ item, notify }: { item: Entry; notify: Notify }) {
   const { category, series, name, author, description, note, videoUrl, videoTitle, shareUrl, code, extraUrl, translationUrl } = item;
-  const scene = familyScenes[item.family] ?? categoryScenes[category];
+  const art = categoryArt[category] ?? BACKDROP;
   function visit(link: string) {
     void api.openUrl(link).catch(e => notify("error", errorText(e)));
   }
@@ -68,9 +74,7 @@ export function LibraryDetail({ item, notify }: { item: Entry; notify: Notify })
     <article key={item.id} className="atlas-detail" aria-label="战役详情">
       <div className="atlas-story">
         <div className="atlas-cover">
-          <div className="atlas-art" aria-hidden="true" style={{
-            backgroundPosition: (0.72 + 49.28 * (scene % 3)) + "% " + (0.72 + 49.28 * Math.floor(scene / 3)) + "%",
-          }} />
+          <div className="atlas-art" aria-hidden="true" style={{ backgroundImage: "url(" + art + ")" }} />
           <div>{categories[category]}{series && " · " + series}</div>
           <h2>{name}</h2>
           {author && <div>{author}</div>}

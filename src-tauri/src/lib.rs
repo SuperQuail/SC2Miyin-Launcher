@@ -614,6 +614,8 @@ pub fn run() {
             settings::data_root_path,
             settings::pick_data_root,
             settings::set_data_root,
+            settings::pick_custom_wallpaper,
+            settings::load_custom_wallpaper,
             campaign::library_root,
             campaign::list_slots,
             campaign::export_variant,

@@ -26,6 +26,7 @@ import { Button, Choice, Sheet } from "../../ui";
 import { IncrementalPatchBackups } from "./IncrementalPatchBackups";
 import { ToolsPanel } from "./ToolsPanel";
 import { UpdatePanel } from "./UpdatePanel";
+import { WallpaperPicker } from "./WallpaperPicker";
 import "./settings.css";
 
 /** 外壳递进来的数据与动作。React 侧不直接读外壳的全局状态。 */
@@ -198,6 +199,13 @@ export function SettingsView(props: SettingsViewProps) {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="card panel">
+        <header className="panel__head">
+          <h3 className="panel__title">壁纸</h3>
+        </header>
+        <WallpaperPicker notify={props.notify} />
       </section>
 
       <section className="card panel">

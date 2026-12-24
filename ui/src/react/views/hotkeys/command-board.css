@@ -7,9 +7,10 @@
   border-radius: var(--radius-lg);
   background:
     radial-gradient(900px 260px at 82% 0%, rgba(64, 192, 96, 0.1), transparent 62%),
-    linear-gradient(180deg, rgba(9, 16, 26, 0.98), rgba(6, 10, 16, 0.99));
+    linear-gradient(180deg, rgba(9, 16, 26, 0.68), rgba(6, 10, 16, 0.76));
   color: #e7eef8;
   box-shadow: var(--shadow-1);
+  backdrop-filter: blur(18px) saturate(1.15);
   overflow: hidden;
 }
 
@@ -89,7 +90,7 @@
   overflow: hidden;
   border: 1px solid rgba(160, 180, 210, 0.22);
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.56);
+  background: rgba(0, 0, 0, 0.44);
   color: #ffffff;
   text-align: left;
   outline: none;
@@ -120,7 +121,7 @@
 
 .hb__cell--empty {
   border: 1px dashed rgba(160, 180, 210, 0.22);
-  background: rgba(0, 0, 0, 0.28);
+  background: rgba(0, 0, 0, 0.2);
   cursor: default;
 }
 

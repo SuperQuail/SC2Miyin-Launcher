@@ -11,9 +11,7 @@
 | `campaigns/lotv.jpg` | 《星际争霸 II：虚空之遗》主视觉 |
 | `campaigns/lotv-prologue.jpg` | 《虚空之遗》序章美术 |
 | `campaigns/nco.jpg` | 《诺娃隐秘行动》美术 |
-| `campaigns/sc-remastered.jpg` | 《星际争霸：重制版》美术 |
-| `campaigns/sc2-logo.png` | 《星际争霸 II》标识 |
-| `backdrop.jpg` | 《星际争霸 II》主视觉（用作应用背景） |
+| `backdrop.jpg` | 《星际争霸 II》主视觉（默认壁纸，同时加入随机壁纸池） |
 
 **版权归属**：以上均为 Blizzard Entertainment, Inc. 的版权作品与商标。
 
@@ -27,6 +25,15 @@
 | `wheel/dajiaozhu-pointer.png` | 《星际争霸 II》大主教头像，用作转盘指针 |
 
 版权归属同样为 Blizzard Entertainment, Inc.；只用于转盘的标识性装饰，不单独再许可。
+
+### 1.2 壁纸池（`wallpapers/`）
+
+| 文件 | 内容 |
+| --- | --- |
+| `wallpapers/wallpaper-1.jpg` 至 `wallpaper-9.jpg` | 随机壁纸池图片 |
+
+由项目维护者提供，用于启动器背景的随机展示与手动选择，版权归原提供者所有。
+用户导入的自定义壁纸保存在个人数据目录的 `backgrounds/` 下，不随应用分发。
 
 **注意**：原始下载时未记录逐条的来源 URL 与授权条款（`assets-staging/` 未入库）。
 若要公开发布到 GitHub 或其它渠道，请先自行评估 Blizzard 的素材使用条款；
