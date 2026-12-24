@@ -106,8 +106,8 @@ yaml = """
     cache: pnpm
     cache-dependency-path: ui/pnpm-lock.yaml
 - name: 检查内置 7-Zip（7zz）
-  # 不装 brew 的 sevenzip：随仓库走的 7zz 就是运行时用的那个，这里只确认它
-  # 在 arm64 上真能跑起来（换行被破坏的二进制会在这里就露馅）
+  # 不安装 brew 的 sevenzip：随仓库分发的 7zz 即运行时使用的那份，此处只确认它
+  # 能在 arm64 上实际执行（换行被破坏的二进制会在此暴露）
   run: |
     set -euo pipefail
     chmod +x src-tauri/assets/7zip-mac/7zz
@@ -125,7 +125,7 @@ yaml = """
     pnpm -C ui exec tauri build --target aarch64-apple-darwin --features custom-protocol --bundles app,dmg
     cargo build --release --target aarch64-apple-darwin -p miyin-cli
 - name: 打包
-  # 用 bash + python3 而不是 pwsh：这条命令跑在 macOS 上
+  # 使用 bash + python3 而非 pwsh：该步骤运行在 macOS 上
   run: |
     set -euo pipefail
     version=$(python3 -c 'import json;print(json.load(open("ui/package.json"))["version"])')
@@ -138,12 +138,12 @@ yaml = """
 
     bundle=target/aarch64-apple-darwin/release/bundle
     app=$(find "$bundle/macos" -maxdepth 1 -name '*.app' | head -n 1)
-    if [ -z "$app" ]; then echo "没找到 .app" >&2; exit 1; fi
-    # ditto 打包保住 .app 的权限位、符号链接与扩展属性（启动器内更新也用 ditto 解）
+    if [ -z "$app" ]; then echo "未找到 .app" >&2; exit 1; fi
+    # ditto 打包可保留 .app 的权限位、符号链接与扩展属性（启动器内更新同样用 ditto 解包）
     ditto -c -k --keepParent "$app" "SC2Miyin-Launcher-$version-macos-arm64.zip"
 
     dmg=$(find "$bundle/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)
-    if [ -z "$dmg" ]; then echo "没找到 .dmg" >&2; exit 1; fi
+    if [ -z "$dmg" ]; then echo "未找到 .dmg" >&2; exit 1; fi
     cp "$dmg" "SC2Miyin-Launcher-$version-macos-arm64.dmg"
 
     cli="miyin-cli-$version-macos-arm64"

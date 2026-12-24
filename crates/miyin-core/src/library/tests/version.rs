@@ -15,7 +15,7 @@ fn version_comparison_is_lenient() {
     assert_eq!(compare_versions("v0.53", "0.53"), Some(Ordering::Equal));
     assert_eq!(compare_versions("1.32", "1.3"), Some(Ordering::Greater));
 
-    // 认不出来就返回 None，绝不瞎猜
+    // 无法识别时返回 None，不做猜测
     assert_eq!(compare_versions("正式版", "1.0"), None);
     assert_eq!(compare_versions("", "1.0"), None);
     assert_eq!(compare_versions("abc", "def"), None);
@@ -135,14 +135,14 @@ fn overwrite_mode_replaces_in_place_and_keeps_identity() {
     assert_eq!(
         slot(&fixture, "wol").variants.len(),
         1,
-        "覆盖更新不应留下旧记录"
+        "覆盖更新不应留下原记录"
     );
 
     let installed = fixture.library.slot_dir("wol").join(&second.id);
     assert!(installed.join("metadata.txt").is_file());
     assert!(
         !installed.join("maps").join("old.SC2Map").exists(),
-        "旧版本内容应当被换掉"
+        "原版本内容应被替换"
     );
     assert!(installed.join("maps").join("new.SC2Map").is_file());
 }
@@ -203,7 +203,7 @@ fn overwrite_keeps_panel_data() {
             .expect("版本目录")
             .join("maps/old.SC2Map")
             .exists(),
-        "旧内容仍然要换掉"
+        "原内容仍应被替换"
     );
 }
 
@@ -495,7 +495,7 @@ fn editing_metadata_keeps_content_and_directory() {
     let reloaded = slot(&fixture, "wol");
     assert_eq!(reloaded.variants[0].name, "改过的名字");
 
-    // 空名字要被拒绝，而不是写进去
+    // 空名称应被拒绝，不得写入
     let rejected = update_variant(
         &fixture.library,
         "wol",

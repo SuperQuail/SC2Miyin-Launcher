@@ -1,16 +1,16 @@
 //! macOS 启动实现：拉起游戏本体 / 编辑器 / 暴雪战网。
 //!
-//! Windows 直接 `Command::new(exe)` 就行；macOS 上 `preferred_launcher()` 等返回的
-//! 是 `.app` 包目录，posix_spawn 执行不了目录 —— 要先解析出包内真正的可执行文件
-//! （`miyin-core::sc2::macos::bundle_executable`），跑不起来再退回 `open -a --args`。
+//! Windows 直接 `Command::new(exe)` 即可；macOS 上 `preferred_launcher()` 等返回的
+//! 是 `.app` 包目录，posix_spawn 无法执行目录 —— 需先解析出包内真正的可执行文件
+//! （`miyin-core::sc2::macos::bundle_executable`），执行失败再退回 `open -a --args`。
 //!
-//! 两条铁律（`docs/macos-port.md` §2.7）：
-//! 1. 星际是 x86_64 二进制，Rosetta 2 没装时先给一句人话，别让用户对着
-//!    「Bad CPU type in exec」猜；
-//! 2. 启动的子进程要 `process_group(0)` 独立成组 —— 退出启动器不该顺手带走游戏。
+//! 两条约束（`docs/macos-port.md` §2.7）：
+//! 1. 星际是 x86_64 二进制，Rosetta 2 未安装时先给出明确指引，避免用户面对
+//!    「Bad CPU type in exec」无从判断；
+//! 2. 启动的子进程要 `process_group(0)` 独立成组 —— 退出启动器不应连带结束游戏。
 //!
 //! 本模块同时是 `commands/campaign.rs` 三个启动入口的唯一落点：
-//! `*_process` 包装在所有平台编译，Windows 分支逐字保留原有行为。
+//! `*_process` 包装在所有平台编译，Windows 分支保持直接启动进程。
 
 use std::path::Path;
 
@@ -50,8 +50,8 @@ fn launch_bundle(app: &Path, cwd: Option<&Path>, args: &[&Path]) -> Result<(), S
     }
 
     // 直接执行失败（权限、转译、包结构变化……）：退回 Launch Services，
-    // 让系统按注册信息打开。注意 `open` 是发请求，不保证真跑起来了 ——
-    // 这是尽力而为的最后一条路。
+    // 让系统按注册信息打开。注意 `open` 只是发出请求，不保证程序确实启动 ——
+    // 这是尽力而为的最后一条路径。
     let mut command = std::process::Command::new("open");
     command.arg("-a").arg(app);
     // `open` 自己会吞掉后续参数；要传给程序本身必须先放 `--args` 分隔符。
@@ -115,8 +115,8 @@ pub(crate) fn open_battle_net(battle_net_app: &Path) -> Result<(), String> {
 
 // ---- campaign.rs 的唯一调用点：跨平台包装 ----------------------------------
 //
-// Windows 分支与上游 `commands/campaign.rs` 里的原始写法逐字一致（含错误文案）；
-// macOS 走上面的解析流程；其余平台给明确错误。
+// Windows 分支直接启动进程（错误文案与既有实现一致）；
+// macOS 走上面的解析流程；其余平台返回明确错误。
 
 /// `launch_game` 的战网启动步骤。
 #[allow(unused_variables)]

@@ -11,7 +11,7 @@ fn installation(base: &Path) -> PathBuf {
     path
 }
 
-/// Windows 的默认根 / mac 的旧版默认根：安装目录的同级。
+/// Windows 的默认根 / mac 的历史默认根：安装目录的同级。
 fn new_root(base: &Path) -> PathBuf {
     base.join("BLZ").join(crate::library::DATA_DIR_NAME)
 }
@@ -68,7 +68,7 @@ fn resolve(
     )
 }
 
-/// 旧的绿色版数据目录：exe 同级的 `data/`。
+/// 绿色版的数据目录：exe 同级的 `data/`。
 fn legacy_dir(base: &Path) -> PathBuf {
     base.join("launcher").join("data")
 }
@@ -78,7 +78,7 @@ fn exe(base: &Path) -> PathBuf {
     base.join("launcher").join("miyin-launcher.exe")
 }
 
-/// 数据根永远在**安装目录的同级**（Windows 的默认、mac 的旧版位置）；没有安装目录就没有数据根，不再退回 exe 旁边。
+/// 数据根始终在**安装目录的同级**（Windows 的默认位置、mac 的历史位置）；没有安装目录就没有数据根，不回退到 exe 同级。
 #[test]
 fn data_root_is_the_installation_sibling() {
     assert_eq!(
@@ -111,7 +111,7 @@ fn default_data_root_follows_the_platform_rule() {
     );
 }
 
-/// 用户指定了数据目录：照用，而且不去碰游戏旁边的旧库（不迁移）。
+/// 用户指定了数据目录：直接使用，且不改动游戏目录旁的已有库（不迁移）。
 #[test]
 fn configured_root_wins_over_the_default_and_skips_migration() {
     let base = tempfile::tempdir().expect("临时目录");
@@ -131,7 +131,7 @@ fn configured_root_wins_over_the_default_and_skips_migration() {
     );
 
     assert_eq!(plan.root, custom, "自定义目录优先");
-    assert!(!plan.migrated, "不去碰别的目录");
+    assert!(!plan.migrated, "不触碰其他目录");
     assert!(plan.legacy.is_none(), "没有迁移源");
     assert!(
         game_side.join("library.json").is_file(),
@@ -204,7 +204,7 @@ fn ensure_builds_the_layout_and_sweep_clears_only_temp() {
     assert_eq!(removed, 1, "只该删暂存里的一个条目");
     assert!(
         !paths.updates.join("staging").exists(),
-        "更新暂存内容要删掉"
+        "更新暂存内容要删除"
     );
     assert!(paths.updates.is_dir(), "temp 下的固定子目录保留");
     assert!(paths.root.join("library.json").is_file(), "库不能碰");
@@ -226,7 +226,7 @@ fn remove_legacy_dirs_clears_old_hosting_folders() {
     assert!(paths.tools.is_dir(), "工具目录不是旧的 hosting 目录");
 }
 
-/// 全新机器：没有旧数据，直接用默认根。
+/// 全新机器：没有既有数据，直接使用默认根。
 #[test]
 fn fresh_install_uses_the_new_root_without_migrating() {
     let base = tempfile::tempdir().expect("临时目录");
@@ -268,7 +268,7 @@ fn restart_before_import_preserves_isolation_and_original_progress() {
     );
 }
 
-/// 旧数据要**搬过去**，而且内容一个不少（搬完旧的不在原处）。
+/// 既有数据要**迁移过去**，且内容完整（迁移后原位置不再存在）。
 #[test]
 fn migration_moves_legacy_data_and_keeps_the_content() {
     let base = tempfile::tempdir().expect("临时目录");
@@ -287,9 +287,9 @@ fn migration_moves_legacy_data_and_keeps_the_content() {
         &exe(base.path()),
         None,
     );
-    assert!(plan.migrated, "应该搬过来：{}", plan.note);
+    assert!(plan.migrated, "应当完成迁移：{}", plan.note);
     assert_eq!(plan.root, expected_root(base.path()));
-    assert!(!legacy.exists(), "旧的应该已经不在原处");
+    assert!(!legacy.exists(), "迁移后原位置不应存在");
     assert_eq!(
         std::fs::read_to_string(plan.root.join("library.json")).expect("索引"),
         "{}"
@@ -301,7 +301,7 @@ fn migration_moves_legacy_data_and_keeps_the_content() {
     );
 }
 
-/// 新根已经有东西时**一律不动**：不覆盖、不合并、不删旧数据（数据是用户的）。
+/// 新根已有内容时**一律不改动**：不覆盖、不合并、不删除既有数据（数据属于用户）。
 #[test]
 fn migration_never_touches_an_existing_new_root() {
     let base = tempfile::tempdir().expect("临时目录");
@@ -322,7 +322,7 @@ fn migration_never_touches_an_existing_new_root() {
         &exe(base.path()),
         None,
     );
-    assert!(!plan.migrated, "新根已经有东西，不许动");
+    assert!(!plan.migrated, "新根已有内容，不应改动");
     assert_eq!(
         std::fs::read_to_string(plan.root.join("library.json")).expect("新索引"),
         "NEW"
@@ -330,12 +330,12 @@ fn migration_never_touches_an_existing_new_root() {
     assert_eq!(
         std::fs::read_to_string(legacy.join("library.json")).expect("旧索引还在"),
         "OLD",
-        "旧数据既不该被覆盖也不该被删"
+        "既有数据不应被覆盖或删除"
     );
 }
 
-/// verifier 实测的那个坑：跨盘搬迁断在半路，新根留下**半份**（没有 library.json）。
-/// 以前 `root.exists()` 直接认它 → 索引读成空 → 界面上整个库消失。
+/// 跨盘迁移中途中断时，新根会留下**不完整**目录（没有 library.json）。
+/// 若只按 `root.exists()` 判定 → 索引读成空 → 界面上整个库消失。
 #[test]
 fn half_copied_root_is_not_trusted() {
     let base = tempfile::tempdir().expect("临时目录");
@@ -345,8 +345,8 @@ fn half_copied_root_is_not_trusted() {
 
     let installation = installation(base.path());
     let root = expected_root(base.path());
-    std::fs::create_dir_all(root.join("campaigns")).expect("半份新根");
-    std::fs::write(root.join("campaigns").join("half.txt"), b"half").expect("半份内容");
+    std::fs::create_dir_all(root.join("campaigns")).expect("不完整新根");
+    std::fs::write(root.join("campaigns").join("half.txt"), b"half").expect("不完整内容");
 
     let plan = resolve(
         base.path(),
@@ -356,20 +356,20 @@ fn half_copied_root_is_not_trusted() {
         &exe(base.path()),
         None,
     );
-    assert!(plan.migrated, "半份不该被认成完整库：{}", plan.note);
+    assert!(plan.migrated, "不完整目录不该被认成完整库：{}", plan.note);
     assert!(
         plan.root.join("library.json").is_file(),
-        "完整的那份要搬进来"
+        "完整的那份要迁移进来"
     );
-    assert!(!legacy.exists(), "旧数据搬走了");
+    assert!(!legacy.exists(), "旧数据已迁移");
     assert!(
         plan.note.contains("未完成"),
-        "要说清上次没搬完：{}",
+        "要说明上一次迁移未完成：{}",
         plan.note
     );
 }
 
-/// 上一次留下 `<root>.partial`（搬到一半断电），下次启动要接着办完。
+/// 留存的 `<root>.partial`（迁移中途断电）要在下次启动时继续完成。
 #[test]
 fn partial_leftover_is_recovered_on_next_start() {
     let base = tempfile::tempdir().expect("临时目录");
@@ -379,8 +379,8 @@ fn partial_leftover_is_recovered_on_next_start() {
 
     let installation = installation(base.path());
     let partial = crate::library::data_root::partial_root(&expected_root(base.path()));
-    std::fs::create_dir_all(&partial).expect("上次的中转目录");
-    std::fs::write(partial.join("junk.txt"), b"junk").expect("半份内容");
+    std::fs::create_dir_all(&partial).expect("遗留的中转目录");
+    std::fs::write(partial.join("junk.txt"), b"junk").expect("不完整内容");
 
     let plan = resolve(
         base.path(),
@@ -398,8 +398,8 @@ fn partial_leftover_is_recovered_on_next_start() {
     );
 }
 
-/// 新根路径上是个**文件** —— 挪到一边留证，然后把旧数据迁进来（而不是退回旧根）。
-/// mac 上总文件夹建不出来（路径被文件占了）就走退路目录，旧数据照样迁进去。
+/// 新根路径上是个**文件** —— 挪到一边留证，然后把既有数据迁移进来（不回退到原根）。
+/// mac 上总文件夹建不出来（路径被文件占用）时使用退路目录，既有数据同样迁入。
 #[test]
 fn a_file_blocking_the_new_root_is_parked() {
     let base = tempfile::tempdir().expect("临时目录");
@@ -424,7 +424,7 @@ fn a_file_blocking_the_new_root_is_parked() {
     #[cfg(not(target_os = "macos"))]
     {
         assert_eq!(plan.root, expected_root(base.path()), "数据根不换地方");
-        assert!(plan.root.is_dir(), "现在是个目录了");
+        assert!(plan.root.is_dir(), "现已是目录");
         assert!(
             plan.note.contains("未完成"),
             "要说清发生了什么事：{}",
@@ -445,10 +445,10 @@ fn a_file_blocking_the_new_root_is_parked() {
             plan.note
         );
     }
-    assert!(plan.root.join("library.json").is_file(), "旧数据搬进来了");
+    assert!(plan.root.join("library.json").is_file(), "旧数据已迁移过来");
 }
 
-/// S4：空目录不算「半份」—— 没导入过东西的新机器不该每次启动攒一个 .incomplete。
+/// 空目录不算「不完整」：尚未导入过内容的新机器不应每次启动都生成一个 `.incomplete`。
 #[test]
 fn an_empty_root_is_not_half_baked() {
     let base = tempfile::tempdir().expect("临时目录");
@@ -471,9 +471,9 @@ fn an_empty_root_is_not_half_baked() {
     assert!(!sibling(&root, ".incomplete-1").exists());
 }
 
-/// 用户报的（mac 实测）：第一次导入之前每次启动都攒一个 `miyin_launcher_data.incomplete-N`。
-/// 原因：`ensure()` 建的 temp/tools/logs 让新根"有内容"却没有 library.json，被当成半份挪开了。
-/// 只有骨架的根 = 还没导入过东西，不算半份。
+/// 首次导入之前，每次启动都不应生成 `miyin_launcher_data.incomplete-N`。
+/// 原因：`ensure()` 建立的 temp/tools/logs 会让新根「有内容」却没有 library.json，被当成不完整目录移开。
+/// 只有骨架的根表示尚未导入过内容，不算不完整。
 #[test]
 fn a_skeleton_root_is_not_half_baked() {
     let base = tempfile::tempdir().expect("临时目录");
@@ -496,12 +496,12 @@ fn a_skeleton_root_is_not_half_baked() {
     }
     assert!(
         !sibling(&root, ".incomplete").exists(),
-        "不该再攒 .incomplete"
+        "不应再生成 .incomplete"
     );
     assert!(!sibling(&root, ".incomplete-1").exists());
 }
 
-/// 旧版本攒下的 `.incomplete`：只剩骨架的清掉，装着用户数据的留着（那是留证）。
+/// 历史版本遗留的 `.incomplete`：只剩骨架的清除，含用户数据的保留（作为留证）。
 #[test]
 fn skeleton_only_incomplete_dirs_are_swept_but_user_data_is_kept() {
     let base = tempfile::tempdir().expect("临时目录");
@@ -531,7 +531,7 @@ fn skeleton_only_incomplete_dirs_are_swept_but_user_data_is_kept() {
     assert!(plan.note.contains("清掉了 1 个"), "要说一声：{}", plan.note);
 }
 
-/// 用户报的：迁移完成后**必须**把原来那份删掉，否则每次启动都会被当成「另一份数据」再合并一遍。
+/// 迁移完成后**必须**删除原位置的数据，否则每次启动都会被当成「另一份数据」再次合并。
 #[test]
 fn migration_removes_the_legacy_dir_so_it_is_not_merged_twice() {
     let base = tempfile::tempdir().expect("临时目录");
@@ -543,12 +543,12 @@ fn migration_removes_the_legacy_dir_so_it_is_not_merged_twice() {
 
     let first = resolve(base.path(), None, None, &installation, &exe, None);
     assert!(first.migrated, "{}", first.note);
-    assert!(!legacy.exists(), "迁完旧的必须不在：{}", first.note);
+    assert!(!legacy.exists(), "迁移后原位置不应存在：{}", first.note);
 
     let second = resolve(base.path(), None, None, &installation, &exe, None);
     assert!(
         second.legacy.is_none(),
-        "第二次启动不该还惦记着旧数据，否则会反复合并"
+        "第二次启动不应再识别到既有数据，否则会反复合并"
     );
     assert!(!second.migrated);
 }
@@ -564,8 +564,8 @@ fn sibling(root: &Path, suffix: &str) -> PathBuf {
 mod mac {
     use super::*;
 
-    /// mac 的默认根是「文稿」下一个总文件夹；旧版挂在游戏旁边的那份（装着用户数据）整个迁过去，
-    /// 用户在 /Applications 里留的 `.incomplete` 空壳顺手清掉。
+    /// mac 的默认根是「文稿」下的总文件夹；游戏目录旁的历史数据（含用户数据）整体迁移过去，
+    /// /Applications 中只剩骨架的 `.incomplete` 一并清理。
     #[test]
     fn documents_umbrella_is_the_default_and_the_old_game_side_root_migrates() {
         let base = tempfile::tempdir().expect("临时目录");
@@ -578,7 +578,7 @@ mod mac {
         let parked = sibling(&old, ".incomplete");
         crate::library::DataPaths::new(&parked)
             .ensure()
-            .expect("旧版本攒的空壳");
+            .expect("历史版本遗留的空壳");
 
         let plan = resolve(
             base.path(),
@@ -601,7 +601,7 @@ mod mac {
                 .expect("版本内容"),
             "hello"
         );
-        assert!(!old.exists(), "游戏旁边那份搬走后不该还在");
+        assert!(!old.exists(), "游戏目录旁的那份迁移后不应残留");
         assert!(!parked.exists(), "只剩骨架的 .incomplete 该清掉");
         // 配置目录不动：仍在 Application Support（这里只验证 resolve 没碰退路目录）
         let (_, fallback) = user_dirs(base.path());
@@ -641,7 +641,7 @@ mod mac {
             fallback.join("library.json").is_file(),
             "旧数据迁进退路目录"
         );
-        assert!(!old.exists(), "旧的那份搬走了");
+        assert!(!old.exists(), "旧的那份已迁移");
     }
 
     /// 游戏旁边只剩骨架的旧根（我们自己建的空壳）直接清掉，不当迁移源。

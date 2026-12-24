@@ -14,7 +14,7 @@ interface Props {
   host: CampaignsHost;
 }
 
-/** 切换或覆盖版本时连同请求状态一起重置，旧请求的结果不会出现在新版本中。 */
+/** 切换或覆盖版本时连同请求状态一起重置，过期请求的结果不会写入新版本。 */
 export function AuthorNotesPanel(props: Props) {
   const { slot, variant } = props;
   const key = JSON.stringify([slot.slug, variant.id, variant.version, variant.imported_at]);

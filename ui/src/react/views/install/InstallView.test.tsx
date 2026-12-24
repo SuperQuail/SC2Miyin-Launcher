@@ -7,11 +7,11 @@ import type { IncrementalPatchImport, ImportPreview, ImportedVariant, SlotView, 
 import { InstallView } from "./InstallView";
 
 /**
- * 批量安装的**接线**测试。
+ * 批量安装的接线测试。
  *
- * 重点只有一个：一次拖进来好几个包时，**每一行独立成败** ——
- * 一个包失败必须记在它自己那一行，后面的照装。这种"中间停下来了"的 bug
- * 编译和类型都过得去（循环里少个 try/catch 而已），只能真的挂起来点一下。
+ * 重点：一次拖入多个包时，每一行独立成败 —— 某个包失败只记在它自己那一行，
+ * 其余各行继续安装。这类中断缺陷在编译期与类型检查时不可见（循环里缺少 try/catch），
+ * 只能挂载组件后实际触发一次。
  */
 
 const prepareImport =
@@ -233,7 +233,7 @@ describe("批量安装", () => {
       path === "good.zip" ? preview(path, "hots", "好包") : preview(path, "custom", "坏包"),
     );
     importPackageWith.mockImplementation(async (path) => {
-      if (path === "bad.zip") throw new Error("压缩包坏了：CRC 校验失败");
+      if (path === "bad.zip") throw new Error("压缩包损坏：CRC 校验失败");
       return { variant, warnings: [] };
     });
 
@@ -255,7 +255,7 @@ describe("批量安装", () => {
     // 行上也留着结果
     const text = document.body.textContent ?? "";
     expect(text).toContain("✓ 已导入");
-    expect(text).toContain("✗ 失败：压缩包坏了：CRC 校验失败");
+    expect(text).toContain("✗ 失败：压缩包损坏：CRC 校验失败");
   });
 
   it("全部成功：整批一个 toast，装完回来源页", async () => {
@@ -447,7 +447,7 @@ describe("两种形态（同一套预检与安装逻辑，两种壳）", () => {
     await flush();
 
     expect(document.querySelectorAll(".install__row")).toHaveLength(2);
-    // 移除只删掉自己那一行
+    // 移除只删除自己所在的那一行
     const remove = document.querySelector<HTMLButtonElement>(".install__row-side button");
     await act(async () => {
       remove?.click();

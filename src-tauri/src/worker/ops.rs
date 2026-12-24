@@ -1,13 +1,13 @@
 //! 助手的操作白名单：JSON 参数 -> miyin-core 的写函数。
 //!
-//! 这里是提权进程里唯一会动磁盘的地方，所以两条规矩写死：
+//! 这里是提权进程中唯一会写磁盘的地方，因此两条规则固定如下：
 //! 1. op 必须在白名单里（[OPS]），其余一律「未知操作」；
-//! 2. **根目录自己再验一遍** —— 数据根必须是「游戏目录同级 / miyin_launcher_data」，
+//! 2. **根目录在此再校验一遍** —— 数据根必须是「游戏目录同级 / miyin_launcher_data」，
 //!    包来源路径必须是真实存在的绝对路径、且不在系统目录里。核心库的写盘闸门
-//!    管游戏目录内部，这里管「调用方有没有骗我们换根」。
+//!    约束游戏目录内部；此处负责拦截调用方篡改根目录的尝试。
 //!
 //! 只代理**写游戏目录 / 库根**的操作（设计文档 §3）。存档、导出、config / network
-//! 的写入留在 UI 进程，永远不会走到这个管理员进程里；读操作同理。
+//! 的写入留在 UI 进程，不会走到这个管理员进程里；读操作同理。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -53,12 +53,12 @@ pub(crate) const OPS: &[&str] = &[
     "merge_apply",
 ];
 
-/// op 名在白名单里吗。
+/// op 名是否在白名单内。
 fn known(op: &str) -> bool {
     OPS.contains(&op)
 }
 
-/// 执行一条 op。参数里的 dataRoot / gameRoot 由 UI 进程注入（前端管不着）。
+/// 执行一条 op。参数里的 dataRoot / gameRoot 由 UI 进程注入（前端无法干预）。
 pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
     if !known(op) {
         return Err(format!("未知操作：{op}"));
@@ -126,7 +126,7 @@ pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
             let slot = text(args, "slot")?;
             let path = source(args, "path")?;
             let password = optional_text(args, "password");
-            // 换了哪一版：点明了就是它，没点明就按包自己的身份去库里找；找不到就当新装
+            // 替换哪一版：已指定即该版本，未指定则按包自身身份在库中查找；找不到则作为新版本安装
             let target = match optional_text(args, "variantId") {
                 Some(id) => Some(id),
                 None => find_target_for_package_with_password(
@@ -224,8 +224,8 @@ pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
             let changes: ModChanges =
                 serde_json::from_value(args.get("changes").cloned().unwrap_or(Value::Null))
                     .map_err(|error| format!("changes 不合法：{error}"))?;
-            // 有 recordId 就改那条记录；只有 identity 的是「跟着战役包来的、还没记录」，
-            // 先按它的定位建一条记录再改（与命令层同一条路）。
+            // 有 `recordId` 即改该记录；只有 `identity` 说明是「随战役包带来的、尚未记录」，
+            // 先按其定位建立记录再修改（与命令层同一路径）。
             let id = match optional_text(args, "recordId") {
                 Some(id) => id,
                 None => {
@@ -269,7 +269,7 @@ pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
         "mods_set_enabled" => {
             let id = text(args, "id")?;
             let enabled = flag(args, "enabled")?;
-            // 先落状态再同步 —— sync 读的就是这份记录
+            // 先写入状态再同步 —— sync 读取的就是这份记录
             mods::set_enabled(context.library.root(), &id, enabled)
                 .map_err(|error| error.to_string())?;
             let report = mods::sync_with(
@@ -281,8 +281,8 @@ pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
             Ok(serde_json::json!(report.warnings))
         }
         "mods_sync" => {
-            // 两条挂载路径都要跑：跟着战役包来的模组归 activation，独立模组归 mods。
-            // 启动流程里也是这么成对调的（见 AppState::bootstrap）。
+            // 两条挂载路径都要执行：随战役包带来的模组归 activation，独立模组归 mods。
+            // 启动流程中同样成对调用（见 `AppState::bootstrap`）。
             let mut decision = crate::platform::AskOnBusy;
             let warnings = library::activation::sync_mods_with(
                 &context.library,
@@ -296,8 +296,8 @@ pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
             Ok(serde_json::json!({ "warnings": warnings, "report": report }))
         }
         "merge_apply" => {
-            // 合并案原本保存在 UI 进程里；助手没有那份内存，所以由 UI 把旧数据根
-            // 一起传过来，服务端重算（而不是信一份过期的 plan）。
+            // 合并案保存在 UI 进程内存中；助手没有这份内存，因此由 UI 把旧数据根
+            // 一并传入，服务端重新计算（而非采信过期的 plan）。
             let local = merge_local(args, context.library.root(), &context.installation)?;
             let choices = merge_choices(args)?;
             let plan =
@@ -339,14 +339,14 @@ impl Context {
             return Err("数据根与游戏根必须是绝对路径".to_string());
         }
 
-        // 顺带校验目录里真有 StarCraft II.exe —— 不存在就不是游戏目录
+        // 同时校验目录里确实存在 StarCraft II.exe —— 不存在即不是游戏目录
         // 直接透出核心库的错误文本：权限错误带 `[PERMISSION] ` 前缀，界面靠它决定
-        // 要不要再提权（在这里加前缀会把那个标记挤到句子中间）。
+        // 是否再提权（在此加前缀会把该标记挤到句子中间）。
         let installation = Installation::from_root(&game_root, DiscoverySource::Manual)
             .map_err(|error| error.to_string())?;
 
-        // 只接受默认根或用户已经在 config.json 里选择的数据根；不能让调用方
-        // 把管理员写权限交给任意路径。配置与 UI 进程读的是同一份用户配置。
+        // 只接受默认根或用户在 config.json 中选择的数据根；不能允许调用方
+        // 把管理员写权限指向任意路径。配置与 UI 进程读取的是同一份用户配置。
         let configured = crate::config_dir()
             .and_then(|dir| crate::load_config(&dir.join("config.json")).data_root)
             .filter(|path| !path.as_os_str().is_empty());
@@ -358,8 +358,8 @@ impl Context {
             std::env::set_var("MIYIN_TEMP", data_root.join("temp"));
         }
 
-        // MIYIN_7Z 同理：内置 7-Zip 的路径是 UI 进程算出来的，提权换了一个进程就没了。
-        // 不在这里重新准备一次，导入战役包的第一步（读包清单）就会报「没有拿到内置 7-Zip 的路径」。
+        // MIYIN_7Z 同理：内置 7-Zip 的路径由 UI 进程算出，提权后的新进程无法继承。
+        // 若不在此处重新准备，导入战役包的第一步（读取包清单）就会报「没有拿到内置 7-Zip 的路径」。
         crate::sevenzip::prepare_for_startup(&DataPaths::new(data_root.clone()));
 
         Ok(Self {
@@ -371,8 +371,9 @@ impl Context {
 
 /// 数据根白名单：默认根，或用户配置中明确选择的自定义根。
 ///
-/// 默认根有两个候选：游戏目录同级那份（Windows 的默认、mac 的旧版默认）和 [`default_data_root`]
-/// （mac 是「文稿/Miyin Launcher」）。两个都是固定位置，不是调用方能随便指的路。
+/// 默认根有两个候选：游戏目录同级那份（Windows 的默认位置，macOS 亦兼容）和
+/// [`default_data_root`]（mac 是「文稿/Miyin Launcher」）。两者都是固定位置，
+/// 不接受调用方任意指定路径。
 fn validate_data_root(
     data_root: &Path,
     installation: &Installation,
@@ -485,7 +486,7 @@ fn system_locations() -> Vec<PathBuf> {
 
 /// 合并的旧数据根：绝对路径、目录名必须是 data / miyin_launcher_data / Miyin Launcher（mac 的默认根）。
 ///
-/// 核心库的 `merge::apply` 会从它搬版本目录、并在搬空后删掉它；管理员进程里
+/// 核心库的 `merge::apply` 会从它移动版本目录，并在移空后删除它；管理员进程里
 /// 不能接受一个调用方随手指的空目录（那等于「删任意目录」通道）。
 fn merge_local(
     args: &Value,
@@ -522,8 +523,8 @@ fn merge_local(
 
 /// 合并选择表：key 是 `<slot>/<variant>`，值是 `target` / `local` / `both`。
 ///
-/// UI 现在习惯直接把选择表当 args 传（命令 merge_apply 只收 choices），
-/// 也接受包一层 `choices` 的写法；两种都认，未知值直接报错而不是默默当成 target。
+/// UI 直接将选择表当作 args 传入（命令 `merge_apply` 只收 choices），
+/// 也接受包一层 `choices` 的写法；两种形式都接受，未知值直接报错，不静默视为 target。
 fn merge_choices(args: &Value) -> Result<BTreeMap<String, merge::MergeChoice>, String> {
     use merge::MergeChoice;
 
@@ -555,8 +556,8 @@ fn merge_choices(args: &Value) -> Result<BTreeMap<String, merge::MergeChoice>, S
     Ok(choices)
 }
 
-/// target 落在 root 里面吗。Windows 路径大小写不敏感，按组件比会把 C:\WINDOWS
-/// 和 C:\Windows 当成两个目录 —— 这里统一转小写按前缀比。
+/// target 是否位于 root 之内。Windows 路径大小写不敏感，按组件比较会把 C:\WINDOWS
+/// 与 C:\Windows 当成两个目录 —— 此处统一转小写后按前缀比较。
 fn within(target: &Path, root: &Path) -> bool {
     let root = root.to_string_lossy().to_lowercase();
     let root = root.trim_end_matches('\\');
@@ -564,7 +565,7 @@ fn within(target: &Path, root: &Path) -> bool {
     target == root || target.starts_with(&format!("{root}\\"))
 }
 
-/// 两个路径是不是同一个（先解析符号链接，再按 Windows 的大小写不敏感比）。
+/// 两个路径是否指向同一位置（先解析符号链接，再按 Windows 的大小写不敏感比较）。
 fn same_path(left: &Path, right: &Path) -> bool {
     let normalize = |path: &Path| {
         miyin_core::safety::resolve(path)
@@ -611,8 +612,8 @@ mod tests {
     fn context_rejects_a_data_root_somewhere_else() {
         let scratch = tempfile::tempdir().expect("临时目录");
         let (game, _) = layout(&scratch);
-        // 数据根指到别处：等于让管理员往任意目录写，必须拒
-        let elsewhere = scratch.path().join("别处");
+        // 数据根指向其它目录：等于允许管理员写入任意目录，必须拒绝
+        let elsewhere = scratch.path().join("其它目录");
         std::fs::create_dir_all(&elsewhere).expect("建目录");
         let error = Context::load(&serde_json::json!({
             "dataRoot": elsewhere.to_string_lossy(),
@@ -648,7 +649,7 @@ mod tests {
     #[test]
     fn package_source_must_exist_and_be_absolute() {
         let scratch = tempfile::tempdir().expect("临时目录");
-        let missing = scratch.path().join("没有这个包.zip");
+        let missing = scratch.path().join("不存在的包.zip");
         let error = source(
             &serde_json::json!({ "path": missing.to_string_lossy() }),
             "path",
@@ -703,7 +704,7 @@ mod tests {
         .expect_err("没有 local 必须被拒");
         assert!(missing.contains("local"), "{missing}");
 
-        let wrong = scratch.path().join("别处");
+        let wrong = scratch.path().join("其它目录");
         std::fs::create_dir_all(&wrong).expect("建目录");
         let error = merge_local(
             &serde_json::json!({ "local": wrong.to_string_lossy() }),
@@ -751,7 +752,7 @@ mod tests {
         assert_eq!(choices.get("wol/v1"), Some(&merge::MergeChoice::Local));
         assert_eq!(choices.get("hots/v2"), Some(&merge::MergeChoice::Both));
         assert!(
-            merge_choices(&serde_json::json!({ "wol/v1": "删掉" })).is_err(),
+            merge_choices(&serde_json::json!({ "wol/v1": "未知选项" })).is_err(),
             "未知选择必须报错"
         );
     }

@@ -1,7 +1,7 @@
 # AGENTS.md — 弥音启动器 (MiYin Launcher)
 
 > 本文件是本仓库的**项目约定**，面向 AI 编码代理与人类协作者。
-> **动手改代码前请先完整阅读本文档**；文档与代码冲突时，以代码为准并顺手修正文档。
+> **动手改代码前请先完整阅读本文档**；文档与代码冲突时，以代码为准并同步修正文档。
 >
 > 配套分册：docs/companion-launcher.md（§19 战役自带控制面板）、docs/frontend.md（前端结构）、
 > docs/package-format.md（包格式）。
@@ -17,13 +17,12 @@
 | 英文名 | MiYin Launcher |
 | 组织 | [SuperQuail](https://github.com/SuperQuail) |
 | 仓库 | https://github.com/SuperQuail/SC2Miyin-Launcher |
-| 当前版本 | **看 `Cargo.toml`** —— 单一事实来源，本文不再抄一份（写法见 §15.1） |
+| 当前版本 | **见 `Cargo.toml`**：单一事实来源与对外写法见 §15.1 |
 | 许可证 | MIT |
-| 曾用名 | HSCL / Hello StarCraft Launcher（历史名称，仅本地目录仍在用） |
-| 本地目录 | `D:\Code\Rust\HSCL`（目录名暂未随改名调整，避免破坏现有工作流） |
+| 本地目录 | `D:\Code\Rust\HSCL`（目录名未随项目改名调整） |
 | 语言 | **Rust**（核心）+ 前端技术栈（见 §3） |
 | 目标平台 | **Windows 优先**；macOS (Apple Silicon) 已支持（星际争霸 II mac 客户端为 x86_64，需 Rosetta 2），见 docs/macos-port.md |
-| 状态 | 🚧 早期开发中：战役库 / 补丁 / 导出 / **自动更新**已可用（见 §14、§15） |
+| 能力状态 | 战役库 / 补丁 / 导出 / 自动更新均已可用（见 §14、§15） |
 
 ---
 
@@ -31,16 +30,17 @@
 
 **一句话**：用 Rust 编写的《星际争霸 II》**战役与 Mod 管理器 / 启动器**，产品形态借鉴 **HMCL（Hello Minecraft! Launcher）** 的"启动器即管理中心"思路。
 
-### 2.1 目标能力（规划）
+### 2.1 能力范围
 
-- **游戏发现与配置**：自动从注册表发现 SC2 安装位置，支持手动指定；校验安装完整性并读取版本号。
-- **战役管理**：扫描、安装、启用/禁用、卸载自制战役；兼容 **CCM（Custom Campaign Manager）格式**与「星际枢纽」标准格式。
-- **Mod / 自定义内容管理**：`Mods`、`Maps`、`Interfaces` 的安装与启停，依赖关系提示。
-- **存档管理**：`Documents\StarCraft II\Banks`（战役存档）与 `ArcadeBanks`（大厅存档）的备份、还原、导入导出。
-- **多配置 / 目录隔离**：借鉴 HMCL 的"版本隔离"思路，为不同战役组合提供互不污染的运行环境。
-- **启动链控制**：按需启动客户端 / 编辑器 / 切换器，可传自定义启动参数。
-- **资源下载**：可配置镜像与代理、断点续传、哈希校验。
-- **诊断**：读取游戏日志、崩溃信息，给出可读的问题定位。
+- **游戏发现与配置**：Windows 从注册表发现 SC2 安装位置，macOS 扫描应用程序目录；均可手动指定；校验安装完整性并读取版本号（§10）。
+- **战役库**：同一战役多版本共存、切换、启用/停用，兼容 **CCM（Custom Campaign Manager）格式**与「星际枢纽」标准格式（§14）。
+- **补丁**：覆盖层 + 优先级 + 按改版绑定（§14.6）。
+- **Mod / 自定义内容管理**：`Mods`、`Maps`、`Interfaces` 的安装与启停（§14.12）。
+- **存档管理**：`Accounts/<账号>/<地域>/Banks` 的备份、还原与按版本隔离（§14.10）。
+- **战役快捷键与游戏内指令**：从已导入版本解析命令卡与聊天指令，写回玩家热键档。
+- **战役自带控制面板**：companion v1 包的面板托管与原生启动器入口（§19）。
+- **自动更新**：Windows 与 macOS 均支持应用内更新（§15）。
+- **不在范围内**：资源下载站、账号体系、游戏日志诊断。
 
 ### 2.2 明确的非目标
 
@@ -52,24 +52,22 @@
 
 ## 3. 技术栈
 
-### 3.1 推荐基线（✅ 已定，如需变更请同步修改本节）
+### 3.1 技术选型（变更时同步修改本节）
 
 | 层 | 选型 | 说明 |
 | --- | --- | --- |
-| 语言 | Rust `1.94+`，**edition 2024** | 本机已装 `cargo 1.94.0` / `rustc 1.94.0` |
-| 异步运行时 | `tokio` | 下载、进程管理、并发扫描 |
-| 错误处理 | `thiserror`（领域错误）+ `anyhow`（应用/CLI 边界） | 库层不吞错，边界层聚合上下文 |
-| 日志 | `tracing` + `tracing-subscriber` | 结构化日志，落盘到应用数据目录 |
-| 序列化 | `serde` + `serde_json` / `toml` | 配置、元数据 |
-| Windows 集成 | `windows` 或 `winreg`、`sysinfo` | 注册表、进程探测 |
-| 归档 | `zip`、`flate2`、`tar` | 按 CCM 实际打包格式补充 |
-| HTTP | `reqwest`（rustls 优先） | 下载、更新检查 |
-| 哈希 | `sha2`、`blake3` | 完整性校验 |
+| 语言 | Rust `1.85+`，**edition 2024** | 工具链见 `rust-toolchain.toml`；桌面端 `rust-version = 1.90` |
+| 错误处理 | `thiserror`（领域错误）；命令层返回 `Result<T, String>` | 库层不吞错，边界层转成中文文案（§16） |
+| 序列化 | `serde` + `serde_json` | 索引、元数据、IPC |
+| 归档 | 内嵌 7-Zip 命令行（Windows `7z.exe`，macOS `7zz`） | core 只调注册好的可执行文件（§14.8） |
+| HTTP | `reqwest`（rustls） | 更新检查与下载 |
+| 哈希 | `sha2` | 更新包摘要、文件指纹 |
+| Windows 集成 | `windows`、`winreg` | 注册表、进程与窗口操作 |
+| 文本编码 | `encoding_rs` | 元数据 UTF-8 → GBK 回退 |
 | GUI | **Tauri 2 + React 18 + TypeScript + Vite** | 见下方理由 |
 
-**GUI 选型理由**：参考项目 scnexus 是 Vue 3 + Electron，采用 Tauri 可复用其 **组件组织 / store 划分 / IPC 契约**经验，同时把 Electron 换成 Rust 后端，安装包体积与内存占用大幅下降。
+**GUI 选型理由**：Tauri 的后端与核心库同为 Rust，安装包体积与内存占用显著低于 Electron；参考实现 scnexus（Electron）的组件组织、store 划分与 IPC 契约可平移（§8）。
 **组件库**：用户侧用自建控件层（`ui/src/react/ui/`），开发者页用 JetBrains 的 Ring UI（见 §18）。
-**备选**：`egui` / `iced`（纯 Rust、无 Web 工具链，适合追求极简依赖；代价是 UI 表现力与生态）。
 
 ### 3.2 依赖原则
 
@@ -82,7 +80,7 @@
 ## 4. 仓库结构（当前实现）
 
 ```text
-HSCL/                          # 仓库根（目录名待后续统一为 miyin-launcher）
+HSCL/                          # 仓库根
 ├── AGENTS.md                  # 本文件
 ├── Cargo.toml                 # workspace 根
 ├── crates/miyin-core/         # 领域核心，不含任何 GUI 依赖
@@ -125,17 +123,17 @@ pnpm -C ui build                    # tsc 类型检查 + 两个入口都打包�
 
 # 门禁：任何一份原始代码超过 500 行就告警（不拦路）
 python scripts/check-file-size.py
-python scripts/check-file-size.py 300   # 换个线看看离得远不远
-python scripts/check-ipc.py             # 前端 invoke / listen 与 Rust 命令 / 事件对不上就红
+python scripts/check-file-size.py 300   # 指定其它阈值
+python scripts/check-ipc.py             # 前端 invoke / listen 与 Rust 命令 / 事件不一致时报错
 
 # 桌面版
 #
-# ⚠️ release 构建**必须**带 --features custom-protocol**，否则不会把 ui/dist 内嵌进二进制，
+# ⚠️ release 构建**必须**带 `--features custom-protocol`，否则不会把 ui/dist 内嵌进二进制，
 #   程序启动后会去连 devUrl（http://localhost:5183），在没有 dev server 的机器上
-#   就是一片 ERR_CONNECTION_REFUSED。这个坑踩过一次。
+#   只会得到 ERR_CONNECTION_REFUSED。
 pnpm -C ui build
 cargo build --release -p miyin-launcher --features custom-protocol
-# 产物：target/release/miyin-launcher.exe（绿色版，数据写 exe 同级的 data/）
+# 产物：target/release/miyin-launcher.exe（绿色版，数据写数据根，见 §14.1）
 
 # 调试运行（debug）才需要 dev server：
 pnpm -C ui dev            # 另开一个终端
@@ -152,10 +150,10 @@ python scripts/prepare-icons.py      # 立绘 -> src-tauri/icons/
 
 - **格式**：一律 `rustfmt`（行宽 100，见 `.editorconfig`）；不要手工对齐、不要提交未格式化代码。
 - **Lint**：`clippy -D warnings` 必须零告警；确实需要豁免时用 `#[allow(...)]` 并**就近写理由**。
-- **命名**：遵循 Rust 惯例，标识符用英文；面向用户的文案用中文（后续走 i18n）。
+- **命名**：遵循 Rust 惯例，标识符用英文；面向用户的文案用中文。
 - **用户可见文案一律书面语**：界面、错误串、原生对话框都用陈述句；不用「搞 / 弄 / 搞定 / 多半 /
   试试 / 一下 / 删了 / 关掉它 / 别…」这类口语，也不用第二人称劝告。错误提示写明
-  「发生了什么 + 可执行的动作」。新增文案按这条自检，别把注释里的口吻带进界面。
+  「发生了什么 + 可执行的动作」。新增文案按这条自检。
 - **文档注释**：对外可见的 `pub` 项必须有 `///` 注释；模块顶部写职责说明。
 - **错误处理**：
   - 可恢复错误返回 `Result`，**禁止**用 `panic!`/`unwrap()` 处理用户环境问题（路径不存在、权限不足、文件损坏等）。
@@ -167,9 +165,9 @@ python scripts/prepare-icons.py      # 立绘 -> src-tauri/icons/
   - 单元测试放同文件 `#[cfg(test)] mod tests`；集成测试放 `tests/`。
   - 涉及文件系统的一律用 `tempfile`，**禁止**在真实 SC2 安装目录里做测试。
   - 修复 Bug 时必须补一个能复现该 Bug 的测试。
-- **文件大小**：单份源码文件（**含内联测试**）不得超过 **800 行** —— 超过就是严重过耦合，必须拆。
-  门禁：`python scripts/check-file-size.py 800`（只告警；提交前应为空，或你知道每一份为什么留着）。
-  拆分时公共 API 用 `pub use` 原样转发，别顺手改调用方。
+- **文件大小**：单份源码文件（**含内联测试**）不得超过 **800 行** —— 超过即为过耦合，必须拆。
+  门禁：`python scripts/check-file-size.py 800`（只告警；提交前不得新增超标文件）。
+  拆分时公共 API 用 `pub use` 原样转发，别改动调用方。
 
 ---
 
@@ -184,21 +182,16 @@ python scripts/prepare-icons.py      # 立绘 -> src-tauri/icons/
 
 流向固定：`feat/*` → `main` → tag。没有 `dev`，也没有 `release` 长期分支。
 
-**为什么是单主线**：项目当前是单人维护、发版频繁；`dev` 只多一层搬运，
-每次推进还要防 squash 分叉（见下文的旧坑）。短分支 → main 已经能满足
-「改动经过 PR 与 CI」的目的；发版只是 main 上的一个版本号提交 + tag。
-
 > [!IMPORTANT]
 > **除非用户明确说明，不得发布 PR。** 改动先待在分支上（推分支没问题），
-> 开 PR 要等一句明确的话。这条是让「什么时候把一个改动摆上台面」由人决定。
+> 开 PR 要等一句明确的话。
 
 > **代理不许代替维护者 merge。** PR 只能由维护者自己合 —— 代理负责的是：开 PR、
-> 跑门禁、把**真跑过的**验证输出贴进 PR 描述，然后停下等。合不合、什么时候合，由人决定。
-> （这条是用户明确定下的规矩：合并是"接收这份改动"的动作，只有人能做。）
+> 跑门禁、把**真跑过的**验证输出贴进 PR 描述，然后停下等。
 
 > [!IMPORTANT]
 > **不要每改一点就往远端推。** 提交先留在本地，等维护者说「推」的时候再**一次性**推上去。
-> （2026-10 维护者明确：改完别顺手 push。代理的默认动作是本地提交，不是同步远端。）
+> 代理的默认动作是本地提交，不是同步远端。
 
 > [!IMPORTANT]
 > **不要直接往 `main` 推。** `main` 开了分支保护，只能通过 PR 合入。
@@ -209,11 +202,7 @@ python scripts/prepare-icons.py      # 立绘 -> src-tauri/icons/
 1. **PR 标题必须是 Conventional Commits**（规则见 §7.2，主题行 ≤ 80 字符）
 2. **目标分支是 `main`** —— 短分支都可以直接开向 main；不许把 `main` / `release` 倒灌回 main
 
-PR 模板在 `.github/PULL_REQUEST_TEMPLATE.md`，请把**真跑过的**验证命令输出贴进去，
-而不是写「应该没问题」。
-
-**为什么改成 PR**：改动合入前得有人或 CI 看一眼。直接在 `main` 上改的话，
-CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
+PR 模板在 `.github/PULL_REQUEST_TEMPLATE.md`，请把**真跑过的**验证命令输出贴进去。
 
 ### 7.2 提交信息 — Conventional Commits
 
@@ -243,9 +232,8 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
    | `version` | 功能 PR 合入 `main` | 升版本、更新 `release` 分支并创建 / 刷新发布 PR「chore(release): bump versions」；不打包 |
    | `publish` | 发布 PR 合入 `main` | `build-windows` job 在 `windows-latest` 构建前端与 release exe，打出 `SC2Miyin-Launcher-<version>-win64.zip` 与 `miyin-cli-<version>.zip`；`build-macos` job 在 `macos-latest` 出 `SC2Miyin-Launcher-<version>-macos-arm64.zip` / `.dmg` 与 `miyin-cli-<version>-macos-arm64.zip`；`publish` job 打 tag `v<version>`、创建 GitHub Release（版本号带字母自动标预发行）并上传两平台 zip 与 `checksums.txt` |
 
-3. 发布 PR 合入后就结束了 —— **不再需要手动打 tag 或手动触发工作流**。旧的
-   `.github/workflows/release.yml` 已移除；`docs/release-notes/` 只保留历史存档，
-   自动化发布不再读取它。
+3. 发布 PR 合入后即完成，**不需要手动打 tag 或手动触发工作流**。
+   `docs/release-notes/` 是历史存档，自动化发布不读取它。
 4. 发布 PR 由 `github-actions[bot]` 创建，GitHub 默认把该 PR 上的 CI 置为
    「等待批准」（`action_required`）；需要复核时在 PR 页面批准工作流运行，
    或按仓库既定流程合并。
@@ -259,7 +247,7 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
    （zip 优先于 dmg，排除含 `-cli` 的资产）。
 7. ⚠️ **改完版本号务必确认文件仍是 UTF-8**：PowerShell 的 `Set-Content` 默认按 ANSI 写盘，
    会把中文写成非法字节 —— `cargo` 会直接报 `path was not valid utf-8`。
-   用编辑器以 UTF-8 保存，或用 Python 脚本改（踩过一次）。
+   用编辑器以 UTF-8 保存，或用 Python 脚本改。
 
 ### 7.4 仓库卫生
 
@@ -293,7 +281,7 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 
 ## 9. 网络与代理
 
-- 本机系统代理：**`http://127.0.0.1:7897`**（Clash 系，端口已在监听）。
+- 本机系统代理：**`http://127.0.0.1:7897`**（Clash）。
 - 已写入 Git 全局配置（`http.proxy` / `https.proxy`），因此 `git clone` / `git pull` 会**自动走代理**，一般无需额外设置。
 - **crates.io 目前为直连**。若 `cargo fetch` 缓慢或超时：
 
@@ -306,9 +294,10 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 
 ---
 
-## 10. 星际争霸 II 领域知识（本机已核实，2026-10）
+## 10. 星际争霸 II 领域知识
 
-> 以下路径与结构均在开发机（**国服 / 网易代理客户端**）上实际验证过，可直接作为实现依据。标注"推断"的条目需实测后再采信。
+> 以下路径与结构在国服 / 网易代理客户端上核实过，可直接作为实现依据。macOS 的对应布局见
+> docs/macos-port.md。
 
 ### 10.1 本机环境
 
@@ -334,9 +323,11 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
    注意这是 **32 位注册表视图**，64 位进程需访问 `WOW6432Node` 或使用 `KEY_WOW64_32KEY`。
 2. **安装校验**：以 `<root>\StarCraft II.exe` 是否存在为准（沿用 scnexus 的判定）。
 3. **版本读取**：优先解析 `.build.info` 中的 `Version` 字段；`Versions\Base<build>` 目录名中的数字即构建号（97579）。
-4. **启动链**（推断，需实测确认）：`StarCraft II.exe` → `Support64\SC2Switcher_x64.exe` → `Versions\Base<build>\SC2_x64.exe`。启动器侧建议以 `SC2Switcher_x64.exe` 作为可配置入口。
+4. **启动入口**：`Installation::preferred_launcher()` 优先用 `Support64\SC2Switcher_x64.exe`（版本切换器），
+   缺失时退回根目录的 `StarCraft II.exe`；macOS 对应 `Support/SC2Switcher.app`，缺失时退回 `StarCraft II.app`。
+   `Versions\Base<build>\SC2_x64.exe` 是真正的客户端进程。
 5. **`Maps` 与 `Mods` 目录可能不存在**：不能假设其存在，写入前必须按需创建（scnexus 亦有 `initCCMDirectory()` 这种专门逻辑）。
-6. **用户文档目录** `Documents\StarCraft II` 实测包含：`Accounts`、`Maps`、`Screenshots`、`GameLogs`、`UserLogs`、`EditorLogs`、`EditorBackup`、`Interfaces`、`ImageUploads`、`Variables.txt`、`ExecuteInfo.txt`、`EditorVariables.txt`，以及形如 `<账号名>_<id>@<区域>.lnk` 的**账号快捷方式**。
+6. **用户文档目录** `Documents\StarCraft II` 包含：`Accounts`、`Maps`、`Screenshots`、`GameLogs`、`UserLogs`、`EditorLogs`、`EditorBackup`、`Interfaces`、`ImageUploads`、`Variables.txt`、`ExecuteInfo.txt`、`EditorVariables.txt`，以及形如 `<账号名>_<id>@<区域>.lnk` 的**账号快捷方式**。
    注意：**`Banks` / `ArcadeBanks` 仅在产生存档后出现**，代码里要按"可能缺失"处理。
 
 ### 10.4 战役地图路径（参考 scnexus 的命名习惯）
@@ -353,25 +344,24 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 
 ### 10.5 文件写入安全（务必遵守）
 
-**写盘闸门（2026-10 放开）**：所有写/删操作的目标路径，必须是**星际争霸安装目录之内**的
+**写盘闸门**：所有写/删操作的目标路径，必须是**星际争霸安装目录之内**的
 相对路径。出目录（`..`、绝对路径、盘符）一律拒绝；**安装目录里任意位置允许覆盖** ——
-`SC2Data/`、`Versions/` 也一样（决定：自由度给作者，安全靠下面这两条）。
+`SC2Data/`、`Versions/` 也一样。
 
 **硬性要求**（少一条都不行）：
 
-1. **动之前先备份**：任何会被覆盖或删除的既有文件，先挪进 `data/backup/<owner>/…` 并记账
+1. **动之前先备份**：任何会被覆盖或删除的既有文件，先挪进 `<数据根>/backup/<owner>/…` 并记账
    （`Manifest::apply` 负责），切回去时原样还原（`Manifest::remove`）。
 2. **先给用户看**：铺盘前出一份预演（`Manifest::preview`）—— 新增 / 覆盖 / 接管 / 删除
    各有几项、一共多少字节。
 3. 删除前打印并核对绝对路径；解析符号链接 / junction 后再次校验。
 4. 可恢复的破坏性操作提供备份或回收站（`IFileOperation`），**不要**直接 `remove_dir_all`。
 
-> 为什么不收窄到 `Maps` / `Mods` / `Interfaces`：收窄过，代价是复刻战役整包装不进去
-> （地图要落在 `Maps/Starcraft Mass Recall/…`），用户看到的是「拒绝往 … 写东西」。
-> 闸门改成「目录内随便写」之后，兜底就是上面第 1、2 条。
+闸门不收窄到 `Maps` / `Mods` / `Interfaces`：复刻类战役的地图落在
+`Maps/Starcraft Mass Recall/…`，收窄会让整包装不进去。兜底就是上面第 1、2 条。
 
-存档目录 `<documents>/StarCraft II/Banks` 是**用户数据**而不是游戏本体，
-按 issue #20 的存档隔离单独处理，不走这里的闸门。
+存档目录（`Accounts/<账号>/<地域>/Banks`）是**用户数据**而不是游戏本体，
+按 §14.10 单独处理，不走这里的闸门。
 
 ---
 
@@ -379,7 +369,7 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 
 1. **先读后写**：动手前阅读本文件 + 目标模块；不清楚的 API 必须查证（`cargo doc`、crate 源码、官方文档），**禁止臆造函数签名**。
 2. **改动闭环**：任何改动完成后，必须实际执行 `cargo fmt` / `cargo clippy` / `cargo test`，并在回复中**如实报告命令与结果**；没跑过就不要说"应该没问题"。
-3. **最小改动**：不顺手重构无关代码，不擅自更改公共 API；需要时先说明再动手。
+3. **最小改动**：不重构无关代码，不擅自更改公共 API；需要时先说明再动手。
 4. **引用可追溯**：参考 `reference/scnexus` 得出结论时，标注 `文件:行号`。
 5. **破坏性操作**：删除 / 移动 / 覆盖前，先解析并打印绝对路径确认；不确定时先询问。
 5.1 **不许合并 PR** —— merge 只能由维护者自己做（见 §7.1）。
@@ -390,40 +380,22 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 
 ---
 
-## 12. 决策记录与待确认事项
+## 12. 已定结论
 
-### 12.1 已确认（2026-10-07）
-
-| 决策 | 结论 |
+| 项 | 结论 |
 | --- | --- |
-| 项目名 | 中文「弥音启动器」/ 英文 **MiYin Launcher**（曾用名 HSCL 仅保留在本地目录名） |
-| 技术栈 | **Rust + Tauri 2 + React 18 + TypeScript**（见 §3.1；原本的 Vue 3 已于 2026-10 全部迁完并移除） |
-| 版本管理 | Git，**单主线 `main`**：短分支直接 PR 到 main 后删除，tag 从 main 打（见 §7） |
+| 许可证 | **MIT**。HMCL（GPL-3.0）与 scnexus（BSD-3-Clause）的代码均未复用 |
+| 项目名 | 中文「弥音启动器」/ 英文 **MiYin Launcher** |
+| 技术栈 | **Rust + Tauri 2 + React 18 + TypeScript**（§3.1） |
+| 版本管理 | Git，**单主线 `main`**：短分支 PR 到 main 后删除，tag 从 main 打（§7） |
 | 参考实现 | `reference/scnexus`（BSD-3-Clause，gitignored，**只读**，见 §8） |
-| 代理 | 系统代理 `http://127.0.0.1:7897`，已配好 Git 全局代理（见 §9） |
-| 脚手架 | Rust workspace（`crates/miyin-core`）+ Tauri 2 桌面壳 + React 前端（见 §4） |
-| 功能范围 | 首个版本聚焦**战役管理与安装**（扫描 / 预检 / 安装 / 卸载），不含下载站与账号功能 |
-| 美术风格 | 只参考 **HMCL 的视觉语言**（Material 3 + **蓝色主色** + 大圆角卡片），**不参考其布局**；看板娘为弥音立绘（见 §13） |
-| 战役数据 | **默认存放在星际争霸安装目录同级的 `miyin_launcher_data/`**（macOS：`~/Documents/Miyin Launcher/`），可在设置里改到任意可写目录（见 §14.1），支持同一战役多版本共存与自由切换 |
+| 功能范围 | 战役库 / 补丁 / 模组 / 存档 / 快捷键 / 自动更新（§2.1）；不含资源下载站与账号功能 |
+| 美术风格 | 只参考 **HMCL 的视觉语言**（Material 3 + **蓝色主色** + 大圆角卡片），**不参考其布局**；看板娘为弥音立绘（§13） |
+| 战役数据 | 默认放在游戏安装目录同级的 `miyin_launcher_data/`（macOS：`~/Documents/Miyin Launcher/`），可在设置里改到任意可写目录（§14.1） |
 | 主菜单范围 | 只列**四大战役**（自由之翼 / 虫群之心 / 虚空之遗 / 诺娃），进化与序章归并到父战役 |
-
-### 12.2 待确认（TODO）
-
-- [x] **许可证**：定为 **MIT**（宽松、便于被广泛集成）。HMCL 是 GPL-3.0、
-      scnexus 是 BSD-3-Clause，本项目**没有**复用它们的代码。
-- [x] **仓库命名**：`SuperQuail/SC2Miyin-Launcher`。
-      本地目录 `HSCL` 暂不改名，避免破坏现有工作流。
-- [x] **CI**：`.github/workflows/ci.yml`（核心测试三平台 / 前端构建 / 桌面端整工作区 windows+macos，mac 额外验证 tauri build 可出 .app）。
-- [x] **启用 / 停用战役（激活）**：已实现，按清单精确回滚（见 §14.11）。
-- [x] **游戏运行时不再拦截**（2026-11 取消探测）：有些战役本来就要在游戏运行时改，
-      一刀切拒绝比撞上占用更碍事。启用 / 停用 / 铺模组照做；文件被占用时弹框询问
-      「继续（跳过该文件）／取消」，没做完的账放回清单（见 §14.11）。
-- [x] **从游戏目录反向导入**：`campaign::collect` 扫 `Maps/CustomCampaigns/*`，
-      设置页列出还没进库的，一键收编；导入复用 `library::import`，**不删原目录**。
-- [x] **包格式规范**：已写成 `docs/package-format.md`（兼容 CCM 与枢纽标准 + 弥音扩展）。
-- [x] 包格式的**打包指南**：`docs/package-authoring.md`（给作者的，带示例与常见坑）。
-- [x] `README.md` / `LICENSE` / `CHANGELOG.md` / CI 工作流。
-- [x] `CONTRIBUTING.md` 与 Issue / PR 模板（`.github/ISSUE_TEMPLATE/`）。
+| 游戏运行时 | 不做进程探测预判；启用 / 停用 / 铺模组照做，文件被占用时由用户决定（§14.11） |
+| 反向导入 | `campaign::collect` 扫 `Maps/CustomCampaigns/*`，设置页列出还没进库的一键收编，**不删原目录** |
+| CI | `.github/workflows/ci.yml`：核心测试三平台、前端构建、桌面端整工作区 Windows + macOS（mac 额外验证 `tauri build` 可出 `.app`） |
 
 ---
 
@@ -463,10 +435,10 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 
 ## 14. 战役库（多版本共存）
 
-### 14.1 为什么放在游戏安装目录旁边，而不是软件目录
+### 14.1 数据根与落盘布局
 
 游戏目录里的 `Maps/CustomCampaigns` 只能放「当前这一份」，装第二个版本就得先删第一个。
-所以库**默认**放在**星际争霸安装目录的同级** `miyin_launcher_data/`（见 `library::data_root`）；
+库**默认**放在**星际争霸安装目录的同级** `miyin_launcher_data/`（见 `library::data_root`）；
 设置页「战役库 → 更改数据目录」可以指到任意可写目录（记在 `config.json` 的 `data_root`，重启生效）。默认布局：
 
 ```text
@@ -480,33 +452,33 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 └── temp/                      # 唯一临时目录：更新包、工具安装包、WebView2 安装器、解包中转
 ```
 
-**为什么挂在安装目录旁边而不是 exe 同级**：绿色版可以拷好几份、也可以装在不同位置 ——
-各自一份 `data/` 就互不相通。挂在安装目录旁边之后，同一台机器上的**所有启动器实例共用一份战役库**。
+挂在安装目录旁边（而非 exe 同级）是为了让同一台机器上的**所有启动器实例共用一份战役库**：
+绿色版可以拷好几份、装在不同位置。
 
 两条必须保留的兜底：
 
-1. **找不到安装目录**（全新机器第一次启动、注册表里也没有）→ 原生选择框让用户指定；
-   **不再**退回 exe 同级的 `data/`（会让多个实例各持一份库）。
+1. **找不到安装目录**（首次启动、注册表里也没有）→ 原生选择框让用户指定；
+   **不**退回 exe 同级的 `data/`（会让多个实例各持一份库）。
 2. **旧数据迁移**：新根不存在、而程序旁边还留着旧的 `data/` 时，启动时**搬过去**
    （同盘 rename，跨盘 copy + 删，见 `platform::move_path`）。新根**已经有内容就一律不动** ——
-   不覆盖、不合并，只写一行日志（数据是用户的，宁可让他自己看一眼）。
-   搬迁失败时旧数据原样留在原处（一个字节不丢），下次启动再试；不会因为搬不动就丢了库。
+   不覆盖、不合并，只写一行日志。
+   搬迁失败时旧数据原样留在原处（一个字节不丢），下次启动再试。
 
-**macOS（2026-12）**：数据根**不**挂在 `/Applications` 里（那里只有 `.app` 包，而且半份目录会攒出一堆
+**macOS**：数据根**不**挂在 `/Applications` 里（那里只有 `.app` 包，而且半份目录会攒出一堆
 `miyin_launcher_data.incomplete-N`）。规则见 `library::default_data_root` / `mac_root_choice`：
 
 - 默认根是当前登录用户「文稿」下的**一个总文件夹** `~/Documents/Miyin Launcher/`（`MAC_DATA_DIR_NAME`，纯 ASCII 名，
-  路径会传给 7-Zip 命令行和游戏，不带空格以外的转义麻烦），
+  路径会传给 7-Zip 命令行和游戏），
   上面的布局原样搬进去（`library.json`、`campaigns/`、`tools/`、`logs/`、`temp/` 都在它下面）。
 - 「文稿」不可写（TCC 弹窗点了「不允许」）→ 退到 `~/Library/Application Support/Miyin Launcher/`，
   `DataRootPlan::note` 会说明原因；配置目录仍是 `~/Library/Application Support/net.miyin.launcher/`。
 - 旧版本在 mac 上把库挂在游戏同级（`/Applications/miyin_launcher_data/`）：**装着用户数据就整个迁过去**
-  （经 `.partial`，同 `platform::move_path`）；只剩骨架（`temp/ tools/ logs/`）就是我们自己建的空壳，直接删掉。
-  旧版本停在旧根旁边的 `.incomplete*` 同样处理：只剩骨架的清掉，装着用户数据的留着。
+  （经 `.partial`，同 `platform::move_path`）；只剩骨架（`temp/ tools/ logs/`）就是空壳，直接删掉。
+  旧根旁边的 `.incomplete*` 同样处理：只剩骨架的清掉，装着用户数据的留着。
 - **只有骨架的根不算「半份」**（`has_user_content`：顶层除 `temp/ tools/ logs/ updates/ webview2/` 外没有东西），
-  否则 `ensure()` 建的空壳会让每次启动都攒一个 `.incomplete` —— 这个坑 Windows 上同样修了。
+  否则 `ensure()` 建的空壳会让每次启动都攒一个 `.incomplete`。
 
-**落盘约定（2026-11）**：
+**落盘约定**：
 
 - **临时文件只进 `temp/`**：`temp/updates/`、`temp/tools/`、`temp/webview2/`、`temp/unpack-*`；
   启动时清空 `temp/`（`DataPaths::sweep_temp`），下载 / 解包失败不会在别处留下残留。
@@ -550,8 +522,8 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 - `Placement::of(slot_slug, variant_id, target_sub)` 由槽位推出落点
 - `payload_target_path(target, placement)` 展开成最终路径
 
-**搞混的后果**：自制战役被塞进 `Maps/Campaign` 会污染官方目录，
-而且游戏压根不会把它当自制战役列出来。
+**混淆的后果**：自制战役被塞进 `Maps/Campaign` 会污染官方目录，
+而且游戏不会把它当作自制战役列出。
 `activation::allowed_target` 已把 `Maps/CustomCampaigns` 加进白名单。
 
 #### 版本管理
@@ -577,7 +549,7 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 
 ### 14.5 载荷：地图与模组既可能是文件也可能是目录树
 
-**这是本项目最容易踩的坑**：真实包里 `.SC2Map` / `.SC2Mod` 有两种载体 ——
+真实包里 `.SC2Map` / `.SC2Mod` 有两种载体 ——
 
 - 单文件 MPQ：`paiur01.SC2Map`（一个 1 MB 的文件，CCM 平铺包就是这样）
 - 解开目录树：`paiur01.SC2Map/Base.SC2Data/...`（镜像包就是这样）
@@ -585,7 +557,7 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 `Payload` 用 `expanded` 区分，落盘时保持原形态。取"载荷根"的办法是
 **路径里第一个以 `.SC2Map`/`.SC2Mod` 结尾的组件**（见 `payload_root`）。
 
-**包内相对目录的含义取决于内容根站在哪里**（两个真实样本教我们的）：
+**包内相对目录的含义取决于内容根站在哪里**：
 
 - 内容根**已经落在**官方战役目录里（`X/swarm/metadata.txt`）→ 包内相对路径是该目录**之内**
   的结构，原样保留（`evolution/y.SC2Map` → `swarm/evolution/y.SC2Map`）
@@ -594,20 +566,20 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 
 判错的后果：进化地图被摆到虫心主目录、序章地图被摆进虚空之遗主目录，游戏都找不到。
 
-另一个真实样本（**AI盟友虫群之心**）：包内顶层就是 `evolution/…`，没有 `swarm/` 前缀。
+包内顶层直接是 `evolution/…`、没有 `swarm/` 前缀时，
 `evolution/` 是**相对虫群之心战役目录**的结构，必须**保留这一层**、落到
 `Maps/Campaign/swarm/evolution/…` —— 拍平到 `swarm/` 根，游戏在「进化」里就找不到这些地图。
 `metadata.txt` 直接放在 `evolution/` 里的包同理（内容根就是 evolution）。
 普通分类目录（`maps/`）仍然拍平，别把这条规则扩大化。
 
-另一个坑：包内可能是**游戏目录镜像**（内容根那层直接摆着 `Maps/` / `Mods/`）。
+包内也可能是**游戏目录镜像**（内容根那层直接摆着 `Maps/` / `Mods/`）。
 这时内容根必须是**那一层**，否则 metadata 所在目录会把同包的其它目录切掉 ——
-真实案例：metadata 在 `Maps/Campaign/void/`，内容却还包含 `Maps/Campaign/voidprologue/`。
+例如 metadata 在 `Maps/Campaign/void/`，内容却还包含 `Maps/Campaign/voidprologue/`。
 
 **布局只分析一次**（`campaign::package::layout`），产出两个事实：
 
 - **内容根**：有元数据时取「元数据目录或它上面第一个直接装着游戏目录的祖先」；
-  没有元数据时取「包内最浅的直接装着游戏目录的那层」（真实样本「疯批帝国军械库2.4」）。
+  没有元数据时取「包内最浅的直接装着游戏目录的那层」。
   多份元数据取最浅、排序稳定并告警；载荷目录树里的 `metadata.txt` 不算包元数据。
 - **游戏目录镜像**：内容根下直接有 `Mods/`，这时作者的兄弟目录相对 `Maps/`
   （SCMR：`Starcraft Mass Recall/…` 与 `Mods/` 并列）。
@@ -669,12 +641,12 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
 1. 元数据 `campaign` 字段
 2. 包内镜像路径 `Maps/Campaign/void/…`
 3. **地图内部依赖声明** `Void Story (Campaign)` —— 读 `DocumentHeader`
-4. 地图文件名前缀 `p*`（启发式，需要明显多数）
+4. 地图文件名首字母（`t` 自由之翼、`z` 虫群之心、`p` 虚空之遗、`n` 诺娃），
+   需要明显多数（第二名达到第一名的 3/4 即判不出）
 
 **第 3 层是精确证据，也是这个功能的价值所在**：SC2 的 `.SC2Map` 是 MPQ 归档，
 完整解析成本高，但 `DocumentHeader` 是个 zlib 流 —— 展开形态直接读文件，
-单文件形态扫流解压即可。实测 7 个有地图的样本里 5 个 8/8 命中、1 个 3/8，
-**地图取任意文件名也能判对**。
+单文件形态扫流解压即可，**地图取任意文件名也能判对**。
 
 拿不到时必须**干净地落到第 4 层**，绝不能把"扫不到"理解成"这包没有依赖"。
 
@@ -690,21 +662,17 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
   一套编码与加密处理，中文名不会在两种实现之间解出不同结果。
   `campaign/contents.rs` 只负责把 7-Zip 的清单翻成条目、以及把目录当包读。
 - **没有回退**：只认 `MIYIN_7Z`。拿不到就报 `Error::SevenZip`（程序自身故障），
-  不回退 PATH —— 那会把「程序坏了」伪装成「用户没装 7-Zip」。
+  不回退 PATH —— 否则会把程序自身故障误报为「用户未安装 7-Zip」。
   调试构建先认仓库里的资产、再退回 PATH 里的 `7z`（Linux CI 用发行版的 p7zip 跑测试），
   release 构建没有这条。
 - **打包方式是「先铺暂存目录、再一次压好」**：导出期间会多占一份磁盘，换来只维护一套写逻辑。
-- **内嵌 7-Zip**：7-Zip 26.05 的 `7z.exe` / `7z.dll` / `7zFM.exe` / `7zG.exe` 放在
-  `src-tauri/assets/7zip/`，构建时 `include_bytes!` 进 exe，运行时解到
-  `<数据根>/tools/7zip-2605/`（数据根不可写时退回 `%LOCALAPPDATA%\net.miyin.launcher\tools\7zip-2605\`），
-  并通过 `MIYIN_7Z` 让 core 优先用
-  内嵌的 7z（用户不用装 7-Zip 也能解 7z/rar）。许可证与来源见 `docs/third-party.md`。
-- **解压工具**：战役页「工具 ▾」与设置页「可选工具」都有「7-Zip 解压工具」入口，点开是
-  **内嵌的 7-Zip 文件管理器窗口**：`src-tauri/src/sevenzip.rs` 用 `SetParent` 把 `7zFM.exe`
-  嵌到主窗口**顶栏下方**；WebView2 的 DirectComposition 会盖住普通子窗口，所以用
-  `SetWindowRgn` 把 `WRY_WEBVIEW` 裁到只剩顶栏 —— 我们的顶栏仍由页面渲染，顶栏里会出现
-  「退出 7-Zip」按钮（`close_sevenzip` 给 7zFM 发 WM_CLOSE）。压缩/解压/测试都用 7-Zip
-  自己的界面，不另写一套。
+- **内嵌 7-Zip（命令行版）**：`src-tauri/assets/7zip/` 放 Windows 的 `7z.exe` / `7z.dll` 与许可文本，
+  `src-tauri/assets/7zip-mac/` 放 macOS 的 `7zz`（单体二进制）；构建时 `include_bytes!` 进二进制，
+  运行时解到 `<数据根>/tools/7zip-2409-cli/`（Windows）或 `7zip-2409-mac/`（macOS），
+  数据根不可写时退到用户数据目录与 `%TEMP%` 下的同名目录，再通过 `MIYIN_7Z` 把自检通过的控制台版注册给 core。
+  用户不必自备 7-Zip。许可证与来源见 `docs/third-party.md`。
+- **没有图形文件管理器**：只内嵌命令行版，不托管 `7zFM.exe`；升级时保留旧版留下的
+  `tools/7zip-2605/` 目录与既有 Windows 文件关联。设置页「可选工具」提供诊断与修复。
 - **加密包**：一律显式传 `-p`（没密码就传空的），否则加密包会让 7-Zip 等键盘输入、
   界面看起来就是卡死。密码由 7-Zip 的测试模式（`t`）验，验不过就是 `WrongPassword`。
 - **星际枢纽托管检测**：读 `%APPDATA%\@scnexus\app-main\SCNexusStorage` 的
@@ -728,14 +696,14 @@ CI 红着也能进仓库，出了事只能靠回忆当时干了什么。
   （macOS 在 `~/Documents/Miyin Launcher/`），
   也可以把数据目录改到任意位置（设置 → 战役库 → 更改数据目录，重启生效）。
 - 出包前先 `pnpm -C ui build`，否则内嵌的是旧前端。
-- **三个 `dist` 不是一回事**（踩过混淆）：
+- **三个 `dist` 不是一回事**：
   - `ui/dist`：Vite 前端产物（`tauri.conf.json` 的 `frontendDist`），构建时内嵌进 exe；
   - `target/release/`：`cargo build --release` 的产物，真正的 exe 在这里；
   - 仓库根的 `dist/`：**本地投放目录**（`.gitignore` 里的 `dist/`），
     **只放启动器的单独 exe**：`dist/SC2Miyin-Launcher.exe`（由 `target/release/miyin-launcher.exe` 改名/复制而来）。
     **不放 zip、CLI、预览图、临时包或其它文件。** exe 名不能带空格 —— wry 把 exe 名传给
-    WebView2，带空格会让 msedgewebview2 启动即崩。CI 发布物（两个 zip）由
-    `QuailEgg Release` 工作流的 `build-windows` job 生成（见 §7.3），与本地 `dist/` 不是一回事。
+    WebView2，带空格会让 msedgewebview2 启动即崩。发行产物由
+    `QuailEgg Release` 工作流生成（见 §7.3），与本地 `dist/` 不是一回事。
     它**不会自动更新** —— 要测最新版时重新构建后复制 exe 进来。
 
 #### 14.9.1 绿色版首次在没有 WebView2 的机器上启动
@@ -795,11 +763,11 @@ Windows 10/11 一般自带 WebView2 运行时，但**重装过系统、精简版
   （exe 放在低完整性目录/沙箱工作区）直接弹框说明“解压到普通文件夹”，不继续启动 ——
   这种进程写不了 `%LOCALAPPDATA%` 的 WebView2 profile，硬起只会得到“窗口建不出来”。
 
-### 14.10 存档管理（issue #20）
+### 14.10 存档管理
 
 实现在 `crates/miyin-core/src/saves/`：**看 / 备份 / 还原** 游戏**真正读**的存档目录 ——
 不是单个 `Banks`，而是 `Documents\StarCraft II\Accounts/<账号>/<地域>/Banks`
-（本机核实，2026-10；可能有不止一个账号）。`Accounts` 结构完全不存在时才退回
+（可能有不止一个账号）。`Accounts` 结构完全不存在时才退回
 `Documents\StarCraft II\Banks`（老路径，通常为空、游戏不读）。
 
 - **一组 = 所有账号的 Banks 一起**（见 `SavesRoots`）：快照 / 备份 / 还原 / 切换都对
@@ -811,16 +779,16 @@ Windows 10/11 一般自带 WebView2 运行时，但**重装过系统、精简版
 - 还原会**先清空再铺**：不清的话备份里没有的旧文件会剩下来，两份混在一起。
 - 备份目录不适用的场景（还没玩过）返回 `missing`，**不建空目录** ——
   还原一个空备份只会让人以为"存档回来了"。
-- `state.json` 读不出来时**不再静默当「关着」**：`Isolation.warning` 带一条人话给界面，
+- `state.json` 读不出来时不当作「关着」：`Isolation.warning` 带一条给界面看的说明，
   坏文件在下次写盘前改名成 `state.json.corrupt-<时间戳>` 留证。
 
-按版本自动隔离（每个战役组合一套 Banks）已经做了，但**默认关着** ——
+按版本自动隔离（每个战役组合一套 Banks）**默认关着** ——
 用户在设置页主动打开才生效（打开那一刻把当前这份收成「原版」）。
 
 > [!WARNING]
-> **存档管理目前是 WIP**：组与战役的对应关系还没修好，启用存档隔离**可能导致存档损坏**。
-> 存档页与设置页的隔离卡必须保留醒目警示条与「开启前二次确认」；修好之前，
-> 任何文案都不许暗示「这个功能已经能放心用」。
+> **存档隔离仍属测试功能**：组与战役的对应关系存在已知错误，启用后**可能损坏存档**。
+> 存档页与设置页的隔离卡必须保留醒目警示条与「开启前二次确认」；
+> 任何文案都不许暗示该功能已可放心使用。
 
 ### 14.11 切换的安全底线
 
@@ -829,10 +797,10 @@ Windows 10/11 一般自带 WebView2 运行时，但**重装过系统、精简版
 1. 换版本时按**安装清单**撤掉该槽位**所有**已铺的东西（不只看 `slot.active`）：
    删掉我们放的文件、还原被挪走的官方文件。
 2. 铺新版**失败就回滚**：清掉本次半装的文件、启用状态清空，返回「已回滚到原版」。
-3. 目标位置若已有同名文件（多半是官方的），先挪进 `data/backup/` 并记账。
+3. 目标位置若已有同名文件（多为官方文件），先挪进 `<数据根>/backup/` 并记账。
 4. 复制新版本的文件并逐条记账，最后写 `installed.json`。
 5. 存档组跟着「当前启用的是谁」一起切 —— 所有会 `activate` 的路径共用同一个 core 函数。
-6. **游戏开着不拦，冲突交给用户决定**（2026-11 起）：不再用进程探测预判。
+6. **游戏开着不拦，冲突交给用户决定**：不用进程探测预判。
    写盘引擎发现文件被占用（`Error::FileBusy`）时，通过 `BusyDecision` 把决定权交给调用方：
    桌面端弹原生确认框（「继续」= 跳过该文件并继续其余操作；「取消」= 停止本次操作）；
    无人值守的调用（启动时自动挂载、启动游戏前同步）直接停止（`AbortOnBusy`）。
@@ -851,9 +819,9 @@ Windows 10/11 一般自带 WebView2 运行时，但**重装过系统、精简版
 | `mounted` | **用户配置**里挂着它（勾选框状态） | `Variant::mounted_mods`，`None` = 没配过 = 全挂 |
 | `in_game` | **真的铺进 `<游戏>/Mods/`** | 安装清单 `installed.json`（按 owner 记账） |
 
-`variant_mods()` / `all_mods()` **不许再按 `slot.active` 门控 `mounted`** —— 曾经这么干过，
-后果是：没启用的版本一律显示未挂载，用户勾了下次读回来又变未勾；启动拦截读到全 false，
-把「配置里全挂着」误判成「一个都没挂」，自制战役直接被拦住启动（issue 反馈）。
+`variant_mods()` / `all_mods()` **不许按 `slot.active` 门控 `mounted`**：那样没启用的版本
+一律显示未挂载，用户勾选后读回来又变未勾；启动拦截读到全 false 时，
+会把「配置里全挂着」误判成「一个都没挂」。
 
 **挂载由启动器自己负责，不要指望用户手动点。**
 
@@ -864,9 +832,9 @@ Windows 10/11 一般自带 WebView2 运行时，但**重装过系统、精简版
   `activate` / 补丁那套管，互不越界。
 
 **不许给「进游戏」加「至少启用一个模组」之类的门槛。** 配了哪些模组是用户自己的事、
-铺不铺是启动器的责任；拦下来只会让自制战役根本打不开（issue 反馈）。
+铺不铺是启动器的责任；拦下来会让自制战役打不开。
 自制战役页（`CustomCampaignPanel`）**只读展示**「已勾选的模组」（启动器会同步的那些），不提供勾选；
-导入对话框也不再问「要不要挂载」。勾选/启停只留在「模组」页（供排查问题），
+导入对话框不问「要不要挂载」。勾选 / 启停只留在「模组」页（供排查问题），
 且有醒目提示「模组由启动器管理，非开发者请勿手动调整」。
 
 界面上「已勾选」（`mounted`）与「已生效」（`in_game`）是两个状态；`in_game` 为 false
@@ -876,7 +844,7 @@ Windows 10/11 一般自带 WebView2 运行时，但**重装过系统、精简版
 
 ## 15. 自动更新
 
-实现在 `crates/miyin-core/src/update/`，四层分工：
+实现在 `crates/miyin-core/src/update/`，模块分工：
 
 | 模块 | 职责 |
 | --- | --- |
@@ -907,14 +875,14 @@ Cargo **只接受 semver**（`0.1.0a2` 会直接报 `unexpected character 'a' af
 
 ### 15.2 网络：三层代理 + 镜像竞速
 
-代理按 **环境变量 → Windows 系统代理 → 直连** 自动挑；设置在 `data/network.json`。
+代理按 **环境变量 → Windows 系统代理 → 直连** 自动挑；设置在配置目录的 `network.json`。
 
 两条**必须记住**的坑：
 
 1. **reqwest 默认会自己读环境变量代理**。构建客户端时若不显式 `no_proxy()`，
    `proxy = None`（"直连" / "关掉代理" / "限流后改直连"）会被 `HTTPS_PROXY`
    悄悄拉回代理，这几条路全是**假的**。
-2. **GitHub API 额度按出口 IP 算**。国内代理多是共享 IP，额度常被用光（实测撞过 403）。
+2. **GitHub API 额度按出口 IP 算**。国内代理多是共享 IP，额度常被用光。
    所以 `check()` 在代理被限流时会**自动改直连重试一次**，成功则标注"直连（代理被限流）"。
 
 镜像竞速只用在**资产下载**上（镜像基本不代理 `api.github.com`）：
@@ -926,7 +894,7 @@ Cargo **只接受 semver**（`0.1.0a2` 会直接报 `unexpected character 'a' af
 
 | 位置 | 做什么 |
 | --- | --- |
-| 顶栏右侧 | 有新版时显示**带下载图标的角标**（图标 + 版本号，轻微呼吸动画），点它跳设置页 |
+| 顶栏右侧 | 有新版时显示**带下载图标的角标**（图标 + 版本号，轻微呼吸动画），点击后进入设置页 |
 | 启动时 | **自动检查一次**，不需要用户手点；失败也只在日志里记一笔，不弹红字 |
 | 有新版时 | 启动即弹**更新公告**：标题 + 渲染后的 Release 正文，勾「不再提示这个版本」后只留角标 |
 | 设置页「更新」 | 版本卡 + 下载按钮 + **进度条** + 安装按钮 |
@@ -937,19 +905,19 @@ Cargo **只接受 semver**（`0.1.0a2` 会直接报 `unexpected character 'a' af
 命令把它接到 Tauri 事件 `update://log` / `update://progress` 上，
 前端在 `ui/src/react/state/useUpdate.ts` 里统一订阅并缓存，顶栏与设置页共用同一份状态。
 
-两条容易踩的坑：
+几条必须遵守的约定：
 
 1. 对话框的 `.sheet` 系列样式**放全局**（`ui/src/styles/base.css`），不要写在某个组件自己的样式里 ——
-   否则别的组件用同名类时完全没有样式（弹窗退化成堆在页面末尾的普通方块），踩过一次。
+   否则别的组件用同名类时完全没有样式（弹窗退化成堆在页面末尾的普通方块）。
 2. `bindUpdateEvents()` **不要加 `isDesktop` 判断** —— 浏览器演示模式的桥接
    同样提供这两个订阅，加了判断演示模式就永远收不到日志。
 3. **Release 正文的 Markdown 必须先净化再插进 DOM**（`ui/src/api/markdown.ts`：
    marked 解析 → DOMPurify 过滤）。正文说到底是从网络来的数据，
-   就算仓库是自己的，也不该让一段正文有本事往页面里塞 `<script>` 或 `onerror=`。
+   不该让一段正文有本事往页面里塞 `<script>` 或 `onerror=`。
 4. 公告里的链接**不能在 WebView 里跳转**（那会把启动器自己导航走），
    一律拦下来交给系统浏览器（`api.openUrl`）。
 5. 公告要显示图片的话，CSP 的 `img-src` 得放行 `https:`（已放）。
-   代价是正文里的图片地址能被对方看到你的 IP —— 只显示自家仓库的内容，可以接受。
+   代价是正文里的图片地址能被对方看到 IP —— 只显示自家仓库的内容，可以接受。
 
 ### 15.4 底线
 
@@ -966,7 +934,7 @@ Cargo **只接受 semver**（`0.1.0a2` 会直接报 `unexpected character 'a' af
 
 ## 16. 命令层：一律 `#[tauri::command(async)]`
 
-**踩过的坑**：Tauri 2 里**同步命令跑在主线程**上。启动器的命令动辄几秒到几分钟 —— 读整个压缩包、
+Tauri 2 里**同步命令跑在主线程**上。启动器的命令动辄几秒到几分钟 —— 读整个压缩包、
 拷贝几个 GB、等用户选文件 —— 同步写法会把主线程占死，窗口收不到消息泵，用户看到的就是**「未响应」**。
 
 所以 `src-tauri/src/lib.rs` 里的命令**全部**写成：
@@ -996,26 +964,23 @@ fn import_package(...) -> Result<...> { ... }
 「不确定性」指的是：布局怎么摆、信息密度多少、交互走哪条路、视觉重心在哪。
 机械改动（改文案、补图标、修对齐）不需要走这套。
 
-**为什么**：界面方案是唯一没法靠测试对齐的东西 —— 代码错了测试会红，
-界面丑了只有人看得出来。先渲染再选，比写完再推倒重来便宜得多。
-
 预览产物不入库（`ui/preview.*` 已在 `.gitignore` 里），截图随当次交付给用户。
 
 ---
 
-## 18. 前端：全 React（Vue 已于 2026-10 迁完并移除）
+## 18. 前端：全 React
 
 > [!IMPORTANT]
-> **用户侧与开发者页现在都是 React 18，Vue 已从依赖里移除**
+> **用户侧与开发者页都是 React 18，依赖里没有 Vue**
 > （`ui/package.json` 里没有 `vue` / `vue-tsc` / `@vitejs/plugin-vue` / `@vue/test-utils`，
-> `pnpm-lock.yaml` 已同步；`ui/src` 下**没有 .vue 文件**）。
+> `ui/src` 下没有 `.vue` 文件）。
 >
-> - **不再写 Vue。** 任何新界面都是 React。
-> - **两个入口都是 React**（见下方路径）；迁移期的"整块替换 / 不混写两套框架"那套规矩已成历史。
+> - **任何新界面都是 React。**
+> - 两个入口都是 React（见下方路径）。
 > - 控件来源：用户侧用自建控件层 `ui/src/react/ui/`（见 §18.1），开发者页用 Ring UI。
-> - 前端全部说明（结构 / 边界 / 构建坑 / 调试开关 / 历史）见 [`docs/frontend.md`](docs/frontend.md)。
+> - 前端全部说明（结构 / 边界 / 构建坑 / 调试开关）见 [`docs/frontend.md`](docs/frontend.md)。
 
-**两个入口仍然分开**（原因不再是框架不同，而是**包体积**：Ring UI 不能进用户侧的包）。
+两个入口分开是因为**包体积**：Ring UI 不能进用户侧的包。
 
 ```text
 ui/index.html → src/main.tsx     → React 18   用户侧（战役 / 模组 / 设置 / 开发者房间）
@@ -1029,10 +994,10 @@ ui/ide.html   → src/ide/main.tsx → React 18   开发者页（IDE 工作台 +
 2. 两边共享的只能是**框架无关的纯 TS**（`ui/src/api/*`：桥接 / 类型 / markdown / 美术映射），
    那里**不许 import `react`**。
 3. 跨页跳转是**换入口**（整页加载），不是路由跳转 —— 别假装它们在一个 SPA 里。
-4. 别为了"顺手"把某个 Ring UI 组件搬进用户侧。要那个控件就在开发者页里用
+4. 别为了省事把某个 Ring UI 组件搬进用户侧。要那个控件就在开发者页里用
    （开发者房间的第二页是 `iframe` 嵌 `ide.html#gallery`，见 §18.1）。
 
-**Ring UI 的三个坑**（都踩过）：
+**Ring UI 的三个坑**：
 
 | 坑 | 说明 |
 | --- | --- |
@@ -1051,13 +1016,13 @@ pnpm -C ui build     # = 清空 dist -> 用户侧（vite.config.ts）-> 开发�
 - **两个入口必须分开构建**（放一起，rolldown 会把公共块塞进 `index.html` 预加载 → 用户侧白屏）。
 - 两次构建都是 `emptyOutDir: false`，**清空只在 build 脚本开头做一次**（否则单跑一次 `vite build` 会把 `ide.html` 抹掉）。
 
-> 这两条与 tsconfig 的 `jsx`、`<style scoped>` 搬过来变全局 —— 现场记录都在 [`docs/frontend.md`](docs/frontend.md)。
+> 构建与 tsconfig 的细节记录在 [`docs/frontend.md`](docs/frontend.md)。
 
 **别在开发者页用 Tauri 的 `onCloseRequested`**：那是**按窗口**注册的，不是按页面 ——
 打开过一次开发者页，之后回到启动器点 X 也关不掉窗（Tauri 从此不再自己关，交给已经没了的
-JS 回调）。拦"打包没完别走"要用页面内的按钮 + `beforeunload`。踩过，整个启动器关不掉。
+JS 回调）。拦「打包没完别走」要用页面内的按钮 + `beforeunload`。
 
-**它的 `Tabs` 可以用**（2026-10 实测更正）：`children` 就是标签本身，**不要求配面板**；
+**它的 `Tabs` 可以用**：`children` 就是标签本身，**不要求配面板**；
 配 `autoCollapse`，放不下的标签会折成「更多」。导入路径是
 `@jetbrains/ring-ui-built/components/tabs/tabs`（没有包级 index，具名导出 `Tabs` / `Tab` /
 `CustomItem`）。文档标签页见 `ui/src/ide/workbench/parts/DocTabs.tsx`。
@@ -1075,19 +1040,17 @@ JS 回调）。拦"打包没完别走"要用页面内的按钮 + `beforeunload`�
 - 新控件（或现有控件的新变体）先在房间里排一行 —— 每个变体、每个状态（禁用、出错、整行…）
   各来一份，确认**外观与手感**之后再上生产。
 - 房间里只放**控件与通用组件**，不放业务页面。业务页面的样式应当来自控件本身。
-- 房间的「待迁移」列表是**唯一**允许存在"没控件化的东西"的地方。迁完一个划掉一个。
+- 房间的「待迁移」列表是**唯一**允许存在「没控件化的东西」的地方。迁完一个划掉一个。
 - **不许**再往那个列表里加新东西：新界面要么用已有控件，要么先在房间里做出新控件。
-- 为什么：控件是这个项目里唯一"错了没人替你发现"的东西 —— 测试能证明逻辑对，
-  证明不了它长得好不好看、挪到别处是不是还成立。把它摆在一个专门的地方看，
-  比在生产页面里逐个试便宜得多。
+- 控件是测试覆盖不到的部分：测试能证明逻辑正确，证明不了外观与被复用后的表现。
 
-> 房间在**用户侧入口**里（`ui/src/react/views/room/`），已按两套视觉语言**分成两页**：
+> 房间在**用户侧入口**里（`ui/src/react/views/room/`），按两套视觉语言**分成两页**：
 > 第一页用户侧控件（`react/ui/`），第二页开发者工具侧（`iframe` 嵌 `ide.html#gallery`）。
 
-### 18.2 右键菜单与快捷键：一律不露浏览器味儿
+### 18.2 右键菜单与快捷键：不露浏览器特征
 
-**WebView 的原生右键菜单（另存为 / 检查 / 重新加载）与这个应用格格不入，
-而且会把用户导向一个跟它无关的世界。所以整个窗口一律拦掉。**
+**WebView 的原生右键菜单（另存为 / 检查 / 重新加载）与这个应用不符，
+整个窗口一律拦掉。**
 
 - 用户侧：`ui/src/react/app/useShellEffects.ts` 在 window 上一律 `preventDefault()`；
   组件自己的菜单靠 `ui/src/react/lib/contextMenu.ts` 的时间戳优先。
@@ -1097,18 +1060,19 @@ JS 回调）。拦"打包没完别走"要用页面内的按钮 + `beforeunload`�
 - 新写右键菜单时：**在自己的 `onContextMenu` 里先 `preventDefault()`**，
   否则它会和兜底菜单叠在一起。
 
-**快捷键也是同一件事**（2026-10 补）：用户不该在这个应用里感觉到"我在用浏览器"。三层：
+**快捷键同理**：用户不该在这个应用里感觉到「我在用浏览器」。三层：
 
 | 层 | 在哪 | 管什么 |
 | --- | --- | --- |
-| **WebView2 硬开关** | `src-tauri/src/lib.rs` 的 `tame_webview` | `SetAreBrowserAcceleratorKeysEnabled(false)` —— **唯一**能彻底摘掉浏览器加速键（Ctrl+F/P/U/R、F5、Ctrl+±/0）的地方。右键菜单**不在这里管**（页面已经拦干净，重复设一遍是冗余）。Tauri 2.11 没暴露 wry 的对应 builder，只能顺着 `with_webview` 拿 `ICoreWebView2Controller` 自己关 |
+| **WebView2 硬开关** | `src-tauri/src/lib.rs` 的 `tame_webview` | `SetAreBrowserAcceleratorKeysEnabled(false)` —— **唯一**能彻底摘掉浏览器加速键（Ctrl+F/P/U/R、F5、Ctrl+±/0）的地方。右键菜单**不在这里管**（页面已经拦干净，重复设一遍是冗余）。Tauri 没暴露 wry 的对应 builder，只能顺着 `with_webview` 拿 `ICoreWebView2Controller` 自己关 |
 | **页面兜底** | `ui/src/api/webview.ts` 的 `installWebviewGuards()` | 两个入口都装：拦刷新/打印/缩放/中键/拖放导航；**浏览器演示模式也生效**。开发者页用 `allow` 放行 `Ctrl+F`（编辑器的查找）与开发者工具 |
 | **要用的快捷键** | 原生菜单 accelerators 或页面自己的 keydown | 别依赖浏览器默认 —— 想用哪个就自己实现哪个 |
 
 - **别拦过头**：`Ctrl+C/V/Z/A/S`、方向键、输入法组合键都不能碰（`webview.ts` 里有测试钉着）。
 - 拦不住的只有 OS 级组合（Alt+Tab、Win 键）—— 那些本来也不该拦。
+
 ---
 
 ## 19. 战役自带控制面板（companion launcher）
 
-> 全文见 docs/companion-launcher.md（AGENTS.md 超出工作区指令预算，尾部会被截断）。
+> 全文见 [docs/companion-launcher.md](docs/companion-launcher.md)。

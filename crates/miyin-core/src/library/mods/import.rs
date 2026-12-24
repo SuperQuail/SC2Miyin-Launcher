@@ -59,7 +59,7 @@ pub struct Staged {
     /// 整个暂存目录 —— 用完删的是**它**。
     ///
     /// 不要拿 `mods[0].content.parent()` 代替：内容没嵌套时那就是
-    /// `data/mods/` 本身，一删就把整个模组库删了（写的时候差点踩到）。
+    /// `data/mods/` 本身，删除它会连带移除整个模组库。
     pub root: PathBuf,
     /// 这一包里找到的模组。
     pub mods: Vec<StagedMod>,
@@ -93,7 +93,7 @@ pub(super) fn single_child_file(root: &Path) -> Option<PathBuf> {
 
 /// 从解压出来的内容里找出这一包提供了**哪些**模组。
 ///
-/// 真实样本教我们的：
+/// 真实样本的布局：
 ///
 /// `@text
 /// 疯批帝国军械库2.3/
@@ -104,8 +104,8 @@ pub(super) fn single_child_file(root: &Path) -> Option<PathBuf> {
 ///     └── kit_liberty_story.SC2Mod/   <- 模组三（解开形态的目录）
 /// `@
 ///
-/// 所以判定是：收掉一层「包名」目录之后，`Mods/` 里**每个条目都是一个模组**。
-/// 只有一个的包也走同一条路，不用特判。
+/// 所以判定是：去掉一层「包名」目录之后，`Mods/` 里**每个条目都是一个模组**。
+/// 只有一个时也走同一路径，无需特判。
 fn locate_mods(root: &Path, fallback: &str) -> Vec<(PathBuf, String, ModKind)> {
     let child = single_child_dir(root);
     let base = child.as_deref().unwrap_or(root);
@@ -201,7 +201,7 @@ fn stage(data: &Path, source: &Path, password: Option<&str>) -> Result<Staged> {
     let raw = staging.join("raw");
     std::fs::create_dir_all(&raw)?;
 
-    // ---- 1) 先把来源原样弄进暂存区 ----
+    // ---- 1) 先把来源原样解到暂存区 ----
     let copied = (|| -> Result<()> {
         if source.is_dir() {
             copy_tree(source, &raw)?;
@@ -235,8 +235,8 @@ fn stage(data: &Path, source: &Path, password: Option<&str>) -> Result<Staged> {
         let slot = staging.join(format!("m{index}"));
 
         // **每个模组都落在自己的目录里**，哪怕是单文件形态 ——
-        // 统一形状之后，下面搬到库里、算指纹、铺到游戏目录都只有一条路。
-        // （踩过：单文件直接 rename 过去，库里那条记录指向的是个文件，
+        // 统一形状之后，后续移到库里、计算指纹、铺到游戏目录都只有一条路径。
+        // （若单文件直接 rename 过去，库中记录会指向一个文件，
         //   sync 时 read_dir 直接失败。）
         if content.is_file() {
             std::fs::create_dir_all(&slot)?;
@@ -277,8 +277,8 @@ fn stage(data: &Path, source: &Path, password: Option<&str>) -> Result<Staged> {
 
 /// 导入前的预检：认一下这个包是谁、库里有没有同族的。
 ///
-/// 会**先把内容解到暂存目录算指纹**，算完就删掉 —— 界面拿这份信息去问用户，
-/// 用户选了再真正导一次。模组通常不大，多解一遍换来「不武断地替用户决定」，值。
+/// 会**先把内容解到暂存目录算指纹**，算完即删 —— 界面据此询问用户，
+/// 用户确认后再正式导入。模组通常不大，多解一遍以换取「不替用户武断决定」。
 pub fn preview(
     data: &Path,
     source: &Path,
@@ -300,8 +300,8 @@ pub fn preview_with_password(
     let total = staged.mods.len();
     let single = total == 1;
 
-    // 预检只看**第一个**模组：一包里好几个的时候，界面本来也该逐个问，
-    // 但绝大多数包就是一个模组，先按常见情况来。
+    // 预检只看**第一个**模组：一个包含多个模组时，界面本来也应逐个询问，
+    // 但绝大多数包只含一个模组，先按常见情况处理。
     let first = staged
         .mods
         .first()
@@ -368,9 +368,9 @@ pub fn preview_with_password(
 /// | 情况 | 处理 |
 /// | --- | --- |
 /// | 库里没有这个 id | 新模组 |
-/// | 有，且**内容一模一样** | 不留第二份，直接用库里那份 |
+/// | 有，且**内容完全一致** | 不保留第二份，直接使用库里那一份 |
 /// | 有，版本不同 | 作为**新版本**存一条 |
-/// | 有，版本相同但内容不同 | **自动改个版本号**再存 |
+/// | 有，版本相同但内容不同 | **自动改写版本号**后再存 |
 ///
 /// `declared_id` 是包内声明的 modid；没声明就退回用名字当 id。
 pub fn import(
@@ -513,9 +513,8 @@ fn import_one(
 
     // ---- 决定版本号 ----
     //
-    // **包内声明的版本优先**。没声明才从库里已有的推 —— 推出来的多半就是
-    // 「跟上一版同号」，于是自然走到「撞号改名」那条路。这正是想要的：
-    // 不知道版本就老实说不知道，别硬安一个。
+    // **包内声明的版本优先**；未声明才从库中已有版本推导 —— 推导结果多半与上一版同号，
+    // 于是走「撞号改名」的路径。这是预期行为：版本未知就保持未知，不臆造版本号。
     let declared = declared_version
         .map(str::trim)
         .filter(|value| !value.is_empty())
@@ -552,7 +551,7 @@ fn import_one(
         kind: item.kind,
         // 独立导入的，内容就在库里
         source: ModSource::Library,
-        // 默认**不启用** —— 免得悄悄改了游戏状态
+        // 默认**不启用** —— 避免静默改变游戏状态
         enabled: false,
         imported_at: crate::library::now_seconds(),
         size_bytes,

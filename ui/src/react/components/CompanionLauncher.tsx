@@ -35,7 +35,7 @@ export function CompanionLauncher({
   cover?: boolean;
 }) {
   const companion = variant.companion;
-  // 托管原生启动器只在 Windows 提供：能力表说不行就不出现这些入口
+  // 托管原生启动器仅在 Windows 提供：能力表不支持时不显示这些入口
   const nativeLauncher = canHostNativeLauncher(useCapabilities());
   const primary = companion ? defaultCompanionLauncher(companion) : null;
   const panelIssue = companion && hasCompanionPanel(companion) ? companionPanelIssue(companion) : undefined;

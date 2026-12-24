@@ -56,7 +56,7 @@ fn local_appdata_log() -> Option<PathBuf> {
     })
 }
 
-/// 非 Windows 的日志兜底：临时目录。
+/// 非 Windows 的日志兜底位置：系统临时目录。
 #[cfg(not(windows))]
 fn local_appdata_log() -> Option<PathBuf> {
     Some(
@@ -145,7 +145,7 @@ fn cache() -> MutexGuard<'static, Option<PathBuf>> {
         .unwrap_or_else(|poison| poison.into_inner())
 }
 
-/// 首次调用时把内嵌的 7-Zip 解出来；之后复用。
+/// 首次调用时解出内嵌的 7-Zip；之后复用。
 fn ensure() -> Result<PathBuf, String> {
     let cached = cache().clone();
     if let Some(zip) = cached {
@@ -159,7 +159,7 @@ fn ensure() -> Result<PathBuf, String> {
 
 /// 解压工具的候选目录：**都是我们自己的位置**，按「可写概率」从高到低。
 ///
-/// 使用独立的 CLI 目录，旧版本的 GUI 工具会留在原目录。
+/// 使用独立的 CLI 目录，不覆盖同级的 GUI 工具目录。
 fn candidates(paths: &DataPaths) -> Vec<PathBuf> {
     let suffix = format!("7zip-{VERSION}{DIR_SUFFIX}");
     let mut list = vec![paths.tools.join(&suffix)];
@@ -214,8 +214,8 @@ fn prepare() -> Result<PathBuf, String> {
             for error in &errors {
                 log_line(&format!("内嵌 7-Zip 候选不可用：{error}"));
             }
-            // 三个位置都实测起不来，才退到本机装的 7-Zip：这是「我方这份被拦住」的证据，
-            // 不是猜测，所以不算把「程序坏了」伪装成「用户没装 7-Zip」。
+            // 三个位置都不可用，才退到本机安装的 7-Zip：此时已确认内置副本被拦截，
+            // 而不是把「内置副本损坏」误报成「用户未安装 7-Zip」。
             if let Some(console) = system_install().filter(|path| probe(path).is_ok()) {
                 miyin_core::archive::register_program(&console);
                 log_line(&format!(
@@ -231,9 +231,9 @@ fn prepare() -> Result<PathBuf, String> {
     }
 }
 
-/// 本机安装的 7-Zip（内置那份跑不起来时的退路）。
+/// 本机安装的 7-Zip（内置副本无法启动时的备用选择）。
 ///
-/// 只做「找得到」这一步；能不能跑由调用方 probe 实测。
+/// 只负责「找得到」；能否运行由调用方通过 [`probe`] 校验。
 #[cfg(windows)]
 fn system_install() -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"]
@@ -270,10 +270,10 @@ fn is_ours(console: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// 全失败时给用户的那句话：试过哪些目录、日志在哪、下一步能做什么。
+/// 全失败时返回给用户的说明：已尝试的目录、日志位置与后续操作。
 ///
-/// **不要**建议「把启动器挪到可写目录」：数据根固定在游戏安装目录同级（AGENTS 14.1），
-/// 挪 exe 改不了它写不写得进去。
+/// **不要**建议「把启动器挪到可写目录」：数据根固定为游戏安装目录同级（AGENTS 14.1），
+/// 移动 exe 无法改变其可写性。
 fn failure_message(errors: &[String]) -> String {
     format!(
         "内置 7-Zip 无法启动，本机也没有可替代的 7-Zip。已尝试的目录：{}。\
@@ -284,16 +284,16 @@ fn failure_message(errors: &[String]) -> String {
     )
 }
 
-/// 解出 + 自检；同一目录失败就整体删掉重来一次，仍失败才把原因交给调用方换下一个候选。
+/// 解出并自检；同一目录失败则重来一次，仍失败才把原因交给调用方换下一个候选。
 ///
-/// 杀毒软件可能在文件写完的瞬间把它清掉或锁住，所以第二步连 .ready 与半套文件一起
-/// 删干净 —— 半个副本留下来，下一次启动会误以为它是好的。
+/// 安全软件可能在文件写完的瞬间将其清除或锁定；重试前摘掉 `.ready`，
+/// 让残缺副本在重新写入时按字节数被整体重写。
 fn attempt_into(dir: &Path) -> Result<PathBuf, String> {
     match extract_into(dir).and_then(|console| probe(&console)) {
         Ok(console) => Ok(console),
         Err(first) => {
-            // 只摘掉就绪标记、不删目录：缺文件的副本会被整体重写，而完好的老副本
-            // 不会因为一次误判（杀软扫描导致 5 秒超时）被我们连根删掉。
+            // 只摘掉就绪标记、不删目录：缺文件的副本会被整体重写，而完好的既有副本
+            // 不会因为一次误判（安全软件扫描导致 5 秒超时）被整目录删除。
             let _ = std::fs::remove_file(dir.join(".ready"));
             extract_into(dir)
                 .and_then(|console| probe(&console))
@@ -304,7 +304,7 @@ fn attempt_into(dir: &Path) -> Result<PathBuf, String> {
 
 /// 解出来的这份真能跑吗：7z.dll 在、`7z i` 能退出（超时算失败）。
 ///
-/// 文件在 ≠ 能用：被杀软隔离时可能只剩一个启动就被拦下的壳。
+/// 文件存在 ≠ 可用：被安全软件隔离时可能只剩一个启动即被拦截的空壳。
 fn probe(console: &Path) -> Result<PathBuf, String> {
     #[cfg(windows)]
     if !console.with_file_name("7z.dll").is_file() {
@@ -319,8 +319,8 @@ fn probe(console: &Path) -> Result<PathBuf, String> {
     let mut command = Command::new(console);
     command
         .arg("i")
-        // 当前目录跟着进程走：更新脚本会把启动器从 temp/ 拉起来，那个目录随后被清空，
-        // 进程的当前目录就失效了 —— 这时 CreateProcess 报的正是「找不到指定的文件」。
+        // 进程的当前目录随后可能失效：更新脚本会把启动器从 temp/ 拉起，该目录随即被清空，
+        // 此时 CreateProcess 报的正是「找不到指定的文件」。
         .current_dir(console.parent().unwrap_or(Path::new(".")))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -363,8 +363,8 @@ fn asset_size(name: &str) -> u64 {
 
 /// 把一份资产写到 `dir`：**字节数对得上才算写好**。
 ///
-/// 只看「文件在不在」不够 —— 被杀毒软件隔离时常常留下 0 字节的占位：文件在、`.ready` 也在，
-/// 于是永远跳过它，界面显示「就绪」，一运行就是「找不到指定的文件」。
+/// 只看「文件是否存在」不够 —— 被安全软件隔离时常留下 0 字节占位：文件与 `.ready` 均在，
+/// 于是一直跳过它，界面显示「就绪」，运行时报「找不到指定的文件」。
 fn write_asset(dir: &Path, asset: &Asset) -> Result<(), String> {
     let path = dir.join(asset.name);
     let expected = asset.bytes.len() as u64;
@@ -387,11 +387,11 @@ fn write_asset(dir: &Path, asset: &Asset) -> Result<(), String> {
 ///
 /// 逐项按字节数核对：内容不对就重写，所以残缺的、被隔离过的旧副本能自己修好。
 fn extract_into(dir: &Path) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("建目录失败：{e}"))?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("创建目录失败：{e}"))?;
     for asset in ASSETS {
         write_asset(dir, asset)?;
     }
-    // 老版本靠这个标记决定「跳过重写」；现在改成比字节数了，留着只为别让旧目录多一个陌生文件。
+    // `.ready` 只作就绪标记，不参与「是否重写」的判断（是否重写按字节数比对）。
     let _ = std::fs::write(dir.join(".ready"), VERSION.as_bytes());
     let console = dir.join(CONSOLE_NAME);
     #[cfg(not(windows))]
@@ -478,7 +478,7 @@ pub(crate) fn diagnose_sevenzip() -> SevenZipStatus {
 
 /// 修复：丢掉进程内的结果，按候选顺序重新解一遍再自检。
 ///
-/// 清掉的是**上次成功**的那份 —— 它可能指向一个已经被删掉、或被杀毒软件隔离的目录。
+/// 清掉的是**上次成功**的那份 —— 它可能指向已被删除或被安全软件隔离的目录。
 #[tauri::command(async)]
 pub(crate) fn repair_sevenzip() -> SevenZipStatus {
     log_line("repair: 重新准备内置 7-Zip");
@@ -534,7 +534,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("临时目录");
         let paths = DataPaths::new(dir.path().to_path_buf());
         let legacy = paths.tools.join("7zip-2605");
-        std::fs::create_dir_all(&legacy).expect("创建历史工具目录");
+        std::fs::create_dir_all(&legacy).expect("创建既有 GUI 工具目录");
         let gui = legacy.join("7zFM.exe");
         std::fs::write(&gui, b"legacy GUI fixture").expect("写入测试替身");
         let candidates = candidates(&paths);
@@ -546,12 +546,12 @@ mod tests {
         let console = extract_into(&candidates[0]).expect("在新目录释放 CLI");
         assert!(console.is_file());
         assert_eq!(
-            std::fs::read(gui).expect("读取历史测试替身"),
+            std::fs::read(gui).expect("读取既有测试替身"),
             b"legacy GUI fixture"
         );
     }
 
-    /// 端到端：解出来的这份真的能跑。资产是平台可执行文件，只在对应平台上测。
+    /// 端到端：确认解出的副本可实际执行。资产是平台可执行文件，只在对应平台上测试。
     #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn the_extracted_copy_actually_runs() {
@@ -577,7 +577,7 @@ mod tests {
         assert_eq!(console, list[1].join(CONSOLE_NAME));
     }
 
-    /// 升级上来的机器实际长这样：文件都在、没有 .ready（旧版本失败时留下的残骸）。
+    /// 就绪标记缺失（例如先前解压失败留下的残骸）时，整份副本会被重写。
     #[test]
     fn a_copy_without_ready_marker_is_rebuilt_completely() {
         let dir = tempfile::tempdir().expect("临时目录");
@@ -607,14 +607,14 @@ mod tests {
     #[test]
     fn describe_names_the_files_that_are_missing() {
         let dir = tempfile::tempdir().expect("临时目录");
-        let absent = dir.path().join("还没有");
+        let absent = dir.path().join("不存在");
         assert!(describe(&absent).contains("目录不存在"));
         extract_into(dir.path()).expect("解到临时目录根部");
         assert!(describe(dir.path()).contains("文件齐全"));
     }
 
-    /// 杀毒软件把握手文件截成 0 字节时：文件「在」、`.ready` 也在，但一跑就是「找不到指定的文件」。
-    /// 只有比字节数才认得出这种副本。
+    /// 安全软件把资产文件截成 0 字节时：文件与 `.ready` 均存在，但一运行就报「找不到指定的文件」。
+    /// 只有比对字节数才能识别这种副本。
     #[test]
     fn a_truncated_asset_is_rewritten() {
         let dir = tempfile::tempdir().expect("临时目录");
@@ -638,12 +638,12 @@ mod tests {
     #[test]
     fn every_candidate_reason_is_kept_for_the_log() {
         let list = vec![PathBuf::from("a"), PathBuf::from("b")];
-        let errors = pick(&list, |dir| Err(format!("{} 写不进去", dir.display())))
-            .expect_err("全失败要报出来");
+        let errors = pick(&list, |dir| Err(format!("{} 不可写", dir.display())))
+            .expect_err("全部失败时应返回错误");
         assert_eq!(errors.len(), 2);
         assert!(
             errors[0].starts_with("a："),
-            "要带上是哪个目录：{}",
+            "需要带上具体目录：{}",
             errors[0]
         );
         assert!(errors[1].starts_with("b："));

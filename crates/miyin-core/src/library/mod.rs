@@ -3,7 +3,7 @@
 //! # 为什么要独立于游戏目录
 //!
 //! 游戏目录里的 `Maps/CustomCampaigns` 只能放「当前这一份」，不同玩家的改版会互相覆盖，
-//! 装第二个版本就得先删掉第一个。所以库放在**启动器自己的数据目录**里：
+//! 装第二个版本就得先删除第一个。所以库放在**启动器自己的数据目录**里：
 //!
 //! ```text
 //! <启动器目录>/data/
@@ -13,7 +13,7 @@
 //! │   └── wol/
 //! │       ├── 自由之翼：重生 v1.4.2/
 //! │       └── 自由之翼：重生 v1.5.0/
-//! └── backup/           # 被挪走的官方文件，切回原版时原样还原
+//! └── backup/           # 被移走的官方文件，切回原版时原样还原
 //! ```
 //!
 //! # 槽位
@@ -147,7 +147,7 @@ impl Library {
         self.patches_dir().join(id)
     }
 
-    /// 被挪走的官方文件的暂存目录。
+    /// 被移走的官方文件的暂存目录。
     pub fn backup_dir(&self) -> PathBuf {
         self.root.join("backup")
     }
@@ -160,8 +160,8 @@ impl Library {
     /// 读取索引。
     ///
     /// 文件不存在时返回空索引 —— 还没有库是很正常的事，不该报错。
-    /// 但**读坏了要留证据**：直接当空索引的话，紧接着的一次保存
-    /// 就会把整个库顶成 {}，用户看到的是一夜之间什么都没了。
+    /// 但**读坏了要留证据**：若直接当空索引处理，紧接着的一次保存
+    /// 就会把整个库写成 {}，用户会看到库内容消失。
     pub fn index(&self) -> LibraryIndex {
         match self.read_index() {
             Ok(index) => index,
@@ -188,16 +188,16 @@ impl Library {
         let version = index.version;
         model::migrate_index(&mut index);
         if index.version != version {
-            // 迁移前留一份旧索引，出问题还能人工对照。
+            // 迁移前备份原索引，便于出问题时人工对照。
             let backup = path.with_extension(format!("json.v{version}.bak"));
             if backup.is_file() || std::fs::copy(&path, &backup).is_ok() {
                 let _ = self.save_index(&index);
             }
         }
-        // 旧索引里没有面板指针（老版本导入，或导入时预检没拿到）：
-        // 按版本目录的 metadata.json 补回来，否则卡片上永远不出现「进入自定义启动器」。
-        // shortcut: 只补内存、不在这里落盘（免得读路径与并发的写抢 library.json），
-        // 下一次写索引的操作会顺带存下来。目录不在了就保持 None。
+        // 索引中缺少面板指针（导入时未取得）：
+        // 按版本目录的 metadata.json 补回，否则卡片上不会出现「进入自定义启动器」。
+        // 只补内存、不在此处落盘（避免读路径与并发写争抢 library.json），
+        // 下一次写索引时一并保存。版本目录不存在则保持 None。
         self.backfill_companions(&mut index);
         Ok(index)
     }
@@ -282,10 +282,9 @@ impl Library {
         };
 
         // `mounted` 是**用户配置**（勾选框状态），不是「铺进游戏目录了没」。
-        // 以前这里按 `slot.active` 门控：没启用的版本一律报未挂载，于是
-        // 1) 用户勾了模组，下次读回来又变未勾；
-        // 2) 启动前的挂载检查把「配置里全挂着」误判成「一个都没挂」，
-        //    把自制战役的启动直接拦住（issue 反馈）。
+        // 不能用 `slot.active` 门控：若未启用的版本一律报未挂载，会出现
+        // 1) 用户勾选模组后再次读取又变回未勾；
+        // 2) 启动前的挂载检查把「配置里全挂着」误判成「一个都没挂」，拦住自制战役启动。
         // 实际铺盘状态看 `in_game`。
         let mounted = effective_mounted_mods(&variant);
         let in_game = self.installed_mod_keys(slot_slug, variant_id);
@@ -294,8 +293,8 @@ impl Library {
 
     /// 这个版本的模组里，**真的铺进 `<游戏>/Mods/`** 的那些（按安装清单算）。
     ///
-    /// shortcut: 只信清单、不查盘上文件是否还在 —— 用户手删 `Mods/` 里的文件后这里仍报
-    /// 已铺，等 `activation::sync_mods`（启动 / 启动游戏时）补回来。真要逐文件校验时再升级。
+    /// 只信清单，不检查磁盘上的文件：用户手动删除 `Mods/` 中的文件后这里仍报已铺，
+    /// 由 `activation::sync_mods`（启动器启动 / 启动游戏时）补回。
     fn installed_mod_keys(&self, slot_slug: &str, variant_id: &str) -> Vec<String> {
         let owner = install::Owner::Campaign {
             slot: slot_slug.to_string(),
@@ -316,7 +315,7 @@ impl Library {
     /// **全库的模组汇总**：模组管理菜单用。
     ///
     /// 每一行都带着它属于谁 —— 用户看的是「自由之翼 · 重生 v1.4 的 Alenger」，
-    /// 而不是一堆孤零零的文件名。
+    /// 而不是一堆零散的文件名。
     pub fn all_mods(&self) -> Vec<LibraryMod> {
         let index = self.index();
         let mut rows = Vec::new();
@@ -602,10 +601,9 @@ fn is_map_path(path: &Path) -> bool {
 
 /// 校验槽位标识，返回对应的资料片。
 ///
-/// **自制战役（`custom`）也是合法槽位** —— 以前这里多加了 `is_main()` 过滤，
-/// 结果导入自制战役会直接报「未知的战役槽位：custom」。
-/// 落盘位置本来就由 `Placement` 分开管（官方改版进 `Maps/Campaign`，
-/// 自制战役进 `Maps/CustomCampaigns`），校验这一层不该再判断它属于哪部原版战役。
+/// **自制战役（`custom`）也是合法槽位**：落盘位置由 `Placement` 分别处理
+/// （官方改版进 `Maps/Campaign`，自制战役进 `Maps/CustomCampaigns`），
+/// 校验这一层不判断它属于哪部原版战役；否则导入自制战役会报「未知的战役槽位：custom」。
 pub fn require_slot(slug: &str) -> Result<CampaignType> {
     CampaignType::from_slug(slug)
         .ok_or_else(|| Error::PackageRejected(format!("未知的战役：{slug}")))
@@ -630,9 +628,9 @@ fn notice_for(installation: &Installation, kind: &CampaignType) -> Option<String
 
 /// 生成一个进程内唯一的后缀。
 ///
-/// 时间戳单独用不可靠：Windows 的时钟粒度比这粗，同一刻的两个线程会拿到同一个值，
-/// 于是两个临时目录撞成同一个 —— 一个先结束就把另一个正在用的目录删了
-/// （实测过：并发导入的测试报「找不到路径」）。所以再拼一个自增序号。
+/// 时间戳单独使用不可靠：Windows 时钟粒度较粗，同一刻的两个线程会取到相同值，
+/// 两个临时目录因此重名 —— 一方先结束会删除另一方正在使用的目录。
+/// 所以再拼一个自增序号。
 pub(crate) fn unique_suffix() -> u128 {
     use std::sync::atomic::{AtomicU64, Ordering};
 

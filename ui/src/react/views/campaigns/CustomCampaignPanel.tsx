@@ -13,10 +13,10 @@ import type { CampaignMenuItem } from "./host";
 import "./custom-campaign.css";
 
 /**
- * 自制战役的操作面板（React 版，从 `components/CustomCampaignPanel.vue` 整块迁过来）。
+ * 自制战役的操作面板。
  *
- * 自制战役会整包装进 `Maps/CustomCampaigns/<战役目录>/`，模组进 `Mods/`。
- * **模组由启动器自己管**：这里只只读展示「将挂载哪些模组」，勾选在「模组」页。
+ * 自制战役整包安装到 `Maps/CustomCampaigns/<战役目录>/`，模组安装到 `Mods/`。
+ * 模组由启动器统一管理：这里只读展示「将挂载哪些模组」，勾选在「模组」页。
  */
 export function CustomCampaignPanel({
   slot,
@@ -54,7 +54,7 @@ export function CustomCampaignPanel({
   const [mods, setMods] = useState<ModEntry[]>([]);
   const [choice, setChoice] = useState<MainMapChoice | null>(null);
   const [doc, setDoc] = useState<DocInfo | null>(null);
-  /** 包自带的封面；没有就退回渐变，不硬塞一张官方美术（那会张冠李戴）。 */
+  /** 包自带的封面；没有时退回渐变，不使用官方美术顶替。 */
   const [cover, setCover] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -93,7 +93,7 @@ export function CustomCampaignPanel({
 
   useEffect(() => {
     void load();
-    // 换版本就重读（原来是 watch(() => props.variant.id, load)）
+    // 换版本就重读
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slot, variant.id, variant.version]);
 
@@ -187,7 +187,7 @@ export function CustomCampaignPanel({
     notify(ok ? "success" : "info", ok ? "已复制路径：" + text : text);
   }
 
-  /** 启动：直接启动星际争霸进这张图（不经过编辑器）。 */
+  /** 启动：直接用星际争霸载入这张地图，不经过编辑器。 */
   async function launch(map?: string): Promise<void> {
     // 包把主按钮声明成「打开自定义启动器」时，先走它 —— 它才是这个战役的入口。
     if (
@@ -224,7 +224,7 @@ export function CustomCampaignPanel({
     }
   }
 
-  /** 地图行上的右键菜单：不用先点「设为主地图」再点「启动」那么绕。 */
+  /** 地图行上的右键菜单：可直接对单张地图设为主地图、复制路径或启动。 */
   function showMapMenu(event: ReactMouseEvent, map: MapEntry): void {
     showMenu(
       event,
@@ -245,8 +245,7 @@ export function CustomCampaignPanel({
     <section className="campaigns-custom">
       <div className="custom">
         {/*
-          背景用**包自带的封面**。没有就退回渐变 —— 不拿官方美术顶替，
-          否则一个自制战役配着虚空之遗的图，纯属张冠李戴。
+          背景使用包自带的封面；没有时退回渐变，不使用官方美术顶替。
         */}
         <header
           className={"banner" + (cover ? " banner--cover" : "")}
@@ -275,8 +274,7 @@ export function CustomCampaignPanel({
               管理此 Mod
             </button>
             {/*
-              **这个按钮显示的是"现在的状态"，不是"点了会发生什么"** ——
-              绿=开着、灰=关着；动作写在 title 里。
+              按钮显示当前的启用状态；点击后的动作写在 title 里。
             */}
             <button
               className={"btn banner__btn banner__state " + (active ? "btn-success is-on" : "btn-text is-off")}

@@ -19,10 +19,10 @@ import "./slot-menu.css";
 import "./slot-menu/scnexus.css";
 
 /**
- * 某个战役的菜单页（React 版，从 `views/SlotMenuView.vue` 整块迁过来）。
+ * 某个战役的菜单页。
  *
- * 选原版 / 已导入的玩家版本、挂补丁、导入更新导出；自制战役多一块地图与模组面板。
- * 外壳通过 `host` 递数据与动作，右键菜单由外壳的全局菜单承担。
+ * 选原版 / 已导入的玩家版本、挂补丁、导入导出；自制战役多一块地图与模组面板。
+ * 外壳通过 `host` 提供数据与动作，右键菜单由外壳的全局菜单承担。
  *
  * 弹窗与补丁面板拆在 `slot-menu/` 下，这里只留页面骨架与选择 / 导出流程。
  */
@@ -52,7 +52,7 @@ export function SlotMenu({
   const [inspecting, setInspecting] = useState<string | null>(null);
   /** 正在读的说明文档。 */
   const [openedDoc, setOpenedDoc] = useState<DocInfo | null>(null);
-  /** 等待确认删除的那个版本 —— 删战役不可逆，先问一句。 */
+  /** 等待确认删除的那个版本；删除不可逆，需二次确认。 */
   const [confirming, setConfirming] = useState<Variant | null>(null);
   const [exporting, setExporting] = useState(false);
   /** 星际枢纽里检测到的、还没转过来的战役。 */
@@ -63,13 +63,13 @@ export function SlotMenu({
   const [exportTarget, setExportTarget] = useState<Variant | null>(null);
 
   const inspectedVariant = slot.variants.find((item) => item.id === inspecting) ?? null;
-  // 弹窗内删掉最后一版时，路由和库刷新可能分两次渲染。底栏永远指向仍存在的卡片。
+  // 弹窗内删除最后一个版本时，路由与库刷新可能分两次渲染。底栏始终指向仍存在的卡片。
   const selectedVariant = picked === null ? null :
     slot.variants.find((item) => item.id === picked) ?? slot.variants.find((item) => item.id === slot.active) ?? null;
   const selected = selectedVariant?.id ?? null;
   const dirty = selected !== slot.active;
 
-  // 星际枢纽没装 / 旧后端没有这条命令时静默失败 —— 这只是个额外入口，不该弹红字
+  // 星际枢纽未安装或旧后端没有这条命令时静默失败：这只是额外入口，不弹错误提示
   useEffect(() => {
     let cancelled = false;
     void api
@@ -86,9 +86,8 @@ export function SlotMenu({
   /** 属于当前槽位的星际枢纽条目。
    *  转换后的落点由后端的 campaign 字段决定，所以只按资料片匹配 —— CCM 条目也一样。*/
   const external = hubCampaigns.filter((item) => item.campaign.toLowerCase() === slot.slug);
-  /** 版本卡片的顺序：**按槽位分开存**，「原版战役」那张固定卡不进去（它拖不动）。 */
 
-  /** 选中一个版本；自制战役顺便把地图面板切过去。 */
+  /** 选中一个版本；自制战役同时切换地图面板。 */
   function pickVariant(id: string): void {
     const isVanilla = id === VANILLA;
     setSelected(isVanilla ? null : id);
@@ -98,9 +97,8 @@ export function SlotMenu({
   /**
    * 启用当前选中的版本。
    *
-   * **启用完留在这一页** —— 以前是 `if (ok) onBack()` 退回战役列表，
-   * 用户的原话是「启用后别把我弹回去」。启用成功后 `host.activate` 会刷新库，
-   * 这一页的卡片与横幅自己就变成"已启用"了，留在原地才能看见结果。
+   * 启用后停留在当前页：`host.activate` 会刷新库，
+   * 本页的卡片与横幅随之显示为「已启用」，留在原地即可看到结果。
    */
   async function apply(): Promise<void> {
     await host.activate(slot.slug, selected);
@@ -124,8 +122,7 @@ export function SlotMenu({
   /**
    * 版本卡片上的右键菜单。
    *
-   * 动作和页面底部的操作条一致，只是多给了个更顺手的入口 ——
-   * 卡片上直接右键，不用先选中再去找按钮。
+   * 动作与页面底部的操作条一致，额外提供卡片上的直接入口。
    */
   function showVariantMenu(event: ReactMouseEvent, variant: Variant | null): void {
     const entries: CampaignMenuItem[] = variant
@@ -166,14 +163,14 @@ export function SlotMenu({
     });
   }
 
-  /** 把版本目录路径塞进剪贴板，方便用户自己去翻地图 / 动手改。 */
+  /** 复制版本目录路径到剪贴板。 */
   async function copyVariantPath(variant: Variant): Promise<void> {
     const path = variantPath(host.libraryRoot, slot.slug, variant.id);
     const ok = await copyText(path);
     host.notify(ok ? "success" : "info", ok ? "已复制：" + path : path);
   }
 
-  /** 把一个星际枢纽战役转成我们库里的版本；成功后刷新并把它从列表里移走。 */
+  /** 把星际枢纽战役转为启动器托管的版本；成功后刷新并从列表移除。 */
   async function convertHub(campaign: ScnexusCampaign, removeSource: boolean): Promise<boolean> {
     try {
       const result = await api.convertScnexusCampaign(campaign.id, removeSource);
@@ -189,7 +186,7 @@ export function SlotMenu({
     }
   }
 
-  // 自制战役**不铺底图**：它没有官方美术，槽位兜底出来的通用背景只是噪音（卡片自己带封面）
+  // 自制战役不铺底图：没有官方美术，槽位兜底的通用背景只是噪音（卡片自带封面）
   const art = slot.slug === "custom" ? null : slotArt(slot.slug);
 
   return (
@@ -199,8 +196,8 @@ export function SlotMenu({
           ← 返回战役列表
         </button>
 
-        {/* 头条：官方战役用该资料片的 key art 做底；**自制战役不要底图** ——
-            它没有官方美术，铺一张通用背景图只是噪音，卡片自己带封面就够了。 */}
+        {/* 头部横幅：官方战役用对应资料片的美术做底图；
+            自制战役不使用底图，卡片自带封面。 */}
         <header className="banner" style={art ? { backgroundImage: "url(" + art + ")" } : undefined}>
           <div className="banner__scrim" />
           <div className="banner__body">
@@ -222,7 +219,7 @@ export function SlotMenu({
           </h3>
         </div>
 
-        {/* 版本卡片：原版永远排第一（固定卡，不可拖）；玩家版本可拖动排序。 */}
+        {/* 版本卡片：原版固定排在第一位 */}
         <div className="grid">
           {!isCustom && (
             <VariantCard
@@ -268,7 +265,7 @@ export function SlotMenu({
           ))}
         </div>
 
-        {/* 星际枢纽托管、还没转过来的战役 —— 空列表时整块不渲染 */}
+        {/* 星际枢纽托管、尚未转换的战役；列表为空时整块不渲染 */}
         {external.length > 0 && (
           <section className="hub-section">
             <div className="section-head">
@@ -389,7 +386,7 @@ export function SlotMenu({
           />
         )}
 
-        {/* 铺盘前的预演：会动哪些文件，先给人看一眼（自制战役页共用这一块） */}
+        {/* 写入前的预演：先展示会改动的文件（自制战役页共用这一块） */}
         {host.pendingActivation && host.pendingActivation.slot === slot.slug && (
           <ActivationPreviewDialog
             variantId={host.pendingActivation.variantId}

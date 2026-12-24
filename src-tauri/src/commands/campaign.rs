@@ -17,10 +17,10 @@ use crate::{
     require_installation,
 };
 
-/// 启用前先看：这次会往游戏目录里放什么、覆盖什么、删什么。**不写盘。**
+/// 启用前先看：本次会往游戏目录里放什么、覆盖什么、删除什么。**不写盘。**
 ///
-/// 写盘闸门放开到「安装目录里任意位置」之后，这就是兜底的那一眼 ——
-/// 界面拿它铺确认框，用户点头了才真的 `activate`。
+/// 写盘闸门允许写入「安装目录里任意位置」，因此这一层是兜底确认 ——
+/// 界面据此填充确认框，用户确认后才真正执行 `activate`。
 #[tauri::command(async)]
 pub(crate) fn preview_activation(
     slot: String,
@@ -35,7 +35,7 @@ pub(crate) fn preview_activation(
 
 /// 启用前的冲突检查：要写的目标里有哪些正被**另一个已启用战役**占着。
 ///
-/// **只读**，一个字节都不写 —— 界面必须等用户在这之后点头，才轮到 `activate_variant`。
+/// **只读**，不写任何字节 —— 界面必须在用户确认之后才调用 `activate_variant`。
 #[tauri::command(async)]
 pub(crate) fn activation_conflicts(
     slot: String,
@@ -87,8 +87,8 @@ pub(crate) struct ImportPreview {
     source: ImportSource,
     /// 自动判断出的目标战役；None 表示需要用户指定。
     ///
-    /// **界面必须始终允许用户改成别的战役** —— 自动识别只是尽力而为，
-    /// 用户说了算（import_package 传了 slot 就按传的来）。
+    /// **界面必须始终允许用户改动战役归属** —— 自动识别只是尽力而为，
+    /// 以用户选择为准（`import_package` 传入 `slot` 时以传入值为准）。
     slot: Option<String>,
     /// 与库里已有版本的冲突；None 表示没有冲突。
     conflict: Option<Conflict>,
@@ -99,10 +99,9 @@ pub(crate) struct ImportPreview {
 /// `entry` 是**用户从哪个入口点的导入**：
 ///
 /// - `None` / `campaign`：正常走识别链
-/// - `custom`：用户已经站在「自制战役」页了，**意图够明确，不再判断归属**。
-///   没有元数据也不去猜它属于哪部原版战役 —— 它就是自制战役。
-///   （踩过：在这里照样跑识别，一个没元数据的包被认出「虚空之遗」，
-///   于是用户在自制战役页点导入，战役却进了虚空之遗。）
+/// - `custom`：用户已处于「自制战役」页，**意图明确，不判断归属**。
+///   没有元数据时也不推断它属于哪部原版战役 —— 即视为自制战役。
+///   （否则：无元数据的包会被识别为「虚空之遗」，用户在自制战役页导入却进了「虚空之遗」。）
 #[tauri::command(async)]
 pub(crate) fn prepare_import(
     path: String,
@@ -118,7 +117,7 @@ pub(crate) fn prepare_import(
     let slot = match inspection.kind {
         // 补丁不自动挑战役 —— 它是覆盖层，要挂到哪个战役上由用户定
         PackageKind::Patch => None,
-        // 用户站在自制战役页，意图明确，不用猜
+        // 用户处于自制战役页，意图明确，无需推断
         _ if from_custom => Some("custom".to_string()),
         PackageKind::Campaign => library::slot_for(&inspection.campaign_type).map(str::to_string),
     };
@@ -133,9 +132,9 @@ pub(crate) fn prepare_import(
         )
     });
 
-    // 有元数据且元数据说得清归属 -> 以数据为准；否则看证据链；都没有就得问用户
+    // 有元数据且能明确归属则以数据为准；否则依据证据链；均无则交由用户指定
     let source = if from_custom {
-        // 用户自己选的「自制战役」，不是识别出来的，别把它说成自动识别
+        // 用户自行选择的「自制战役」，并非识别结果，不标记为自动识别
         ImportSource::Manual
     } else if inspection.identification.is_none()
         && matches!(
@@ -176,8 +175,8 @@ pub(crate) fn import_package(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ImportedVariant, String> {
-    // 指定了槽位就不必先读一遍包：导入里还会再预检一次，这一遍纯属白读
-    // （一万个文件要 400 ms）。
+    // 已指定槽位时无需先读包：导入过程还会再预检一次，此处读取是重复开销
+    // （一万个文件约 400 ms）。
     let chosen = match slot.filter(|value| !value.trim().is_empty()) {
         Some(slot) => slot,
         None => {
@@ -196,8 +195,8 @@ pub(crate) fn import_package(
     }
     let installation = require_installation(&state)?;
 
-    // 进度事件只服务于界面上的进度条：发不出去不算导入失败。
-    // 7-Zip 刷、逐文件搬都刷得比界面快，按 80ms 节流（100% 放行，不然收尾那一下可能被吞掉）。
+    // 进度事件只服务于界面进度条：发送失败不算导入失败。
+    // 7-Zip 与逐文件搬运的刷新都远快于界面，按 80ms 节流（100% 直接放行，避免收尾事件被丢弃）。
     let mut last_sent: Option<std::time::Instant> = None;
     let progress_app = app.clone();
     let report = move |snapshot: miyin_core::progress::Snapshot| {
@@ -243,7 +242,7 @@ pub(crate) fn activate_variant(
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
     let installation = require_installation(&state)?;
-    // 切换版本前先收掉这个战役的面板，避免它继续读着上一版的状态。
+    // 切换版本前先收掉该战役的面板，避免它继续读取上一版的状态。
     state.companion.stop_slot(&app, &slot);
     // 存档组由 core 的 activate 统一跟着切（所有会 activate 的路径都走它），
     // 命令层不要再切一次 —— 否则每次启用都多切一轮、多一份「还原前」备份。
@@ -259,8 +258,8 @@ pub(crate) fn activate_variant(
 
 /// 停用**全部**战役：撤掉启动器写进游戏目录的所有战役文件，索引与存档组回原版。
 ///
-/// 「全部还原」入口用它 —— 用户要一个一键把游戏目录恢复成本体状态的动作，
-/// 而不是逐个槽位点停用（历史上多装 / 半装的也能一并清掉）。不删战役库里的内容。
+/// 「全部还原」入口使用它 —— 用户需要一键把游戏目录恢复成本体状态，
+/// 而不必逐个槽位停用（先前多装 / 半装的残留也能一并清除）。不删战役库里的内容。
 #[tauri::command(async)]
 pub(crate) fn deactivate_all_campaigns(
     app: tauri::AppHandle,
@@ -349,7 +348,7 @@ pub(crate) struct EditorLaunch {
     editor: String,
     /// 打开了哪张地图（相对路径）。
     map: String,
-    /// 用户接下来要自己做什么 —— 界面照着念。
+    /// 用户接下来需自行完成的操作 —— 界面直接展示。
     guidance: String,
 }
 
@@ -361,8 +360,8 @@ pub(crate) struct EditorLaunch {
 ///    模组不在位，打开就是一堆丢失的资源
 /// 2. 再用编辑器打开地图
 ///
-/// 之后**不代劳进游戏**：编辑器起来后要用户自己按 Ctrl+F9（测试文档），
-/// 所以我们把这句话原样返回给界面去念。
+/// 之后**不代为进入游戏**：编辑器启动后需用户自行按 Ctrl+F9（测试文档），
+/// 因此将该说明原样返回给界面展示。
 #[tauri::command(async)]
 pub(crate) fn open_map_in_editor(
     slot: String,
@@ -381,18 +380,18 @@ pub(crate) fn open_map_in_editor(
     // 库里那份只是留底（切回原版时能还原）。游戏和编辑器要读的是装好的那份 ——
     // 而且复刻战役的启动器地图里写的是 GameSetNextMap("Starcraft Mass Recall/…")，
     // 这种路径**相对 Maps/**，只有装好的那份才处在正确的位置上。
-    // 实测从库里打开会报「无法打开地图」。
+    // 从库里那份打开，游戏会报「无法打开地图」。
     let library_path = state
         .library
         .map_path(&slot, &variant_id, &map)
         .map_err(|error| error.to_string())?;
 
-    // **地图已经在游戏目录里在位，就不要再激活。** 点「用编辑器打开」只是为了看一张图，
-    // 顺手把整个战役重装一遍（撤下当前版本、铺这一版）不是用户点的那个动作。
+    // **地图已在游戏目录中就位时不再激活。** 点「用编辑器打开」仅为查看单张地图，
+    // 顺带重装整个战役（撤下当前版本、铺上这一版）并非用户预期操作。
     let first = installed_target(&state, &installation, &library_path);
     let (path, switched, stale, warnings) = match first {
         Ok(Some(path)) => (path, false, None, Vec::new()),
-        // 不在位（或清单和磁盘对不上）才装这一次。它会切换当前启用的版本，话得跟用户说清楚。
+        // 未就位（或清单与磁盘不一致）时才安装一次。这会切换当前启用的版本，需向用户说明。
         first => {
             let warnings = library::activation::activate_with(
                 &state.library,
@@ -404,7 +403,7 @@ pub(crate) fn open_map_in_editor(
             .map_err(decision_error)?;
             match installed_target(&state, &installation, &library_path) {
                 Ok(Some(path)) => (path, true, None, warnings),
-                // 装完还是反查不到：退回库里那份（它在游戏目录外，多半打不开），并且说出来
+                // 安装后仍反查不到：退回库里那份（位于游戏目录外，多半无法打开），并把原因告知用户
                 again => (
                     library_path,
                     true,
@@ -418,7 +417,7 @@ pub(crate) fn open_map_in_editor(
     crate::launch::launch_editor_process(&editor, &path)?;
 
     let mut guidance = match stale {
-        // 账实对不上：库里那份在游戏目录之外，得说清楚为什么可能打不开
+        // 清单与磁盘不一致：库里那份位于游戏目录之外，需说明为何可能无法打开
         Some(reason) => format!(
             "{reason}。已改用战役库中的副本打开。该副本位于游戏目录之外，可能无法打开；请在战役页重新启用该版本以修复。"
         ),
@@ -548,7 +547,7 @@ fn find_variant(
         .ok_or_else(|| "未找到此版本".to_string())
 }
 
-/// 解析前端传来的导出格式；不认识就报错，别默默当弥音包。
+/// 解析前端传入的导出格式；非法值直接报错，不静默回退为弥音包。
 fn parse_export_format(raw: Option<&str>) -> Result<library::export::ExportFormat, String> {
     match raw {
         None | Some("") => Ok(library::export::ExportFormat::Miyin),
@@ -557,7 +556,7 @@ fn parse_export_format(raw: Option<&str>) -> Result<library::export::ExportForma
     }
 }
 
-/// 弹出"另存为"对话框选导出位置。
+/// 弹出「另存为」对话框选择导出位置。
 #[tauri::command(async)]
 pub(crate) fn pick_export_path(default_name: String) -> Option<String> {
     rfd::FileDialog::new()
@@ -587,7 +586,7 @@ pub(crate) fn delete_variant(
     .map_err(decision_error)
 }
 
-/// 启动暴雪战网（星际争霸要从战网登录后进入，直接拉游戏只会停在未登录状态）。
+/// 启动暴雪战网（星际争霸 II 需从战网登录后进入，直接拉起游戏只会停在未登录状态）。
 #[tauri::command(async)]
 pub(crate) fn launch_game(slot: Option<String>, state: State<'_, AppState>) -> Result<(), String> {
     let installation = require_installation(&state)?;
@@ -644,7 +643,7 @@ pub(crate) fn pick_package() -> Option<String> {
 
 /// 弹出文件夹选择框，返回用户选中的战役包目录。
 ///
-/// 解开的战役包（作者直接发的文件夹）走这条路 —— 后端就着盘读，不先复制一份。
+/// 已解开的战役包（作者直接分发的文件夹）走这条路 —— 后端直接读盘，不先复制一份。
 #[tauri::command(async)]
 pub(crate) fn pick_package_folder() -> Option<String> {
     rfd::FileDialog::new()
@@ -670,7 +669,7 @@ pub(crate) fn launch_game_with_map(
     )?;
 
     let mut guidance = match stale {
-        // 账实对不上：库里那份在游戏目录之外，星际争霸多半加载不了
+        // 清单与磁盘不一致：库里那份位于游戏目录之外，星际争霸 II 多半无法加载
         Some(reason) => format!(
             "{reason}。已改用战役库中的副本启动。该副本位于游戏目录之外，星际争霸 II 可能无法加载；请在战役页重新启用该版本以修复。"
         ),
@@ -695,10 +694,10 @@ pub(crate) fn update_variant_from_package(
 ) -> Result<miyin_core::library::Replaced, String> {
     let installation = require_installation(&state)?;
 
-    // 换哪一个**已安装的包**：
-    // - 点明了（在那一版的卡片上点「更新」）→ 就是它
-    // - 没点明（主页面「更新战役包…」）→ 按包自己的身份去库里找；
-    //   找不到说明库里还没有这一版，那就装成新的
+    // 替换哪个**已安装的包**：
+    // - 已指定（在该版本卡片上点「更新」）→ 即该版本
+    // - 未指定（主页面「更新战役包…」）→ 按包自身身份在库中查找；
+    //   找不到说明库里没有这一版，则作为新版本安装
     let target = match variant_id {
         Some(id) => Some(id),
         None => library::find_target_for_package_with_password(
@@ -770,7 +769,7 @@ fn prepared_map(
         .map_path(slot, variant_id, map)
         .map_err(|error| error.to_string())?;
 
-    // 装完还是反查不到：退回库里那份（它在游戏目录外，多半加载不了），原因带回给界面
+    // 安装后仍反查不到：退回库里那份（位于游戏目录外，多半无法加载），原因回传给界面
     let (path, stale) = match installed_target(state, &installation, &library_path) {
         Ok(Some(path)) => (path, None),
         again => (
@@ -782,7 +781,7 @@ fn prepared_map(
     Ok((installation, path, stale, warnings))
 }
 
-/// 清单里压根没有这条记录时的说法（`target_of` 返回 `Ok(None)`，而这里刚装过）。
+/// 清单中没有这条记录时的说明（`target_of` 返回 `Ok(None)`，而此处刚完成安装）。
 fn missing_record() -> String {
     "安装清单中没有此地图的记录".to_string()
 }
@@ -791,6 +790,6 @@ fn missing_record() -> String {
 pub(crate) struct GameLaunch {
     /// 要打开哪张地图（库内相对路径）。
     map: String,
-    /// 界面照着念的一句话。
+    /// 界面直接展示的说明。
     guidance: String,
 }

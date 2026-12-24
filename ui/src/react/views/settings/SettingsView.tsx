@@ -76,11 +76,10 @@ export interface SettingsViewProps {
 }
 
 /**
- * 设置页（React 版，从 `views/SettingsView.vue` 整块迁过来）。
+ * 设置页。
  *
- * 页面本身几乎全是说明文字与列表，真正的动作都由外壳提供 ——
- * 这里只负责把它们摆出来。原来嵌在里面的两个 Vue 面板
- * （可选工具、更新）也一并迁了过来。
+ * 页面本身以说明文字与列表为主，真正的动作都由外壳提供，这里只负责渲染。
+ * 可选工具与更新两块面板也在此页内呈现。
  */
 export function SettingsView(props: SettingsViewProps) {
   const { installation, saves, saveIsolation, saveBackups, busy, actions } = props;
@@ -96,7 +95,7 @@ export function SettingsView(props: SettingsViewProps) {
   const permission = usePermissionGate();
   /** 开启隔离要二次确认：它会按战役整套替换 Banks。 */
   const [confirmIsolation, setConfirmIsolation] = useState(false);
-  /** 「全部停用」是不可逆的写盘动作，先问一句。 */
+  /** 「全部停用」是不可逆的写盘动作，需二次确认。 */
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
 
   useEffect(() => {
@@ -371,7 +370,7 @@ export function SettingsView(props: SettingsViewProps) {
         </section>
       )}
 
-      {/* 状态文件坏了：后端不再静默当「关着」，这里把它原样摆出来（别让用户以为分组凭空没了） */}
+      {/* 状态文件损坏时把错误原样展示，避免用户误以为分组丢失 */}
       {props.saveIsolationWarning && (
         <p
           className="m-0 rounded-[var(--radius-md)] border border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-[var(--warning-soft)] p-4 text-[12.5px] leading-relaxed text-on-surface"
@@ -417,7 +416,7 @@ export function SettingsView(props: SettingsViewProps) {
           </label>
           <p className="hint">
             {saveIsolation.enabled && saveIsolation.manage_saves === false && (
-              <strong>旧版仅隔离 Banks。请关闭后重新开启，以纳入游戏存档。</strong>
+              <strong>当前仅隔离 Banks。请关闭后重新开启，以纳入游戏存档。</strong>
             )}
             默认关闭。首次开启并归组时将已有存档归入「原版」，并在数据目录的 save-original 中保留首次快照。请从战役页开始游戏，切换改版或自制战役时，进度和可加载存档一起切换。
             切换存档组时，各账号、区服的全部 .SC2Save 都按原目录保留。
@@ -501,7 +500,7 @@ export function SettingsView(props: SettingsViewProps) {
         </Sheet>
       )}
 
-      {/* 开隔离前问一句：它会改写用户存档 */}
+      {/* 开启隔离前二次确认：它会改写用户存档 */}
       {confirmIsolation && (
         <Sheet
           title="开启「按战役隔离存档」？"

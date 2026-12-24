@@ -1,7 +1,7 @@
 //! **可选外部工具**的管理：目前是 SC2Diff。
 //!
 //! SC2Diff 是另一套东西：对 `.SC2Map` / `.SC2Mod`（本质是 MPQ 归档）做**语义 diff**
-//! 与 git 形状的版本控制，是我们「模组只存差异」那条路的后端。它不是启动器的必需件 ——
+//! 与 git 形状的版本控制，是「模组只存差异」方案的后端。它不是启动器的必需件 ——
 //! 用户不装也能正常用，只是少了 diff 能力。所以：
 //!
 //! - **可选**：装不装、装哪个版本都由用户定
@@ -51,7 +51,7 @@ pub const SC2DIFF: ToolSpec = ToolSpec {
     binary: "sc2diff.exe",
 };
 
-/// 现在管着哪些工具。
+/// 当前管理的工具。
 pub const ALL: [ToolSpec; 1] = [SC2DIFF];
 
 /// 一个工具的安装状态。
@@ -72,7 +72,7 @@ pub struct ToolStatus {
     /// 可执行文件的位置。
     pub path: Option<String>,
     pub size_bytes: u64,
-    /// 自动安装失败过（启动时不再重试，可在设置里手动装）。
+    /// 自动安装曾失败（启动时不再重试，可在设置中手动安装）。
     pub auto_failed: bool,
     /// 上次自动安装失败的原因。
     pub auto_error: Option<String>,
@@ -88,18 +88,18 @@ pub struct ToolRelease {
     /// 附件的下载地址。
     pub download_url: String,
     pub size: u64,
-    /// 有没有提供我们要的那个附件。
+    /// 是否提供了所需的附件。
     pub has_asset: bool,
     // 仅后端使用。保留 GitHub 返回的 SHA-256 与备用下载地址。
     #[serde(skip)]
     asset: Option<check::ReleaseAsset>,
 }
 
-/// 自动安装「别再试了」的标记。
+/// 自动安装失败后不再重试的标记。
 ///
-/// 约定（用户定的）：启动时自动检查、没有就静默装上；**装不上就提示该部分功能
-/// 不可用，之后启动不再尝试** —— 免得每次开启动器都卡一遍网络、弹一遍红字。
-/// 用户想再试，到设置里手动装一次即可（那条路会清掉这个标记）。
+/// 约定（用户设定）：启动时自动检查，未安装则静默安装；**安装失败则提示该部分功能
+/// 不可用，之后启动不再尝试** —— 避免每次启动都等待网络并弹出错误提示。
+/// 用户想再试，到设置里手动安装一次即可（该路径会清除这个标记）。
 fn skip_file(data: &Path, spec: &ToolSpec) -> PathBuf {
     tool_dir(data, spec).join("auto-install-failed.txt")
 }
@@ -109,9 +109,9 @@ fn skip_file(data: &Path, spec: &ToolSpec) -> PathBuf {
 pub struct ToolEnsure {
     pub id: String,
     pub name: String,
-    /// 现在能不能用。
+    /// 当前是否可用。
     pub ready: bool,
-    /// 这次干了什么。
+    /// 本次操作执行了什么。
     pub action: ToolEnsureAction,
     /// 失败原因。
     pub error: Option<String>,
@@ -119,21 +119,21 @@ pub struct ToolEnsure {
     pub message: Option<String>,
 }
 
-/// `ensure` 这次干了什么。
+/// `ensure` 本次操作执行了什么。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolEnsureAction {
-    /// 本来就装好了，什么都没做。
+    /// 本来就装好了，未做任何操作。
     AlreadyInstalled,
-    /// 之前自动装失败过，按约定不再重试。
+    /// 自动安装曾失败，按约定不再重试。
     Skipped,
-    /// 这次装上了。
+    /// 本次安装成功。
     Installed,
-    /// 这次没装上 —— 已经记下，之后不再自动重试。
+    /// 本次未安装成功 —— 已记录，之后不再自动重试。
     Failed,
 }
 
-/// 启动时调：没装就**静默装上**；之前失败过就不再试。
+/// 启动时调用：未安装则**静默安装**；曾失败则不再尝试。
 ///
 /// 这个函数**不会**因为网络问题让启动器起不来 —— 失败也是一种正常结果，
 /// 包成 `ToolEnsure` 返回给界面去提示。
@@ -175,7 +175,7 @@ pub fn ensure(paths: &DataPaths, spec: &ToolSpec, settings: &NetworkSettings) ->
         );
     }
 
-    // 之前自动装失败过 —— 别再试了，也别再弹提示烦人
+    // 自动安装曾失败 —— 不再重试，也不再重复提示
     if skip_file(&paths.root, spec).is_file() {
         return base(ToolEnsureAction::Skipped, false, None, None);
     }
@@ -240,7 +240,7 @@ fn mark_failed(data: &Path, spec: &ToolSpec, reason: &str) -> Result<()> {
     Ok(())
 }
 
-/// 手动安装时清掉「别再试了」标记 —— 用户明确要装，就该真装。
+/// 手动安装时清除「不再重试」标记 —— 用户明确要求安装，就应真正安装。
 pub fn clear_skip(data: &Path, spec: &ToolSpec) -> Result<()> {
     let path = skip_file(data, spec);
     if path.is_file() {
@@ -259,7 +259,7 @@ fn version_file(data: &Path, spec: &ToolSpec) -> PathBuf {
     tool_dir(data, spec).join("version.txt")
 }
 
-/// 可执行文件的路径 —— **只有真的存在才算装好**。
+/// 可执行文件的路径 —— **只有真实存在才算安装完成**。
 ///
 /// 只看 version.txt 是不够的：用户可能手删了 exe，那样界面会显示"已安装"却跑不起来。
 pub fn executable(data: &Path, spec: &ToolSpec) -> Option<PathBuf> {
@@ -287,7 +287,7 @@ pub fn status(data: &Path, spec: &ToolSpec) -> ToolStatus {
         supported: unsupported.is_none(),
         unsupported_reason: unsupported.map(|reason| reason.to_string()),
         installed: path.is_some() && unsupported.is_none(),
-        // 文件没了就别再报版本号，免得用户以为还能用
+        // 文件不存在时不再报告版本号，避免用户误以为仍可用
         version: if path.is_some() { version } else { None },
         size_bytes: path
             .as_ref()
@@ -318,7 +318,7 @@ fn platform_unsupported(spec: &ToolSpec) -> Option<&'static str> {
 
 /// 查这个工具有哪些版本可装。
 ///
-/// 预发行照收 —— SC2Diff 现在**只有**预发行，滤掉就等于没得装。
+/// 预发行同样接受 —— SC2Diff **仅**发布预发行版，过滤掉将无版本可装。
 pub fn releases(
     spec: &ToolSpec,
     settings: &NetworkSettings,
@@ -408,7 +408,7 @@ pub fn install(
     }
     std::fs::write(version_file(&paths.root, spec), &release.version)?;
 
-    // 装成功了，把「之前失败过」的标记清掉
+    // 安装成功，清除「曾失败」标记
     let _ = clear_skip(&paths.root, spec);
 
     reporter.say(format!("{} {} 已装好", spec.name, release.version));
@@ -423,7 +423,7 @@ fn looks_like_pe(path: &Path) -> bool {
     bytes.len() > 2 && &bytes[..2] == b"MZ"
 }
 
-/// 卸载：把整个工具目录删掉。
+/// 卸载：删除整个工具目录。
 pub fn uninstall(data: &Path, spec: &ToolSpec) -> Result<()> {
     let dir = tool_dir(data, spec);
     if dir.exists() {

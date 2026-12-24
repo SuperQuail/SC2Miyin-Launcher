@@ -66,6 +66,6 @@ export const installDemo = {
     } as SevenZipStatus),
   repairSevenZip: () =>
     delay({ ok: true, checks: ["当前可用：演示模式"], console: null, file_manager: false } as SevenZipStatus),
-  // 演示模式没有真实挂载，自然没有启动挂载警告
+  // 演示模式不执行真实挂载，因此没有启动挂载警告
   takeMountWarnings: () => delay([]),
 } satisfies Partial<LauncherApi>;

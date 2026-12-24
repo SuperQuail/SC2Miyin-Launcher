@@ -1,16 +1,16 @@
 //! 数据根：Windows 固定在星际争霸安装目录的同级、macOS 在「文稿」下的一个总文件夹，附旧目录迁移。
 //!
 //! 数据根**只有一处可去**（见 [`default_data_root`]）。Windows 写不进去算权限问题，由调用方提权
-//! （见 `docs/design/storage-and-elevation.md`），不再"不可写就退回 exe 旁边" ——
+//! （见 `docs/design/storage-and-elevation.md`），不设"不可写就退回 exe 旁边"的退路 ——
 //! 那条路会让同一台机器的几个启动器实例各持一份库。
 
 use std::path::{Path, PathBuf};
 
 /// Windows 的数据目录名 —— 放在**星际争霸安装目录的同级**。
 ///
-/// 为什么不在 exe 同级：绿色版可以拷好几份、也可以装在不同地方，各自一份 data 就互不相通。
+/// 为什么不在 exe 同级：绿色版可以有多个副本、也可以安装在不同位置，各自一份 data 便互不相通。
 /// 挂在游戏安装目录旁边之后，同一台机器上的所有启动器实例共用同一份战役库。
-/// mac 上这个名字只用于**旧版默认根**（迁移源，见 [`data_root`]）。
+/// mac 上该名字只用于**历史默认根**（迁移源，见 [`data_root`]）。
 pub const DATA_DIR_NAME: &str = "miyin_launcher_data";
 
 /// macOS 的总文件夹名 —— 放在**当前用户的「文稿」**里，战役库、工具、日志、临时全在它下面。
@@ -22,10 +22,10 @@ pub const DATA_DIR_NAME: &str = "miyin_launcher_data";
 /// 用英文名：路径会传给 7-Zip 命令行和游戏本身，纯 ASCII 少一层编码/转义的麻烦。
 pub const MAC_DATA_DIR_NAME: &str = "Miyin Launcher";
 
-/// Windows 的老规矩：`<游戏安装目录的父目录>/miyin_launcher_data`。
+/// Windows 的命名约定：`<游戏安装目录的父目录>/miyin_launcher_data`。
 ///
-/// 只算路径，不碰磁盘。不再接受 `Option`，也没有 exe 同级 `data/` 的回退。
-/// mac 上它是旧版默认根的位置（**只当迁移源**），默认位置见 [`default_data_root`]。
+/// 只算路径，不碰磁盘；用途唯一，没有 exe 同级 `data/` 的回退分支。
+/// mac 上它指向历史默认根（**仅作迁移源**），当前默认位置见 [`default_data_root`]。
 pub fn data_root(installation_root: &Path) -> PathBuf {
     installation_root
         .parent()
@@ -57,14 +57,14 @@ fn mac_fallback_root() -> Option<PathBuf> {
     dirs::data_dir().map(|dir| dir.join(MAC_DATA_DIR_NAME))
 }
 
-/// 旧版（Windows 绿色版）的数据目录：exe 同级的 `data/`。**只当迁移源**，不再是任何情况下的兜底。
+/// Windows 绿色版的数据目录：exe 同级的 `data/`。**仅作迁移源**，不作为任何情况下的回退。
 fn legacy_root(executable: &Path) -> PathBuf {
     executable.parent().unwrap_or(Path::new(".")).join("data")
 }
 
 /// 数据根之下由启动器自己建的骨架目录（[`DataPaths::ensure`] 那一套 + 两个旧 hosting 目录）。
 ///
-/// 只有骨架的根等于"还没导入过东西"：不算半份数据，也不值得留证。
+/// 只有骨架的根等于"还没导入过内容"：不算不完整数据，也不值得留证。
 const SKELETON_DIRS: [&str; 5] = ["temp", "tools", "logs", "updates", "webview2"];
 
 /// 根里除骨架目录之外还有没有东西（`library.json`、`campaigns/`、`installed.json`、`backup/`…）。
@@ -82,8 +82,8 @@ fn has_user_content(root: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// 清掉 `<root>.incomplete`、`-N`、`-old` 里**只有骨架**的那些（旧版本每次启动攒一个的那种）；返回删掉的个数。
-/// 装着用户数据的一律不碰 —— 它们是「半途而废」的留证。
+/// 清掉 `<root>.incomplete`、`-N`、`-old` 中**只有骨架**的那些（历史版本每次启动留下的空壳）；返回删除的个数。
+/// 装着用户数据的一律保留 —— 它们是中断现场的留证。
 fn sweep_skeleton_parked_roots(root: &Path) -> usize {
     let mut names = vec![".incomplete".to_string(), ".incomplete-old".to_string()];
     names.extend((1..1000).map(|n| format!(".incomplete-{n}")));
@@ -154,9 +154,9 @@ impl DataPaths {
         Ok(())
     }
 
-    /// 清空临时目录（启动时调用）；返回删掉的条目数。
+    /// 清空临时目录（启动时调用）；返回删除的条目数。
     ///
-    /// 三个固定子目录保留、只清内容，解包用的 `unpack-*` 整项删掉。
+    /// 三个固定子目录保留、只清内容，解包用的 `unpack-*` 整项删除。
     /// 这些内容要么已经装完，要么只在本次进程内有效，重启后都不再需要。
     pub fn sweep_temp(&self) -> std::io::Result<usize> {
         let mut removed = 0;
@@ -185,7 +185,7 @@ impl DataPaths {
         Ok(removed)
     }
 
-    /// 清掉旧版本留在数据根里的目录（`updates/`、`webview2/`）；返回删掉的个数。
+    /// 清掉历史版本留在数据根里的目录（`updates/`、`webview2/`）；返回删除的个数。
     pub fn remove_legacy_dirs(&self) -> usize {
         ["updates", "webview2"]
             .iter()
@@ -202,23 +202,23 @@ pub fn data_paths(installation_root: &Path) -> DataPaths {
     DataPaths::new(default_data_root(installation_root))
 }
 
-/// 数据根的结论：最后用哪个、有没有搬过东西、给人看的一句话。
+/// 数据根的结论：最终使用哪个目录、是否发生过迁移、给用户看的说明。
 #[derive(Debug, Clone)]
 pub struct DataRootPlan {
     /// 实际使用的数据根 —— 永远是 [`default_data_root`] 算出来的那个（或用户配置的）。
     pub root: PathBuf,
-    /// 迁移源（迁移前存在才给）：exe 同级的旧 `data/`，mac 上还可能是旧版默认根。
+    /// 迁移源（仅当存在时给出）：exe 同级的 `data/`，mac 上还可能是历史默认根。
     pub legacy: Option<PathBuf>,
-    /// 这次是不是真的把旧数据搬过来了。
+    /// 是否实际完成了数据迁移。
     pub migrated: bool,
     /// 给日志 / 界面的一句话说明。
     pub note: String,
 }
 
-/// 首次导入前可能只有存档和开关。不可把这些数据当成迁移残留移走。
+/// 首次导入前可能只有存档和开关。这些数据不可当成迁移残留移走。
 ///
-/// 为什么不能只看目录在不在：跨盘搬迁搬到一半断电，新根会留下**半份**目录。
-/// 把它当完整库用，界面上就是「库空了」，而完整的旧数据就在旁边（verifier 实测过）。
+/// 不能只看目录是否存在：跨盘迁移中途断电会在新根留下**不完整**目录，
+/// 若把它当完整库使用，界面上会显示「库空了」，而完整数据仍在旁边。
 fn is_complete(root: &Path) -> bool {
     root.is_dir()
         && (root.join("library.json").is_file()
@@ -230,14 +230,14 @@ fn is_complete(root: &Path) -> bool {
                 }))
 }
 
-/// 搬迁中转目录：先整个搬到这里，成了再改名过去 —— 改名是原子的。
+/// 搬迁中转目录：先整体移动到这里，成功后再改名到位 —— 改名是原子的。
 pub(super) fn partial_root(root: &Path) -> PathBuf {
     let mut name = root.as_os_str().to_os_string();
     name.push(".partial");
     PathBuf::from(name)
 }
 
-/// 给「半途而废」的那份找个不重名的落脚处（`<root>.incomplete`、`-2`…）。
+/// 给未完成的数据找一个不重名的落脚目录（`<root>.incomplete`、`-2`…）。
 fn parked_root(root: &Path) -> PathBuf {
     for n in 0..1000 {
         let mut name = root.as_os_str().to_os_string();
@@ -301,17 +301,17 @@ fn mac_root_choice(
     }
 }
 
-/// 决定数据根，并在需要时把旧数据（exe 旁的 `data/`、mac 上旧版默认根）搬过来。
+/// 决定数据根，并在需要时迁移已有数据（exe 旁的 `data/`、mac 上的历史默认根）。
 ///
-/// `configured` 是用户在设置里选定的数据目录 —— 给了就用它（不再迁移、不碰游戏目录），
-/// 让启动器可以放在任何位置、数据也可以放在任何位置。没给就是 [`default_data_root`]。
-/// 新根是半份目录（有用户内容但没有 `library.json`）时先把它挪到 `<root>.incomplete` 留证再重搬 ——
-/// 上次跨盘搬迁断在半路留下的半份不能当完整库用，否则界面上整个库会消失。
-/// 空目录和**只有骨架**（`ensure()` 建的那几个）的根不算半份 —— 那只是还没导入过东西，
-/// 以前会把它们也挪开，于是每次启动攒一个 `.incomplete`。
+/// `configured` 是用户在设置里选定的数据目录：指定后直接使用（不迁移、不触碰游戏目录），
+/// 启动器与数据可放在任意位置。未指定时使用 [`default_data_root`]。
+/// 新根是不完整目录（有用户内容但没有 `library.json`）时先移到 `<root>.incomplete` 留证再重试迁移 ——
+/// 跨盘迁移中途留下的不完整目录不能当完整库用，否则界面上整个库会消失。
+/// 空目录和**只有骨架**（`ensure()` 建的那几个）的根不算不完整：那只是尚未导入过内容，
+/// 若把它们也移开，每次启动都会多出一个 `.incomplete`。
 ///
-/// 搬迁先落到 `<root>.partial`，完成后再**改名**进来 —— 改名是原子的，
-/// 所以中途断电只会留下一个 `.partial`，下一次启动会被认出来并接着办完。
+/// 迁移先落到 `<root>.partial`，完成后再**改名**到位 —— 改名是原子的，
+/// 所以中途断电只会留下一个 `.partial`，下一次启动会被认出来并继续完成。
 pub fn resolve_data_root(
     installation_root: &Path,
     executable: &Path,
@@ -338,7 +338,7 @@ pub(crate) fn resolve_data_root_with(
     executable: &Path,
     configured: Option<&Path>,
 ) -> DataRootPlan {
-    // 用户指定了数据目录：照用，不做任何迁移 —— 那是他自己的文件夹，动别的目录才奇怪。
+    // 用户指定了数据目录：直接使用，不做任何迁移；该目录属于用户，启动器不应改动其他位置。
     if let Some(root) = configured.filter(|path| !path.as_os_str().is_empty()) {
         return DataRootPlan {
             root: root.to_path_buf(),
@@ -355,11 +355,11 @@ pub(crate) fn resolve_data_root_with(
     #[cfg(not(target_os = "macos"))]
     let _ = (documents, fallback);
 
-    // 旧版本攒下的 `<root>.incomplete*`：只剩骨架的直接清掉，装着用户数据的留着（见 sweep_skeleton_parked_roots）。
+    // 历史遗留的 `<root>.incomplete*`：只剩骨架的直接清除，含用户数据的保留（见 sweep_skeleton_parked_roots）。
     let swept = sweep_skeleton_parked_roots(&root);
     #[cfg(target_os = "macos")]
     let swept = {
-        // 旧版本把半份停在旧根旁边（/Applications 里），只剩骨架的一并清掉。
+        // 未完成的数据曾停在原根旁边（/Applications 里），只剩骨架的一并清掉。
         let old = data_root(installation_root);
         swept
             + if old == root {
@@ -372,8 +372,8 @@ pub(crate) fn resolve_data_root_with(
         note_prefix = format!("{note_prefix}清掉了 {swept} 个只剩骨架的 .incomplete 目录；");
     }
 
-    // 迁移源：exe 同级的旧 `data/`（Windows 绿色版）。mac 上还有旧版默认根（游戏同级那份）——
-    // 它装着用户数据才搬；只剩骨架的话就是我们自己建的空壳，顺手清掉，别留在 /Applications 里碍眼。
+    // 迁移源：exe 同级的 `data/`（Windows 绿色版）。mac 上还可能存在历史默认根（游戏同级那份）：
+    // 装着用户数据才迁移，只剩骨架则视为启动器自建的空壳并清理，避免残留在 /Applications。
     let legacy = legacy_root(executable);
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut legacy = legacy.is_dir().then_some(legacy);
@@ -389,8 +389,8 @@ pub(crate) fn resolve_data_root_with(
         }
     }
 
-    // 新根已经是完整库 —— 用它（旧数据一个字节都不动）。
-    // **这一步必须排在碰 .partial 之前**：多实例同时在跑时，别人正在写的中转目录不该被我们搬走。
+    // 新根已是完整库：直接使用，源数据不做任何改动。
+    // **这一步必须排在触碰 .partial 之前**：多实例同时运行时，其他实例正在写的中转目录不应被移走。
     if is_complete(&root) {
         return DataRootPlan {
             note: if legacy.is_some() {
@@ -410,15 +410,15 @@ pub(crate) fn resolve_data_root_with(
         };
     }
 
-    // 上次搬到一半留下的中转目录、或者一份半成品目录，先挪开（**保留**）再重来。
-    // 只把「有用户内容的目录」和「挡路的文件」算半份 —— **空目录和只有骨架的不算**（那只是还没导入过东西），
-    // 否则每次启动都会攒一个 .incomplete。
+    // 迁移中断留下的中转目录、或不完整的目录，先移开（**保留**）再重试。
+    // 只把「有用户内容的目录」和「挡路的文件」算不完整 —— **空目录和只有骨架的不算**（那只是还没导入过内容），
+    // 否则每次启动都会多出一个 .incomplete。
     let partial = partial_root(&root);
     let mut leftover: Option<PathBuf> = None;
 
-    // 上次搬到一半留下的中转目录：**先接着把它改名叫上来** —— 里面装的可能是真数据
-    // （legacy -> .partial 成功了、.partial -> root 那一步失败时，旧目录已经不在，
-    // 数据全在中转目录里；当「半份」停掉就等于把用户的库晾在那儿）。
+    // 迁移中断留下的中转目录要**先改名到位** —— 里面装的可能是真数据
+    // （legacy -> .partial 成功后、.partial -> root 这一步失败时，旧目录已经不存在，
+    // 数据全在中转目录里；按「不完整」停掉会让用户的库留在原地）。
     if partial.is_dir() && crate::platform::move_path(&partial, &root).is_err() {
         let parked = parked_root(&root);
         if crate::platform::move_path(&partial, &parked).is_ok() {
@@ -426,7 +426,7 @@ pub(crate) fn resolve_data_root_with(
         }
     }
 
-    // 半成品目录（有用户内容但没有 library.json）也挪开 —— 空目录 / 只有骨架的不算。
+    // 不完整目录（有用户内容但没有 library.json）也移开 —— 空目录 / 只有骨架的不算。
     if root.exists() && (!root.is_dir() || (has_user_content(&root) && !is_complete(&root))) {
         let parked = parked_root(&root);
         if crate::platform::move_path(&root, &parked).is_ok() {
@@ -456,7 +456,7 @@ pub(crate) fn resolve_data_root_with(
         };
     };
 
-    // 先搬到 .partial，成了再改名进来
+    // 先移动到 .partial，成功后再改名到位
     let partial = partial_root(&root);
     let moved = crate::platform::move_path(&legacy_path, &partial)
         .and_then(|()| crate::platform::move_path(&partial, &root));

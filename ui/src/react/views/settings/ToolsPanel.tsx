@@ -8,10 +8,11 @@ import type { SevenZipStatus, ToolRelease, ToolStatus } from "../../../api/types
 import { Button, Sheet } from "../../ui";
 
 /**
- * 可选外部工具（React 版，从 `components/ToolsPanel.vue` 整块迁过来）。
+ * 可选外部工具。
  *
- * 这些不是启动器的必需件 —— 不装照样能用，只是少了某项能力。所以装不装、装哪个版本
- * 都由用户定，**但安装本身要静默**：点了就下、下完就位，不弹浏览器、也不让用户自己解压。
+ * 这些不是启动器的必需组件，未安装也能使用，只是缺少对应能力。安装与否、安装哪个版本
+ * 都由用户决定，**但安装过程不打扰用户**：点击后直接下载并解压到位，不打开浏览器，
+ * 也不需要用户手动解压。
  */
 export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", text: string) => void }) {
   const [tools, setTools] = useState<ToolStatus[]>([]);
@@ -180,7 +181,7 @@ export function ToolsPanel({ notify }: { notify: (kind: "success" | "error", tex
 
           <p className="tool__about">{tool.about}</p>
 
-          {/* 自动装失败过：说清为什么之后不再自动重试 */}
+          {/* 自动安装失败后不再重试，此处说明原因 */}
           {tool.auto_failed && (
             <p className="tool__failed">
               上次自动安装失败{tool.auto_error ? "：" + tool.auto_error : ""}。

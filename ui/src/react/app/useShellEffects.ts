@@ -7,15 +7,15 @@ import { contextMenuHandledRecently, showContextMenu } from "../lib/contextMenu"
 import { dropHint, routePackageDrop, type DropBinding, type DropHint } from "../lib/packageDrop";
 import { useAppState, type AppState } from "../state/AppState";
 
-/** 会出水波纹的元素。加新组件时把类名补进来就行。 */
+/** 会触发水波纹的元素选择器。新增组件时补充对应类名。 */
 const RIPPLE_TARGETS =
   ".btn, .chip, .tab, .variant, .slot, .map, .target, .ctx__item, .group__head, .update-badge";
 
 /**
- * 点击波纹：在按钮 / 卡片上按一下，从落点扩散一圈。
+ * 点击波纹：在按钮 / 卡片上按下时从落点扩散一圈。
  *
- * 用一个全局监听而不是给每个组件加指令 —— 界面里的可点元素太多，
- * 与其到处挂，不如在这里按选择器统一处理，新加的组件自动就有。
+ * 采用全局监听而非给每个组件添加指令：界面中可点元素众多，此处按选择器统一处理，
+ * 新增组件自动生效。
  */
 function spawnRipple(event: MouseEvent): void {
   const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(RIPPLE_TARGETS);
@@ -24,8 +24,8 @@ function spawnRipple(event: MouseEvent): void {
   const rect = target.getBoundingClientRect();
   const style = getComputedStyle(target);
 
-  // 放在独立的固定定位层里按目标矩形裁剪：目标重新渲染会重写 className，
-  // 挂在目标内部的波纹会丢失定位祖先并跑到视口左上角。
+  // 放在独立的固定定位层中按目标矩形裁剪：目标重渲染会重写 className，
+  // 挂在目标内部的波纹会丢失定位祖先并移到视口左上角。
   const layer = document.createElement("span");
   layer.className = "ripple-layer";
   layer.style.left = rect.left + "px";
@@ -35,7 +35,7 @@ function spawnRipple(event: MouseEvent): void {
   layer.style.borderRadius = style.borderRadius;
   layer.style.color = style.color;
 
-  // 直径取长边两倍，保证从任何角落点都能铺满
+  // 直径取长边两倍，保证从任意位置点击都能铺满
   const size = Math.max(rect.width, rect.height) * 2;
   const dot = document.createElement("span");
   dot.className = "ripple";
@@ -59,11 +59,11 @@ async function editAction(element: HTMLElement, action: string): Promise<void> {
         const start = field.selectionStart ?? 0;
         const end = field.selectionEnd ?? 0;
         field.value = field.value.slice(0, start) + field.value.slice(end);
-        // 改完要通知 React —— 不然受控输入还停在旧值
+        // 修改后通知 React，否则受控输入仍保留旧值
         field.dispatchEvent(new Event("input", { bubbles: true }));
       }
     } catch {
-      // 剪贴板被挡就算了，不弹红字
+      // 剪贴板不可用时静默忽略，不弹出错误提示
     }
     return;
   }
@@ -77,7 +77,7 @@ async function editAction(element: HTMLElement, action: string): Promise<void> {
       field.selectionStart = field.selectionEnd = start + text.length;
       field.dispatchEvent(new Event("input", { bubbles: true }));
     } catch {
-      // 读剪贴板需要权限，被拒就安静收场
+      // 读取剪贴板需要权限，被拒绝时静默忽略
     }
     return;
   }
@@ -89,10 +89,10 @@ async function editAction(element: HTMLElement, action: string): Promise<void> {
 }
 
 /**
- * 外壳挂载时那几件全局的事。
+ * 外壳挂载时注册的全局副作用。
  *
- * 全部用 `latest` 读当下的状态：监听器与定时器只挂一次，但里面要调的动作每次渲染
- * 都是新的（React 没有 Vue 那种"响应式 ref 自动是最新的"这回事）。
+ * 统一通过 `latest` 读取当前状态：监听器与定时器只注册一次，而其中调用的动作每次渲染
+ * 都会更新（React 不提供响应式 ref 自动同步最新值的机制）。
  */
 export function useShellEffects() {
   const app = useAppState();
@@ -103,13 +103,13 @@ export function useShellEffects() {
 
   useEffect(() => {
     /**
-     * 右键：**一律拦掉浏览器原生的那个**。
+     * 右键：**统一拦截浏览器原生菜单**。
      *
-     * WebView 的原生菜单是「刷新 / 另存为 / 检查元素」那一套 —— 放在桌面应用里
-     * 格格不入。所以整个窗口一律拦掉，换成我们自己的：
-     * - 组件自己处理过的（卡片、地图行…）用组件那份菜单 —— 靠时间戳认出来
-     * - **输入框里给复制粘贴** —— 不然用户连粘贴个路径都做不到
-     * - 其余地方落到默认菜单
+     * WebView 原生菜单包含「刷新 / 另存为 / 检查元素」，在桌面应用中不适用，
+     * 因此整个窗口统一拦截并替换为自定义菜单：
+     * - 组件已自行处理右键的（卡片、地图行…）使用组件自身菜单，通过时间戳识别
+     * - **输入框内提供复制粘贴**，否则用户无法粘贴路径
+     * - 其余位置使用默认菜单
      */
     const onContextMenu = (event: MouseEvent): void => {
       event.preventDefault();
@@ -155,17 +155,17 @@ export function useShellEffects() {
 
     void latest.current.installation.bootstrap();
 
-    // 启动时先问一句"是不是还有另一份 data 要并"；排在更新检查前面，它更靠近数据安全
+    // 启动时检查是否存在另一份待合并的 data；排在更新检查之前，因为它更关乎数据安全
     const mergeTimer = setTimeout(() => void latest.current.merge.check(), 600);
-    // **启动就自动扫描更新**，不需要用户手点；稍微延后，别和启动时的战役库读取抢时间
+    // **启动即自动检查更新**，无须用户手动触发；稍作延后，避免与启动时的战役库读取争用
     const updateTimer = setTimeout(() => void latest.current.update.autoCheckUpdate(), 1200);
-    // 可选工具默认静默安装：排在更新检查后面 —— 那更要紧
+    // 可选工具默认静默安装，排在更新检查之后（更新检查优先级更高）
     const toolsTimer = setTimeout(() => void latest.current.ensureTools(), 2600);
 
     let cancelled = false;
     let started: DropBinding | undefined;
     let stopWatching: (() => void) | null = null;
-    // 浏览器演示模式没有这个 API，静默跳过
+    // 浏览器演示模式不提供该 API，静默跳过
     if (latest.current.isDesktop) {
       try {
         void getCurrentWebview()

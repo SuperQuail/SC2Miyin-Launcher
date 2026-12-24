@@ -77,8 +77,8 @@ pub struct ExportOptions {
 
 /// 一条"带不走"的信息 —— 导出物里没有、但原版本里有的东西。
 ///
-/// 空的 `losses` 表示完整保真；界面要把非空列表**明确展示**给用户，
-/// 不许把"少了东西"说成"完整导出"。
+/// 空的 `losses` 表示完整保真；界面必须把非空列表**明确展示**给用户，
+/// 不得把"少了东西"说成"完整导出"。
 #[derive(Debug, Clone, Serialize)]
 pub struct ExportLoss {
     /// 机器可读分类（`cover` / `doc` / `patches` / `custom_campaign` …）。
@@ -101,7 +101,7 @@ pub struct ExportReport {
     pub expanded: Vec<String>,
     /// 一起带走的补丁名。
     pub patches: Vec<String>,
-    /// 这次用的格式。
+    /// 本次导出使用的格式。
     pub format: ExportFormat,
     /// 星际枢纽包表达不了的内容；弥音包通常为空。
     pub losses: Vec<ExportLoss>,
@@ -203,7 +203,7 @@ pub(super) struct Plan {
 }
 
 impl Plan {
-    /// 这次会带多少张地图（按格式真正写进元数据/包里的数量算）。
+    /// 本次导出会带入多少张地图（按格式真正写进元数据/包里的数量算）。
     pub(super) fn maps(&self) -> usize {
         match self.format {
             ExportFormat::Miyin => self.files.iter().filter(|file| !file.is_mod).count(),
@@ -215,7 +215,7 @@ impl Plan {
         }
     }
 
-    /// 这次会带多少个模组。
+    /// 本次导出会带入多少个模组。
     pub(super) fn mods(&self) -> usize {
         match self.format {
             ExportFormat::Miyin => self.files.iter().filter(|file| file.is_mod).count(),

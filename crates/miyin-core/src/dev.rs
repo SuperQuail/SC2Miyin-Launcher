@@ -41,8 +41,8 @@ pub struct DevScan {
 
 /// 扫内容区（`Maps` / `Mods` / `Interfaces`）+ 用户自己加的目录。
 ///
-/// `extra` 是自定义目录的绝对路径。**这里不做白名单校验** —— 开发者页
-/// 就是要看游戏目录外面的东西；越界由界面标红提示，写盘时才由安装引擎拦。
+/// `extra` 是自定义目录的绝对路径。**此处不做白名单校验** —— 开发者页
+/// 就是用来查看游戏目录之外的文件；越界由界面标红提示，写盘时才由安装引擎拦截。
 pub fn scan(installation: &Installation, extra: &[String]) -> Result<DevScan> {
     let mut entries = Vec::new();
     for root in [
@@ -71,8 +71,8 @@ pub fn scan(installation: &Installation, extra: &[String]) -> Result<DevScan> {
 
 /// 走一棵树，**走完**。
 ///
-/// 打包要的是"这个目录底下到底有哪些文件" —— 浅扫或截断都会让父目录的勾选
-/// 漏掉东西，而且是静默地漏。界面只渲染展开的节点，几万条也画得动。
+/// 打包需要「该目录下全部文件」—— 浅扫或截断都会让父目录的勾选
+/// 静默漏掉文件。界面只渲染展开的节点，几万条也能正常绘制。
 fn walk(root: &Path, installation: &Installation, external: bool, out: &mut Vec<DevEntry>) {
     if !root.is_dir() {
         return;
@@ -124,13 +124,13 @@ pub enum FilePreview {
         truncated: bool,
         bytes: u64,
     },
-    /// 图片：界面自己显示，我们只报大小。
+    /// 图片：由界面自行显示，此处只报告大小。
     Image { bytes: u64 },
-    /// 二进制：界面给「不支持的打开方式」那张落版。
+    /// 二进制：界面展示「不支持的打开方式」提示。
     Binary { bytes: u64 },
 }
 
-/// 图片扩展名。**不解析内容** —— 界面只是显示，认扩展名够了。
+/// 图片扩展名。**不解析内容** —— 界面仅用于显示，按扩展名判断即可。
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp"];
 
 /// 只读预览一个文件。

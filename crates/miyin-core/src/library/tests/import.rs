@@ -39,8 +39,8 @@ fn import_reports_progress_and_finishes_at_100() {
     );
 }
 
-/// 解压报 100% 之后还要把上万个小文件搬进库目录 —— 那一段必须有自己的阶段，
-/// 100% 只能出现在真正结束的那一刻（用户反馈：进度条到 100% 后还要等很久）。
+/// 解压报 100% 之后还要把上万个小文件搬进库目录 —— 该阶段必须单独回报，
+/// 100% 只能出现在真正结束的那一刻。
 #[test]
 fn import_does_not_stop_at_100_after_extract() {
     if !crate::archive::test_sevenzip_available() {
@@ -74,7 +74,7 @@ fn import_does_not_stop_at_100_after_extract() {
         .position(|snapshot| snapshot.stage == Stage::Extract && snapshot.percent == Some(100))
         .expect("解压结束要报到 100%");
 
-    // 解压之后是安装阶段：这一段在旧实现里是静默的，于是界面停在 100%。
+    // 解压之后是安装阶段：该阶段若无进度回报，界面会停在 100%。
     let installed: Vec<_> = updates[extracted + 1..]
         .iter()
         .filter(|snapshot| snapshot.stage == Stage::Install)
@@ -119,7 +119,7 @@ fn slots_follow_official_release_order() {
     // 主菜单 = 四大原版战役 + 自制战役（进化归虫群之心、序章归虚空之遗）
     assert_eq!(slugs, vec!["wol", "hots", "lotv", "nova", "custom"]);
 
-    // 用户提的问题：虚空之遗必须排在诺娃前面
+    // 虚空之遗必须排在诺娃前面
     let lotv = slugs.iter().position(|slug| slug == "lotv").expect("lotv");
     let nova = slugs.iter().position(|slug| slug == "nova").expect("nova");
     assert!(lotv < nova);
@@ -243,8 +243,8 @@ fn companion_import_preserves_panel_assets_and_normalizes_content_root() {
     assert!(variant.companion.is_some());
 }
 
-/// 旧索引里没有 `companion` 字段（老版本导入、或导入时预检没拿到指针）时，
-/// 读库要按版本目录的 `metadata.json` 补回来 —— 否则卡片上永远不出现「进入自定义启动器」。
+/// 索引中缺少 `companion` 字段（导入时未取得指针）时，
+/// 读库要按版本目录的 `metadata.json` 补回 —— 否则卡片上不会出现「进入自定义启动器」。
 #[test]
 fn old_index_without_companion_is_backfilled_from_the_version_directory() {
     if !crate::archive::test_sevenzip_available() {
@@ -280,7 +280,7 @@ fn old_index_without_companion_is_backfilled_from_the_version_directory() {
     let imported = import(&fixture.library, &path, "custom", ImportMode::Rename).expect("import");
     assert!(imported.companion.is_some());
 
-    // 退回旧索引的样子：这一条里没有 companion 字段
+    // 退回缺少该字段的索引：这一条里没有 companion 字段
     let index_path = fixture.library.index_path();
     let mut index: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&index_path).expect("index")).expect("json");
@@ -302,7 +302,7 @@ fn old_index_without_companion_is_backfilled_from_the_version_directory() {
     assert_eq!(
         loaded.companion.as_ref().map(|item| item.version),
         Some(1),
-        "旧索引应当从版本目录的 metadata.json 补回面板指针"
+        "缺少该字段的索引应从版本目录的 metadata.json 补回面板指针"
     );
 
     // 记录还在、目录没了：保持 None，不报错
@@ -617,7 +617,7 @@ fn hots_evolution_subfolder_keeps_its_directory() {
 
 /// 真实样本「叛逃皇卫完结版」：游戏目录镜像外面多套了一层包名目录，
 /// metadata.txt 却埋在 `Maps/Campaign/` 里。导入后同包的 `Mods/` 必须跟着进库 ——
-/// 只装地图的话，地图里写死的模组依赖一个都找不到，游戏里根本进不去关卡。
+/// 只安装地图时，地图里写死的模组依赖一个都找不到，游戏内无法进入关卡。
 #[test]
 fn mirror_package_wrapped_in_a_named_folder_installs_its_mods() {
     if !crate::archive::test_sevenzip_available() {

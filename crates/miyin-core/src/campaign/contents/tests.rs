@@ -1,6 +1,6 @@
 //! 读取层的测试：目录来源、加密包的密码错误、7-Zip 清单解析。
 //!
-//! 拆出来是为了守住「单文件 ≤800 行」（AGENTS §6）—— 逻辑本身还在 upper 模块。
+//! 拆出本文件以满足「单文件 ≤800 行」（AGENTS §6）—— 逻辑本身仍在上层模块。
 
 use super::*;
 
@@ -128,7 +128,7 @@ fn seven_zip_round_trips_and_strips_content_root() {
     assert!(!destination.join("Reborn").exists(), "内容根那一层要剥掉");
 }
 
-/// 加密包：没密码 / 密码错都是**类型化的错误**，不是"文件坏了"。
+/// 加密包：缺密码 / 密码错都是**类型化错误**，不视为「文件已损坏」。
 #[test]
 #[cfg(windows)]
 fn encrypted_archive_reports_password_errors() {

@@ -11,13 +11,12 @@ import { PasswordSheet } from "./PasswordSheet";
 import "./import-dialog.css";
 
 /**
- * 导入战役包（React 版，从 `components/ImportDialog.vue` 整块迁过来）。
+ * 导入战役包对话框。
  *
- * 选文件（或拖进来）→ 预检 → 确认 → 进库。战役列表页与某个战役的菜单页都用它：
- * 后者带 `mode="update"` + `slot` + `variantId`，是"把这一版换掉"。
+ * 选文件（或拖入）→ 预检 → 确认 → 进库。战役列表页与某个战役的菜单页都用它：
+ * 后者带 `mode="update"` + `slot` + `variantId`，表示替换现有版本。
  *
- * 外壳只从 `importNonce` 递一次"该开始了"的信号（对应原来的
- * `importer.value.startImport()`）—— 对话框自己不留任何对外方法。
+ * 外壳通过 `importNonce` 传递一次「开始」的信号，对话框不暴露任何对外方法。
  */
 import { packageGroups, verifyGroup, VolumeInfo, type PackageGroup } from "../../lib/volumes";
 export function ImportDialog({
@@ -34,13 +33,13 @@ export function ImportDialog({
   onImported,
   onBusy,
 }: {
-  /** 从哪个入口打开的；`custom` 表示站在「自制战役」页 —— 不再判断它属于哪部原版战役。 */
+  /** 从哪个入口打开；`custom` 表示「自制战役」页，该入口不判断包属于哪部原版战役。 */
   entry?: "campaign" | "custom";
-  /** `update` 表示这次是"更新某个战役"：删掉旧的、装进新的。 */
+  /** `update` 表示更新某个战役：删除现有版本后安装新版本。 */
   mode?: "import" | "update";
-  /** 更新模式下点明的目标战役 —— 有它就是"强制更新"，不看包认得出谁。 */
+  /** 更新模式下指定的目标战役；有值即按该战役更新，不依赖包的识别结果。 */
   slot?: string;
-  /** 更新模式下点明的那一版已安装的包；空串表示让后端按包的身份去找。 */
+  /** 更新模式下指定的已安装版本；空串表示由后端按包的身份查找。 */
   variantId?: string;
   /** 每次 +1 就打开一次文件选择器（外壳按钮的入口）。 */
   importNonce?: number;
@@ -53,7 +52,7 @@ export function ImportDialog({
   refresh: () => void;
   /** 导入/更新完成，去这个槽位的菜单页。 */
   onImported: (slot: string) => void;
-  /** 有没有在跑 —— 外壳借此禁用「导入战役包」按钮、换文案。 */
+  /** 是否正在执行；外壳借此禁用「导入战役包」按钮并切换文案。 */
   onBusy?: (busy: boolean) => void;
 }) {
   const isCustomEntry = entry === "custom";
@@ -66,13 +65,13 @@ export function ImportDialog({
   /** 正在处理的导入：选好文件、预检完、等用户确认。 */
   const [pending, setPending] = useState<{ preview: ImportPreview; slot: string; mode: ImportMode } | null>(null);
   const [importing, setImporting] = useState(false);
-  // "有没有在跑"要告诉外壳（它要禁用「导入战役包」按钮）—— 放在副作用里报，
-  // 免得在渲染过程中通知父组件。
+  // 忙碌状态要通知外壳（用于禁用「导入战役包」按钮）；放在副作用里上报，
+  // 避免在渲染过程中通知父组件。
   useEffect(() => {
     onBusy?.(importing);
   }, [importing, onBusy]);
 
-  /** 二次确认弹窗开着没有（高置信度被强改时）。 */
+  /** 二次确认弹窗是否打开（高置信度归属被修改时）。 */
   const [overrideOpen, setOverrideOpen] = useState(false);
 
   /** 加密包用过的密码（没加密就是 null）。 */
@@ -86,14 +85,14 @@ export function ImportDialog({
   const isPatch = inspection?.kind === "patch";
   const companionIssue = inspection?.companion_issue ?? null;
 
-  /** 没有自动认出归属时才需要用户选；但**永远允许**改。 */
+  /** 自动识别失败时才提示用户选择归属；归属始终可手动修改。 */
   const needsTarget = !isCustomEntry && pending !== null && pending.preview.slot === null;
 
   /**
    * 要显示给用户看的预检提示。
    *
-   * **自制战役入口要把「归属」相关的几条滤掉** —— 在那一页，归属是用户自己定的，
-   * 再说「包内没有声明归属，已按地图文件名判定为自由之翼」纯属误导。
+   * 自制战役入口滤掉「归属」相关的若干条：该页的归属由用户确定，
+   * 再提示「包内没有声明归属，已按地图文件名判定为自由之翼」会造成误导。
    */
   const aboutBelonging = new Set(["NO_METADATA", "CAMPAIGN_IDENTIFIED", "CAMPAIGN_UNKNOWN"]);
   const shownIssues = (inspection?.issues ?? []).filter(
@@ -104,7 +103,7 @@ export function ImportDialog({
 
   const pendingName = inspection?.name ?? inspection?.suggested_dir_name ?? "未命名战役";
 
-  /** 信息来源的措辞 —— 自动识别是**尽力而为**，不能说成确定的。 */
+  /** 信息来源的措辞：自动识别只是推测，不表述为确定结果。 */
   const sourceLabel = (() => {
     if (preview?.source === "metadata") return "包内声明的资料片";
     if (preview?.source === "inferred") return "自动识别";
@@ -115,8 +114,8 @@ export function ImportDialog({
   const evidenceText = identification?.detail ? "依据：" + identification.detail : "";
 
   /**
-   * **高置信度**归属：包内明确声明了资料片，或者证据链给的是精确证据。
-   * 启发式（地图名前缀）不算 —— 那种本来就只是猜，用户改掉很正常。
+   * 高置信度归属：包内明确声明了资料片，或证据链给出的是精确证据。
+   * 地图名前缀等启发式证据不计入，用户改到其他战役属正常操作。
    */
   const highConfidence = (() => {
     if (!preview || preview.slot === null) return false;
@@ -129,7 +128,7 @@ export function ImportDialog({
     pending !== null && preview?.slot != null && pending.slot !== preview.slot;
 
   /**
-   * 要不要警告：**高置信度 + 用户强改**。拦一下但不禁止 —— 作者有时确实知道自己在干什么。
+   * 需要二次确认的情形：高置信度归属被用户改到其他战役。只提示，不禁止。
    */
   const overrideWarning = !isCustomEntry && highConfidence && targetChanged;
 
@@ -140,7 +139,7 @@ export function ImportDialog({
   const identifiedName = nameOf(preview?.slot);
   const chosenName = nameOf(pending?.slot);
 
-  /** 冲突时的新旧版本说法。 */
+  /** 冲突时的版本关系说明。 */
   const conflictText = (() => {
     const conflict = preview?.conflict;
     if (!conflict) return "";
@@ -159,9 +158,9 @@ export function ImportDialog({
   })();
 
   /**
-   * 预检一个包 —— 选文件和拖进来走的是同一条路。
+   * 预检一个包 —— 选文件与拖入走同一条路径。
    *
-   * 加密包会带着已有密码问一次；后端说还缺（或密码错）就把密码框弹出来。
+   * 加密包会带上已有密码询问；后端仍报缺少密码（或密码错误）时打开密码框。
    */
   const [group, setGroup] = useState<PackageGroup>();
   async function prepare(path: string, secret: string | null = password): Promise<void> {
@@ -191,7 +190,7 @@ export function ImportDialog({
     }
   }
 
-  /** 用户填完了密码：记下来，带着它重新预检。 */
+  /** 用户提交密码：保存后带着密码重新预检。 */
   async function applyPassword(secret: string): Promise<void> {
     const path = pending?.preview.path;
     if (!path) return;
@@ -204,7 +203,7 @@ export function ImportDialog({
     try {
       const path = await api.pickPackage();
       if (!path) return;
-      // 换了包就忘掉上一个包留下的密码：密码是跟着包走的
+      // 换包时清空上个包留下的密码：密码与包绑定
       setPassword(null);
       await prepare(path, null);
     } catch (error) {
@@ -212,7 +211,7 @@ export function ImportDialog({
     }
   }
 
-  // 外壳的按钮点了：拿一次文件。用 ref 记住上次的 nonce，首渲染不算。
+  // 外壳按钮触发时取一次文件；importNonce 为 0 时不触发。
   useEffect(() => {
     if (importNonce > 0) void pickAndPrepare();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -255,7 +254,7 @@ export function ImportDialog({
     setImporting(true);
     try {
       await verifyGroup(group);
-      // 更新：删旧的装新的，该跟着走的记录由后端带过去
+      // 更新：删除旧版本并安装新版本，相关记录由后端迁移
       if (isUpdate) {
         const result = await permission.run(
           () =>
@@ -278,10 +277,10 @@ export function ImportDialog({
         setPending(null);
         setGroup(undefined);
         refresh();
-        // 走助手重放时拿不到结果，就退回一句不带名字的话
+        // 走助手重放时可能拿不到结果，此时改用不带名称的提示。
         notify("success", result ? "已更新「" + result.variant.name + "」" : "已更新");
 
-        // 模组一律由启动器自动管理，这里只提一句新包多出来的
+        // 模组由启动器自动管理，这里只提示新包新增的模组
         if (result && result.addedMods.length > 0) {
           notify("info", "新包包含 " + result.addedMods.length + " 个新模组，启动器会自动管理");
         }
@@ -321,7 +320,7 @@ export function ImportDialog({
   /** 确认导入。 */
   async function confirmImport(): Promise<void> {
     if (!pending || !pending.slot) return;
-    // 高置信度却被强改 -> 先问一句，别默默装错。更新模式不适用。
+    // 高置信度归属被改到其他战役：先二次确认，避免装错。更新模式不适用。
     if (overrideWarning && !isUpdate) {
       setOverrideOpen(true);
       return;
@@ -352,7 +351,7 @@ export function ImportDialog({
               </div>
             </div>
 
-            {/* 来源与依据。**自制战役入口不显示这些** —— 归属是用户自己定的。 */}
+            {/* 来源与依据；自制战役入口不显示，归属由用户确定。 */}
             {isPatch ? null : isCustomEntry ? (
               <div className="import__target">
                 <div className="import__source">按自制战役导入</div>
@@ -403,7 +402,7 @@ export function ImportDialog({
                 </div>
               )}
 
-              {/* 高置信度却被改到别处：先说清后果，但不禁止 */}
+              {/* 高置信度归属被改到其他战役：说明后果，但不禁止 */}
               {overrideWarning && (
                 <div className="warn">
                   此包<strong>明确</strong>属于「{identifiedName}」，当前选择为「{chosenName}」。
@@ -411,7 +410,7 @@ export function ImportDialog({
                 </div>
               )}
 
-              {/* 冲突：覆盖更新 or 重命名后导入（更新模式不问） */}
+              {/* 冲突：覆盖更新或重命名后导入（更新模式不询问） */}
               {preview?.conflict && !isUpdate && (
                 <div className="conflict">
                   <div className="conflict__text">{conflictText}</div>
@@ -460,7 +459,7 @@ export function ImportDialog({
               </p>
             )}
             <Button onClick={() => { setPending(null); setGroup(undefined); }}>取消</Button>
-            {/* 关了密码框之后还能再打开 —— 不然这一版就只能取消重来 */}
+            {/* 关闭密码框后仍可重新打开，无需取消重来 */}
             {inspection?.needs_password && (
               <Button onClick={() => setAsking(true)}>输入密码</Button>
             )}
@@ -538,8 +537,8 @@ export function ImportDialog({
 }
 
 /**
- * 这两处弹窗原来的结构与 base.css 的 `.sheet` 一样，但壳里还有预警徽标，
- * 用 `Sheet` 控件会把它挤到标题下面 —— 结构照旧，只把标记收在一处。
+ * 这两处弹窗沿用 base.css 的 `.sheet` 结构：壳里还有预警徽标，
+ * 用 `Sheet` 控件会把它挤到标题下面。这里只把标记收在一处。
  */
 function SheetFrame({
   title,

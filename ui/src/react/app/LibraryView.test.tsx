@@ -36,7 +36,7 @@ function button(selector: string, text: string) {
 function input(value: string) {
   const field = document.querySelector("input")!;
   act(() => {
-    // 启动器右键菜单直接写入 value 后再派发 input，React 的 onChange 会忽略这个写入。
+    // 启动器右键菜单直接写入 value 后再派发 input 事件，React 的 onChange 会忽略该写入。
     field.value = value;
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -194,7 +194,7 @@ describe("战役库界面", () => {
     expect(document.querySelector("[role=status]")?.textContent).toBe("334 项");
   });
 
-  it("苏联之翼的正式版、两种生命倍率及旧改版分列，点击打开各自资源", async () => {
+  it("苏联之翼的正式版、两种生命倍率与其余改版分列，点击打开各自资源", async () => {
     act(() => root.render(<Library notify={notify} />));
     act(() => button(".atlas-list button", "苏联之翼").click());
     const versions = document.querySelector(".atlas-versions")!;
@@ -286,7 +286,7 @@ describe("首页投稿提醒", () => {
     return document.querySelector<HTMLButtonElement>(".support-latest")!;
   }
 
-  it("18:00 仍可点击，18:01 重新查询，断网点击后本轮不再显示气泡", async () => {
+  it("18:00 仍可点击，18:01 重新查询，断网点击后本轮不显示气泡", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-17T10:00:59Z"));
     vi.mocked(api.latestSc2Video).mockResolvedValue(null)
@@ -358,7 +358,7 @@ describe("首页投稿提醒", () => {
     expect(icon.textContent).not.toContain("点它");
   });
 
-  it("无法访问本地存储时，在本次启动中切换页面仍不会重复提示", async () => {
+  it("无法访问本地存储时，同一次启动内切换页面仍不重复提示", async () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
     const icon = mountAt("2027-01-05T12:00:00");

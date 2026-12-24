@@ -34,7 +34,7 @@ export function GameCommandsPanel({ slot, variantId, notify }: Props) {
   }, [run, slot, variantId]);
 
   async function copy(command: string, usage: string) {
-    const hint = usage ? "，请在游戏里补上" + usage : "";
+    const hint = usage ? "，使用时需在游戏中补充" + usage : "";
     if (await copyText(command)) notify("success", "已复制 " + command + hint);
     else notify("error", "复制失败，请选中指令后按 Ctrl+C 复制。");
   }

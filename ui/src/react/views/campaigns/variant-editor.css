@@ -523,7 +523,7 @@
 .dropzone__card { max-width: calc(100vw - 56px); overflow-wrap: anywhere; }
 [data-theme="dark"] .dropzone__card .dropzone__title { color: #b6d0ff; }
 
-/* 补丁面板接管：整页里不再是一张带边框的小卡 */
+/* 补丁面板接管布局：隐藏单独渲染的带边框小卡 */
 
 .ve-page .patches {
   display: flex;

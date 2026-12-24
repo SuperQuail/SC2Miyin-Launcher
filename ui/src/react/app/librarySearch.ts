@@ -24,7 +24,7 @@ export function authorsOf({ author }: Entry) {
   return author.replace(/(?: 等| \(based on .+\)|（汉化整合）)$/, "").split(/、| & /).filter(Boolean);
 }
 
-// 同一作品可以兼具两种玩法，例如 AI 盟友版的起义狂潮。
+// 同一作品可同时具备两种玩法，例如 AI 盟友版的起义狂潮。
 const familyTags: Record<string, string> = {
   起义狂潮: "狂潮", 尤摩扬狂潮: "狂潮", 星际一复刻: "星际一复刻", 净化者纪元: "纪元",
 };
@@ -71,7 +71,7 @@ export function searchLibrary(query: string): Entry[] {
     .trim();
   const exact = normalize(title);
   if (!exact) return catalog;
-  // “真实比例虫心”和“虫心 真实比例”都可以命中，名称与资料片也能跨字段匹配。
+  // 「真实比例虫心」和「虫心 真实比例」均可命中，名称与资料片也能跨字段匹配。
   const tokens = title.split(/\s+/).flatMap(word =>
     normalize(word).split(/(自由之翼|虫群之心|虚空之遗|诺娃|换族|wol|hots|lotv|nco)/)
   ).filter(Boolean);

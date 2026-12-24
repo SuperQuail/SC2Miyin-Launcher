@@ -32,7 +32,7 @@ pub struct PackageMeta {
     /// `campaign` 或 `patch`。
     #[serde(default)]
     pub kind: Option<String>,
-    /// 注册 ID —— 同一个战役的多个版本靠它认亲。
+    /// 注册 ID —— 同一个战役的多个版本据此关联。
     #[serde(default)]
     pub id: Option<String>,
     #[serde(default)]
@@ -62,11 +62,11 @@ pub struct ExportReport {
     pub bytes: u64,
 }
 
-/// 导出时最多这么多个文件 —— 防手滑把整个游戏目录打进去。
+/// 导出时的文件数上限 —— 避免误将整个游戏目录打包。
 #[allow(dead_code)]
 pub const MAX_FILES: usize = 20000;
 
-/// 一条要打进包里的东西：包内路径 + 磁盘上的绝对路径。
+/// 一条待写入包内的文件：包内路径 + 磁盘上的绝对路径。
 #[derive(Debug, Clone, Deserialize)]
 pub struct ExportFile {
     /// 包内路径（`/` 分隔）
@@ -104,8 +104,8 @@ pub fn export(
 
     staging.write_text("metadata.json", &metadata_json(meta)?)?;
     // 再补一份 CCM 认的 metadata.txt（键=值）。
-    // 解析器**优先读 JSON**（字段更全），所以这份是给别家工具看的 ——
-    // 我们一直说"尽量对 CCM 兼容"，包里连一份 CCM 元数据都没有是说不过去的。
+    // 解析器**优先读 JSON**（字段更全），这份是给其它工具用的 ——
+    // 声明对 CCM 兼容时，包内必须带上 CCM 元数据。
     staging.write_text("metadata.txt", &ccm_metadata(meta))?;
 
     let total = files.len();
@@ -131,7 +131,7 @@ pub fn export(
         }
 
         if !source.is_file() {
-            // 勾的东西中途没了 —— 明确报错，别悄悄少一个文件
+            // 已勾选的文件中途消失 —— 明确报错，不静默漏掉文件
             return Err(Error::PackageRejected(format!("未找到文件：{}", item.abs)));
         }
 
@@ -184,14 +184,14 @@ fn ccm_metadata(meta: &PackageMeta) -> String {
 
 /// 拼 `metadata.json`。
 ///
-/// 顶层字段走**星际枢纽 / CCM 都认**的那几个名字；弥音自己的东西一律塞进
-/// `miyin` 命名空间，别的工具直接忽略。
+/// 顶层字段使用**星际枢纽 / CCM 都识别**的名称；弥音自有字段一律放进
+/// `miyin` 命名空间，其它工具直接忽略。
 fn metadata_json(meta: &PackageMeta) -> Result<String> {
     let mut miyin = serde_json::Map::new();
     let mut object = serde_json::Map::new();
 
     // 空字段一律不写 —— 约定里每个字段都是可选的，
-    // 塞一堆 null 进去只会让别的工具以为"作者显式写了空"。
+    // 写入大量 null 会让其它工具误认为「作者显式写了空」。
     let put = |target: &mut serde_json::Map<String, serde_json::Value>,
                key: &str,
                value: Option<&String>| {
@@ -627,8 +627,8 @@ mod tests {
         )
         .expect("导出");
 
-        // 7-Zip 打包时按目录树顺序写（目录项在前），所以「第一条」不再是我们能定的；
-        // 这条断言改为守住真正的要求：元数据确实在包里，且两条都在。
+        // 7-Zip 按目录树顺序打包（目录项在前），因此「第一条」不由我们决定；
+        // 该断言校验真正的要求：元数据确实在包里，且两条都在。
         let archive = std::fs::File::open(&dest).expect("开包");
         let mut zip = zip::ZipArchive::new(archive).expect("读包");
         let names: Vec<String> = (0..zip.len())

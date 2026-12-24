@@ -35,7 +35,7 @@ miyin-core = { path = ".", features = ["test-support"] }
 
 [target."cfg(windows)".dependencies]
 winreg = "0.56.0"
-# Job Object（KILL_ON_JOB_CLOSE）用来保证启动器退出时收掉面板的整棵进程树。
+# Job Object（KILL_ON_JOB_CLOSE）用来保证启动器退出时终止面板的整棵进程树。
 windows = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_Security",
@@ -48,8 +48,8 @@ windows = { workspace = true, features = [
 ] }
 
 [target."cfg(unix)".dependencies]
-# macOS 上用进程组收面板的整棵进程树（kill(-pgid, SIGKILL)）——
+# macOS 上用进程组收面板的整棵进程树（kill(-pgid, SIGKILL)）：
 # Windows 有 Job Object，Unix 没有对等物，只能直接调 libc（docs/macos-port.md §2.4）。
-# 替代方案：fork /bin/kill 子进程（多一次进程创建、失败难归因）或引入 nix
-# （只多一层薄包装，不解决任何新问题），都不如直接 libc 一行。
+# 备选方案 fork /bin/kill 子进程（多一次进程创建、失败难归因）或引入 nix
+# （只多一层薄包装，不解决任何新问题）均不如直接调用 libc。
 libc = "0.2"

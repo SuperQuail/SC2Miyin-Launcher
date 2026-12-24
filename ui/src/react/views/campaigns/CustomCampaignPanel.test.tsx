@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Variant } from "../../../api/types";
 
-/** 统一管理入口不能再绕过版本历史直接覆盖自制战役。 */
+/** 版本历史由统一管理入口负责，面板不提供直接覆盖的入口。 */
 const manage = vi.fn();
 const refresh = vi.fn();
 const notify = vi.fn();

@@ -4,8 +4,8 @@ import { isDirNode, selectionUnder, type TreeNode } from "../lib/tree";
 import type { ContextMenuItem } from "./parts/MenuLayer";
 
 /**
- * 菜单项只描述"有哪些动作"，不管菜单什么时候关 ——
- * 那是 `ContextMenuLayer` 与 Workbench 的事（AGENTS §18.2：菜单只有一份实现）。
+ * 菜单项只描述「有哪些动作」，不负责菜单关闭时机，后者由 `ContextMenuLayer`
+ * 与 Workbench 处理（AGENTS §18.2：菜单只有一份实现）。
  */
 export type NodeMenuActions = {
   open: (node: TreeNode) => void;
@@ -30,7 +30,7 @@ export function nodeMenuItems(
   if (!isDirNode(node) && entry) {
     items.push({ label: "打开", onSelect: () => actions.open(node) });
   }
-  // 整棵子树一起选 ←→ 一起撤（目录用半选态告诉人现在是哪一种）
+  // 整棵子树一并勾选或取消（目录通过半选态表示当前状态）
   const every = selectionUnder(node).every((path) => picked.includes(path));
   items.push({
     label: every ? "取消勾选（含子目录）" : "勾选（含子目录）",
@@ -43,7 +43,7 @@ export function nodeMenuItems(
     });
   }
   items.push({ label: "复制路径", onSelect: () => actions.copyPath(node) });
-  // mac 上「资源管理器」这个词没人认得 —— 那里叫访达
+  // macOS 上不使用「资源管理器」这一称呼，对应程序名为 Finder（访达）
   items.push({
     label: isMac ? "在访达中显示" : "在资源管理器里打开",
     onSelect: () => actions.reveal(node),
@@ -68,12 +68,12 @@ export function commitMenuItems(item: CommitRecord, actions: CommitMenuActions):
   return [
     { label: "应用这一版（勾选 + 包信息）", onSelect: () => actions.apply(item) },
     { label: "复制说明", onSelect: () => actions.copyMessage(item) },
-    // 删记录是不可逆的，红字提示（菜单行的 danger）
-    { label: "删掉这条记录", danger: true, onSelect: () => actions.forget(item) },
+    // 删除记录不可撤销，使用 danger 样式提示
+    { label: "删除这条记录", danger: true, onSelect: () => actions.forget(item) },
   ];
 }
 
-/** 空白处右键的兜底菜单 —— 浏览器原生菜单一律不露（AGENTS §18.2）。 */
+/** 空白处右键的兜底菜单：不显示浏览器原生菜单（AGENTS §18.2）。 */
 export function bareMenuItems(close: () => void): ContextMenuItem[] {
   return [
     { label: "关闭菜单", onSelect: close },

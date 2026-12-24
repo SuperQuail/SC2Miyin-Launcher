@@ -47,7 +47,7 @@
 `SC2Miyin-Launcher-<版本>-win64.zip`，解压到普通文件夹后双击 `SC2Miyin-Launcher.exe`。
 
 - **免安装**，绿色版压缩包包含启动器和 [metadata 编写约定](docs/metadata.md)。战役库默认位于星际争霸 II 安装目录同级的 `miyin_launcher_data/`（macOS 在 `~/Documents/Miyin Launcher/`）。
-- 首次启动会自动从注册表找星际争霸 II；找不到就在「设置」里手动指定游戏根目录。
+- 首次启动会自动查找星际争霸 II（Windows 读注册表，macOS 扫描应用程序目录）；找不到时在「设置」里手动指定游戏根目录。
 - **升级只替换程序本体**（Windows 换 exe，macOS 换整个 `.app`）。默认检查正式版。如需测试版，在「设置 → 更新」勾选「接收预发行版本」，再点「保存网络设置」。
 - 直接把压缩包**拖进窗口**也能导入。地图和模组支持单文件及组件目录两种形态。通过对应页面的「从文件夹导入…」可选择整个 `.SC2Map` 或 `.SC2Mod` 目录。
 
@@ -130,7 +130,7 @@ CI 在 `main` 上跑，见 [.github/workflows/ci.yml](.github/workflows/ci.yml)�
 
 发布由 [QuailEgg](https://github.com/SuperQuail/QuailEgg) 自动完成：PR 里附上
 `.changes/*.md` 变更记录，合入 `main` 后工作流会创建发布 PR；合并发布 PR 后自动升版本、
-打 tag、构建 Windows 绿色版与 CLI 压缩包，并创建（预）发行 Release。详见 AGENTS.md §7.3。
+打 tag、构建 Windows 与 macOS 的发行包与 CLI 压缩包，并创建（预）发行 Release。详见 AGENTS.md §7.3。
 
 ## 项目结构
 
@@ -140,8 +140,8 @@ crates/miyin-core/     领域核心：不含任何 GUI 依赖
   campaign/            包格式：元数据、预检、归属判定、任意打包形式
   library/             战役库：多版本、补丁合成、启用回滚、导出
 src-tauri/             桌面壳：只做状态持有与命令转发
-ui/                    Vue 3 + TypeScript 前端
-docs/                  格式规范与发行说明
+ui/                    React 18 + TypeScript 前端
+docs/                  格式规范与设计文档
 ```
 
 **依赖方向不可违反**：`miyin-core` ← `src-tauri` ← `ui`。
@@ -152,8 +152,7 @@ docs/                  格式规范与发行说明
 - [战役包打包指南](docs/package-authoring.md) —— 编写 `metadata.json`、填写简介和声明说明文档的示例
 - [战役包 / 补丁包格式规范](docs/package-format.md) —— 兼容 CCM 与枢纽标准，
   扩展放在 `miyin` 命名空间
-- [发行说明](docs/release-notes/)
-- [AGENTS.md](AGENTS.md) —— 项目约定（含 SC2 领域知识与踩过的坑）
+- [AGENTS.md](AGENTS.md) —— 项目约定（含 SC2 领域知识）
 
 ## 授权与合规
 

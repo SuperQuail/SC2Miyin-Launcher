@@ -8,7 +8,7 @@ import type { Notify } from "./useNotify";
 import { usePermissionGate } from "./usePermission";
 import { campaignPreloader } from "./campaignPreloader";
 
-/** 待确认的启用：预演已经算好，等用户点头。 */
+/** 待确认的启用：预演结果已生成，等待用户确认。 */
 export interface PendingActivation {
   slot: string;
   variantId: string;
@@ -17,9 +17,9 @@ export interface PendingActivation {
 }
 
 /**
- * 待用户裁决的启用冲突：这个战役要写的位置正被**另一个已启用战役**占着。
+ * 待用户裁决的启用冲突：该战役要写的位置已被**另一个已启用战役**占用。
  *
- * 到这一步**一个字节都还没写盘** —— 查冲突那条命令是只读的。
+ * 此时**尚未写入任何文件**：查询冲突的命令是只读的。
  */
 export interface PendingConflict {
   slot: string;
@@ -30,41 +30,41 @@ export interface PendingConflict {
 
 export interface LibraryOptions {
   notify: Notify;
-  /** 去跑一个会写盘的动作，前后自动开关忙碌锁。 */
+  /** 执行会写盘的动作，前后自动开关忙碌锁。 */
   busy: <T>(action: () => Promise<T>) => Promise<T>;
   setLoading: (value: boolean) => void;
 }
 
 export interface LibraryApi {
   slots: SlotView[];
-  /** bootstrap 把读到的槽位交进来。 */
+  /** bootstrap 将读取到的槽位传入。 */
   setSlots: (slots: SlotView[]) => void;
   /** 重新读取槽位。 */
   refresh: () => Promise<void>;
-  /** 被拖进窗口的压缩包路径（一次可以拖好几个）；安装页取走后会清空。 */
+  /** 拖入窗口的压缩包路径（一次可多个）；安装页取用后清空。 */
   droppedPackages: string[];
   setDroppedPackages: (paths: string[]) => void;
   pendingActivation: PendingActivation | null;
-  /** 待裁决的冲突（会覆盖别的已启用战役）；null = 没有冲突要问。 */
+  /** 待用户裁决的冲突（会覆盖其他已启用战役）；null 表示无需询问。 */
   pendingConflict: PendingConflict | null;
-  /** 请求启用 —— **先查冲突、再算预演**，两道都过了才写盘。返回是否已经切好。 */
+  /** 请求启用：**先查冲突、再算预演**，两步都通过才写盘。返回是否已完成切换。 */
   requestActivation: (slot: string, variantId: string | null, playAfter?: boolean) => Promise<boolean>;
-  /** 用户在预演里点了「继续」。 */
+  /** 用户在预演中确认继续。 */
   confirmActivation: () => Promise<boolean>;
   cancelActivation: () => void;
-  /** 用户在冲突框里选了「用新战役的」：照常启用（覆盖对方）。 */
+  /** 用户在冲突框中选择「用新战役的」：照常启用并覆盖对方。 */
   confirmConflict: () => Promise<boolean>;
-  /** 用户在冲突框里选了「保持另一个」：**什么都不做**（状态完全不变）。 */
+  /** 用户在冲突框中选择「保持另一个」：不执行任何操作，状态保持不变。 */
   cancelConflict: () => void;
   /** 启用某个版本（variantId 为 null 表示切回原版战役）。 */
   activate: (slot: string, variantId: string | null) => Promise<boolean>;
-  /** 从库里删除一个版本。 */
+  /** 从库中删除一个版本。 */
   removeVariant: (slot: string, variantId: string) => Promise<boolean>;
-  /** 启动暴雪战网（登录后再从战网里进游戏）。 */
+  /** 启动暴雪战网（登录后从战网进入游戏）。 */
   launch: (slot?: string) => Promise<void>;
 }
 
-/** 已经跟他确认过"会改动哪些文件"的战役（每个战役只提示一次）。 */
+/** 已向用户确认过「会改动哪些文件」的战役（每个战役只提示一次）。 */
 const ACK_KEY = "miyin.activationAcknowledged";
 
 function acknowledgedSlots(): string[] {
@@ -73,7 +73,7 @@ function acknowledgedSlots(): string[] {
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
   } catch {
-    // 读不出来就当没记过 —— 多提示一次，总比静默改文件强
+    // 读取失败时视为未记录：多提示一次优于静默修改文件
     return [];
   }
 }
@@ -83,13 +83,13 @@ function rememberAcknowledged(slot: string): void {
     const list = acknowledgedSlots();
     if (!list.includes(slot)) localStorage.setItem(ACK_KEY, JSON.stringify([...list, slot]));
   } catch {
-    // 存不下就每次都提示，功能不受影响
+    // 写入失败时每次都提示，功能不受影响
   }
 }
 
 export function useLibrary(options: LibraryOptions): LibraryApi {
   const { notify, busy, setLoading } = options;
-  /** 提权闸门：写盘动作统一从它过（它负责弹权限说明与提权重放）。 */
+  /** 提权闸门：写盘动作统一由此经过（负责弹出权限说明与提权重放）。 */
   const permission = usePermissionGate();
   const [slots, storeSlots] = useState<SlotView[]>([]);
   const [preload] = useState(() => campaignPreloader(api.listCampaignUnits));
@@ -127,7 +127,7 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
         try {
           const warnings = await permission.run(
             () => api.activateVariant(slot, variantId),
-            // 助手侧的 op 名与参数见设计文档 §5（参数与 activate_variant 命令一致）
+            // 助手侧的 op 名与参数见设计文档 §5（参数与 activate_variant 命令一致）。
             { op: "activate", args: { slot, variantId } },
           );
           await refresh();
@@ -149,21 +149,20 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
   );
 
   /**
-   * 请求启用 —— **先算预演，再让用户点头**。
+   * 请求启用：**先算预演，再由用户确认**。
    *
-   * **每个战役只提示一次**：预演说的是"这个包会往游戏目录里放什么"，同一个战役的
-   * 第二次启用基本是同一份清单，每次都拦一下只会烦人。承认过一次就记下来（见
-   * `acknowledgedSlots`），之后直接启用 —— 想看清单还有预检那一步。
+   * **每个战役只提示一次**：预演说明该包会向游戏目录写入什么，同一战役的第二次启用
+   * 基本是同一份清单，每次拦截只会增加打扰。确认一次后即记录（见
+   * `acknowledgedSlots`），后续直接启用；需要查看清单时仍可使用预检。
    *
-   *
-   * 写盘闸门放开到「安装目录里任意位置」之后，这是唯一一眼：
-   * 会新增什么、覆盖什么（覆盖前会备份）、把谁的东西接管过来、删掉什么。
-   * 切回原版不拦（那只是撤下我们装的东西）。
+   * 写盘范围覆盖安装目录内任意位置，因此预演是完整告知的唯一入口：
+   * 会新增什么、覆盖什么（覆盖前备份）、接管谁的文件、删除什么。
+   * 切回原版时不拦截（该操作只是撤下本程序安装的内容）。
    */
-  /** 冲突已经问过之后走这里：预演那一关。 */
+  /** 冲突已确认后走这里：预演阶段。 */
   const proceedActivation = useCallback(
     async (slot: string, variantId: string, playAfter = false) => {
-      // 这个战役已经点头过一次了，别再拦预演
+      // 该战役已确认过一次，不再拦截预演
       if (acknowledgedSlots().includes(slot)) return activate(slot, variantId, playAfter);
       try {
         const preview = await api.previewActivation(slot, variantId);
@@ -173,7 +172,7 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
           preview.overwrite.length +
           preview.takeover.length +
           preview.delete.length;
-        // 没什么可看的就别拦路
+        // 无可预览内容时不拦截
         if (touched === 0) return await activate(slot, variantId, playAfter);
         setPendingActivation({ slot, variantId, preview, playAfter });
         return false;
@@ -190,9 +189,9 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
       if (variantId === null) return activate(slot, null, playAfter);
       return busy(async () => {
         try {
-          // **先查冲突**：这一步只读，用户点「保持另一个」时一个字节都没动过。
-          // 每次都查（不像预演那样只提示一次）—— 撞不撞取决于**别的**战役现在开着什么，
-          // 这个前提会变。
+          // **先查冲突**：该步骤只读，用户选择「保持另一个」时不会写入任何文件。
+          // 每次都查（预演则只提示一次）：是否冲突取决于**其他**战役当前启用的内容，
+          // 该前提随时可能变化。
           const conflicts = await activationConflicts(slot, variantId);
           if (conflicts.length > 0) {
             setPendingConflict({ slot, variantId, conflicts, playAfter });
@@ -208,7 +207,7 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
     [activate, busy, notify, proceedActivation],
   );
 
-  /** 「用新战役的」：继续走正常流程（预演 → 写盘），对方的文件会被接管。 */
+  /** 「用新战役的」：继续走正常流程（预演 → 写盘），对方的文件将被接管。 */
   const confirmConflict = useCallback(async () => {
     const pending = pendingConflict;
     if (!pending) return false;
@@ -223,7 +222,7 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
     });
   }, [busy, notify, pendingConflict, proceedActivation]);
 
-  /** 「保持另一个」：什么都不做 —— 现在生效的还是另一个战役。 */
+  /** 「保持另一个」：不执行任何操作，当前生效的仍是另一个战役。 */
   const cancelConflict = useCallback(() => setPendingConflict(null), []);
 
   const confirmActivation = useCallback(async () => {
