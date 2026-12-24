@@ -60,7 +60,7 @@ fn initialize_when_idle(
                 && fs::read_dir(dir)?.next().transpose()?.is_some()
             {
                 return Err(Error::PackageRejected(
-                    "已有存档分组但缺少隔离记录。请核对备份后在增强模式的设置中手动开启。".into(),
+                    "已有存档分组但缺少隔离记录。请核对备份后在「设置 → 存档」中手动开启。".into(),
                 ));
             }
         }

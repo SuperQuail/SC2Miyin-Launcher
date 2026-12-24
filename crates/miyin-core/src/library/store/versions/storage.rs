@@ -147,7 +147,6 @@ fn retire(
     let mut moved = 0;
     let result = (|| -> Result<()> {
         for (from, to) in &moves {
-            eprintln!("[miyin] 移除版本目录 {}", from.display());
             fs::rename(from, to)?;
             moved += 1;
         }
