@@ -1,16 +1,21 @@
 //! 提权助手：同一个 exe 的 `--privileged-worker` 模式 + 命名管道 IPC（见设计文档 §3）。
 //!
-//! 三条对外口子：
-//! - [`run_if_requested`]：`main()` 最前面分流。是助手就跑完退出，**不加载 Tauri / WebView2**；
+//! 三个对外入口：
+//! - [`run_if_requested`]：在 `main()` 最前面分流。若当前进程是助手则执行完退出，**不加载 Tauri / WebView2**；
 //! - [`request_privileged_worker`]：UI 侧，建管道 + ShellExecuteW(runas)，返回是否已就绪；
 //! - [`privileged_op`]：UI 侧，把一条写操作交给已经连好的助手执行。
 //!
 //! 模块分工：`protocol` 帧编解码、`win` Win32 原语、`client` / `server` 两端会话、
-//! `ops` 白名单与核心库调用。读操作永远在 UI 进程，这里一律不碰。
+//! `ops` 白名单与核心库调用。读操作始终在 UI 进程，此处一律不涉及。
 
-use serde_json::{Map, Value};
+#[cfg(windows)]
+use serde_json::Map;
+use serde_json::Value;
 
+// ops / protocol 只被 Windows 的提权助手使用；其它平台不编译，避免整片 dead_code。
+#[cfg(windows)]
 mod ops;
+#[cfg(windows)]
 mod protocol;
 
 #[cfg(windows)]
@@ -26,10 +31,10 @@ struct Invocation {
     nonce: String,
 }
 
-/// 若当前进程是 `--privileged-worker` 模式，就在这里跑完并返回 true（不加载 Tauri）。
+/// 若当前进程是 `--privileged-worker` 模式，则在此执行完成并返回 true（不加载 Tauri）。
 ///
-/// 助手是一条独立的分支：不建窗口、不碰 WebView2、也不碰单实例锁 —— 它就是给
-/// 已经在跑的启动器打工的，拿管道名连上去，干完活随 UI 退出。
+/// 助手是一条独立分支：不建窗口、不碰 WebView2、也不碰单实例锁 —— 它服务于
+/// 已经运行的启动器，按管道名连接，任务完成后随 UI 退出。
 pub(crate) fn run_if_requested() -> bool {
     let Some(invocation) = invocation() else {
         return false;
@@ -37,13 +42,13 @@ pub(crate) fn run_if_requested() -> bool {
 
     #[cfg(windows)]
     if let Err(error) = server::serve(&invocation.pipe, &invocation.nonce) {
-        // release 没有控制台；UI 那边看不到这条消息时，至少这里留一行
+        // release 没有控制台；UI 端看不到该消息时，至少在此留一行记录
         eprintln!("[miyin] 提权助手退出：{error}");
     }
     #[cfg(not(windows))]
     {
         let _ = (&invocation.pipe, &invocation.nonce);
-        eprintln!("[miyin] 提权助手只在 Windows 上支持");
+        eprintln!("[miyin] 提权助手仅在 Windows 上支持；macOS 不需要它，写入失败时请检查目录权限");
     }
 
     true
@@ -52,8 +57,8 @@ pub(crate) fn run_if_requested() -> bool {
 /// 从命令行认出助手模式。
 ///
 /// 命令行形态：`--privileged-worker \\.\pipe\<random> --nonce <hex>`。
-/// 管道名与 nonce 都必须有 —— 只有 UI 会带上它们；不接受环境变量之类的旁路，
-/// 免得「设个变量就能让启动器进助手模式」成为一条额外的攻击面。
+/// 管道名与 nonce 都必须提供 —— 只有 UI 会带上它们；不接受环境变量之类的旁路，
+/// 避免「设置环境变量即可让启动器进入助手模式」成为额外攻击面。
 fn invocation() -> Option<Invocation> {
     parse_args(std::env::args().skip(1))
 }
@@ -77,7 +82,7 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Option<Invocation> {
 
 /// 拉起（或复用）管理员助手；返回是否已就绪。
 ///
-/// 用户拒绝 UAC 时返回一句能读懂的错误（不是 "os error 1223"）。
+/// 用户拒绝 UAC 时返回可读的错误说明（而非 "os error 1223"）。
 #[tauri::command(async)]
 pub(crate) fn request_privileged_worker() -> Result<bool, String> {
     #[cfg(windows)]
@@ -93,7 +98,7 @@ pub(crate) fn request_privileged_worker() -> Result<bool, String> {
 
 /// 把一个写操作转给管理员助手执行（参数与命令同名同义）。
 ///
-/// 数据根 / 游戏根由**本进程**注入：前端只传 op 自己的参数，管不到根目录。
+/// 数据根 / 游戏根由**本进程**注入：前端只传该 op 自己的参数，无法指定根目录。
 #[tauri::command(async)]
 pub(crate) fn privileged_op(
     op: String,
@@ -112,7 +117,7 @@ pub(crate) fn privileged_op(
     }
 }
 
-/// 把这条写操作的两个根塞进参数里。
+/// 把这条写操作的两个根写入参数。
 #[cfg(windows)]
 fn with_roots(state: &tauri::State<'_, crate::AppState>, args: Value) -> Result<Value, String> {
     let mut fields = match args {

@@ -1,4 +1,4 @@
-/* 右下角那一叠提示：堆叠 + 进出场动画。颜色全走令牌。 */
+/* 右下角提示堆叠与进出场动画。颜色全部使用令牌。 */
 
 .toast-stack {
   position: fixed;
@@ -6,11 +6,11 @@
   bottom: 20px;
   z-index: 60;
   display: flex;
-  /* 栈底贴着屏幕角：最新那条（数组第一位）在最下面，旧的往左上叠 */
+  /* 堆叠底部贴近屏幕角落：最新一条（数组首位）位于最下方，其余向左上叠放 */
   flex-direction: column-reverse;
   width: 340px;
   max-width: calc(100vw - 40px);
-  /* 卡片之间的空隙不该拦住底下的界面 */
+  /* 卡片之间的空隙不拦截下方界面交互 */
   pointer-events: none;
 }
 
@@ -29,9 +29,9 @@
   animation: toast-in 0.24s var(--ease);
 }
 
-/* 叠在后面的那几条：压暗、缩一点、只露一行（Sonner 的做法）。
-   间距用**正的** —— 负 margin 在 column-reverse 里跟"往上叠"是反方向的，
-   试过 -40px，第二条直接躲到第一条背后去了。 */
+/* 叠放在后的条目：降低透明度、缩小并只显示一行。
+   间距使用**正值**：在 column-reverse 中负 margin 与「向上叠放」方向相反，
+   会使第二条被第一条遮挡。 */
 .toast:not(:first-child) {
   margin-bottom: 10px;
   margin-right: 12px;
@@ -45,7 +45,7 @@
   text-overflow: ellipsis;
 }
 
-/* 语气收在图标上 —— 不整块染色，也没有左边那条竖条 */
+/* 语义色仅体现在图标上，不对整块染色，也不使用左侧色条 */
 .toast__icon {
   flex: none;
   width: 17px;
@@ -78,7 +78,7 @@
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
-  /* 最前那条最多 3 行；后面那几条被上面那条规则压成 1 行 */
+  /* 最前一条最多 3 行；其余条目由上述规则限制为 1 行 */
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -126,7 +126,7 @@
   stroke-linecap: round;
 }
 
-/* 退场：外壳先置 leaving，等动画放完再卸载 */
+/* 退场：外壳先置 leaving 标记，动画结束后再卸载 */
 .toast--leaving {
   animation: toast-out 0.2s ease-in forwards;
 }
@@ -153,5 +153,5 @@
   }
 }
 
-/* 导入结果别盖住操作条。 */
+/* 避免导入结果提示遮挡操作条 */
 .app:has(.slot-menu) .toast-stack { bottom: 90px; }

@@ -186,7 +186,7 @@ function ModInfo({ slot, variant, host }: ModProps) {
         <p className="ve-byline">{variant.author?.trim() || "未知作者"}</p>
         {variant.description?.trim()
           ? <p className="ve-description">{variant.description}</p>
-          : <p className="ve-description ve-muted">这个 Mod 暂无简介。点击「编辑信息」可以补充玩法与改动。</p>}
+          : <p className="ve-description ve-muted">此 Mod 暂无简介。可通过「编辑信息」补充玩法与改动。</p>}
         {variant.tags.length > 0 && (
           <div className="ve-tags">{variant.tags.map((tag, index) => <span key={index}>{tag}</span>)}</div>
         )}

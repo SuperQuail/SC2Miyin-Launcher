@@ -102,7 +102,7 @@ it("游戏内指令默认收起调试组，分别复制指令与别名，参数�
   expect(el.textContent).toContain("不全");
   await click('[title="复制指令 -minerals"]');
   expect(copy).toHaveBeenLastCalledWith("-minerals");
-  expect(notify).toHaveBeenLastCalledWith("success", expect.stringContaining("补上数量"));
+  expect(notify).toHaveBeenLastCalledWith("success", expect.stringContaining("补充数量"));
   await click('[title="复制别名 -m"]');
   expect(copy).toHaveBeenLastCalledWith("-m");
   copy.mockResolvedValue(false);

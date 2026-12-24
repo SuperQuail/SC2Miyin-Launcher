@@ -2,8 +2,9 @@
  * 浏览器演示后端。
  *
  * 没有 Tauri 运行时（例如直接用浏览器打开 `vite dev`）时，`bridge.ts` 用它替代真实后端，
- * 界面可以脱离桌面壳独立开发与截图验证。夹具与实现按域拆在同目录：
- * campaign / patches / saves / mods / install / update / dev / permission。
+ * 界面可以脱离桌面壳独立开发与截图验证。夹具与实现按域拆分在同目录：
+ * campaign / versions / patches / saves / mods / hotkeys / install / platform /
+ * update / dev / permission / fixtures。
  */
 import type { LauncherApi } from "../types";
 
@@ -13,12 +14,13 @@ import { hotkeysDemo } from "./hotkeys";
 import { installDemo } from "./install";
 import { modDemo } from "./mods";
 import { patchesDemo } from "./patches";
+import { platformDemo } from "./platform";
 import { permissionDemo } from "./permission";
 import { savesDemo } from "./saves";
 import { updateDemo } from "./update";
 import { versionsDemo } from "./versions";
 
-/** 各域拼回一张和真实桥同形的表；漏一个方法这里就编译不过。 */
+/** 各域拼装成与真实桥同形的接口表；缺少任一方法都会在编译期报出。 */
 export const demo: LauncherApi = {
   ...campaignDemo,
   ...versionsDemo,
@@ -33,6 +35,7 @@ export const demo: LauncherApi = {
   ...modDemo,
   ...hotkeysDemo,
   ...installDemo,
+  platformCapabilities: async () => platformDemo,
   ...updateDemo,
   ...devDemo,
   ...permissionDemo,

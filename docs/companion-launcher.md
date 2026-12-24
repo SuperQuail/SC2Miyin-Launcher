@@ -2,6 +2,15 @@
 
 > 本文定义 **companion v1** 的包契约与启动器生命周期。包格式总览见 [package-format.md](package-format.md)，打包步骤见 [package-authoring.md](package-authoring.md)。
 > 当前版本：`miyin.companion.version = 1`；弥音扩展格式 `miyin.format = 3`。两者独立，companion 不提升 `miyin.format`。
+>
+> **平台范围（macOS port）**：面板托管（`SetParent` 收进宿主窗口、Win32 遮罩）只在 Windows 上实现。
+> 在 macOS 上：
+> - 带 companion 的包**可安装**，内容照常铺盘到游戏目录；
+> - 便携运行时（portable-python）会被静态预检拒绝（`crates/miyin-core/src/companion/validation.rs`
+>   的 `reject_runtime_on_macos`，文案「面板运行时不支持 macOS」），面板因此**不会启动**；
+> - 原生启动器三个命令 `native_launcher_open` / `native_launcher_spawn` / `native_launcher_stop`
+>   在 macOS 直接返回错误「控制面板窗口只支持 Windows」（`src-tauri/src/native_panel_unsupported.rs`），
+>   前端按 `get_platform_capabilities().native_launcher == false` 不出现这些入口。
 
 ## 1. 职责边界
 
@@ -158,7 +167,7 @@
 几条改不掉的边界：
 
 - 托管只在 Windows 上有效，其它平台这条入口不可用。
-- **它的最小尺寸是它自己的**：宿主窗口比它小就会被裁（实测尼亚德拉约 1360×970 DIP），启动器不改也不缩放它的界面。
+- **它的最小尺寸是它自己的**：宿主窗口比它小就会被裁（尼亚德拉面板约 1360×970 DIP），启动器不改也不缩放它的界面。
 - 它的 `MessageBox`（选目录、写配置失败）是独立顶层窗口，会出现在我们窗口外面。
 - 只有**已启用**的版本才允许打开，与 web 面板同一条规矩。
 - 启动器可以就摆在包根：`launcher.dir` 写 `"."` 合法（`exe` 再写相对包根的路径）。

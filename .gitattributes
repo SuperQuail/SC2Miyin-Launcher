@@ -21,15 +21,21 @@
 *.jpeg    binary
 *.gif     binary
 *.ico     binary
+*.icns    binary
 *.webp    binary
 *.zip     binary
 *.7z      binary
+*.dmg     binary
 *.exe     binary
 *.dll     binary
 *.ttf     binary
 *.otf     binary
 *.woff    binary
 *.woff2   binary
+
+# macOS 版内置的 7-Zip 命令行（无扩展名的 Mach-O 可执行文件）：
+# 若被当成文本做换行转换，这个 5.8 MB 的二进制将无法使用
+src-tauri/assets/7zip-mac/7zz binary
 
 # 发布归档：不要 diff、不要在统计里算语言
 *.sc2map  binary

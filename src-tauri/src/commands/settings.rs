@@ -23,15 +23,15 @@ pub(crate) struct ProgressPayload {
 }
 
 /// 检测本机的星际争霸 II 安装。
+///
 /// 命令层的两条约定：
 ///
-/// 1. **一律 `#[tauri::command(async)]`**。Tauri 2 里同步命令跑在**主线程**上，
-///    而这里的活动辄几秒到几分钟（读整个压缩包、拷几个 GB 的战役、等用户选文件）——
-///    同步写法会把主线程占死，窗口收不到消息泵，用户看到的就是**「未响应」**。
-///    加 `(async)` 后 Tauri 会把它丢到线程池，界面照样能点。
-///    （踩过一次：下载更新时整个窗口卡住。）
-/// 2. 特别长的活（下载、检查更新）另外用 `async fn` + `spawn_blocking`，
-///    免得占着异步 worker 几十秒。
+/// 1. **一律 `#[tauri::command(async)]`**。Tauri 2 中同步命令在**主线程**执行，
+///    而这里的操作耗时数秒至数分钟（读取整个压缩包、拷贝数 GB 的战役、等待用户选文件）——
+///    同步写法会占满主线程，窗口收不到消息泵，表现为**「未响应」**。
+///    加上 `(async)` 后 Tauri 会将其交给线程池，界面仍可响应。
+/// 2. 耗时更长的操作（下载、检查更新）另用 `async fn` + `spawn_blocking`，
+///    避免长时间占用异步 worker。
 ///
 #[tauri::command(async)]
 pub(crate) fn detect_installation(
@@ -84,7 +84,13 @@ pub(crate) fn pick_data_root() -> Option<String> {
 /// 记住用户选的数据目录；**重启后生效**（库在启动时打开，运行中不搬家）。
 #[tauri::command(async)]
 pub(crate) fn set_data_root(path: Option<String>) -> Result<(), String> {
-    let dir = crate::config_dir().ok_or_else(|| "未找到配置目录（%APPDATA%）".to_string())?;
+    let dir = crate::config_dir().ok_or_else(|| {
+        if cfg!(windows) {
+            "未找到配置目录（%APPDATA%）".to_string()
+        } else {
+            "未找到配置目录（~/Library/Application Support）".to_string()
+        }
+    })?;
     std::fs::create_dir_all(&dir).map_err(|error| format!("无法创建配置目录：{error}"))?;
     let file = dir.join("config.json");
     let mut config = crate::load_config(&file);
@@ -128,10 +134,10 @@ fn find_tool(id: &str) -> Result<tools::ToolSpec, String> {
         .ok_or_else(|| format!("未知工具：{id}"))
 }
 
-/// 启动时调：**没装就静默装上**。
+/// 启动时调：**未安装则静默安装**。
 ///
-/// 失败不等于出错 —— 包成 `ToolEnsure` 返回，界面按 `message` 提示一句就行，
-/// 而且之后不再自动重试（用户可以到设置里手动装）。
+/// 失败不等于出错 —— 以 `ToolEnsure` 返回，界面按 `message` 提示即可，
+/// 且之后不再自动重试（用户可在设置中手动安装）。
 #[tauri::command(async)]
 pub(crate) fn ensure_tool(
     id: String,
@@ -165,7 +171,7 @@ pub(crate) fn tool_releases(
 
 /// 装一个工具。version 传 null 表示装最新的。
 ///
-/// **静默安装**：不弹浏览器、不用用户解压，点了就下、下完就位。
+/// **静默安装**：不打开浏览器、不需要用户解压，触发后即下载并安装就位。
 #[tauri::command(async)]
 pub(crate) fn install_tool(
     id: String,
@@ -270,14 +276,14 @@ pub(crate) fn detected_proxy(
         .and_then(|guard| miyin_core::update::net::detect_proxy(&guard))
 }
 
-/// 检查更新。**网络失败不算错误**：包在返回值里，界面照常显示"检查失败"。
+/// 检查更新。**网络失败不算错误**：结果包含在返回值里，界面照常显示「检查失败」。
 ///
-/// 过程会通过 `update://log` 事件实时发给界面，渲染成那个内嵌终端。
+/// 过程会通过 `update://log` 事件实时发给界面，渲染成内嵌终端。
 ///
-/// ⚠️ **必须是 `async fn`**：Tauri 2 里同步命令跑在**主线程**上，
-/// 而这里是好几秒的网络等待 —— 同步写法会让整个窗口卡住（踩过，就是下载时"未响应"）。
-/// 写成 async 后 Tauri 会把它丢到运行时线程；再用 `spawn_blocking`
-/// 把这坨阻塞 IO 挪出异步线程池，免得占着 worker。
+/// ⚠️ **必须是 `async fn`**：Tauri 2 中同步命令在**主线程**执行，
+/// 而这里包含数秒的网络等待 —— 同步写法会让整个窗口卡住。
+/// 写成 async 后 Tauri 会将其交给运行时线程；再用 `spawn_blocking`
+/// 把阻塞 IO 移出异步线程池，避免占用 worker。
 #[tauri::command(async)]
 pub(crate) async fn check_update(
     window: tauri::Window,
@@ -303,16 +309,36 @@ pub(crate) async fn check_update(
     .map_err(|error| format!("检查任务异常：{error}"))
 }
 
+/// 「该发行版没有可自动安装的包」时返回给用户的说明。
+///
+/// 区分两种情况：本平台确实没有包 / 只有无法在应用内安装的包（macOS 的 dmg）——
+/// 后者不能只说「没有包」，否则用户会以为版本发布有误。
+fn missing_asset_hint(release: &miyin_core::update::check::ReleaseInfo) -> String {
+    match release.platform_asset() {
+        Some(asset) => format!(
+            "该发行版只提供 {}，不能应用内安装；请用「打开发行页面」手动下载",
+            asset.name
+        ),
+        None => miyin_core::update::check::missing_asset_message(
+            miyin_core::update::check::AssetPlatform::host(),
+        ),
+    }
+}
+
 /// 下载更新包（会持续发 ``update://progress`` 事件）。
 ///
-/// 下载是几十秒级别的事，**必须 async** —— 同步命令跑在主线程上，
-/// 下载期间整个窗口得不到消息泵，用户看到的就是「未响应」。
+/// 下载耗时可达数十秒，**必须 async** —— 同步命令在主线程执行，
+/// 下载期间整个窗口得不到消息泵，表现为「未响应」。
 #[tauri::command(async)]
 pub(crate) async fn download_update(
     version: String,
     window: tauri::Window,
     state: State<'_, AppState>,
 ) -> Result<Staged, String> {
+    if !cfg!(any(windows, target_os = "macos")) {
+        let _ = (version, window, &state);
+        return Err("自动更新只支持 Windows 与 macOS；其它平台请到发行页面手动下载。".to_string());
+    }
     let settings = state
         .network
         .lock()
@@ -332,9 +358,10 @@ pub(crate) async fn download_update(
             .latest
             .filter(|release| release.version == version)
             .ok_or_else(|| format!("未找到版本 {version}，请重新检查更新。"))?;
+        // 只接受可自动安装的包（macOS 的 dmg 需手动挂载，不计入）
         let asset = release
-            .platform_asset()
-            .ok_or_else(|| "该发行版没有适用于 Windows 的包".to_string())?
+            .installable_asset()
+            .ok_or_else(|| missing_asset_hint(&release))?
             .clone();
 
         // 日志与进度都实时发给界面：日志渲染成内嵌终端，进度画进度条
@@ -399,7 +426,7 @@ pub(crate) fn apply_update(
     miyin_core::update::apply(&staged, &current, &data_dir, Reporter::with_log(&emit))
         .map_err(|error| error.to_string())?;
 
-    // 给脚本一点时间起来，然后让出 exe
+    // 给脚本留出启动时间，然后释放 exe
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(600));
         app.exit(0);

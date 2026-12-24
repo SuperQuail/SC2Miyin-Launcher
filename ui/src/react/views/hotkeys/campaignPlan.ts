@@ -32,7 +32,7 @@ function indexBindings(units: CampaignUnit[], overrides: Values, draft: Values, 
       groups.set(id, group);
     }
   }
-  // 一个通用 ID 还可能被旧档案当作其他绑定的回退值。写入它会连带修改那些命令。
+  // 通用 ID 也可能被其他绑定的回退查找命中；写入它会连带修改那些命令。
   for (const id of aliases) {
     const group = groups.get(id);
     if (group) group.locked = "其他命令也按此名称读取";

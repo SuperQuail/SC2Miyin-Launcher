@@ -50,9 +50,9 @@
   list-style: none;
 }
 
-/* 一行三格：信息（吃掉剩余宽度）/ 归属 / 操作。列宽固定，别让内容自己挤 */
+/* 行内布局：信息占满剩余宽度，操作使用固定列宽 */
 .saves__row {
-  /* 有 padding+border，宽度算进 100% 里，否则会比容器宽出去（分区之后才暴露） */
+  /* padding 与 border 计入 100% 宽度，避免超出容器 */
   box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

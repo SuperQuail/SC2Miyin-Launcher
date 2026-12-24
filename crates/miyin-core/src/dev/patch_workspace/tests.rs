@@ -146,6 +146,10 @@ fn index_and_tree_share_root_ignore_rules_and_prune_excluded_parents() {
 
 #[test]
 fn adding_ignore_to_an_existing_index_does_not_delete_published_files() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("source");
     write(&root, "private/file.txt", b"published");
@@ -230,6 +234,10 @@ fn zip_entry(path: &Path, name: &str) -> Vec<u8> {
 
 #[test]
 fn exports_changes_and_advances_only_after_archive_success() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     write(root, "src/change.txt", b"old");
@@ -298,6 +306,10 @@ fn exports_changes_and_advances_only_after_archive_success() {
 
 #[test]
 fn selected_export_leaves_unchecked_changes_pending_at_the_new_version() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     for name in [
@@ -566,6 +578,10 @@ fn fixture(root: &Path, from: &str, to: &str) -> PathBuf {
 
 #[test]
 fn output_directory_keeps_previous_files_and_scans_only_single_incremental_zips() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let output = root.join("输出");
@@ -619,6 +635,10 @@ fn output_directory_keeps_previous_files_and_scans_only_single_incremental_zips(
 
 #[test]
 fn aggregate_uses_numeric_order_and_preserves_nested_zips() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let inputs = [
@@ -653,6 +673,10 @@ fn aggregate_uses_numeric_order_and_preserves_nested_zips() {
 
 #[test]
 fn aggregate_rejects_ambiguous_duplicate_and_disconnected_paths() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let a = fixture(root, "1", "2");

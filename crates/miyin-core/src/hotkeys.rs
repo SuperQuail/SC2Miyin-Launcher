@@ -1,6 +1,6 @@
 //! 星际争霸 II 热键档（`.SC2Hotkeys`）的扫描、解析与写回。
 //!
-//! 真实文件（2026-12 本机核对）是三段：
+//! 真实文件是三段：
 //!
 //! ```text
 //! [Settings]
@@ -52,7 +52,9 @@ pub struct Entry {
     pub value: String,
 }
 
-/// 所有热键目录：每个账号的 `Hotkeys` 与离线的 `Documents/StarCraft II/Hotkeys`。
+/// 所有热键目录：每个账号的 `Hotkeys` 与离线的 `<用户根>/Hotkeys`
+/// （Windows 是 `Documents/StarCraft II`，macOS 是
+/// `~/Library/Application Support/Blizzard/StarCraft II`，见 docs/macos-port.md §1）。
 pub fn roots(documents: &Path) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     let accounts = documents.join("Accounts");
@@ -265,7 +267,7 @@ fn canonical_section(section: &str) -> &'static str {
     }
 }
 
-/// 读文本：去掉 UTF-8 BOM，非 UTF-8 直接报解析错误（不猜编码）。
+/// 读文本：去掉 UTF-8 BOM，非 UTF-8 直接报解析错误（不做编码推测）。
 pub fn read(path: &Path) -> Result<String> {
     let bytes = std::fs::read(path)?;
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);

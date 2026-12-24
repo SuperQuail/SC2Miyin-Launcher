@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 
 import { isDesktop } from "../../api/bridge";
 import { useBusy } from "./useBusy";
+import { CapabilitiesProvider } from "./useCapabilities";
 import { useCompanion, type CompanionApi } from "./useCompanion";
 import { useInstallation, type InstallationApi } from "./useInstallation";
 import { useLibrary, type LibraryApi } from "./useLibrary";
@@ -15,39 +16,38 @@ import { useTools } from "./useTools";
 import { useUpdate, type UpdateApi } from "./useUpdate";
 
 /**
- * 外壳的全局状态，按领域拆开。
+ * 外壳的全局状态，按领域拆分。
  *
- * 原来这些全在 **697 行的 `useLauncher`** 里（安装 / 战役 / 存档 / 更新 / 主题 / 通知
- * 混成一个对象）。现在一个领域一个 hook，跨页面共享的部分在这里组装成 context ——
- * 不再造一个"什么都装"的对象，也不再靠模块级单例。
+ * 每个领域一个 hook，跨页面共享的部分在此组装为 context：不使用集中式全能对象，
+ * 也不依赖模块级单例。
  */
 export interface AppState {
-  /** 是不是跑在 Tauri 桌面壳里。 */
+  /** 是否运行在 Tauri 桌面壳内。 */
   isDesktop: boolean;
   notify: Notify;
-  /** 提示队列，最新的在前（右下角那一叠） */
+  /** 提示队列，最新的在前（右下角堆叠） */
   toasts: Toast[];
-  /** 关掉某一条提示（✕ 按钮用）—— 精确到 id */
+  /** 关闭指定提示（✕ 按钮使用），按 id 精确定位 */
   dismiss: (id: number) => void;
-  /** 鼠标压在这一叠上：整叠倒计时暂停 / 移开继续 */
+  /** 鼠标悬停在提示堆叠上时暂停全部倒计时，移开后继续 */
   pauseToasts: () => void;
   resumeToasts: () => void;
-  /** 有没有会写盘的动作在跑。 */
+  /** 是否有会写盘的动作正在执行。 */
   busy: boolean;
-  /** 正在读战役库。 */
+  /** 是否正在读取战役库。 */
   loading: boolean;
   installation: InstallationApi;
   library: LibraryApi;
-  /** 战役自带的控制面板后端（关窗后仍运行）。 */
+  /** 战役自带的控制面板后端（关闭窗口后仍运行）。 */
   companion: CompanionApi;
-  /** 启动时的数据合并（本地那份 -> 游戏目录那份）。 */
+  /** 启动时的数据合并（本地数据 -> 游戏目录数据）。 */
   merge: MergeApi;
   saves: SavesApi;
   update: UpdateApi;
   theme: ThemeApi;
   nav: NavigationApi;
   sites: SiteLinksApi;
-  /** 启动时把可选工具装上（默认静默）。 */
+  /** 启动时安装可选工具（默认静默）。 */
   ensureTools: () => Promise<void>;
 }
 
@@ -101,11 +101,16 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     ensureTools,
   };
 
-  return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
+  // 平台能力挂在最外层：各入口（原生启动器托管 / 提权 / 自动更新 / 工具）按能力隐藏
+  return (
+    <CapabilitiesProvider>
+      <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>
+    </CapabilitiesProvider>
+  );
 }
 
 export function useAppState(): AppState {
   const value = useContext(AppStateContext);
-  if (!value) throw new Error("useAppState 只能用在 AppStateProvider 里面");
+  if (!value) throw new Error("useAppState 只能在 AppStateProvider 内使用");
   return value;
 }

@@ -1,6 +1,6 @@
-/* 设置页的三份样式合并而成（SettingsView / ToolsPanel / UpdatePanel）。
-   在 Vue 里它们各自 scoped 互不干扰；搬到 React 后 CSS 是全局的，所以合成一份：
-   **同名选择器保留第一份定义**（SettingsView 的版式），at-rule 整块保留。 */
+/* 设置页样式（SettingsView / ToolsPanel / UpdatePanel 共用）。
+   React 下 CSS 是全局的，三处样式合并为一份：
+   同名选择器保留第一份定义（SettingsView 的版式），at-rule 整块保留。 */
 
 .stylepick__options {
   display: grid;
@@ -69,7 +69,7 @@
   height: 15px;
 }
 
-/* 自定义模式：按顶栏的样子列出标签页，点亮的保留、点暗的隐藏 */
+/* 自定义模式：按顶栏顺序列出标签页；高亮表示保留，未高亮表示隐藏 */
 .tabpick {
   display: flex;
   flex-wrap: wrap;
@@ -428,7 +428,7 @@
   transition: width 0.25s ease;
 }
 
-/* 总长度未知时来回扫，表示"在动但不知道还有多久" */
+/* 总长度未知时的往复扫描动画，表示任务仍在进行 */
 .progress__fill--unknown {
   width: 35%;
   animation: progress-slide 1.4s ease-in-out infinite;

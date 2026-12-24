@@ -9,6 +9,10 @@ use crate::library::{
 
 #[test]
 fn patch_overlays_the_campaign_and_can_be_toggled() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     // 战役本体：一张地图
@@ -126,6 +130,10 @@ fn patch_overlays_the_campaign_and_can_be_toggled() {
 
 #[test]
 fn patch_priority_decides_who_wins() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let campaign = build_zip(
@@ -192,6 +200,10 @@ fn patch_priority_decides_who_wins() {
 
 #[test]
 fn exported_package_is_ccm_readable_and_round_trips() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let campaign = build_zip(
@@ -237,8 +249,8 @@ fn exported_package_is_ccm_readable_and_round_trips() {
 
     // 用启动器自己的预检读回来：必须仍被认成 CCM 包、归属不变
     let back = package::inspect(&destination).expect("inspect export");
-    // 弥音包现在多写一份根 metadata.json（我们的标准格式，读回时保真），
-    // 所以启动器自己认 Standard；CCM 那边仍然读 metadata.txt（下面会断言它在）。
+    // 弥音包还会写一份根 metadata.json（我们的标准格式，读回时保真），
+    // 因此启动器识别为 Standard；CCM 那边读取 metadata.txt（下方断言其存在）。
     assert_eq!(
         back.format,
         crate::campaign::CampaignFormat::Standard,
@@ -286,6 +298,10 @@ fn exported_package_is_ccm_readable_and_round_trips() {
 
 #[test]
 fn exporting_with_merged_patches_puts_them_on_top() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let campaign = build_zip(
@@ -356,6 +372,10 @@ fn exporting_with_merged_patches_puts_them_on_top() {
 
 #[test]
 fn exported_patch_round_trips_as_a_patch() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let patch_zip = build_zip(
@@ -421,6 +441,10 @@ fn exported_patch_round_trips_as_a_patch() {
 
 #[test]
 fn patch_metadata_can_be_edited() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let patch_zip = build_zip(fixture.work.path(), "p.zip", &[("Mods/X.SC2Mod", "内容")]);
@@ -463,7 +487,7 @@ fn patch_metadata_can_be_edited() {
             .is_file()
     );
 
-    // 空名字要被拒绝
+    // 空名称应被拒绝
     assert!(
         patch::update_patch(
             &fixture.library,
@@ -478,6 +502,10 @@ fn patch_metadata_can_be_edited() {
 }
 #[test]
 fn removing_a_patch_unbinds_it_and_removes_its_directory() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let fixture = fixture();
 
     let patch_zip = build_zip(
@@ -505,9 +533,9 @@ fn removing_a_patch_unbinds_it_and_removes_its_directory() {
             .values()
             .flatten()
             .all(|binding| binding.patch_id != patch.id),
-        "挂载记录应当清掉"
+        "挂载记录应当清除"
     );
-    assert!(!dir.exists(), "补丁目录应当被删掉");
+    assert!(!dir.exists(), "补丁目录应当被删除");
     assert!(
         patch::remove_patch(&fixture.library, &patch.id).is_err(),
         "重复删除要报错"
@@ -582,7 +610,7 @@ fn v1_migrates_only_explicit_slot_bindings() {
             .index_path()
             .with_extension("json.v1.bak")
             .is_file(),
-        "迁移前应当留一份旧索引"
+        "迁移前应保留一份原索引"
     );
 
     for variant_id in ["v1", "v2"] {
@@ -593,7 +621,7 @@ fn v1_migrates_only_explicit_slot_bindings() {
             .find(|binding| binding.patch_id == "bound")
             .expect("old slot binding kept");
         assert_eq!(bound.priority, 400);
-        assert!(!bound.enabled, "旧的启用状态要原样带过来");
+        assert!(!bound.enabled, "原有启用状态应原样保留");
         assert!(
             !list.iter().any(|binding| binding.patch_id == "free"),
             "无归属补丁只保留在库里"

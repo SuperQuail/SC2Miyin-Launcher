@@ -1,12 +1,12 @@
 //! **目标语义探针**：配置了挂载 = 已挂载。
 //!
-//! 用户报障：在自制战役页面给某个版本打了勾，启动仍被拦住并提示
-//! 「这个战役带了模组，但你一个都没挂载 —— 这样打开地图会报错」。
+//! 语义要求：在自制战役页面为某个版本勾选了模组，就不应再被
+//! 「这个战役带了模组，但你一个都没挂载 —— 这样打开地图会报错」拦住。
 //!
-//! 根因不在勾选没写进索引（它写进去了），而在读的那一侧：
+//! 判定必须只依赖用户配置，不能依赖 `slot.active`：若
 //! `Library::variant_mods()` / `all_mods()` 拿 `slot.active` 当门控
-//! （`crates/miyin-core/src/library/mod.rs:769-780`、`:798-805`）——
-//! 只有**当前启用的那一个**版本才 mounted=true，其余版本一律 false。
+//! （`crates/miyin-core/src/library/mod.rs:769-780`、`:798-805`），
+//! 就只有**当前启用的那一个**版本 mounted=true，其余版本一律 false；
 //! 而启动拦截读的正是这份 mounted（`src-tauri/src/lib.rs:2494-2500` 与 `:921-928`）。
 //!
 //! 于是两条路都会被误拦：
@@ -14,22 +14,21 @@
 //! (b) 同槽位启用了另一个版本 —— 自制战役可以同时装好几部（`activation.rs:108-125`），
 //!     可 `slot.active` 只有一个值。
 //!
-//! 下面按**目标语义**断言（配置了就该显示挂载）：对修好门控的版本是绿的，
-//! 对 HEAD（门控还在的那版）是红的。**不要把它改成断言现状。**
-//! 上面引的 `mod.rs` / `lib.rs` 行号都按 **HEAD** 计（那是 bug 所在的位置）。
+//! 本文件按**目标语义**断言（配置了就该显示挂载），不应改写为断言当前实现行为。
+//! 上面引的 `mod.rs` / `lib.rs` 行号均按 `HEAD` 计。
 //!
-//! 修法把两个维度拆开（`mod.rs:244-253` 的 `ModEntry`）：
-//! - `mounted` = **用户配置**（勾选框状态），不再按 `slot.active` 门控；
+//! 两个维度相互独立（`mod.rs:244-253` 的 `ModEntry`）：
+//! - `mounted` = **用户配置**（勾选框状态），不按 `slot.active` 门控；
 //! - `in_game` = **实际铺在 `<游戏>/Mods/` 里**（按 `installed.json` 算）。
 //!
-//! 顺带覆盖 `activation::sync_mods`（`activation.rs:127-181`）：启动时把丢掉的模组补回来。
+//! 顺带覆盖 `activation::sync_mods`（`activation.rs:127-181`）：启动时把丢失的模组补回来。
 //!
-//! 注意：`crates/miyin-core/src/library/tests.rs` 原来那条
-//! `inactive_variant_reports_no_mounted_mods` 断言的是相反的语义（那是为另一个
-//! 反馈「模组互相污染」打的补丁），改语义时必须一并处理，否则两边对打。
+//! 注意：`crates/miyin-core/src/library/tests.rs` 中的
+//! `inactive_variant_reports_no_mounted_mods` 断言的是相反语义，改语义时必须一并处理，
+//! 否则两边互相冲突。
 //!
-//! 搭建手法抄自 `crates/miyin-core/tests/packages.rs`：真包是版权内容不能进仓库，
-//! 这里按真实包的结构造小包，内容用占位字节。
+//! 包的构造方式与 `crates/miyin-core/tests/packages.rs` 一致：真包是版权内容不能进仓库，
+//! 这里按真实包的结构构造小包，内容用占位字节。
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -64,12 +63,8 @@ impl Sandbox {
         let work = tempfile::tempdir().expect("临时目录");
         let game = work.path().join("game");
         std::fs::create_dir_all(&game).expect("建游戏目录");
-        std::fs::write(game.join("StarCraft II.exe"), b"stub").expect("marker");
-        std::fs::write(
-            game.join(".build.info"),
-            "Branch!STRING:0|Active!DEC:1|Version!STRING:0\ncn|1|5.0.16.97579\n",
-        )
-        .expect("build info");
+        // 按当前平台写安装标记：Windows 是 StarCraft II.exe，macOS 是 StarCraft II.app + .build.info
+        miyin_core::sc2::test_support::write_install_markers(&game);
 
         let installation =
             Installation::from_root(&game, DiscoverySource::Manual).expect("有效安装");
@@ -131,6 +126,10 @@ impl Sandbox {
 /// 对应报障现场：勾上 → 点「启动」→ 后端 `prepared_map` 拦下来。
 #[test]
 fn a_configured_mount_list_counts_as_mounted_before_activation() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let variant = sandbox.custom_package("one.zip", "带模组的自制战役", "Kit.SC2Mod");
 
@@ -162,6 +161,10 @@ fn a_configured_mount_list_counts_as_mounted_before_activation() {
 /// 这条挡住另一种误拦：用户什么都没改，只是导入了包就点启动。
 #[test]
 fn an_unconfigured_variant_reports_all_mods_as_mounted() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let variant = sandbox.custom_package("fresh.zip", "刚导入的自制战役", "Kit.SC2Mod");
 
@@ -184,6 +187,10 @@ fn an_unconfigured_variant_reports_all_mods_as_mounted() {
 /// 自制战役可以同时装好几部（`activation.rs:108-125`），但 `slot.active` 只有一个值。
 #[test]
 fn activating_another_variant_keeps_this_variants_mount_state() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let first = sandbox.custom_package("first.zip", "第一部", "Kit.SC2Mod");
     let second = sandbox.custom_package("second.zip", "第二部", "Other.SC2Mod");
@@ -219,6 +226,10 @@ fn activating_another_variant_keeps_this_variants_mount_state() {
 /// 模组管理菜单（`all_mods`）看到的是同一份配置状态。
 #[test]
 fn all_mods_reports_the_configured_state_of_every_variant() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let first = sandbox.custom_package("first.zip", "第一部", "Kit.SC2Mod");
     let second = sandbox.custom_package("second.zip", "第二部", "Other.SC2Mod");
@@ -246,11 +257,15 @@ fn all_mods_reports_the_configured_state_of_every_variant() {
     );
 }
 
-/// `Some([])` = 用户**明确**一个都不挂，这条不能被「配置即挂载」顺手改掉。
+/// `Some([])` = 用户**明确**一个都不挂，这条不能被「配置即挂载」改写。
 ///
 /// 见 `crates/miyin-core/src/library/mod.rs:129-141`：`None` 与 `Some([])` 是两件事。
 #[test]
 fn an_explicitly_empty_mount_list_still_reports_nothing_mounted() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let variant = sandbox.custom_package("off.zip", "全关的自制战役", "Kit.SC2Mod");
 
@@ -269,6 +284,10 @@ fn an_explicitly_empty_mount_list_still_reports_nothing_mounted() {
 /// 未启用时：配了但没铺；启用后：两个都成立。
 #[test]
 fn mounted_is_configuration_and_in_game_is_whats_deployed() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let variant = sandbox.custom_package("two-dim.zip", "两个维度", "Kit.SC2Mod");
     sandbox.mount(&variant.id, &["Kit.SC2Mod"]);
@@ -300,11 +319,15 @@ fn mounted_is_configuration_and_in_game_is_whats_deployed() {
     assert!(sandbox.game_path("Mods/Kit.SC2Mod/Base.SC2Data/x").exists());
 }
 
-/// 启动时的自动挂载（`activation::sync_mods`）：模组被删掉了，启动能自己补回来。
+/// 启动时的自动挂载（`activation::sync_mods`）：模组被删除后，启动能自动补回。
 ///
-/// 场景：重装过游戏、用户手动清了 `Mods/`、上次铺到一半断了。
+/// 场景：重装过游戏、用户手动清空 `Mods/`、上一次铺设中途中断。
 #[test]
 fn sync_mods_redeploys_a_mod_that_vanished_from_the_game_folder() {
+    if !miyin_core::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     let sandbox = Sandbox::new();
     let variant = sandbox.custom_package("sync.zip", "自动挂载", "Kit.SC2Mod");
     sandbox.mount(&variant.id, &["Kit.SC2Mod"]);

@@ -264,7 +264,7 @@ pub fn restore_backup(
     restore_for_installation(library, None, slot, variant_id, backup_id)
 }
 
-/// 桌面端恢复旧式备份时同步游戏目录；离线调用仍需先停用。
+/// 桌面端恢复备份时同步游戏目录；离线调用仍需先停用。
 pub fn restore_for_installation(
     library: &Library,
     installation: Option<&crate::sc2::Installation>,

@@ -11,6 +11,7 @@ pub(crate) mod dev;
 pub(crate) mod hotkeys;
 pub(crate) mod mods;
 pub(crate) mod patch;
+pub(crate) mod platform_caps;
 pub(crate) mod saves;
 pub(crate) mod scnexus;
 pub(crate) mod settings;

@@ -33,7 +33,7 @@ import {
 } from "./fixtures";
 import { demoEnsureSaves, demoIsolationKey } from "./saves";
 
-/** 演示用的预检结果：一个没有元数据、靠依赖声明认出来的包。 */
+/** 演示用的预检结果：一个没有元数据、凭依赖声明识别归属的包。 */
 const demoInspection: PackageInspection = {
   path: "D:\\Downloads\\demo-campaign.zip",
   installable: true,
@@ -74,10 +74,10 @@ const demoInspection: PackageInspection = {
 };
 
 /**
- * 演示用的**加密包**：没密码时的那份预检结果。
+ * 演示用的**加密包**：未提供密码时的预检结果。
  *
- * 演示里任何非空密码都能解开（真后端会真的去解密校验）—— 这样点到密码框、
- * 看清交互就够，不必让人去猜一个演示密码。
+ * 演示模式中任意非空密码均可解开（真实后端会实际执行解密校验），
+ * 因此只需触发密码框并确认交互，无须猜测演示密码。
  */
 const lockedInspection: PackageInspection = {
   ...demoInspection,
@@ -94,7 +94,6 @@ const lockedInspection: PackageInspection = {
   ],
 };
 
-/** 让演示模式也有「正在处理」的观感。 */
 /** 演示模式的库内模组。 */
 function demoLibraryMods(): LibraryMod[] {
   const rows: LibraryMod[] = [];
@@ -139,7 +138,7 @@ function demoLibraryMods(): LibraryMod[] {
     "SCMRassets",
     "SCMRcinematics",
   ]);
-  // 单独导入的
+  // 单独导入的模组
   rows.push({
     slot: "",
     slot_name: "独立模组",
@@ -171,7 +170,7 @@ function demoGameMods(): GameModEntry[] {
   ];
 }
 
-/** 演示模式的地图列表 —— 照 SCMR 的样子来。 */
+/** 演示模式的地图列表，结构与 SCMR 一致。 */
 function demoMaps(): MapEntry[] {
   const chapters: [string, string[]][] = [
     ["1. Rebel Yell", ["Terran00t", "Terran01", "Terran02", "Terran10"]],
@@ -204,13 +203,13 @@ function demoMods(): ModEntry[] {
   }));
 }
 
-/** 演示模式：假装程序旁边那份 data 与游戏目录同级那份有重合，好让合并对话框能演一遍。 */
+/** 演示模式：模拟程序旁的 data 目录与游戏目录同级那一份存在重合，使合并对话框可以在演示中呈现。 */
 const demoMergeLocal = "D:\\Code\\Rust\\HSCL\\target\\debug\\data";
 const demoMergeTarget = "D:\\Game\\BLZ\\miyin_launcher_data";
-/** 演示里已经选过的：选完就当它并完了，下次查状态不再出现。 */
+/** 演示中已选择过的项：选定后即视为已合并，后续状态查询会跳过它们。 */
 const demoMerged: Record<string, MergeChoice> = {};
 
-/** 演示模式的合并状态：没得并可并、或都已经并完了就返回 null。 */
+/** 演示模式的合并状态：无可合并内容或全部处理完毕时返回 null。 */
 function demoMergeStatus(): MergeStatus | null {
   const conflicts: MergeConflict[] = [
     {
@@ -245,8 +244,8 @@ function demoMergeStatus(): MergeStatus | null {
 }
 
 /**
- * 演示模式：假装启用「虫群之心：进化重制」会和自由之翼当前启用的那一版抢位置 ——
- * 好让"启用冲突"对话框在浏览器里也能真跑（桌面壳里真冲突才出现）。
+ * 演示模式：模拟启用「虫群之心：进化重制」与自由之翼当前启用版本的文件冲突，
+ * 使「启用冲突」对话框在浏览器中也能触发（桌面壳中仅在真实冲突时出现）。
  */
 export function demoActivationConflicts(slot: string, variantId: string): ActivationConflict[] {
   const wol = demoslots.find((item) => item.slug === "wol");
@@ -272,7 +271,7 @@ export function demoActivationConflicts(slot: string, variantId: string): Activa
   }));
 }
 
-/** 演示用的星际枢纽托管战役；转换成功后从这里移走。 */
+/** 演示用的星际枢纽托管战役；转换成功后从该列表移除。 */
 const demoScnexus: ScnexusCampaign[] = [
   {
     id: "scnexus-wol-remake",
@@ -318,7 +317,7 @@ const demoScnexus: ScnexusCampaign[] = [
   },
 ];
 
-/** 星际枢纽格式会丢哪些东西 —— 和 core 的 loss 分类对齐。 */
+/** 星际枢纽格式会丢失的内容，与 core 的 loss 分类对齐。 */
 function demoExportLosses(slot: string, mergePatches: boolean): ExportLoss[] {
   const losses: ExportLoss[] = [
     {
@@ -385,13 +384,13 @@ export const campaignDemo = {
         };
       }),
     ),
-  // 演示模式：假的合并案只在 ?merge=1 时给 —— 否则一进演示就被弹窗挡住，什么都看不见
+  // 演示模式的合并数据仅在 ?merge=1 时返回，否则进入演示即被弹窗遮挡
   mergeStatus: () =>
     new URLSearchParams(location.search).has("merge") ? delay(demoMergeStatus()) : delay(null),
   mergeApply: (choices) =>
     delay(
       (() => {
-        // 记下结果：下次查状态时这些冲突就算并完了
+        // 记录结果：后续状态查询将这些冲突视为已合并
         for (const [key, choice] of Object.entries(choices)) demoMerged[key] = choice;
       })(),
     ),
@@ -424,8 +423,8 @@ export const campaignDemo = {
       unpacked_bytes: 512_000_000,
       issues: [],
     } satisfies PackageInspection),
-  // 演示模式也给一份预演：真后端只要版本里有载荷就会算出来。返回 null 会让
-  // "启用 → 预演确认"这一步在演示里永远被跳过，看不出真实手感。
+  // 演示模式同样返回预演结果：真实后端只要版本内含载荷就会计算。返回 null 会使
+  // 「启用 → 预演确认」这一步在演示中始终被跳过，无法体现真实流程。
   previewActivation: () =>
     delay({
       add: [
@@ -447,11 +446,11 @@ export const campaignDemo = {
         const target = demoslots.find((item) => item.slug === slot);
         if (target) {
           target.active = variantId;
-          // 「装了没」记在清单里（演示模式就是这份内存映射）
+          // 「是否已安装」记录在清单中（演示模式即这份内存映射）
           if (variantId === null) {
             setDemoInstalled(slot, []);
           } else if (slot === "custom") {
-            // 自制战役允许同时装好几部
+            // 自制战役允许同时安装多部
             const current = demoInstalledIn(slot);
             setDemoInstalled(slot, current.includes(variantId) ? current : [...current, variantId]);
           } else {
@@ -459,16 +458,16 @@ export const campaignDemo = {
           }
           const found = target.variants.find((item) => item.id === variantId);
           target.active_name = found ? found.name : null;
-          // 启用战役时存档跟着走（模拟后端的 ensure_for_slot）：
-          // 官方战役继承当前这份，自制战役开一个空组
+          // 启用战役时存档随之切换（模拟后端的 ensure_for_slot）：
+          // 官方战役继承当前这份，自制战役新建空组
           if (variantId !== null) {
             const key = demoIsolationKey(slot, variantId);
             const variantName = found?.name ?? variantId;
-            // 组名和后端一致：自制用版本名；官方改版「战役名 · 版本名」
+            // 组名与后端一致：自制用版本名；官方改版为「战役名 · 版本名」
             const label = slot === "custom" ? variantName : target.display_name + " · " + variantName;
             demoEnsureSaves(key, label);
           } else {
-            // 切回原版：键就是槽位本身（后端 ensure_for_slot 会复用「原版」老组并补绑定）
+            // 切回原版：键即槽位本身（后端 ensure_for_slot 会复用「原版」组并补绑定）
             demoEnsureSaves(slot, target.display_name);
           }
         }
@@ -476,7 +475,7 @@ export const campaignDemo = {
       })(),
     ),
 
-  // 演示：把所有战役的「启用」状态清空
+  // 演示：清空所有战役的「启用」状态
   deactivateAll: () =>
     delay(
       (() => {
@@ -505,14 +504,14 @@ export const campaignDemo = {
 
   launchGame: () => delay(undefined),
   revealPath: () => delay(undefined),
-  // 演示「密码」那条路：选到的就是一个加密包
+  // 演示「密码」流程：选中的固定为加密包
   pickPackage: () => delay("D:\\Downloads\\demo-campaign-locked.zip"),
   pickPackageFolder: () => delay("D:\\Downloads\\MyCampaign"),
   dataRootPath: async () => "D:\\Game\\BLZ\\miyin_launcher_data",
   pickDataRoot: async () => null,
   setDataRoot: () => delay(undefined),
   pickGameDirectory: () => delay("D:\\Game\\BLZ\\StarCraft II"),
-  // 演示数据没有真实图片文件，统一返回 null，界面会退回官方美术
+  // 演示数据不含真实图片文件，统一返回 null，界面回退到官方美术
   variantCover: () => delay(null),
   listInstalledCampaigns: async () => [],
   listScnexusCampaigns: () => delay(demoScnexus.map((item) => ({ ...item }))),
@@ -522,7 +521,7 @@ export const campaignDemo = {
         const index = demoScnexus.findIndex((item) => item.id === id);
         if (index < 0) throw new Error("该星际枢纽战役已不在列表中");
         const [found] = demoScnexus.splice(index, 1);
-        // 和后端一致：落点按 campaign 字段定，CCM 条目也归到对应官方资料片
+        // 与后端一致：落点由 campaign 字段决定，CCM 条目同样归入对应的官方资料片
         const slot = found.campaign;
         const created = variant(
           found.name + "（已转换）",
@@ -541,9 +540,9 @@ export const campaignDemo = {
   prepareImport: (path, entry, password) =>
     delay({
       path,
-      // 文件名带 locked 的演示加密包：给了密码就当解开了
+      // 文件名含 locked 的演示加密包：提供密码即视为已解开
       inspection: path.includes("locked") && !password ? lockedInspection : demoInspection,
-      // 自制战役入口：归属由入口定死，不演示识别
+      // 自制战役入口：归属由入口确定，不演示自动识别
       source: (entry === "custom" ? "manual" : "inferred") as "manual" | "inferred",
       slot: entry === "custom" ? "custom" : "hots",
       conflict: null,
@@ -607,12 +606,12 @@ export const campaignDemo = {
           512_000_000,
         );
         const target = demoslots.find((item) => item.slug === slot) ?? demoslots[0];
-        // 演示里"更新"= 换掉指定的那一版（没指定就换当前那一版）
+        // 演示中的「更新」即替换指定版本（未指定时替换当前版本）
         const at = variantId ? target.variants.findIndex((item) => item.id === variantId) : 0;
         if (at >= 0) target.variants[at] = created;
         else target.variants.unshift(created);
         void path;
-        // 演示里假装新包带了两个新模组，好让"要不要一起启用"那块也看得见
+        // 演示中模拟新包携带两个新模组，使「是否一并启用」流程可见
         return {
           variant: created,
           addedMods: ["SCMR_Alarak.SC2Mod", "SCMR_Tychus.SC2Mod"],
@@ -663,7 +662,7 @@ export const campaignDemo = {
     return delay(entry?.description ? [{ source: "版本简介", text: entry.description }] : []);
   },
   variantGameCommands: (slot, variantId) => {
-    // 演示数据只供浏览器预览，桌面端按对应 Mod 的脚本读取。
+    // 演示数据仅供浏览器预览，桌面端按对应 Mod 的脚本读取。
     const demo = slot === "wol" && variantId === demoslots[0]?.variants[0]?.id;
     const defaults = { developer: false, scope: "", usage: "", aliases: [] };
     return delay({

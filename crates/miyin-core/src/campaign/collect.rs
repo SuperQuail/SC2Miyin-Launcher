@@ -1,13 +1,13 @@
-//! 「收编」：把已经躺在游戏目录里的自制战役收进库（AGENTS.md §12.2 的 TODO）。
+//! 「收编」：把已位于游戏目录中的自制战役收入库（AGENTS.md §12.2）。
 //!
-//! 这条路的用户是**先玩后整理**的人：战役是别人给的压缩包解开的，直接扔进
-//! `Maps/CustomCampaigns` 就能玩 —— 玩了一阵才想用启动器管起来。
+//! 该流程面向**先玩后整理**的用户：战役由他人提供的压缩包解开，直接放进
+//! `Maps/CustomCampaigns` 即可游玩 —— 玩过一段时间后才想用启动器管理。
 //!
-//! 这里**只负责看**：列出游戏目录里有什么、多大。导入本身走的是既有的
-//! `library::import`（它认得目录形态的包，见 `campaign::contents`），
-//! 所以收编和从压缩包导入是**同一条路径**，不会长出第二套逻辑。
+//! 此处**只负责查看**：列出游戏目录里有什么、多大。导入本身走 `library::import`
+//! （它认得目录形态的包，见 `campaign::contents`），
+//! 因此收编与从压缩包导入是**同一条路径**，不产生第二套逻辑。
 //!
-//! 收编**不删原目录** —— 用户自己放的文件夹，删之前得他自己点头。
+//! 收编**不删原目录** —— 用户自行放置的文件夹须由其本人确认后才能删除。
 
 use std::path::Path;
 
@@ -21,7 +21,7 @@ use crate::sc2::Installation;
 pub struct InstalledCampaign {
     /// 绝对路径 —— 导入时直接拿它当包路径。
     pub dir: String,
-    /// 目录名（界面上先按它显示；真正的名字等 inspect 完再说）。
+    /// 目录名（界面先按它显示；正式名称在 inspect 之后确定）。
     pub name: String,
     pub bytes: u64,
     pub files: usize,
@@ -53,8 +53,8 @@ pub fn installed_campaigns(installation: &Installation) -> Result<Vec<InstalledC
     Ok(out)
 }
 
-/// 算一个目录的体积与文件数。**限深** —— 战役目录再深也就几层，
-/// 无限往下走碰上符号链接会转圈。
+/// 计算一个目录的体积与文件数。**限制深度** —— 战役目录层级有限，
+/// 无限递归遇到符号链接会形成环路。
 fn measure(dir: &Path, depth: usize) -> (u64, usize) {
     if depth > 6 {
         return (0, 0);
@@ -89,7 +89,7 @@ mod tests {
     fn lists_only_directories_under_custom_campaigns() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let root = tmp.path();
-        std::fs::write(root.join("StarCraft II.exe"), b"stub").expect("marker");
+        crate::sc2::test_support::write_install_markers(root);
         let installation =
             Installation::from_root(root, crate::sc2::DiscoverySource::Manual).expect("安装");
 

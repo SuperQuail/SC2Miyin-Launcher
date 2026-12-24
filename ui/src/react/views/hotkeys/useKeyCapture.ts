@@ -6,8 +6,8 @@ import { formatCombo, hasMainKey } from "./format";
 /**
  * 录制一个组合键。
  *
- * react-hotkeys-hook 的 useRecordHotkeys 只负责把 keydown 记进 Set，**不会自己停**，
- * 所以这里补三件事：所有键松开时提交、Esc 取消、只按修饰键不提交。
+ * react-hotkeys-hook 的 useRecordHotkeys 只负责把 keydown 记进 Set，不会自行停止，
+ * 因此这里补充三点处理：所有键松开时提交、Esc 取消、只按修饰键不提交。
  */
 export function useKeyCapture(onCommit: (combo: string) => void, onCancel?: () => void) {
   const [keys, { start, stop, resetKeys, isRecording }] = useRecordHotkeys(false, ["escape"]);
@@ -47,7 +47,7 @@ export function useKeyCapture(onCommit: (combo: string) => void, onCancel?: () =
     const onKeyUp = (event: KeyboardEvent) => {
       pressed.current.delete(event.code);
       if (pressed.current.size > 0) return;
-      // 等一拍，让库把最后一次 keydown 写进 Set（React 事件批处理之后）
+      // 延后执行，让库把最后一次 keydown 写进 Set（React 事件批处理之后）
       const recording = session.current;
       window.setTimeout(() => {
         if (session.current !== recording || pressed.current.size) return;

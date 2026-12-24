@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { api } from "../../api/bridge";
 import type { CompanionRunning, Variant } from "../../api/types";
 import { companionPanelIssue, defaultCompanionLauncher, hasCompanionPanel, openCompanionPanel } from "../lib/companion";
+import { canHostNativeLauncher, useCapabilities } from "../state/useCapabilities";
 import { useCommand } from "../lib/useCommand";
 import "./companion-launcher.css";
 
@@ -34,6 +35,8 @@ export function CompanionLauncher({
   cover?: boolean;
 }) {
   const companion = variant.companion;
+  // 托管原生启动器仅在 Windows 提供：能力表不支持时不显示这些入口
+  const nativeLauncher = canHostNativeLauncher(useCapabilities());
   const primary = companion ? defaultCompanionLauncher(companion) : null;
   const panelIssue = companion && hasCompanionPanel(companion) ? companionPanelIssue(companion) : undefined;
   const inactiveHint = active ? undefined : "启用此版本后方可打开启动器。";
@@ -64,7 +67,7 @@ export function CompanionLauncher({
       items.push({ action: "browser", label: "在浏览器中打开", disabled: !active, title });
     }
   }
-  if (cover && companion?.exe) {
+  if (cover && companion?.exe && nativeLauncher) {
     if (primary !== "native") {
       items.push({ action: "native", label: "在弥音中打开原生启动器", disabled: !active, title: inactiveHint });
     }
@@ -76,15 +79,16 @@ export function CompanionLauncher({
   }
   const showMenu = cover && Boolean(items.length || running || panelIssue);
 
-  if (!primary && !showMenu) return null;
-  const button = primary && (
+  const effectivePrimary = primary === "native" && !nativeLauncher ? null : primary;
+  if (!effectivePrimary && !showMenu) return null;
+  const button = effectivePrimary && (
     <button
       type="button"
       className="btn btn-success companion-launcher__primary"
       disabled={!active || disabled || launch.loading}
       aria-busy={launch.loading || undefined}
-      title={inactiveHint ?? (primary === "web" ? panelIssue : undefined)}
-      onClick={() => void launch.run(primary)}
+      title={inactiveHint ?? (effectivePrimary === "web" ? panelIssue : undefined)}
+      onClick={() => void launch.run(effectivePrimary)}
     >
       {cover ? "打开启动器" : "启动启动器"}
     </button>

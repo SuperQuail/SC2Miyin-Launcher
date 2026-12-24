@@ -5,12 +5,16 @@ use crate::sc2::{DiscoverySource, Installation};
 
 #[test]
 fn expanded_mod_keeps_its_name_when_imported_and_mounted() {
+    if !crate::archive::test_sevenzip_available() {
+        // 本机没有可用的 7-Zip（如未带 aarch64 资产的 macOS 开发机）：归档类测试跳过
+        return;
+    }
     use std::io::Write;
 
     let tmp = tempfile::tempdir().expect("创建临时目录");
     let game = tmp.path().join("game");
     std::fs::create_dir(&game).expect("创建游戏目录");
-    std::fs::write(game.join("StarCraft II.exe"), b"stub").expect("写入标记");
+    crate::sc2::test_support::write_install_markers(&game);
     let installation = Installation::from_root(&game, DiscoverySource::Manual).expect("安装");
 
     let name = "组件模组.sC2mOd";
@@ -84,14 +88,14 @@ fn mod_record(id: &str, folder: &str, source: ModSource) -> StandaloneMod {
 
 /// **战役没启用，它带来的模组就不该铺进游戏目录。**
 ///
-/// 战役停了、模组还躺在 `Mods/` 里，那叫"停了个寂寞" —— 而且那些模组本来就是
-/// 跟着那一版战役来的。用户自己导的独立模组不受影响。
+/// 战役已停用而模组仍留在 `Mods/` 属于错误状态 —— 这些模组本就随那一版战役而来。
+/// 用户自己导入的独立模组不受影响。
 #[test]
 fn campaign_mods_follow_their_campaign() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let game = tmp.path().join("游戏");
     std::fs::create_dir_all(&game).expect("建目录");
-    std::fs::write(game.join("StarCraft II.exe"), b"stub").expect("标记");
+    crate::sc2::test_support::write_install_markers(&game);
     let installation = Installation::from_root(&game, DiscoverySource::Manual).expect("安装");
 
     let data = tmp.path().join("data");

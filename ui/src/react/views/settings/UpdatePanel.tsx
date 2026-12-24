@@ -6,6 +6,7 @@ import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
 import { renderMarkdown } from "../../../api/markdown";
 import type { NetworkSettings, Staged, UpdateCheck, UpdateProgress } from "../../../api/types";
+import { canSelfUpdate, useCapabilities } from "../../state/useCapabilities";
 import { Button } from "../../ui";
 
 /**
@@ -29,6 +30,7 @@ export interface UpdatePanelProps {
 }
 
 export function UpdatePanel(props: UpdatePanelProps) {
+  const canUpdate = canSelfUpdate(useCapabilities());
   const { notify, check, staged, progress, logs, checking, downloading } = props;
 
   const [network, setNetwork] = useState<NetworkSettings>({
@@ -167,12 +169,21 @@ export function UpdatePanel(props: UpdatePanelProps) {
           )}
 
           <div className="row">
-            <Button variant="primary" disabled={downloading} onClick={props.downloadNow}>
-              {downloading ? "下载中…" : staged ? "重新下载" : "下载"}
-            </Button>
-            <Button variant="primary" disabled={!staged} onClick={props.applyNow}>
-              安装并重启
-            </Button>
+            {canUpdate ? (
+              <>
+                <Button variant="primary" disabled={downloading} onClick={props.downloadNow}>
+                  {downloading ? "下载中…" : staged ? "重新下载" : "下载"}
+                </Button>
+                <Button variant="primary" disabled={!staged} onClick={props.applyNow}>
+                  安装并重启
+                </Button>
+              </>
+            ) : (
+              // Windows 与 macOS 都支持应用内更新；能力表说不行的平台只留手动下载
+              <span className="row__hint">
+                当前平台不支持应用内自动更新，请通过「打开发行页面」手动下载新版本。
+              </span>
+            )}
             {staged && <span className="row__hint">已就绪：{staged.version}</span>}
           </div>
         </div>

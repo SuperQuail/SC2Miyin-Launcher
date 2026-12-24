@@ -4,10 +4,10 @@ import { useAppState } from "../state/AppState";
 /**
  * 全局弹窗宿主。
  *
- * - **要重启了**（更新下载完）：说明为什么必须重启，给「稍后 / 立即重启并安装」
- * - **外部站点**：先问一句再交给系统浏览器，别默默跳走
+ * - **需要重启**（更新已下载）：说明必须重启的原因，提供「稍后 / 立即重启并安装」
+ * - **外部站点**：确认后再交由系统浏览器打开，避免静默跳转
  *
- * 两个弹窗原来都写在 App.vue 的模板里；搬到 React 后仍然只有一份实现。
+ * 两个弹窗在本项目中只有一份实现。
  */
 export function Dialogs({ preview }: { preview: boolean }) {
   const app = useAppState();
@@ -15,7 +15,7 @@ export function Dialogs({ preview }: { preview: boolean }) {
 
   return (
     <>
-      {/* 更新下载完成后提示重启（出方案时不挡内容区） */}
+      {/* 更新下载完成后提示重启（预览方案时不遮挡内容区） */}
       {!preview && app.update.showRestartPrompt && (
         <div className="sheet">
           <div className="sheet__card">
@@ -28,7 +28,7 @@ export function Dialogs({ preview }: { preview: boolean }) {
             </div>
             <h3 className="sheet__title">更新已下载完成</h3>
             <p className="sheet__text">
-              需要重启启动器才能完成安装：Windows 无法替换正在运行的程序文件。
+              需要重启启动器才能完成安装：正在运行的程序文件不能被覆盖。
               <br />
               重启后版本将变为 <strong>{app.update.updateStaged?.version}</strong>。
             </p>
@@ -42,7 +42,7 @@ export function Dialogs({ preview }: { preview: boolean }) {
         </div>
       )}
 
-      {/* 外部站点：先问一句再跳 */}
+      {/* 外部站点：确认后再跳转 */}
       {site && (
         <div
           className="sheet"
@@ -73,7 +73,7 @@ export function Dialogs({ preview }: { preview: boolean }) {
         </div>
       )}
 
-      {/* 还有面板后端在跑时退出启动器：先问清楚，别让人以为面板也会跟着留在后台 */}
+      {/* 仍有面板后端运行时退出启动器需先确认，避免误解面板会继续留在后台 */}
       {app.companion.quitPrompt && (
         <div className="sheet">
           <div className="sheet__card">

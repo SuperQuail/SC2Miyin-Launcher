@@ -4,16 +4,16 @@
 //! 这一层只做两件事：把 7-Zip 的条目清单翻译成 ContentEntry，
 //! 以及把「目录」这种来源当成包来读（「从文件夹导入」不复制）。
 //!
-//! # 为什么不再自己解 zip
+//! # 为什么不自带 zip 解析
 //!
-//! 原生 zip 确实更快，但它带来第二套编码与加密行为：中文名在 zip crate 与 7-Zip
-//! 之间可能解出不一样的结果，加密包的 PasswordRequired / WrongPassword 也要各判一次。
-//! 用户遇到的是「同名包有时能导入有时不能」，而这点速度在导入这种一次性操作上不值。
+//! 原生 zip 更快，但会引入第二套编码与加密行为：中文名在 zip crate 与 7-Zip
+//! 之间可能解出不同结果，加密包的 PasswordRequired / WrongPassword 也需各判一次。
+//! 代价是「同名包有时能导入有时不能」，而这点速度在导入这种一次性操作上并不值得。
 //!
 //! # 密码
 //!
-//! 加密的包**不当作"文件坏了"**：缺密码返回 Error::PasswordRequired，
-//! 密码错返回 Error::WrongPassword，调用方据此去问用户。
+//! 加密的包**不视为「文件已损坏」**：缺密码返回 `Error::PasswordRequired`，
+//! 密码错返回 `Error::WrongPassword`，调用方据此向用户索取密码。
 
 use std::path::{Path, PathBuf};
 
@@ -53,7 +53,7 @@ impl Contents {
     /// 打开一个包，带密码。
     ///
     /// 加密的包缺密码 / 密码错会分别返回 PasswordRequired / WrongPassword ——
-    /// 调用方据此去要密码，而不是把它当成"文件坏了"。
+    /// 调用方据此向用户索取密码，而不视为「文件已损坏」。
     pub fn open_with_password(path: &Path, password: Option<&str>) -> Result<Self> {
         Self::open_source(path, password)
     }
@@ -184,8 +184,8 @@ impl Contents {
 
     /// 把**整个包**一次解到目标目录。
     ///
-    /// 逐条 copy_to 对压缩包就是「一个条目起一个 7-Zip 进程」—— 几百个条目的包会慢到
-    /// 不可接受，所以整包落盘走这一条。返回 false 表示来源是目录，没有整体解压这回事。
+    /// 逐条 `copy_to` 对压缩包等于「一个条目起一个 7-Zip 进程」—— 数百个条目的包会慢到
+    /// 不可接受，因此整包落盘走这一条。返回 false 表示来源是目录，不存在整体解压。
     pub fn unpack_all(&mut self, destination: &Path, content_root: &str) -> Result<bool> {
         let Some(archive) = &self.archive else {
             return Ok(false);
@@ -211,8 +211,8 @@ impl Contents {
             .split('/')
             .filter(|part| !part.is_empty())
             .count();
-        // 逐文件搬是「一万个文件 = 一万次 rename」（实测 6.6 s）。内容根是包外又多套的
-        // 一层时按顶层条目整体 rename（见 promote），搬不动的布局才退回逐文件。
+        // 逐文件逐个 rename 的代价是「一万个文件 = 一万次 rename」。内容根是包外又多套的
+        // 一层时按顶层条目整体 rename（见 `promote`），无法整体移动的布局才退回逐文件。
         if !promote(temp.path(), content_root, destination)? {
             copy_stripped(temp.path(), destination, strip)?;
         }
@@ -224,7 +224,7 @@ impl Contents {
 ///
 /// 目录 rename 是 O(1)：一万个文件也只要搬内容根下那几十个顶层条目。
 /// 返回 false = 布局不适用（内容根之外还有兄弟条目、或目标位置已撞名），
-/// 交给 [`copy_stripped`] 逐个文件搬 —— 那是原来那套，行为不变。
+/// 交给 [`copy_stripped`] 逐文件搬，与既有的逐文件路径行为一致。
 fn promote(temp: &Path, content_root: &str, destination: &Path) -> Result<bool> {
     let normalized = content_root.replace('\\', "/");
     let parts: Vec<&str> = normalized
@@ -232,8 +232,8 @@ fn promote(temp: &Path, content_root: &str, destination: &Path) -> Result<bool> 
         .filter(|part| !part.is_empty())
         .collect();
 
-    // 内容根这一路每一层都得是独苗：旁边还有别的条目时，逐文件搬的老规矩会把它们丢掉
-    // （只留内容根里的），整体 rename 做不到这一点，所以那种布局直接退回逐文件。
+    // 内容根路径上每一层都必须只有一个条目：旁边还有其它条目时，逐文件搬只会保留
+    // 内容根内的部分，整体 rename 无法做到这一点，因此该布局直接退回逐文件。
     for depth in 1..=parts.len() {
         let ancestor = parts[..depth]
             .iter()
@@ -280,10 +280,10 @@ fn read_children(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(items)
 }
 
-/// 把 source 下的内容按 strip 段前缀搬到 destination。
+/// 把 source 下的内容按 strip 段前缀移动到 destination。
 ///
-/// 解压之后真正的大头就在这里（上万个小文件逐个 rename，跨卷时还要复制）：按已搬走的
-/// 文件数报铺放进度，否则界面会一直停在解压的 100%。
+/// 解压之后的主要耗时就在这里（上万个小文件逐个 rename，跨卷时还需复制）：按已移动的
+/// 文件数上报铺设进度，否则界面会一直停在解压的 100%。
 fn copy_stripped(source: &Path, destination: &Path, strip: usize) -> Result<()> {
     let mut collected = Vec::new();
     collect_dir(source, source, &mut collected)?;

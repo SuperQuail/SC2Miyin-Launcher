@@ -1,4 +1,4 @@
-//! 多实例数据合并：计划、应用、冲突与遗留目录回收。
+//! 多实例数据合并：计划、应用、冲突与残留目录回收。
 
 use std::path::Path;
 
@@ -69,7 +69,7 @@ fn merge_apply_moves_additions_and_keeps_both_on_demand() {
     choices.insert("wol/Same".to_string(), merge::MergeChoice::Both);
     let report = merge::apply(&target, &plan, &choices).expect("执行合并");
 
-    assert_eq!(report.added, 1, "New 应该搬进来");
+    assert_eq!(report.added, 1, "New 应被迁入");
     assert_eq!(report.renamed, 1, "Same 选择了都留");
     assert!(target.join("campaigns").join("wol").join("New").is_dir());
     assert!(
@@ -78,11 +78,11 @@ fn merge_apply_moves_additions_and_keeps_both_on_demand() {
     );
     assert!(
         target.join("campaigns").join("wol").join("Same").is_dir(),
-        "原来那份还在"
+        "被换下的那份仍保留"
     );
     assert!(
         !local.join("campaigns").join("wol").join("New").exists(),
-        "搬走了"
+        "已迁走"
     );
 
     // 索引里三条都在
@@ -100,7 +100,7 @@ fn merge_apply_moves_additions_and_keeps_both_on_demand() {
     assert!(ids.contains(&"Same-2".to_string()));
 }
 
-/// S1（verifier 实测的真丢内容）：版本 id 里带点时，备份目录名**不许**把点当扩展名吃掉。
+/// 版本 id 含点时，备份目录名**不得**把点当扩展名截断。
 /// `军械库2.4` 与 `军械库2.5` 同时选「用本地这份」，两份备份必须落在不同目录。
 #[test]
 fn superseded_backup_name_does_not_collide_on_dotted_ids() {
@@ -149,7 +149,7 @@ fn superseded_backup_name_does_not_collide_on_dotted_ids() {
     }
 }
 
-/// S2：目标有**同名目录**但索引里没记录（索引坏过/丢过的典型状态）→ 算冲突，不许静默覆盖。
+/// 目标有**同名目录**但索引里没记录（索引损坏或丢失的典型状态）→ 算冲突，不得静默覆盖。
 #[test]
 fn a_same_named_dir_without_a_record_is_a_conflict() {
     use crate::library::merge;
@@ -173,12 +173,12 @@ fn a_same_named_dir_without_a_record_is_a_conflict() {
     .expect("孤儿内容");
 
     let plan = merge::plan(&local, &target).expect("算合并案");
-    assert!(plan.additions.is_empty(), "不许当成不冲突的加法");
+    assert!(plan.additions.is_empty(), "不得视为不冲突的加法");
     assert_eq!(plan.conflicts.len(), 1, "要交给用户选");
 }
 
-/// N1（verifier 第三轮）：S2 那条「目标有目录、索引无记录」的冲突，用户选「用本地这份」之后，
-/// 搬进去的版本**必须进索引** —— 否则磁盘上有、界面上看不见，等于用户视角的丢。
+/// 「目标有目录、索引无记录」的冲突下，用户选择「用本地这份」后，
+/// 搬进去的版本**必须进索引** —— 否则磁盘上有而界面上看不见，等同于用户视角的丢失。
 #[test]
 fn local_on_a_dir_without_a_record_still_lands_in_the_index() {
     use std::collections::BTreeMap;
@@ -220,7 +220,7 @@ fn local_on_a_dir_without_a_record_still_lands_in_the_index() {
     );
 }
 
-/// 合并把本地那份都并干净之后，本地目录要被删掉（不然下次启动又弹一遍）。
+/// 本地库全部合并完成后，本地目录应被删除，否则下次启动会再次询问。
 #[test]
 fn merge_removes_the_local_root_once_everything_is_merged() {
     use crate::library::merge;
@@ -234,11 +234,11 @@ fn merge_removes_the_local_root_once_everything_is_merged() {
     let plan = merge::plan(&local, &target).expect("算合并案");
     let report = merge::apply(&target, &plan, &Default::default()).expect("执行合并");
     assert_eq!(report.added, 1);
-    assert!(report.removed_local, "并干净了就该把本地删掉");
-    assert!(!local.exists(), "本地那份应当已经不在了");
+    assert!(report.removed_local, "全部合并完成后应删除本地库");
+    assert!(!local.exists(), "本地库应已被删除");
 }
 
-/// 反过来：本地还有没并的（用户选了「保持游戏目录那份」），本地目录**不许**删。
+/// 反之：本地仍有未合并内容（用户选择「保持游戏目录那份」），本地目录**不得**删除。
 #[test]
 fn merge_keeps_the_local_root_when_something_is_left_behind() {
     use std::collections::BTreeMap;
@@ -256,14 +256,14 @@ fn merge_keeps_the_local_root_when_something_is_left_behind() {
     let mut choices = BTreeMap::new();
     choices.insert("wol/留下的".to_string(), merge::MergeChoice::Target);
     let report = merge::apply(&target, &plan, &choices).expect("执行合并");
-    assert!(!report.removed_local, "还有没并的就不许删本地");
+    assert!(!report.removed_local, "仍有未合并内容时不得删除本地库");
     assert!(
         local.join("campaigns").join("wol").join("留下的").is_dir(),
-        "本地那份还在"
+        "本地库应保留"
     );
 }
 
-// ---------- 旧补丁库合并 ----------
+// ---------- 既有补丁库合并 ----------
 
 #[test]
 fn merge_keeps_explicit_bindings_separate_even_with_same_patch_name() {

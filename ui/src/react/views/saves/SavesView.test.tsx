@@ -7,10 +7,9 @@ import type { SaveInventory } from "../../../api/types";
 import { SavesView } from "./SavesView";
 
 /**
- * 存档页：列出**真机存档**（Accounts/<账号>/<地域>/Saves/** 下的 .SC2Save）。
+ * 存档页测试：列出游戏实际存档（Accounts/<账号>/<地域>/Saves/** 下的 .SC2Save）。
  *
- * 这一页以前读 <文档>/StarCraft II/Banks（真机不存在）所以永远空；
- * 现在钉三件事：能列出、能按账号/位置筛、什么都没有时给出像样的说明。
+ * 覆盖三点：能列出、能按账号与位置筛选、无数据时给出说明。
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -97,13 +96,13 @@ describe("存档页", () => {
     expect(rows[0].textContent).toContain("LibertyCampaignSave");
   });
 
-  it("一份都没有时给像样的说明", async () => {
+  it("没有任何存档时给出说明", async () => {
     await mount({ accounts: [], saves: [], banks: [] });
     expect(document.querySelectorAll(".saves__row")).toHaveLength(0);
     expect(document.body.textContent).toContain("未找到存档");
   });
 
-  it("移除旧开发警示", async () => {
+  it("页面不显示开发中的提示", async () => {
     await mount();
     expect(document.body.textContent).not.toContain("WIP");
   });

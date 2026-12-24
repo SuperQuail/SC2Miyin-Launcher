@@ -12,15 +12,17 @@ name = "miyin_launcher"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
-# 生产构建**必须**开这个：开了才会把 ui/dist 内嵌进二进制。
+# 生产构建**必须**开启：开启后才会把 ui/dist 内嵌进二进制。
 #
-# 不开的话 release 版也会去连 devUrl（开发服务器），在没有 dev server 的机器上
-# 就是一片 ERR_CONNECTION_REFUSED。这个坑踩过一次，别再删。
+# 不开启时 release 版同样会去连 devUrl（开发服务器），在没有 dev server 的机器上
+# 只会得到 ERR_CONNECTION_REFUSED。
 custom-protocol = ["tauri/custom-protocol"]
 
 [dev-dependencies]
 # 只给测试用：把内嵌 7-Zip 解到临时目录、验子目录与文件是否齐。
 tempfile = "3.27.0"
+# 只给测试用：假安装目录的标记按平台生成（macOS 是 .app 包 + .build.info）
+miyin-core = { path = "../crates/miyin-core", version = "1.0.2-alpha.2", features = ["test-support"] }
 
 [build-dependencies]
 tauri-build = "~2.7.6"

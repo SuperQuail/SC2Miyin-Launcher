@@ -1,4 +1,4 @@
-/* 战役库沿用改版编辑页的整面玻璃，三栏各自滚动。 */
+/* 战役库使用与改版编辑页一致的整面玻璃风格，三栏各自滚动。 */
 .content:has(.atlas) {
   padding: clamp(15px, 2.7vh, 28px) clamp(16px, 2.25vw, 38px);
   background:

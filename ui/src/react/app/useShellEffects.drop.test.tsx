@@ -84,7 +84,7 @@ it("桌面拖放事件只交给活跃的 Mod 面板，离开时不写入", async
   expect(mocks.library.setDroppedPackages).not.toHaveBeenCalled();
 });
 
-it("拖动中切换 Mod 或返回列表时拒绝串包", async () => {
+it("拖动中切换 Mod 或返回列表时拒绝跨目标投递", async () => {
   await show("甲");
   await emit({ type: "enter" });
   await show("乙");

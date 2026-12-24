@@ -15,7 +15,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
 
 use commands::{
-    campaign, companion, dev, hotkeys, mods, patch, saves, scnexus, settings, ui, versions, window,
+    campaign, companion, dev, hotkeys, mods, patch, platform_caps, saves, scnexus, settings, ui,
+    versions, window,
 };
 use platform::{install_crash_hook, panic_text};
 
@@ -25,12 +26,21 @@ mod platform;
 // 内嵌 7-Zip（导入解压 + 「解压工具」窗口）
 mod sevenzip;
 // 托管战役自带的原生启动器：独立窗口，顶栏是我们的，下面是它原本的界面
+#[cfg(windows)]
+mod native_panel;
+// 托管依赖 Win32 句柄（SetParent），macOS 无对等机制：该平台改用占位模块，
+// 三个面板命令在建窗之前即拒绝（见 native_panel_unsupported.rs）；Windows 实现不参与编译。
+#[cfg(not(windows))]
+#[path = "native_panel_unsupported.rs"]
 mod native_panel;
 #[cfg(test)]
 mod startup_tests;
-// 提权助手（同 exe 的 --privileged-worker 模式）
+// 提权助手（同一 exe 的 --privileged-worker 模式）
 mod worker;
-// 缺 WebView2 运行时时的自动补全（原生进度窗 + 下载安装），只有 Windows 有这回事
+// 启动实现：macOS 的 .app 包解析、Rosetta 检查与游戏 / 编辑器 / 战网的拉起；
+// 也是 campaign.rs 三个启动入口的跨平台唯一落点
+mod launch;
+// 缺 WebView2 运行时时的自动补全（原生进度窗 + 下载安装），仅 Windows 存在
 #[cfg(windows)]
 mod webview2_install;
 
@@ -40,11 +50,10 @@ struct Config {
     /// 用户手动指定的游戏根目录。
     game_root: Option<PathBuf>,
     /// 用户指定的数据目录（战役库 / 工具 / 日志 / 临时文件都在这下面）。
-    /// 不填 = 老规矩：游戏安装目录同级的 `miyin_launcher_data`。
+    /// 不填时使用默认位置：游戏安装目录同级的 `miyin_launcher_data`。
     data_root: Option<PathBuf>,
 }
 
-/// 应用运行期状态。
 /// 网络设置的落盘文件名（与既有配置放在同一目录）。
 const NETWORK_FILE: &str = "network.json";
 
@@ -64,14 +73,14 @@ pub(crate) struct AppState {
     network: Mutex<NetworkSettings>,
     /// 网络设置文件的位置。
     network_path: PathBuf,
-    /// 已经下载好、等着换上去的更新。
+    /// 已下载、等待替换的更新。
     staged: Mutex<Option<Staged>>,
-    /// 启动时自动挂载留下的提示（跳过 / 失败），等前端启动完取一次。
+    /// 启动时自动挂载累积的提示（跳过 / 失败），待前端启动后取一次。
     ///
-    /// release 没有控制台，只写 `eprintln!` 等于没写 —— 用户会以为自动挂载成功了。
+    /// release 没有控制台，只写 `eprintln!` 对用户不可见，会让人误以为自动挂载成功。
     /// 见 [`take_mount_warnings`]。
     mount_warnings: Mutex<Vec<String>>,
-    /// 导出想中途停手时置 true（见 dev_cancel_export）。
+    /// 请求中止导出时置为 true（见 `dev_cancel_export`）。
     dev_cancel: std::sync::atomic::AtomicBool,
     /// 战役自带控制面板的进程（同一时间只保留一个）。
     companion: commands::companion::CompanionPanel,
@@ -79,8 +88,8 @@ pub(crate) struct AppState {
 
 /// 后台启动的结果。
 ///
-/// 先 `manage` 上，前台的 `boot_ready` 靠它区分「还在准备」和「准备失败了」——
-/// 后台线程 panic 时 AppState 永远不会被 manage，没有这个就等于前端永远转圈。
+/// 先 `manage` 上，前台的 `boot_ready` 靠它区分「还在准备」和「准备失败」：
+/// 后台线程 panic 时 AppState 不会被 manage，缺少它前端将一直等待。
 #[derive(Default)]
 struct BootStatus {
     /// Some(文本) = 数据准备失败（bootstrap panic 了）。成功时一直是 None。
@@ -98,8 +107,8 @@ thread_local! {
 impl AppState {
     /// 读取网络设置、准备战役库。
     ///
-    /// 安装位置和数据根在 [`run`] 里就已经定好了（要先把旧配置 / 注册表 / 用户手选跑完，
-    /// 还要把旧 `data/` 搬过来）—— 这里不再自己 resolve，免得两条路各说各话。
+    /// 安装位置与数据根在 [`run`] 中已确定（依次经配置文件 / 注册表 / 用户手选，
+    /// 并完成旧 `data/` 迁移），此处不再自行解析，避免两处逻辑分叉。
     fn bootstrap(installation: Installation, paths: DataPaths, config_path: PathBuf) -> Self {
         let data_root = paths.root.clone();
         // 网络设置与既有配置放同一目录
@@ -114,10 +123,10 @@ impl AppState {
 
         let library = Library::new(data_root);
 
-        // **启动时自动挂载模组**：用户不该为了「重装过 / Mods 被删过 / 上次没铺完」
-        // 再去点一次启用。失败不拦启动 —— 但也不能只写 eprintln：release 没有控制台，
-        // 用户会以为挂上了。提示攒进 [`AppState`]，前端启动完用 [`take_mount_warnings`] 取一次。
-        // 游戏开着也照铺：被占用的文件会变成一条提示，这里不预判进程。
+        // **启动时自动挂载模组**：用户不应为了「重装过 / Mods 被删过 / 上次未铺完」
+        // 再手动点一次启用。挂载失败不阻断启动，但也不能只写 eprintln：release 没有控制台，
+        // 用户会误以为已挂载。提示累积进 [`AppState`]，前端启动后用 [`take_mount_warnings`] 取一次。
+        // 游戏运行时同样铺设：被占用的文件会转成一条提示，此处不预判进程状态。
         let mut mount_warnings: Vec<String> = Vec::new();
         {
             let installation = &installation;
@@ -148,7 +157,7 @@ impl AppState {
             config_path: Mutex::new(Some(config_path)),
             library,
             paths,
-            // 旧 `data/` 由 core 的 resolve_data_root 整个搬过来，不再走「合并案」那条路
+            // 旧 `data/` 的迁移由 core 的 `resolve_data_root` 完成，此处不产生合并案
             merge_plan: Mutex::new(None),
             network: Mutex::new(network),
             network_path,
@@ -208,7 +217,7 @@ pub(crate) fn decision_error(error: miyin_core::Error) -> String {
 /// `Ok(None)` = 清单里没有这条记录（没装过）；`Err` = 清单说装了、游戏目录里却没有 ——
 /// 调用方**不能**把它当成「没装」静默退回库里那份，得让用户知道为什么打不开。
 /// [`Manifest::target_of`] 自己会按当前库根把「记录的相对路径」和这个绝对路径对上
-/// （数据根可能搬过，所以清单里不再信绝对路径）。
+/// （数据根可被迁移，因此清单不依赖绝对路径）。
 pub(crate) fn installed_target(
     state: &State<'_, AppState>,
     installation: &Installation,
@@ -219,9 +228,9 @@ pub(crate) fn installed_target(
         .map_err(|error| error.to_string())
 }
 
-/// 取走启动时自动挂载攒下的提示（取一次就清空，免得每次启动重复念）。
+/// 取走启动时自动挂载累积的提示（取一次即清空，避免重复提示）。
 ///
-/// 前端启动完调一次；非空就告诉用户「上次模组没挂全」，别让他以为已经生效了。
+/// 前端启动后调用一次；非空时告知用户上次模组未完全挂载，避免误以为已生效。
 #[tauri::command(async)]
 fn take_mount_warnings(state: State<'_, AppState>) -> Vec<String> {
     state
@@ -252,7 +261,7 @@ fn boot_ready(app: tauri::AppHandle) -> Result<(), String> {
         if app.try_state::<AppState>().is_some() {
             return Ok(());
         }
-        // 后台线程 panic 了：AppState 永远不会就绪，得把原因交给界面，不能让它转圈到死
+        // 后台线程 panic：AppState 不会就绪，需把原因交给界面，避免无限等待
         if let Some(error) = boot_error(&app) {
             return Err(error);
         }
@@ -279,9 +288,27 @@ fn mark_boot_failed(app: &tauri::AppHandle, text: String) {
 
 /// 配置目录：`%APPDATA%\net.miyin.launcher`（即 Tauri 的 `app_config_dir()`）。
 ///
-/// 解析安装发生在 Tauri 起来之前，那会儿拿不到 `app.path()`，所以按同一位置自己拼。
+/// 安装解析发生在 Tauri 启动之前，此时无法使用 `app.path()`，故按同一位置自行拼接。
+#[cfg(windows)]
 fn config_dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join("net.miyin.launcher"))
+}
+
+/// macOS：`~/Library/Application Support/net.miyin.launcher`（同 app_config_dir）。
+#[cfg(target_os = "macos")]
+fn config_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("net.miyin.launcher")
+    })
+}
+
+/// 其它平台：不做推测，返回 `None`。
+#[cfg(not(any(windows, target_os = "macos")))]
+fn config_dir() -> Option<PathBuf> {
+    None
 }
 
 /// 解析安装：`%APPDATA%` 里的配置 → 注册表 → 用户手选。
@@ -305,7 +332,7 @@ fn resolve_installation(configured: Option<&Path>) -> Option<Installation> {
                 .set_description(concat!(
                     "未指定《星际争霸 II》的安装目录。\n\n",
                     "启动器将战役库放在游戏安装目录的同级目录中；",
-                    "未确定游戏位置时无法继续，本次将退出。",
+                    "未确定游戏位置时无法继续，启动器将退出。",
                 ))
                 .set_buttons(rfd::MessageButtons::Ok)
                 .show();
@@ -332,7 +359,7 @@ fn resolve_installation(configured: Option<&Path>) -> Option<Installation> {
     }
 }
 
-/// 安装 + 数据根。exe 旁边若还留着旧 `data/`，core 会在这里整个搬过去。
+/// 安装 + 数据根。exe 旁边若仍存在旧 `data/`，core 会在此整体迁移。
 fn resolve_installation_and_root(executable: &Path) -> Option<(Installation, PathBuf)> {
     let config = config_dir()
         .map(|dir| load_config(&dir.join("config.json")))
@@ -361,7 +388,7 @@ fn resolve_installation_and_root(executable: &Path) -> Option<(Installation, Pat
 /// 自定义浏览器参数会替换 Wry 的默认值。保留默认的三个选项，再追加遮挡计算选项
 /// （见 Wry 的 `with_additional_browser_args` 和 Tauri 的 `additional_browser_args`）。
 /// 窗口由 `tauri.conf.json` 按普通配置创建（不写 `create: false`、不手动指定 WebView2
-/// profile 目录）；数据根写不进去也不拦启动，写操作出错时界面再按需提权。
+/// profile 目录）；数据根不可写也不阻断启动，写操作出错时由界面按需提权。
 pub fn run() {
     // 先装现场记录：下面任何一步 panic，用户和我们都拿得到原因（release 没有控制台）
     install_crash_hook();
@@ -373,7 +400,7 @@ pub fn run() {
     }
 
     // 低完整性目录（安全软件保护区、某些沙箱工作区）里的 exe 会被 Windows 以 Low 完整性
-    // 启动：写不了 WebView2 profile，窗口必然建不出来。这里先给明确原因，别让用户猜。
+    // 启动：无法写 WebView2 profile，窗口必然无法创建。此处先行给出明确原因。
     #[cfg(windows)]
     if platform::is_low_integrity() {
         let text = "启动器正在以低完整性（Low integrity）运行。\n\n".to_string()
@@ -385,8 +412,8 @@ pub fn run() {
         std::process::exit(1);
     }
 
-    // 单实例：命名内核对象，与数据根是否可写无关。已有实例就把它的窗口拎到前面；
-    // 连窗口都找不到才提示后退出。
+    // 单实例：命名内核对象，与数据根是否可写无关。已有实例则将其窗口置于前台；
+    // 找不到窗口时才提示并退出。
     if !platform::claim_single_instance() {
         if !platform::focus_existing_window() {
             platform::notify_already_running();
@@ -397,7 +424,7 @@ pub fn run() {
     let executable =
         std::env::current_exe().unwrap_or_else(|_| PathBuf::from("miyin-launcher.exe"));
 
-    // 安装位置 + 数据根（exe 旁边那份旧 data/ 在这里搬过去）
+    // 安装位置 + 数据根（exe 旁的旧 data/ 在此迁移）
     let Some((installation, data_root)) = resolve_installation_and_root(&executable) else {
         return;
     };
@@ -405,7 +432,7 @@ pub fn run() {
     // 数据根固定布局：临时只进 temp，工具与日志在根下。
     let paths = DataPaths::new(data_root);
     if let Err(error) = paths.ensure() {
-        eprintln!("[miyin] 建数据目录没成功（{error}）：临时文件写入可能失败");
+        eprintln!("[miyin] 数据目录创建失败（{error}）：临时文件写入可能失败");
     }
     // 更新脚本会把启动器从 temp/updates/ 里拉起来，而 temp/ 每次启动都会被清空：
     // 进程的当前目录一旦消失，之后 CreateProcess 拉子进程（7-Zip、游戏）就报「找不到指定的文件」。
@@ -430,20 +457,20 @@ pub fn run() {
     }
     platform::set_log_dir(paths.logs.clone());
 
-    // 内嵌 7-Zip：解到数据根 tools/，导入 7z/rar 不再依赖系统装没装。
+    // 内嵌 7-Zip：解到数据根 tools/，导入 7z/rar 无需系统预装。
     sevenzip::prepare_for_startup(&paths);
 
-    // 绿色版没有安装器 —— 机器上可能压根没装 WebView2 运行时，缺它时窗口根本建不出来。
-    // 这里先自己补环境：边下边显示进度，成功就继续正常启动，取消 / 失败才退出
+    // 绿色版没有安装器 —— 机器上可能未安装 WebView2 运行时，缺失时无法创建窗口。
+    // 此处先行补全：边下载边显示进度，成功后继续正常启动，取消或失败则退出
     // （原生进度窗与失败指引都在 webview2_install 里，见 AGENTS.md 第 14.9 节）。
-    // 运行时已经装好时**什么都不做**，启动逻辑与普通 Tauri 应用一致。
+    // 运行时已安装时**不做任何操作**，启动逻辑与普通 Tauri 应用一致。
     #[cfg(windows)]
     {
         match platform::webview2_version() {
             Some(version) => eprintln!("[miyin] WebView2 {version}"),
             None => {
                 if let Err(reason) = webview2_install::ensure_runtime(&paths.temp) {
-                    eprintln!("[miyin] WebView2 自动补全没完成：{reason}");
+                    eprintln!("[miyin] WebView2 自动补全未完成：{reason}");
                     return;
                 }
             }
@@ -452,38 +479,43 @@ pub fn run() {
         if webview2_install::demo_mode()
             && let Err(reason) = webview2_install::ensure_runtime(&paths.temp)
         {
-            eprintln!("[miyin] WebView2 演示流程没走完：{reason}");
+            eprintln!("[miyin] WebView2 演示流程未完成：{reason}");
             return;
         }
     }
 
     let started = tauri::Builder::default()
         .setup(move |app| {
-            // 托盘：进程活着就让用户看得见、能右键退出 —— 窗口万一没起来（WebView2 失败等）
-            // 也不会只剩一个没有界面的后台进程，用户能自己关掉。
+            // 托盘：进程存活期间用户可见并可右键退出 —— 窗口未能创建时（WebView2 失败等）
+            // 也不会只剩无界面的后台进程。
             if let Err(error) = setup_tray(app.handle()) {
                 eprintln!("[miyin] 托盘创建失败：{error}");
             }
 
-            // 窗口是 Tauri 在建 setup 之前按配置建的；到这里一个都没有，说明 WebView2 起不来
-            // （典型：启动器放在受限制/低完整性目录）。直接报错退出，别留一个没界面的进程。
-            // 注意：`webview_windows()` 里可能有「注册了但窗口没真正建出来」的条目，
-            // 必须看 HWND 是否真的存在（受限目录下 WebView2 失败时就是这种状态）。
+            // 窗口由 Tauri 在建 setup 之前按配置创建；此处若为空，说明 WebView2 未能启动
+            // （典型：启动器位于受限制 / 低完整性目录）。直接报错退出，避免留下无界面进程。
+            // 注意：`webview_windows()` 中可能有「已注册但窗口未真正创建」的条目，
+            // 必须检查 HWND 是否真实存在（受限目录下 WebView2 失败即为此状态）。
+            // macOS 无 HWND 这一层，窗口列表非空即视为创建成功。
+            #[cfg(windows)]
             let window_visible = app
                 .webview_windows()
                 .values()
                 .any(|window| window.hwnd().is_ok());
+            #[cfg(not(windows))]
+            let window_visible = !app.webview_windows().is_empty();
             if !window_visible {
-                return Err(std::io::Error::other(
-                    "窗口未能创建：WebView2 无法启动。\n\n"                     .to_string()
-                        + "常见原因：启动器位于受限制的目录（例如被安全软件保护的项目目录），"
-                        + "WebView2 无法创建缓存。请将程序解压到普通文件夹（桌面、Games 目录等）后重试；"
-                        + "或确认系统已安装 WebView2 运行时。",
-                )
-                .into());
+                #[cfg(windows)]
+                let message = "窗口未能创建：WebView2 无法启动。\n\n".to_string()
+                    + "常见原因：启动器位于受限制的目录（例如被安全软件保护的项目目录），"
+                    + "WebView2 无法创建缓存。请将程序解压到普通文件夹（桌面、Games 目录等）后重试；"
+                    + "或确认系统已安装 WebView2 运行时。";
+                #[cfg(not(windows))]
+                let message = "窗口未能创建，请重启启动器；若反复出现请附上 logs 目录里的日志反馈。".to_string();
+                return Err(std::io::Error::other(message).into());
             }
 
-            // 配置留在 %APPDATA%（app_config_dir），不进数据根：看界面永远不需要提权
+            // 配置留在用户配置目录（app_config_dir），不放进数据根：查看界面始终无需提权
             let config_path = app
                 .path()
                 .app_config_dir()
@@ -494,7 +526,7 @@ pub fn run() {
             #[cfg(windows)]
             for (label, window) in app.webview_windows() {
                 if let Err(error) = window.with_webview(|webview| platform::tame_webview(&webview)) {
-                    eprintln!("[miyin] 拿不到 webview（{label}）：{error}；浏览器快捷键兜底交给页面里的拦截");
+                    eprintln!("[miyin] 未取得 webview（{label}）：{error}；浏览器快捷键改由页面内拦截兜底");
                 }
             }
 
@@ -686,13 +718,15 @@ pub fn run() {
             sevenzip::repair_sevenzip,
             scnexus::list_scnexus_campaigns,
             scnexus::convert_scnexus_campaign,
+            platform_caps::get_platform_capabilities,
         ])
         .build(tauri::generate_context!());
 
     let app = match started {
         Ok(app) => app,
-        // 起不来时不能「窗口没了、进程还在」：弹原生框说清原因，然后退出。
+        // 启动失败时不能「窗口消失、进程残留」：弹原生框说明原因后退出。
         Err(error) => {
+            #[cfg(windows)]
             let text = format!(
                 "弥音启动器启动失败：{error}\n\n常见原因：\n\
                  1. 启动器位于受限制的目录（例如被安全软件保护的项目目录），WebView2 无法创建缓存；\n\
@@ -700,14 +734,18 @@ pub fn run() {
                  2. 缺少 WebView2 运行时：正常情况下启动器会自动安装，安装完成后重新启动即可。\n\n\
                  日志：程序同目录下的 {CRASH_LOG}（若存在）"
             );
+            #[cfg(not(windows))]
+            let text = format!(
+                "弥音启动器启动失败：{error}\n\n日志：程序同目录下的 {CRASH_LOG}（若存在）"
+            );
             eprintln!("[miyin] {text}");
             platform::fatal_dialog(&text);
             std::process::exit(1);
         }
     };
 
-    // 面板后端活在自己的进程里，窗口只是视图：关窗只把主界面提回前面。
-    // 退出启动器前先看一眼还有没有面板在跑 —— 有就交给界面裁决，没有就直接退。
+    // 面板后端运行在独立进程中，窗口只是视图：关闭窗口仅将主界面置于前台。
+    // 退出前检查是否仍有面板运行 —— 有则交由界面决定，没有则直接退出。
     app.run(|handle, event| match event {
         tauri::RunEvent::WindowEvent {
             label,
@@ -735,7 +773,7 @@ pub fn run() {
     });
 }
 
-/// 退出启动器：还有面板后端在跑就先交给界面问一句，没有就直接退出。
+/// 退出启动器：仍有面板后端运行时交界面确认，否则直接退出。
 fn request_quit(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<AppState>() {
         let running = state.companion.snapshot();
@@ -751,8 +789,8 @@ fn request_quit(app: &tauri::AppHandle) {
 
 /// 托盘图标与右键菜单（显示主界面 / 退出启动器）。
 ///
-/// 托盘是「进程还活着」的可见标志：窗口被系统/WebView2 弄没了，用户也能右键退出，
-/// 不会留下一个只能去任务管理器结束的后台进程。
+/// 托盘是进程存活的可见标志：窗口被系统或 WebView2 销毁后，用户仍可右键退出，
+/// 不会留下只能通过任务管理器结束的后台进程。
 fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -787,13 +825,13 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// 把主窗口显示出来并提到前面（托盘左键 / 菜单「显示主界面」）。
+/// 显示主窗口并置于前台（托盘左键 / 菜单「显示主界面」）。
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     } else {
-        eprintln!("[miyin] 主窗口已经不在了");
+        eprintln!("[miyin] 主窗口不存在");
     }
 }

@@ -5,10 +5,10 @@ import { expect, it, vi } from "vitest";
 import { useNavigation } from "./useNavigation";
 
 /**
- * 开发者房间仍然只认开发者模式：没开就是一条提示，开了才跳过去。
- * 深链（`?view=room`）那一侧由 `lib/router.test.ts` 守着。
+ * 开发者房间仅在开发者模式开启时可用：未开启时只给出提示，开启后才跳转。
+ * 深链（`?view=room`）由 `lib/router.test.ts` 覆盖。
  */
-it("开发者房间要开发者模式，没开时只提示不跳转", () => {
+it("开发者房间需要开发者模式，未开启时只提示不跳转", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.clear();
   const notify = vi.fn();

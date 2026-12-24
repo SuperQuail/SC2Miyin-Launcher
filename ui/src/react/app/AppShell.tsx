@@ -34,11 +34,11 @@ import { useShellEffects } from "./useShellEffects";
 /**
  * 界面方案预览（AGENTS §17）。
  *
- * `?preview=<名字>` 时**内容区**换成 `src/preview/<名字>.tsx`，外壳（蓝色顶栏、
- * 背景、窗口按钮）全都是真的 —— 出方案要在真界面里看。
+ * `?preview=<名字>` 时**内容区**替换为 `src/preview/<名字>.tsx`，外壳（顶栏、
+ * 背景、窗口按钮）仍为真实实现，以便在真实界面中查看方案。
  *
- * 预览件不入库（.gitignore 里有），所以用 glob 而不是 import：别人克隆下来
- * 没有那个目录，匹配到空，一切照旧；生产构建里这段也是死的。
+ * 预览文件不入库（见 .gitignore），因此使用 glob 而非 import：克隆后不存在该目录时
+ * 匹配为空，功能不受影响；生产构建中这段代码不会执行。
  */
 const previewModules = import.meta.env.DEV
   ? (import.meta.glob("../../preview/*.tsx") as Record<string, () => Promise<{ default: ComponentType }>>)
@@ -54,8 +54,8 @@ const PreviewView = previewLoader ? lazy(previewLoader) : null;
 /**
  * 外壳：顶栏 / 页签 / 窗口按钮 / 内容区 / 全局弹窗。
  *
- * 六个 React 视图**直接渲染**（原来各挂一座 `ReactIsland`）—— 外壳自己就是 React，
- * 数据从 `AppState` 拿，动作直接调，不必再绕 emit / 自定义事件那条回执通道。
+ * 各 React 视图**直接渲染**：外壳本身即为 React 组件，数据取自 `AppState`，
+ * 动作直接调用，无须经 emit / 自定义事件通道转接。
  */
 export function AppShell() {
   const app = useAppState();
@@ -63,8 +63,8 @@ export function AppShell() {
   const [layout] = useLayoutMode();
   const hasPreview = PreviewView !== null;
 
-  // 后端启动时自动挂载模组，没挂全的提示攒着等这里取一次（失败静默）。
-  // BootGate 只管等后端就绪，toast 队列在外壳里 —— 挂载后的第一刻才两样都有。
+  // 后端启动时自动挂载模组，未完全挂载的提示在此取出一次（失败静默）。
+  // BootGate 只负责等待后端就绪，toast 队列在外壳中，因此只有此处两者同时就绪。
   useEffect(() => {
     void api.takeMountWarnings().then(
       (warnings) => reportMountWarnings(app.notify, warnings),
@@ -73,9 +73,9 @@ export function AppShell() {
   }, [app.notify]);
 
   /**
-   * 从文件夹导入：先选目录，再进安装页 —— 那一页会自己预检。
+   * 从文件夹导入：先选择目录，再进入安装页，由安装页自行预检。
    *
-   * 走的还是「拖进来」那条通道（`droppedPackages`），安装页不用为此多一条入口。
+   * 沿用「拖入」通道（`droppedPackages`），安装页无须为此增加入口。
    */
   async function importFromFolder(entry: "campaign" | "custom"): Promise<void> {
     const path = await api.pickPackageFolder();
@@ -85,7 +85,7 @@ export function AppShell() {
   }
 
   async function returnFromInstall() {
-    // 先读取真实安装结果，再返回列表。批量中途失败后手动返回也要看得到已成功的 Mod。
+    // 先读取真实安装结果，再返回列表；批量中途失败后手动返回时也应看到已成功的 Mod
     await app.library.refresh();
     if (currentRoute().view === "install") app.nav.back();
   }
@@ -96,7 +96,7 @@ export function AppShell() {
     libraryRoot: app.installation.libraryRoot,
     loading: app.loading,
     busy: app.busy,
-    // 批量入口由安装页消费完整列表，旧版单包对话框只读取第一项。
+    // 安装页消费完整列表；单包对话框只读取第一项
     droppedPackage: app.library.droppedPackages[0] ?? null,
     consumeDropped: () => app.library.setDroppedPackages([]),
     notify: app.notify,
@@ -145,7 +145,7 @@ export function AppShell() {
     saves: app.saves.saves,
     saveBackups: app.saves.saveBackups,
     saveIsolation: app.saves.saveIsolation,
-    // 状态文件读不出来时不静默当关闭：设置页的隔离卡要把这条提示摆出来
+    // 状态文件读取失败时不按关闭处理：设置页的隔离卡片需展示该提示
     saveIsolationWarning: app.saves.saveIsolation.warning ?? null,
     slots: app.library.slots,
     busy: app.busy,
@@ -167,7 +167,7 @@ export function AppShell() {
       saveCurrentSaves: () => void app.saves.saveCurrentSaves(),
       switchSaveProfile: (name) => void app.saves.switchSaveProfile(name),
       assignSaveProfile: (name, slot) => void app.saves.assignSaveProfile(name, slot),
-      // 备份一份存档：外壳的实现要一个"标签"，这里给默认的那个
+      // 备份一份存档：外壳实现需要标签参数，此处传入默认值
       backupSaves: () => void app.saves.backupSaves("手动"),
       restoreSaves: (name) => void app.saves.restoreSaves(name),
       refresh: () => {
@@ -211,7 +211,7 @@ export function AppShell() {
             <PreviewView />
           </Suspense>
         ) : (
-          // 切页时淡入上移，免得页面像被"啪"地换掉
+          // 切页时淡入并上移，避免页面突兀切换
           <PackageDropContext.Provider value={receiver}>
             <div className="view" key={view}>
               {view === "campaigns" && <CampaignsView {...campaignsHost} />}
@@ -259,8 +259,8 @@ export function AppShell() {
         )}
       </main>
 
-      {/* 提示：挂在 .view **外面** —— 里面那个 view-in 动画会让 .view 变成
-          position: fixed 的包含块，提示会掉到屏幕外；切页时也不该丢 */}
+      {/* 提示：挂载在 .view **之外**。view-in 动画会使 .view 成为 position: fixed 的
+          包含块，导致提示移出屏幕；切页时也不应丢失 */}
       <Toast
         toasts={app.toasts}
         onClose={app.dismiss}
@@ -268,7 +268,7 @@ export function AppShell() {
         onResume={app.resumeToasts}
       />
 
-      {/* 启动时发现另一份 data：不冲突的后端直接并，冲突的在这里让用户选 */}
+      {/* 启动时发现的另一份 data：不冲突的部分由后端直接合并，冲突部分在此由用户选择 */}
       {app.merge.status && (
         <MergeDialog
           status={app.merge.status}
@@ -280,7 +280,7 @@ export function AppShell() {
         />
       )}
 
-      {/* 启用时会覆盖另一个已启用战役：先问一句。**这个框出现时一个字节都还没写盘** */}
+      {/* 启用时会覆盖另一个已启用战役，需先确认。**该对话框出现时尚未写入任何文件** */}
       {app.library.pendingConflict &&
         (() => {
           const pending = app.library.pendingConflict;
@@ -299,13 +299,13 @@ export function AppShell() {
           );
         })()}
 
-      {/* 作弊码：战役页 / 自制战役页的「工具」里弹出来 */}
+      {/* 作弊码：由战役页 / 自制战役页的「工具」入口打开 */}
       {app.nav.cheatsOpen && <CheatsView notify={app.notify} onClose={app.nav.closeCheats} />}
 
-      {/* 全局右键菜单：任何地方调 showContextMenu() 就能弹 */}
+      {/* 全局右键菜单：任意位置调用 showContextMenu() 即可弹出 */}
       <ContextMenu />
 
-      {/* 启动时的更新公告（渲染 Release 正文的 Markdown）；出方案时别挡住内容区 */}
+      {/* 启动时的更新公告（渲染 Release 正文的 Markdown）；预览方案时不遮挡内容区 */}
       {!hasPreview && (
         <UpdateNotice
           visible={app.update.updateNoticeVisible}

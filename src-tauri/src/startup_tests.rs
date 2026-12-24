@@ -11,7 +11,7 @@ fn bootstrap_reports_corrupt_manifest_before_mounting() {
     paths.ensure().unwrap();
     let game = temp.path().join("游戏");
     fs::create_dir(&game).unwrap();
-    fs::write(game.join("StarCraft II.exe"), b"fixture").unwrap();
+    miyin_core::sc2::test_support::write_install_markers(&game);
     let mut installation = resolve_installation(Some(&game)).unwrap();
     let docs = temp.path().join("docs");
     installation.documents_root = Some(docs.clone());
@@ -41,7 +41,7 @@ fn bootstrap_reports_a_deferred_snapshot_after_explicit_opt_in() {
     paths.ensure().unwrap();
     let game = temp.path().join("game");
     fs::create_dir(&game).unwrap();
-    fs::write(game.join("StarCraft II.exe"), b"fixture").unwrap();
+    miyin_core::sc2::test_support::write_install_markers(&game);
     let mut installation = resolve_installation(Some(&game)).unwrap();
     let roots = miyin_core::saves::SavesRoots::discover(&temp.path().join("docs"));
     miyin_core::saves::set_isolation_paths(&paths.root, &roots, true).unwrap();

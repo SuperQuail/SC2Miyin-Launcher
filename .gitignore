@@ -19,7 +19,7 @@
 *.profraw
 *.profdata
 
-# ---------- 前端 / Node（若采用 Tauri）----------
+# ---------- 前端 / Node ----------
 node_modules/
 dist/
 dist-ssr/
@@ -106,13 +106,16 @@ Desktop.ini
 /t3*
 /*.version
 
-
-# �������ڵ�Ԥ�����������
+# 方案预览期间的产物，不入库
 /ui/src/preview/
 
 /.tmp/
 /.dsh-ops/
 !/src-tauri/assets/7zip/*.exe
+
+# ui/src-tauri 是本地/CI 的临时符号链接（tauri CLI 只在 ui/ 的 cwd 下找 src-tauri）：
+# mac 本地开发与 CI 用 `ln -s ../src-tauri ui/src-tauri` 临时创建，Windows 不需要
+/ui/src-tauri
 
 # qegg runtime state
 /.quailegg/state/

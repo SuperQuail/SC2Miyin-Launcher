@@ -8,9 +8,8 @@ import { VANILLA } from "./host";
 /**
  * 战役列表页的状态。
  *
- * 「打开的是哪一部」**不在组件里，在 URL 的 `?slot=`**（见 docs/navigation.md）：
- * 切页会把这一页卸载，刷新更是什么都不剩 —— 放进 URL 之后，装完 `back()` 回来、
- * 刷新、深链都自动对。
+ * 「打开的是哪一部」不在组件状态里，而在 URL 的 `?slot=`（见 docs/navigation.md）：
+ * 切页会卸载这一页，刷新则会丢失内存状态；写入 URL 后，返回、刷新与深链都能还原。
  *
  * 业务动作一律交给外壳（见 `host.ts` 的 CampaignActions）。
  */

@@ -10,10 +10,10 @@ use crate::campaign::package::Payload;
 
 use super::slot::CampaignSlot;
 
-/// 索引文件的格式版本，便于以后迁移。
+/// 索引文件的格式版本，便于后续迁移。
 ///
-/// v2：补丁挂载从「槽位」改成「改版」。
-/// v3：普通补丁只按明确的目标挂载，清理 v2 自动生成的全库默认项。
+/// v2：补丁挂载以改版为粒度（v1 为槽位级）。
+/// v3：普通补丁只按明确的目标挂载，并清理 v2 生成的全库默认项。
 pub(crate) const INDEX_VERSION: u32 = 3;
 
 /// 库内的一个战役版本，即「某个玩家做的某一版」。
@@ -60,7 +60,7 @@ pub struct Variant {
     /// 靠扫目录去猜落点会摆错位置。
     #[serde(default)]
     pub payloads: Vec<Payload>,
-    /// 作者声明的覆盖规则；旧索引里没有这个字段，读出来是空的。
+    /// 作者声明的覆盖规则；索引中缺少该字段时为空。
     #[serde(default)]
     pub overrides: Vec<crate::campaign::metadata::OverrideRule>,
     /// **主地图**：自制战役的游玩入口，相对版本根目录的路径。
@@ -77,12 +77,12 @@ pub struct Variant {
     /// 地图可能依赖包里的模组，模组不铺进 `<游戏>/Mods/` 就打不开；
     /// 但不同战役的模组之间会互相打架，所以让用户自己选挂哪几个。
     ///
-    /// - `None` = **还没配过**，按「全挂」处理（老记录也是这种）
+    /// - `None` = **尚未配置**，按「全挂」处理（缺少该字段的记录属此类）
     /// - `Some([])` = 用户**明确**一个都不挂
     ///
     /// 用 `Option` 而不是空 `Vec` 就是为了区分这两种情况 ——
-    /// 否则早先导入的记录（当时还没有这个字段）会被当成"用户取消了一切"，
-    /// 官方战役包里的模组会突然不铺了。
+    /// 否则不含该字段的记录会被当成"用户取消了一切"，
+    /// 官方战役包里的模组就不会被铺进游戏目录。
     #[serde(default)]
     pub mounted_mods: Option<Vec<String>>,
     /// **说明文档（PDF）**，相对版本目录的路径。
@@ -91,7 +91,7 @@ pub struct Variant {
     /// 找不到就是 `None` —— 界面据此决定不显示「说明」入口。
     #[serde(default)]
     pub doc: Option<String>,
-    /// 候选文本说明的相对路径。旧索引没有此字段，打开时再查找。
+    /// 候选文本说明的相对路径；索引中缺少该字段时在打开时查找。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note_files: Option<Vec<String>>,
     /// 这个版本**依赖**的模组键（`Mods/` 之后的第一段）。
@@ -252,7 +252,7 @@ impl MainMapChoice {
 /// 叠加规则见 [`crate::library::compose`]。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Patch {
-    /// 逐文件覆盖只合成匹配的展开目录。旧索引继续沿用整件替换。
+    /// 逐文件覆盖只合成匹配的展开目录；未开启时按整件替换。
     #[serde(default)]
     pub file_overlay: bool,
     /// 库内目录名（补丁的本地唯一键）。
@@ -325,7 +325,7 @@ pub struct LibraryIndex {
     pub bindings: BTreeMap<String, Vec<Binding>>,
 }
 
-/// v1 只有槽位级选择。v2 导入时给所有改版创建默认绑定，没有记录来源。
+/// 索引版本迁移：v1 的槽位级绑定展开到各改版；v2 的全库默认绑定清理为按明确目标挂载。
 pub(crate) fn migrate_index(index: &mut LibraryIndex) {
     if index.version >= INDEX_VERSION {
         return;

@@ -15,14 +15,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 领域核心：最快的一组，两个平台都跑，确保没有平台相关的问题
+  # 核心库：耗时最短的一组，三个平台都跑，覆盖平台相关差异
   core:
     name: 核心测试 (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -37,6 +37,11 @@ jobs:
       - name: 安装 7-Zip（Linux）
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y p7zip-full
+
+      # macOS 同理：brew 的 sevenzip 提供 7zz，让压缩包相关测试真跑而不是跳过
+      - name: 安装 7-Zip（macOS）
+        if: runner.os == 'macOS'
+        run: brew install sevenzip
 
       - name: 格式检查
         run: cargo fmt --all -- --check
@@ -65,15 +70,19 @@ jobs:
         run: pnpm -C ui install --frozen-lockfile
       - name: 类型检查 + 打包
         run: pnpm -C ui build
-      # 行数只是信号不是判据：**告警不拦路**（脚本永远 exit 0）
+      # 行数仅作信号，不作为阻断条件（脚本恒返回 0）
       - name: 文件行数门禁（告警）
         run: python3 scripts/check-file-size.py
 
-  # 桌面端：整工作区的 clippy / 测试 / release 构建，只在 Windows 跑
-  # （Tauri 在 Linux 上要装 webkit2gtk，而星际争霸 II 本来也只有 Windows 客户端）
+  # 桌面端：整工作区的 clippy / 测试 / release 构建，Windows 与 macOS 都跑
+  # （Tauri 在 Linux 上要装 webkit2gtk，而星际争霸 II 只有 Windows / macOS 客户端）
   desktop:
-    name: 桌面端 (Windows)
-    runs-on: windows-latest
+    name: 桌面端 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -103,17 +112,33 @@ jobs:
         run: cargo test --workspace
 
       - name: release 构建
-        # 少了 custom-protocol 就不会内嵌前端，启动后一片 ERR_CONNECTION_REFUSED
+        # 缺少 custom-protocol 不会内嵌前端，启动后只会报 ERR_CONNECTION_REFUSED
         run: cargo build --release -p miyin-launcher --features custom-protocol
 
+      - name: 打包 .app（验证 bundle 配置可用）
+        # 只产出 .app：.dmg 依赖 hdiutil 与 AppleScript，CI 无需承担这部分时间。
+        # 依赖 src-tauri/tauri.macos.conf.json 里的 bundle.targets 与 ui 的 @tauri-apps/cli devDep。
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          # tauri CLI 只在 ui/ 的 cwd 下找 src-tauri；链接不入库（.gitignore 已忽略），
+          # 每次在此临时创建，Windows 不需要。
+          # -sfn：重跑时已存在的链接不报错（-n 保证链接到目录时按链接本身处理）
+          ln -sfn ../src-tauri ui/src-tauri
+          pnpm -C ui exec tauri build --target aarch64-apple-darwin --features custom-protocol --bundles app
+          app=$(ls -d target/aarch64-apple-darwin/release/bundle/macos/*.app)
+          # 不用 grep -q：pipefail 下 grep 提前退出会因 SIGPIPE 误报
+          file "$app/Contents/MacOS/"* | grep arm64 >/dev/null || { echo '产物不是 arm64' >&2; exit 1; }
+
       - name: 确认前端真的被内嵌了
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           # 普通 cargo build 产出的名字取自 [package] name；
           # tauri.conf.json 的 productName 只影响 tauri build 的打包阶段
           $exe = 'target/release/miyin-launcher.exe'
-          if (-not (Test-Path $exe)) { throw "没找到 $exe" }
+          if (-not (Test-Path $exe)) { throw "未找到 $exe" }
           $size = (Get-Item $exe).Length / 1MB
           Write-Host "产物大小: $[math]::Round($size, 2) MB"
-          # 只嵌了壳的话只有 7 MB 出头；带上前端会明显更大
-          if ($size -lt 8) { throw 'exe 太小了，前端多半没内嵌进去' }
+          # 只含外壳时约 7 MB；内嵌前端后体积明显更大
+          if ($size -lt 8) { throw 'exe 体积过小，前端可能未内嵌' }

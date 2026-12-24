@@ -36,10 +36,14 @@ export interface ToolStatus {
   version: string | null;
   path: string | null;
   size_bytes: number;
-  /** 自动安装失败过（启动时不再重试，可手动装）。 */
+  /** 自动安装已失败（启动时跳过自动安装，可手动安装）。 */
   auto_failed: boolean;
   /** 上次自动安装失败的原因。 */
   auto_error: string | null;
+  /** 当前平台是否支持该工具（不支持时界面禁用安装并说明原因）。 */
+  supported: boolean;
+  /** 不支持的原因（supported == false 时给出）。 */
+  unsupported_reason: string | null;
 }
 
 /** 一个工具的可安装版本。 */
@@ -55,23 +59,25 @@ export interface ToolRelease {
 
 /** 内置 7-Zip 的诊断结果（设置页「诊断修复」）。 */
 export interface SevenZipStatus {
-  /** 现在能不能用。 */
+  /** 当前是否可用。 */
   ok: boolean;
-  /** 一行一项的检查结果：结论 → 每个候选目录 → 日志。 */
+  /** 一行一项的检查结果：结论 → 各候选目录 → 日志。 */
   checks: string[];
   /** 可用时的 7z.exe 路径。 */
   console: string | null;
+  /** 是否内嵌「7-Zip 解压工具」窗口（仅 Windows；macOS 只有命令行）。 */
+  file_manager: boolean;
 }
 
 /** 自动安装可选工具的结果。 */
 export interface ToolEnsure {
   id: string;
   name: string;
-  /** 现在能不能用。 */
+  /** 当前是否可用。 */
   ready: boolean;
-  /** 这次干了什么。 */
+  /** 自动安装执行的动作。 */
   action: "already_installed" | "skipped" | "installed" | "failed";
   error: string | null;
-  /** 界面该怎么跟用户说；没问题时是 null。 */
+  /** 向用户展示的提示；无异常时为 null。 */
   message: string | null;
 }

@@ -20,9 +20,9 @@ pub(crate) fn initialize(
 
 /// 存档隔离状态：开关、当前组、组到战役的指派。
 ///
-/// 读之前先跑一次**迁移/自愈**：老数据里 `active` 那个组可能还绑在战役级键上，
-/// 而槽位当前启用的其实是某个改版 —— 不修的话界面会出现「当前启用 X 改版，
-/// 但当前在用 Y 战役的组」这种对不上的显示。
+/// 读取前先做一次**迁移/自愈**：已有数据里 `active` 那个组可能绑在战役级键上，
+/// 而槽位当前启用的其实是某个改版 —— 不修正的话界面会显示「当前启用 X 改版，
+/// 但当前在用 Y 战役的组」这样不一致的状态。
 #[tauri::command(async)]
 pub(crate) fn save_isolation(
     state: State<'_, AppState>,
@@ -80,7 +80,7 @@ pub(crate) fn assign_save_profile(
 
 /// 把现在游戏里这份存档存进**指定的组**（存档页的「设为当前」）。
 ///
-/// 和 `save_current_saves` 的区别：那个只存回"当前组"，这个由用户点名。
+/// 与 `save_current_saves` 的区别：后者只存回「当前组」，本命令由用户点名目标组。
 #[tauri::command(async)]
 pub(crate) fn save_into_profile(
     name: String,
@@ -155,8 +155,8 @@ pub(crate) fn move_save_to_key(
 
 /// 扫用户文档目录里**真实**的存档（`Accounts/<账号>/<地域>/Saves` 与 `Banks`）。
 ///
-/// 只读：不写盘、不改任何东西。**这是新的扫描** —— 真机上根本没有
-/// `Documents/StarCraft II/Banks` 这个目录，旧的那套读法永远是 0 个。
+/// 只读：不写盘、不做任何修改。真机上不存在 `Documents/StarCraft II/Banks` 这个目录，
+/// 因此必须按 `Accounts/<账号>/<地域>/` 这一层扫描。
 #[tauri::command(async)]
 pub(crate) fn scan_saves(
     state: State<'_, AppState>,
@@ -174,7 +174,7 @@ pub(crate) fn scan_saves(
 }
 
 /// 现在的存档里有什么 —— **游戏真正读的那几份**：`Documents\StarCraft II\Accounts/<账号>/<地域>/Banks`
-/// 全部算上（见 `saves::SavesRoots`）；没有 `Accounts` 结构才退回老的 `Documents\StarCraft II\Banks`。
+/// 全部算上（见 `saves::SavesRoots`）；没有 `Accounts` 结构时才退回 `Documents\StarCraft II\Banks`。
 #[tauri::command(async)]
 pub(crate) fn list_saves(state: State<'_, AppState>) -> Result<library_saves::SaveSet, String> {
     let banks = banks_root(&state)?;
@@ -190,7 +190,7 @@ pub(crate) fn backup_saves(label: String, state: State<'_, AppState>) -> Result<
 
 /// 已经备份了哪些（= 存档组列表）。
 ///
-/// 旧版绑定统一在 save_isolation 中核对。
+/// 组绑定的补充核对统一由 `save_isolation` 完成。
 #[tauri::command(async)]
 pub(crate) fn list_save_backups(
     state: State<'_, AppState>,
@@ -206,7 +206,7 @@ pub(crate) fn restore_saves(name: String, state: State<'_, AppState>) -> Result<
     library_saves::restore(&banks, state.library.root(), &name).map_err(|error| error.to_string())
 }
 
-/// 老的存档目录锚点：`Documents\StarCraft II\Banks`。找不到就报错，**不猜**。
+/// 旧式存档目录锚点：`Documents\StarCraft II\Banks`。找不到就报错，**不做推测**。
 ///
 /// 这只是个锚 —— 真正要动的是它旁边 `Accounts/<账号>/<地域>/Banks` 下的**所有**
 /// 存档根（`saves::SavesRoots::from_banks` 会就地展开）。游戏不读这个空目录本身。

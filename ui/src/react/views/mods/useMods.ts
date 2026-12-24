@@ -31,9 +31,8 @@ export interface ModsHost {
 /**
  * 模组页的状态与动作。
  *
- * **不再用那个 697 行的 `useLauncher`** —— 这个页面要什么就只拿什么：
- * 列表数据、分组、开关、导入导出、编辑弹窗的状态。外壳只负责递 `installationRoot`
- * 与两个回调（notify / reveal）。
+ * 只暴露本页所需的状态：列表数据、分组、开关、导入导出、编辑弹窗。
+ * 外壳只提供 `installationRoot` 与两个回调（notify / reveal）。
  */
 export function useMods(host: ModsHost) {
   /** 提权闸门：挂载 / 启停模组要往游戏目录写东西。 */
@@ -48,8 +47,8 @@ export function useMods(host: ModsHost) {
   /**
    * 读取。
    *
-   * 这是本页唯一"读"的动作 —— 用 useCommand 拿统一的 loading/error，
-   * 不再手抄 `try/catch + notify`（原来那一套在这个文件里写了十几遍）。
+   * 这是本页唯一的「读」动作：用 useCommand 获得统一的 loading / error 处理，
+   * 不在各处重复 `try/catch + notify`。
    */
   const load = useCommand(
     useCallback(async () => {
@@ -73,7 +72,7 @@ export function useMods(host: ModsHost) {
   const mountedCount = mods.filter((mod) => mod.mounted).length;
   const standaloneCount = mods.filter((mod) => mod.origin === "standalone").length;
 
-  /** 一个动作的"在跑"的键：同时只允许一个写操作（原来就是拿 busy 当锁）。 */
+  /** 正在执行的动作键：同一时间只允许一个写操作。 */
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const guard = useCallback(async (key: string, action: () => Promise<void>) => {
     setBusyKey(key);

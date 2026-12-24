@@ -16,24 +16,24 @@ import { usePermissionGate } from "./usePermission";
 
 export interface SavesOptions {
   notify: Notify;
-  /** 去跑一个会写盘的动作，前后自动开关忙碌锁。 */
+  /** 执行会写盘的动作，前后自动开关忙碌锁。 */
   busy: <T>(action: () => Promise<T>) => Promise<T>;
-  /** 收编之后战役库要跟着重读。 */
+  /** 收编后战役库需重新读取。 */
   refreshLibrary: () => Promise<void>;
 }
 
-/** 等待 IPC 时禁止操作开关，避免短暂显示的初始值覆盖旧偏好。 */
+/** 等待 IPC 期间禁用开关，避免短暂显示的初始值覆盖已有偏好。 */
 export type SaveIsolationState = SaveIsolation & { pending?: boolean };
 
 export interface SavesApi {
-  /** 游戏目录里已经装着的自制战役（还没收进库的那些）。 */
+  /** 游戏目录中已安装的自制战役（尚未收入库的部分）。 */
   installedCampaigns: InstalledCampaign[];
   refreshInstalled: () => Promise<void>;
   collectCampaign: (dir: string) => Promise<void>;
-  /** 存档（issue #20）：现在这份 + 已经备份的那些。 */
+  /** 当前存档与已备份的存档列表。 */
   saves: SaveSet | null;
   saveBackups: SaveBackup[];
-  /** 归属下拉的候选：官方战役 + 每部自制战役（键由后端算，界面不要自己拼）。 */
+  /** 归属下拉候选：官方战役 + 每部自制战役（键由后端计算，界面不自行拼接）。 */
   saveTargets: SaveTarget[];
   saveIsolation: SaveIsolationState;
   refreshSaves: () => Promise<void>;
@@ -41,25 +41,25 @@ export interface SavesApi {
   saveCurrentSaves: () => Promise<void>;
   switchSaveProfile: (name: string) => Promise<void>;
   assignSaveProfile: (name: string, slot: string | null) => Promise<void>;
-  /** 把游戏里这份存档存进指定的组（存档页的「设为当前」）。 */
+  /** 把游戏内这份存档存入指定的组（存档页的「设为当前」）。 */
   saveIntoProfile: (name: string) => Promise<void>;
   backupSaves: (label: string) => Promise<void>;
   restoreSaves: (name: string) => Promise<void>;
-  /** 真机存档清单（Accounts/<账号>/<地域>/Saves/** 下的 .SC2Save 与 Banks）。 */
+  /** 实际存档目录清单（Accounts/<账号>/<地域>/Saves/** 下的 .SC2Save 与 Banks）。 */
   inventory: SaveInventory | null;
-  /** 扫一遍存档目录（只读）。 */
+  /** 扫描存档目录（只读）。 */
   scanSaves: () => Promise<void>;
-  /** 列出一个组里的存档文件（打开组详情时用）。 */
+  /** 列出一个组内的存档文件（用于组详情）。 */
   groupFiles: (name: string) => Promise<SaveFile[]>;
-  /** 把组里的一份存档挪到另一个组。 */
+  /** 把组内一份存档移动到另一个组。 */
   moveSave: (from: string, file: string, to: string, toLabel?: string) => Promise<void>;
-  /** 把一份存档按目标键落位（组自动建/自动绑定）。 */
+  /** 按目标键归档一份存档（目标组自动创建并绑定）。 */
   moveToKey: (from: string, file: string, key: string, label: string) => Promise<void>;
 }
 
 export function useSaves(options: SavesOptions): SavesApi {
   const { notify, busy, refreshLibrary } = options;
-  /** 提权闸门：写盘动作统一从它过。 */
+  /** 提权闸门：写盘动作统一由此经过。 */
   const permission = usePermissionGate();
   const [installedCampaigns, setInstalledCampaigns] = useState<InstalledCampaign[]>([]);
   const [saves, setSaves] = useState<SaveSet | null>(null);
@@ -76,7 +76,7 @@ export function useSaves(options: SavesOptions): SavesApi {
 
   const [inventory, setInventory] = useState<SaveInventory | null>(null);
 
-  /** 扫一遍真存档（Accounts/<账号>/<地域>/Saves/**）。只读，失败给提示。 */
+  /** 扫描实际存档目录（Accounts/<账号>/<地域>/Saves/**）。只读，失败时给出提示。 */
   const scanSaves = useCallback(
     () =>
       busy(async () => {
@@ -98,17 +98,17 @@ export function useSaves(options: SavesOptions): SavesApi {
   }, []);
 
   /**
-   * 把游戏目录里已经装着的战役**收进库**。
+   * 把游戏目录中已安装的战役**收进库**。
    *
-   * 原目录**一个字节都不动** —— 那是用户自己放的文件夹，删不删他自己决定。
-   * 想清干净就先用启动器"启用"一次库里那份，再自己删掉外面这个。
+   * 原目录**不做任何修改**：该文件夹由用户自行放置，是否删除由用户决定。
+   * 如需清理，可先在启动器中启用库内那份，再手动删除外部目录。
    */
   const collectCampaign = useCallback(
     (dir: string) =>
       busy(async () => {
         try {
-          // 收编的就是游戏目录里那堆自作战役文件夹 —— 归属按「自制战役」定死
-          // （它们没有任何元数据，交给后端去猜只会得到"无法识别"）
+          // 收编对象即游戏目录中的自制战役文件夹，归属固定为「自制战役」
+          // （这些目录没有元数据，交由后端推断只会得到「无法识别」）
           await permission.run(
             () => api.importPackageWith(dir, "custom", "rename"),
             { op: "import_package", args: { path: dir, slot: "custom", mode: "rename" } },
@@ -145,10 +145,10 @@ export function useSaves(options: SavesOptions): SavesApi {
   }, [notify]);
 
   /**
-   * 打开 / 关掉隔离。
+   * 开关隔离。
    *
    * 用户关闭后保留分组及偏好，重新开启仍需确认。
-   * 打开的一刻后端会把现在这份 Banks 收成「原版」。
+   * 开启时后端会把当前这份 Banks 收为「原版」。
    */
   const toggleSaveIsolation = useCallback(
     (enabled: boolean) =>
@@ -158,8 +158,8 @@ export function useSaves(options: SavesOptions): SavesApi {
           const state = await api.setSaveIsolation(enabled);
           if (state) setSaveIsolation(state);
           await refreshSaves();
-          // 还没有存档时后端不会收「原版」（没东西可收），别顺着话术说已经收好了。
-          // 走助手重放时拿不到 state，就退回一句不带结论的话
+          // 尚无存档时后端不会收取「原版」（无可收取内容），提示文案不应声称已完成收取。
+          // 经助手重放时无法获取 state，改为返回不含结论的提示
           const message = !enabled
             ? "存档隔离已关闭，已有存档组保留"
             : state === undefined
@@ -175,7 +175,7 @@ export function useSaves(options: SavesOptions): SavesApi {
     [busy, notify, refreshSaves],
   );
 
-  /** 把现在这份存档存回它所属的组。 */
+  /** 把当前存档存回其所属的组。 */
   const saveCurrentSaves = useCallback(
     () =>
       busy(async () => {
@@ -219,7 +219,7 @@ export function useSaves(options: SavesOptions): SavesApi {
     [notify],
   );
 
-  /** 把游戏里这份存档存进指定的组（并把它记为当前组）。 */
+  /** 把游戏内这份存档存入指定的组（并记为当前组）。 */
   const saveIntoProfile = useCallback(
     (name: string) =>
       busy(async () => {
@@ -234,7 +234,7 @@ export function useSaves(options: SavesOptions): SavesApi {
     [busy, notify, refreshSaves],
   );
 
-  /** 列出一个组里的存档文件（打开组详情时用）。读失败给空数组并说一声。 */
+  /** 列出一个组内的存档文件（用于组详情）。读取失败时返回空数组并提示。 */
   const groupFiles = useCallback(
     (name: string) =>
       busy(async () => {
@@ -248,24 +248,24 @@ export function useSaves(options: SavesOptions): SavesApi {
     [busy, notify],
   );
 
-  /** 把组里的一份存档挪到另一个组 —— 也就是改这一份归属的战役。 */
+  /** 把组内一份存档移动到另一个组，即修改该存档归属的战役。 */
   const moveSave = useCallback(
     (from: string, file: string, to: string, toLabel?: string) =>
       busy(async () => {
         try {
           await api.moveSaveFile(from, file, to);
           await refreshSaves();
-          // 组目录名对用户没意义，优先用显示名
+          // 组目录名对用户无意义，优先使用显示名
           notify("success", "「" + file + "」已移动到「" + (toLabel ?? to) + "」");
         } catch (error) {
-          // 同名不覆盖：后端会回一条「「X」里已经有同名存档 Y，没有覆盖」，原样给用户看
+          // 同名不覆盖：后端返回「「X」里已经有同名存档 Y，没有覆盖」等提示，原样展示给用户
           notify("error", errorText(error));
         }
       }),
     [busy, notify, refreshSaves],
   );
 
-  /** 把一份存档挪到某个战役/版本（按键落位；目标组不存在会自动建）。 */
+  /** 按目标键把一份存档归入某个战役 / 版本（目标组不存在时自动创建）。 */
   const moveToKey = useCallback(
     (from: string, file: string, key: string, label: string) =>
       busy(async () => {
@@ -280,7 +280,7 @@ export function useSaves(options: SavesOptions): SavesApi {
     [busy, notify, refreshSaves],
   );
 
-  /** 备份现在的存档。label 一般填战役名。 */
+  /** 备份当前存档。label 一般填战役名。 */
   const backupSaves = useCallback(
     (label: string) =>
       busy(async () => {
@@ -295,7 +295,7 @@ export function useSaves(options: SavesOptions): SavesApi {
     [busy, notify, refreshSaves],
   );
 
-  /** 还原一份备份。后端会先把现在的存档另存一份。 */
+  /** 还原一份备份。后端会先把当前存档另存一份。 */
   const restoreSaves = useCallback(
     (name: string) =>
       busy(async () => {

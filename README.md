@@ -46,9 +46,9 @@
 从 [Releases](https://github.com/SuperQuail/SC2Miyin-Launcher/releases) 下载
 `SC2Miyin-Launcher-<版本>-win64.zip`，解压到普通文件夹后双击 `SC2Miyin-Launcher.exe`。
 
-- **免安装**，绿色版压缩包包含启动器和 [metadata 编写约定](docs/metadata.md)。战役库默认位于星际争霸 II 安装目录同级的 `miyin_launcher_data/`。
-- 首次启动会自动从注册表找星际争霸 II；找不到就在「设置」里手动指定游戏根目录。
-- **升级只替换 exe**。默认检查正式版。如需测试版，在「设置 → 更新」勾选「接收预发行版本」，再点「保存网络设置」。
+- **免安装**，绿色版压缩包包含启动器和 [metadata 编写约定](docs/metadata.md)。战役库默认位于星际争霸 II 安装目录同级的 `miyin_launcher_data/`（macOS 在 `~/Documents/Miyin Launcher/`）。
+- 首次启动会自动查找星际争霸 II（Windows 读注册表，macOS 扫描应用程序目录）；找不到时在「设置」里手动指定游戏根目录。
+- **升级只替换程序本体**（Windows 换 exe，macOS 换整个 `.app`）。默认检查正式版。如需测试版，在「设置 → 更新」勾选「接收预发行版本」，再点「保存网络设置」。
 - 直接把压缩包**拖进窗口**也能导入。地图和模组支持单文件及组件目录两种形态。通过对应页面的「从文件夹导入…」可选择整个 `.SC2Map` 或 `.SC2Mod` 目录。
 
 ### 管理已导入的 Mod
@@ -65,6 +65,25 @@
 - **说明与指令**保留作者的原文。打开这个页面时，弥音会在后台查找游戏内的作弊码、玩法指令和调试指令。可以按指令、效果或关卡搜索，点「复制」后在游戏里输入，带参数的指令还需补上参数。调试指令默认收起，可能仅在特定条件下有效。
 - 扫描结果保存在本机。切换版本或调整补丁后，弥音会核对当前文件。也可手动点「重新扫描」。动态生成的指令可能无法识别，实际效果以游戏为准。
 - 删除当前版本时可选择接替版本。删除最后一个版本等于移除整个 Mod。战役卡片上的删除操作会移除该 Mod 及其所有历史版本，保留玩家存档和外部下载的原包。
+
+## macOS (Apple Silicon)
+
+从 [Releases](https://github.com/SuperQuail/SC2Miyin-Launcher/releases) 下载
+`SC2Miyin-Launcher-<版本>-macos-arm64.dmg`（或同名的 `.zip`，里面就是那个 `.app`），把 `SC2Miyin Launcher.app`
+拖进「应用程序」后打开。
+
+- **未签名发行**：构建不做签名与公证，首次打开会被 Gatekeeper 拦截。两种绕过方式：
+  - 在 Finder 里**右键点击 .app → 打开 → 再点「打开」**（只需做一次）；
+  - 或在终端执行 `xattr -cr "/Applications/SC2Miyin Launcher.app"` 清除 quarantine 后直接双击。
+- **星际争霸 II 客户端是 x86_64 二进制**，Apple Silicon 上需先安装 **Rosetta 2**
+  （`softwareupdate --install-rosetta --agree-to-license`）；启动器缺失时会给出安装提示。
+- **启动器内更新可用**：检查到新版本后点「下载」会取 `SC2Miyin-Launcher-<版本>-macos-arm64.zip`，
+  再点「安装并重启」—— 启动器退出后由脚本用新 `.app` 换掉原位那一个（旧的先备份，换不上会滚回去）并重新打开。
+  从 dmg 安装的那份同样适用，前提是启动器确实从 `.app` 包里运行。
+- 提权 worker（macOS 没有 UAC 对应物）、7-Zip 文件管理器窗口、Companion 的原生 `.exe` 启动器托管
+  在 mac 上不可用，对应入口会自动隐藏。
+
+macOS 支持的实现说明见 [docs/macos-port.md](docs/macos-port.md)。
 
 ## 从源码构建
 
@@ -111,7 +130,7 @@ CI 在 `main` 上跑，见 [.github/workflows/ci.yml](.github/workflows/ci.yml)�
 
 发布由 [QuailEgg](https://github.com/SuperQuail/QuailEgg) 自动完成：PR 里附上
 `.changes/*.md` 变更记录，合入 `main` 后工作流会创建发布 PR；合并发布 PR 后自动升版本、
-打 tag、构建 Windows 绿色版与 CLI 压缩包，并创建（预）发行 Release。详见 AGENTS.md §7.3。
+打 tag、构建 Windows 与 macOS 的发行包与 CLI 压缩包，并创建（预）发行 Release。详见 AGENTS.md §7.3。
 
 ## 项目结构
 
@@ -121,8 +140,8 @@ crates/miyin-core/     领域核心：不含任何 GUI 依赖
   campaign/            包格式：元数据、预检、归属判定、任意打包形式
   library/             战役库：多版本、补丁合成、启用回滚、导出
 src-tauri/             桌面壳：只做状态持有与命令转发
-ui/                    Vue 3 + TypeScript 前端
-docs/                  格式规范与发行说明
+ui/                    React 18 + TypeScript 前端
+docs/                  格式规范与设计文档
 ```
 
 **依赖方向不可违反**：`miyin-core` ← `src-tauri` ← `ui`。
@@ -133,8 +152,7 @@ docs/                  格式规范与发行说明
 - [战役包打包指南](docs/package-authoring.md) —— 编写 `metadata.json`、填写简介和声明说明文档的示例
 - [战役包 / 补丁包格式规范](docs/package-format.md) —— 兼容 CCM 与枢纽标准，
   扩展放在 `miyin` 命名空间
-- [发行说明](docs/release-notes/)
-- [AGENTS.md](AGENTS.md) —— 项目约定（含 SC2 领域知识与踩过的坑）
+- [AGENTS.md](AGENTS.md) —— 项目约定（含 SC2 领域知识）
 
 ## 授权与合规
 

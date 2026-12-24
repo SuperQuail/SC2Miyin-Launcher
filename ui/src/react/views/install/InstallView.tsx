@@ -19,11 +19,11 @@ import { autoName, customName, fileName, type Row } from "./installRow";
 /**
  * 导入战役包（独立一页）。
  *
- * 一次可以拖好几个包，**两种形态共用同一套校验与导入逻辑**（`install()` 一个入口）：
- * - 只有 1 个包：居中那张卡片 —— 封面 + 左标签右值的属性表，和以前一样；
- * - 2 个及以上：清单，每行一个包、各自选归属，底下「全部导入」逐行跑，一个失败不中止整批。
+ * 一次可以拖入多个包，两种形态共用同一套校验与导入逻辑（`install()` 一个入口）：
+ * - 只有 1 个包：居中卡片，显示封面与属性表；
+ * - 2 个及以上：清单，每行一个包、各自选归属，底部「全部导入」逐行执行，单行失败不中止整批。
  *
- * **归属判定的可信度**两处都照旧摆明（AGENTS §14.7）—— 不许把推断说成确定的。
+ * 两种形态都标明归属判定的可信度（AGENTS §14.7），不把推断表述为确定结果。
  */
 export function InstallView({
   entry = "campaign",
@@ -232,7 +232,7 @@ export function InstallView({
     setRows((current) => current.filter((row) => row.id !== id));
   }
 
-  /** 能装的那些行：预检成功、还没装过、**加密包先解锁**（没解锁别让人以为点了就会装）。 */
+  /** 可安装的行：预检成功、尚未安装过、**加密包需先解锁**（未解锁时不视为可安装）。 */
   const installable = rows.filter(
     (row) => row.state !== "ok" && (row.incremental
       ? !!row.incremental.preview && !!row.incremental.expected
@@ -263,8 +263,8 @@ export function InstallView({
   /**
    * 导入 —— **两种形态唯一的入口**。
    *
-   * **每份独立成败**：一个包失败只记在它自己那一行，后面的照装 ——
-   * 拖进来一批却因为第三个包坏了就全停下，是最烦人的那种。
+   * **每份独立成败**：一个包失败只记在它自己那一行，其余照常安装，
+   * 不因其中一个包失败而中断整批。
    */
   async function install(): Promise<void> {
     const queue = rows.filter((row) => row.state !== "ok" &&

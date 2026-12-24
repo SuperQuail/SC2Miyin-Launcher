@@ -45,7 +45,7 @@ describe("战役库与投稿提醒", () => {
     }
   });
 
-  it("实况补录按作品和分支匹配，合集中的同名资源分开选择", () => {
+  it("实况按作品和分支匹配，合集中的同名资源分开选择", () => {
     const entry = (name: string) => catalog.find(x => x.name === name)!;
     expect(searchLibrary("感染人之翼")[0]?.id).toBe(185);
     expect(searchLibrary("感染之翼·新生")[0]?.id).toBe(56);
@@ -93,7 +93,7 @@ describe("战役库与投稿提醒", () => {
     for (const link of links) expect(link).toMatch(/^https:\/\/pan\.quark\.cn\/s\/[a-f0-9]{12}$/);
   });
 
-  it("按作品名或下载文件名找到对应版本，夸克主链接不沿用旧网盘的提取码", () => {
+  it("按作品名或下载文件名找到对应版本，夸克链接不携带提取码", () => {
     const urls = new Set<string>();
     for (const [term, id] of [
       ["AcionMod.zip", 0], ["AI盟友自由之翼DLC1.zip", 1], ["战术军械库（普残）汉化V1.zip", 15],
@@ -159,7 +159,7 @@ describe("战役库与投稿提醒", () => {
     }
   });
 
-  it("作者和系列各只有一个入口，联合作品可按署名查询，旧分类名仍可搜", () => {
+  it("作者和系列各只有一个入口，联合作品可按署名查询，分类别名可搜", () => {
     const [races, authors, series] = filterSections.map(section => section.filters);
     for (const filters of [authors, series]) {
       expect(new Set(filters.map(f => f.label)).size).toBe(filters.length);

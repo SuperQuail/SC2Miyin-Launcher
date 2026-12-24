@@ -15,7 +15,7 @@ pub(crate) struct ImportTargets {
     targets: Vec<patch::PatchTarget>,
 }
 
-/// 仅识别增量补丁。返回空时调用方继续现有包预检流程。
+/// 仅识别增量补丁。返回空时调用方继续常规包预检流程。
 #[tauri::command(async)]
 pub(crate) fn inspect_incremental_patch(
     path: String,
@@ -79,7 +79,7 @@ pub(crate) struct ConfirmedPatch {
 }
 
 impl ConfirmedPatch {
-    /// 应用已确认的路线。如果备份体积或基线发生变化，要求重新预览。
+    /// 按已确认的参数应用。基线版本或备份体积发生变化时，要求重新预览。
     pub(crate) fn apply(self, library: &Library, path: &Path) -> Result<(), String> {
         let choice = if self.keep_backup {
             patch::BackupChoice::Retain

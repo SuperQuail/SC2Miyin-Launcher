@@ -1,7 +1,8 @@
 //! 星际争霸 II 安装的发现、校验与路径推导。
 //!
-//! 发现顺序：Windows 注册表 →（失败则）由用户手动指定。
-//! 校验以安装根目录下是否存在 `StarCraft II.exe` 为准。
+//! 发现顺序：Windows 注册表 / macOS Applications 目录 →（失败则）由用户手动指定。
+//! 校验标记按平台而定：Windows 看根目录下的 `StarCraft II.exe`，
+//! macOS 看 `StarCraft II.app` 包与 `.build.info` 是否同时存在（见 `macos` 模块）。
 //!
 //! 本模块刻意规避了旧实现（星际枢纽）中几处已知的脆弱假设：
 //!
@@ -24,10 +25,12 @@ pub const MARKER: &str = "StarCraft II.exe";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DiscoverySource {
-    /// 由 Windows 注册表发现。
+    /// 由 Windows 注册表 / macOS Applications 目录发现。
     Registry,
     /// 由用户在设置中手动指定。
     Manual,
+    /// 由 macOS Applications 目录扫描发现。
+    Applications,
 }
 
 /// 游戏目录 `Mods/` 里的一个模组。
@@ -100,6 +103,17 @@ pub struct Installation {
 impl Installation {
     /// 校验目录是否为有效的游戏安装。
     pub fn validate(root: &Path) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        if super::macos::is_install_root(root) {
+            return Ok(());
+        }
+        #[cfg(target_os = "macos")]
+        return Err(Error::InvalidInstallation {
+            path: root.to_path_buf(),
+            marker: super::macos::MARKER_APP,
+        });
+
+        #[cfg(not(target_os = "macos"))]
         if root.join(MARKER).is_file() {
             Ok(())
         } else {
@@ -117,10 +131,10 @@ impl Installation {
         Ok(Self::build(root, source))
     }
 
-    /// 自动发现安装：先查注册表，失败即报 `InstallationNotFound`。
+    /// 自动发现安装：先查注册表 / Applications 目录，失败即报 `InstallationNotFound`。
     pub fn discover() -> Result<Self> {
         if let Some(root) = registry_install_location()? {
-            if let Ok(installation) = Self::from_root(&root, DiscoverySource::Registry) {
+            if let Ok(installation) = Self::from_root(&root, auto_discovery_source()) {
                 return Ok(installation);
             }
         }
@@ -129,9 +143,30 @@ impl Installation {
 
     /// 组装各推导路径。
     fn build(root: PathBuf, source: DiscoverySource) -> Self {
-        let support64 = root.join("Support64");
         let maps_root = root.join("Maps");
-        let documents_root = dirs::document_dir().map(|documents| documents.join("StarCraft II"));
+        #[cfg(windows)]
+        let (executable, switcher, editor, documents_root) = {
+            let support64 = root.join("Support64");
+            (
+                root.join(MARKER),
+                existing(support64.join("SC2Switcher_x64.exe")),
+                existing(support64.join("SC2Editor_x64.exe")),
+                dirs::document_dir().map(|documents| documents.join("StarCraft II")),
+            )
+        };
+        #[cfg(target_os = "macos")]
+        let (executable, switcher, editor, documents_root) = super::macos::layout(&root);
+        // 其余平台（如 Linux CI）沿用 Windows 语义，保证测试可跑
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let (executable, switcher, editor, documents_root) = {
+            let support64 = root.join("Support64");
+            (
+                root.join(MARKER),
+                existing(support64.join("SC2Switcher_x64.exe")),
+                existing(support64.join("SC2Editor_x64.exe")),
+                dirs::document_dir().map(|documents| documents.join("StarCraft II")),
+            )
+        };
 
         let build_info = BuildInfo::read(&root.join(".build.info")).ok();
 
@@ -144,9 +179,9 @@ impl Installation {
                 .as_ref()
                 .and_then(|info| info.branch().map(str::to_string)),
 
-            executable: root.join(MARKER),
-            switcher: existing(support64.join("SC2Switcher_x64.exe")),
-            editor: existing(support64.join("SC2Editor_x64.exe")),
+            executable,
+            switcher,
+            editor,
 
             versions_root: root.join("Versions"),
             mods_root: root.join("Mods"),
@@ -168,10 +203,27 @@ impl Installation {
     /// 优先匹配与当前构建号一致的目录，找不到时退回编号最大的那个。
     pub fn client_executable(&self) -> Option<PathBuf> {
         let version_dir = self.version_dir()?;
-        ["SC2_x64.exe", "SC2.exe"]
+        #[cfg(target_os = "macos")]
+        let candidates = {
+            let mut names = Vec::new();
+            for app in ["SC2.app", "StarCraft II.app"] {
+                names.push(
+                    version_dir
+                        .join(app)
+                        .join("Contents")
+                        .join("MacOS")
+                        .join("SC2"),
+                );
+            }
+            names.push(version_dir.join("SC2_x64.exe"));
+            names
+        };
+        #[cfg(not(target_os = "macos"))]
+        let candidates: Vec<PathBuf> = ["SC2_x64.exe", "SC2.exe"]
             .iter()
             .map(|name| version_dir.join(name))
-            .find(|candidate| candidate.is_file())
+            .collect();
+        candidates.into_iter().find(|candidate| candidate.is_file())
     }
 
     /// 定位 `Versions/Base<build>` 目录。
@@ -241,7 +293,7 @@ impl Installation {
     /// 扫一遍游戏目录的 `Mods/`，列出里面已经放着的模组。
     ///
     /// 给「模组管理」用：让用户看见游戏目录里**实际**有什么 ——
-    /// 包括我们自己铺进去的，也包括他手动放的、别的工具留下的。
+    /// 包括本程序铺设的、用户手动放置的以及其它工具留下的。
     pub fn game_mods(&self) -> Vec<GameModEntry> {
         let mut rows = Vec::new();
         let Ok(entries) = std::fs::read_dir(&self.mods_root) else {
@@ -286,6 +338,7 @@ impl Installation {
 }
 
 /// 仅当路径存在时返回 `Some`。
+#[cfg(not(target_os = "macos"))]
 fn existing(path: PathBuf) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
@@ -324,9 +377,33 @@ fn registry_install_location() -> Result<Option<PathBuf>> {
 }
 
 /// 非 Windows 平台暂不支持自动发现。
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn registry_install_location() -> Result<Option<PathBuf>> {
     Ok(None)
+}
+
+/// macOS：扫描 Applications 目录里的候选安装根。
+#[cfg(target_os = "macos")]
+fn registry_install_location() -> Result<Option<PathBuf>> {
+    Ok(super::macos::candidate_roots()
+        .into_iter()
+        .find(|root| super::macos::is_install_root(root)))
+}
+
+/// 自动发现成功时标注的来源。
+#[cfg(windows)]
+fn auto_discovery_source() -> DiscoverySource {
+    DiscoverySource::Registry
+}
+
+#[cfg(target_os = "macos")]
+fn auto_discovery_source() -> DiscoverySource {
+    DiscoverySource::Applications
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn auto_discovery_source() -> DiscoverySource {
+    DiscoverySource::Registry
 }
 
 #[cfg(test)]
@@ -342,7 +419,7 @@ cn|1|5.0.16.97579\n";
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path();
 
-        std::fs::write(root.join(MARKER), b"stub").expect("marker");
+        super::super::test_support::write_install_markers(root);
         std::fs::write(root.join(".build.info"), SAMPLE_BUILD_INFO).expect("build info");
         std::fs::create_dir_all(root.join("Support64")).expect("support64");
         std::fs::write(root.join("Support64").join("SC2Switcher_x64.exe"), b"stub")
@@ -359,7 +436,7 @@ cn|1|5.0.16.97579\n";
     fn rejects_directory_without_marker() {
         let dir = tempfile::tempdir().expect("tempdir");
         let err = Installation::from_root(dir.path(), DiscoverySource::Manual)
-            .expect_err("缺少 StarCraft II.exe 必须被拒绝");
+            .expect_err("缺少安装标记必须被拒绝");
         assert!(matches!(err, Error::InvalidInstallation { .. }));
     }
 
@@ -391,10 +468,32 @@ cn|1|5.0.16.97579\n";
 
         let client = installation.client_executable().expect("应找到客户端");
         assert!(client.ends_with("Base97579/SC2_x64.exe"));
-        assert_eq!(
-            installation.preferred_launcher(),
-            installation.switcher.as_deref().expect("switcher")
-        );
+        // macOS 的假安装没有 Support/SC2Switcher.app，应退回 .app 包
+        if cfg!(target_os = "macos") {
+            assert_eq!(installation.preferred_launcher(), installation.executable);
+        } else {
+            assert_eq!(
+                installation.preferred_launcher(),
+                installation.switcher.as_deref().expect("switcher")
+            );
+        }
+    }
+
+    /// macOS：客户端应在 `Versions/Base<build>/SC2.app/Contents/MacOS/SC2`。
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_client_executable_prefers_app_bundle() {
+        let dir = fake_install();
+        let installation =
+            Installation::from_root(dir.path(), DiscoverySource::Manual).expect("应通过校验");
+
+        let version_dir = installation.version_dir().expect("版本目录");
+        let bundle = version_dir.join("SC2.app").join("Contents").join("MacOS");
+        std::fs::create_dir_all(&bundle).expect("bundle");
+        std::fs::write(bundle.join("SC2"), b"stub").expect("client");
+
+        let client = installation.client_executable().expect("应找到客户端");
+        assert!(client.ends_with("SC2.app/Contents/MacOS/SC2"), "{client:?}");
     }
 
     #[test]

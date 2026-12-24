@@ -35,6 +35,14 @@ pub enum Error {
     #[error("战役包不可用：{0}")]
     PackageRejected(String),
 
+    /// 更新流程在当前平台或当前安装形态下不可用（例如 macOS 上只拿到 dmg，
+    /// 或并非从 `.app` 包内运行 —— 见 docs/macos-port.md §2.5）。
+    ///
+    /// 不并入 [`Error::PackageRejected`]：那个变体是「压缩包本身有问题，
+    /// 换个包重试」，而这里是「这条流程不支持」，给用户的指引完全不同。
+    #[error("更新不可用：{0}")]
+    UpdateUnsupported(String),
+
     /// 压缩包加了密，需要密码才能读。
     ///
     /// 里面那句话是给用户看的（不同打包格式能给的提示不一样，
@@ -45,7 +53,7 @@ pub enum Error {
     /// 密码不对。
     ///
     /// 也可能意味着包已经损坏 —— 少数加密方式（ZipCrypto）允许错误的密码
-    /// "打开"条目，到解压 / 校验那一步才炸；两种都该让用户换个密码或重新下载。
+    /// 「打开」条目，直到解压 / 校验阶段才失败；两种情况都应让用户更换密码或重新下载。
     #[error("压缩包密码不正确（也可能是压缩包已损坏），请重新输入")]
     WrongPassword,
 
@@ -57,13 +65,13 @@ pub enum Error {
     #[error("目标已存在：{0}")]
     AlreadyExists(PathBuf),
 
-    /// 激活 / 铺盘中途失败，已经把我们这次铺的一半回滚掉。
+    /// 激活 / 铺盘中途失败，已回滚本次铺设的部分内容。
     ///
     /// 用户看到的必须是「失败 + 已回到原版」，而不是半套状态。
     #[error("安装失败，已回滚到原版状态：{0}")]
     InstallRolledBack(String),
 
-    /// 清单和磁盘对不上：清单里记着某个位置，反查时却落不到。
+    /// 清单与磁盘不一致：清单记录了某个位置，反查时却无法定位。
     #[error("安装清单与磁盘内容不一致：{0}")]
     ManifestMismatch(String),
 
@@ -74,10 +82,10 @@ pub enum Error {
     #[error("无法处理文件「{}」：{reason}", path.display())]
     FileBusy { path: PathBuf, reason: String },
 
-    /// 该写的东西被系统拒绝了 —— 需要管理员权限。
+    /// 写入被系统拒绝 —— 需要管理员权限。
     ///
     /// Display 固定以 `[PERMISSION] ` 开头：界面据此直接走提权 / 只读横幅，
-    /// 而不是去猜「os error 5」这类字符串（见 docs/design/storage-and-elevation.md §4）。
+    /// 而无需解析「os error 5」这类字符串（见 docs/design/storage-and-elevation.md §4）。
     #[error("[PERMISSION] {0}")]
     PermissionDenied(String),
 
@@ -92,7 +100,7 @@ pub enum Error {
     #[error("数据文件解析失败：{0}")]
     Json(#[from] serde_json::Error),
 
-    /// 内置 7-Zip 不可用或起不来。
+    /// 内置 7-Zip 不可用或无法启动。
     ///
     /// 这不是用户能修的问题：启动器必须自己准备好 7-Zip（见 AGENTS 14.8）。
     /// 单独一类而不是并进 PackageRejected：界面要能把它当成程序故障来说，
@@ -152,7 +160,7 @@ fn is_denied(error: &std::io::Error) -> bool {
 
 /// IO 错误的展示文本。
 ///
-/// 普通错误加「IO 错误：」前缀；拒绝访问换成 `[PERMISSION] ` 前缀，再接一句排查提示。
+/// 普通错误加「读取或写入失败：」前缀；拒绝访问换成 `[PERMISSION] ` 前缀，再接一句排查提示。
 /// 只认 `ERROR_ACCESS_DENIED`（5）与 `PermissionDenied` —— 找不到文件不是权限问题，
 /// 套这句只会误导，也不该让界面弹提权。
 fn io_message(error: &std::io::Error) -> String {
@@ -190,8 +198,11 @@ mod tests {
 
         assert!(!error.is_permission_denied());
         let text = error.to_string();
-        assert!(!text.starts_with("[PERMISSION] "), "别乱加前缀：{text}");
-        assert!(!text.contains("C 盘"), "别的 IO 错误不许套排查提示：{text}");
+        assert!(!text.starts_with("[PERMISSION] "), "不得添加前缀：{text}");
+        assert!(
+            !text.contains("C 盘"),
+            "其它 IO 错误不应附加排查提示：{text}"
+        );
         assert!(text.contains("读取或写入失败："), "{text}");
     }
 

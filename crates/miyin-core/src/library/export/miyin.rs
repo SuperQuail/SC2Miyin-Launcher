@@ -1,6 +1,6 @@
 //! 弥音包：CCM 平铺布局 + 根 `metadata.json`（我们的标准格式）+ `Miyin/` 附加数据。
 //!
-//! 目录形状（就是真实 CCM 包 `黄金之遗(CCM).zip` 的样子，外加根 metadata.json）：
+//! 目录形状（真实 CCM 包 `黄金之遗(CCM).zip` 的形态，另加根 metadata.json）：
 //!
 //! `@text
 //! <战役名>.zip
@@ -9,7 +9,7 @@
 //! ├── paiur01.SC2Map        <- 平铺的地图
 //! ├── HTXL.SC2Mod           <- 平铺的模组
 //! └── Miyin/                <- 我们的附加数据，CCM 不读也不冲突
-//!     ├── metadata.json     <- 旧版附加元数据（保留，兼容旧导出物）
+//!     ├── metadata.json     <- 附加元数据（保留，兼容既有导出物）
 //!     ├── cover.png
 //!     ├── 说明.pdf
 //!     ├── bindings.json
@@ -267,7 +267,7 @@ fn root_metadata(slot_slug: &str, variant: &Variant, miyin: &MiyinPlan) -> Strin
     serde_json::to_string_pretty(&document).unwrap_or_else(|_| "{}".to_string())
 }
 
-/// 旧版附加元数据（保留原字段，兼容旧导出物与手工排查）。
+/// 附加元数据（保留原字段，兼容既有导出物与人工排查）。
 fn legacy_metadata(slot_slug: &str, variant: &Variant) -> String {
     let payloads: Vec<serde_json::Value> = variant
         .payloads

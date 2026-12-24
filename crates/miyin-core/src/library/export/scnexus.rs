@@ -1,6 +1,6 @@
 //! 星际枢纽兼容包：根 `metadata.json` 满足 SCNexus 标准 schema，内容按 `Maps/**` / `Mods/**` 保留。
 //!
-//! schema 依据（只读参考仓库，不猜）：
+//! schema 依据（参考仓库只读，不做推测）：
 //!
 //! - `reference/scnexus/packages/standard/src/metadata/metadata.type.ts`（字段与取值）
 //! - `reference/scnexus/packages/app-main/src/modules/customize/compress-process.ts`
@@ -349,7 +349,7 @@ fn metadata_json(variant: &Variant, plan: &ScnexusPlan) -> String {
     if let Some(snid) = plan.snid {
         document["snid"] = serde_json::json!(snid);
     }
-    // 参考实现这个字段就拼成 luancher（少一个 n）——照抄，不然它读不到。
+    // 参考实现中该字段拼写为 luancher（少一个 n），须照抄，否则读取不到。
     if let Some(main_map) = &plan.main_map {
         document["luancher"] = serde_json::json!({ "map_name": main_map });
     }

@@ -49,7 +49,7 @@ fn filename(path: &Path) -> &str {
         .unwrap_or_default()
 }
 
-// 只有未封装的键表允许走旧版的修改战役默认键接口。
+// 只有未封装的键表走「修改战役默认键」这条既有接口。
 pub(crate) fn loose_hotkeys(root: &Path) -> Vec<PathBuf> {
     let mut paths: Vec<_> = files(root)
         .filter(|path| filename(path).eq_ignore_ascii_case(HOTKEYS))

@@ -150,12 +150,13 @@ mod tests {
     use super::*;
     use crate::library::Owner;
     use crate::sc2::DiscoverySource;
+    use crate::sc2::test_support::{MARKER_ENTRIES, MARKER_FILE, MARKER_FILE_BODY};
 
     fn fixture() -> (tempfile::TempDir, Installation, Plan) {
         let root = tempfile::tempdir().unwrap();
         let game = root.path().join("game");
         fs::create_dir(&game).unwrap();
-        fs::write(game.join("StarCraft II.exe"), b"stub").unwrap();
+        crate::sc2::test_support::write_install_markers(&game);
         let installation = Installation::from_root(&game, DiscoverySource::Manual).unwrap();
         let mut plan = Plan::new(Owner::Campaign {
             slot: "wol".into(),
@@ -208,7 +209,7 @@ mod tests {
         assert!(manifest.files.is_empty());
         assert!(manifest.dirs.is_empty());
         assert!(!Manifest::path(&data).exists());
-        assert_eq!(fs::read_dir(&game.root).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(&game.root).unwrap().count(), MARKER_ENTRIES);
     }
 
     #[test]
@@ -220,7 +221,7 @@ mod tests {
         assert!(manifest.apply(&data, &game, &plan).is_err());
         assert!(manifest.files.is_empty());
         assert!(manifest.dirs.is_empty());
-        assert_eq!(fs::read_dir(&game.root).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(&game.root).unwrap().count(), MARKER_ENTRIES);
         assert!(Manifest::path(&data).is_dir());
     }
 
@@ -271,16 +272,16 @@ mod tests {
         for target in [
             "mods/测试.SC2Mod",
             "Mods/测试.SC2Mod/Base/extra",
-            "StarCraft II.exe",
+            MARKER_FILE,
         ] {
             plan.items[1].target = target.into();
             assert!(!manifest.install_fresh(&data, &game, &plan).unwrap());
         }
         let file = root.path().join("new");
         fs::write(&file, b"new").unwrap();
-        let marker = game.root.join("StarCraft II.exe");
+        let marker = game.root.join(MARKER_FILE);
         assert!(place_new(&file, &marker).is_err());
-        assert_eq!(fs::read(marker).unwrap(), b"stub");
+        assert_eq!(fs::read(marker).unwrap(), MARKER_FILE_BODY);
         assert!(manifest.files.is_empty());
     }
 }

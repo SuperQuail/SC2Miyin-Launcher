@@ -1,11 +1,7 @@
 # 前端
 
-> **现状（2026-10）：单包、两个入口、都是 React 18。Vue 已迁完并从依赖里移除。**
-> 本文是前端唯一的说明文档 —— 原先的 `frontend-architecture` / `frontend-modernization` /
-> `frontend-migration` 三份已并到这里（那三份里有大半是**已经不存在的代码**的体检数字，
-> 和一份**从没采用**的包结构方案）。
-
-> 开发者页的编辑器的**设计稿**（工作区、落点预览、metadata 生成）见 [dev-editor.md](dev-editor.md)。
+> 单包、两个入口，都是 React 18；依赖里没有 Vue。本文是前端唯一的说明文档。
+> 开发者页编辑器的说明（工作区、落点预览、metadata 生成）见 [dev-editor.md](dev-editor.md)。
 
 ## 结构
 
@@ -85,7 +81,7 @@ GameCommandsPanel 按 developer 分组，默认展开玩家指令、折叠调试
 两个坑：
 
 - tsconfig 的 include 要含 `.tsx`，**且** `jsx` 必须是 `react-jsx` —— 只改一半，`.tsx` 直接报 invalid JS syntax。
-- 原来 Vue 的 `<style scoped>` 搬过来会变成全局 CSS，同名选择器打架。合并多份样式时按「首个定义优先」，
+- 组件内的 `<style scoped>` 一旦搬成全局 CSS，同名选择器就会打架。合并多份样式时按「首个定义优先」，
   并**用括号配对解析**（扁平正则会切开 `@keyframes`，报 Invalid empty selector）。
 
 ## 预览草稿（`ui/src/preview/`）
@@ -120,8 +116,8 @@ GameCommandsPanel 按 developer 分组，默认展开玩家指令、折叠调试
 ## 状态与组件规矩
 
 - 状态跟着「谁在用」走：一个组件用 `useState`；一个领域多个组件用该领域 context；跨页面才进 app 级 provider。
-- **禁止上帝 store** —— 原来那个 697 行的 `useLauncher` 就是这么烂掉的。
-- 异步统一走 `react/lib/useCommand`，别每个组件手写 try/catch/notify。
+- **禁止上帝 store** —— 全局状态按领域拆进 `react/state/` 下的多个 hook，不再合并成一个入口。
+- 异步统一走 `react/lib/useCommand`，不在每个组件里手写 try/catch/notify。
 - 一个文件一个组件；>200 行该拆，>500 行 CI 告警。
 - 叶子组件不知道 IPC：数据由页面 / hook 传进来。
 - 弹窗、菜单只有一份实现（`react/ui/Sheet`、`react/app/ContextMenu`）。
@@ -160,17 +156,11 @@ GameCommandsPanel 按 developer 分组，默认展开玩家指令、折叠调试
 - 页签那层还有最后一道保险：`.tabs` 可缩、可横向滚（滚动条藏起来）—— 宁可页签滚动，
   也不能把窗口按钮顶出去。
 - `.winctl` 的 `margin-right` **只能**是 `-6px`（正好抵掉顶栏右内边距）；多给负值整组会
-  被窗口裁掉，关闭按钮首当其冲（以前是 -14，切掉 8px）。
+  被窗口裁掉，关闭按钮首当其冲。
 - 验的办法：在 960 / 1200 / 1440 宽下量 `.winctl` 的 `getBoundingClientRect().right <= innerWidth`，
   并对关闭按钮中心做一次 `document.elementFromPoint`，命中它自己才算数。
 
-## 为什么现在是这个样子（历史，2026-10 体检）
+## 结构约定
 
-改之前的数字：用户侧是 Vue；`useLauncher` **697 行 / 26 个导出**、`App.vue` **1109 行**、`ModsView` **1312 行**；
-手写遮罩 **16 处**、颜色硬编码 **130 处**、**40 个源文件只有 2 个测试**。
-
-结论是**缝补不如重写**：先立 `react/ui` 控件层与 `react/lib` 四件设施，再一个视图一个视图**整块**换掉，
-每迁一块立刻删掉旧文件。现在 Vue 已完全移除。
-
-**没采用的方案**：曾设想过把 `ui/` 拆成 `apps/launcher` + `apps/devtools` + `packages/{shared,tokens}`
-的 pnpm 工作区。实际迁移是整块换视图，没动包结构 —— 单包两个入口已经够用，**先不引工作区**。
+单个包、两个入口，不引 pnpm 工作区。用户侧与开发者页之间只通过 `api/**` 的纯 TS 共享，
+不共享组件；Ring UI 只进开发者页（见上一节「两条边界」）。

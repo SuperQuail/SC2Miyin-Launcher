@@ -397,7 +397,7 @@ impl VariantChanges {
 /// **只改启动器自己记录的元数据，不动包里的原始文件** ——
 /// 这样编辑随时可以改回来，也不会破坏包内容，更不影响 CCM 读取。
 ///
-/// 注意：改名**不会**改版本目录（目录名是补丁绑定的锚点），只改显示名。
+/// 改名**不会**改动版本目录（目录名是补丁绑定的锚点），只改显示名。
 pub fn update_variant(
     library: &Library,
     slot_slug: &str,
@@ -700,7 +700,7 @@ pub fn replace_variant_with_password(
     )
 }
 
-/// 同 [`replace_variant_with_password`]，但把「删不掉的文件怎么办」交给 `decision`。
+/// 同 [`replace_variant_with_password`]，但由 `decision` 决定如何处理无法删除的文件。
 pub fn replace_variant_with(
     library: &Library,
     installation: &Installation,
@@ -762,6 +762,6 @@ pub struct Replaced {
     pub variant: Variant,
     /// 新包里**多出来**的模组（挂载键）。已经按默认挂上了，界面拿它问一句要不要留。
     pub added_mods: Vec<String>,
-    /// 本次操作里没能完成、需要用户留意的提示（例如文件被占用而跳过）。
+    /// 本次操作中未能完成、需用户留意的提示（例如文件被占用而跳过）。
     pub warnings: Vec<String>,
 }
