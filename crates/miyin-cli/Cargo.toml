@@ -11,7 +11,7 @@ name = "miyin-cli"
 path = "src/main.rs"
 
 [dependencies]
-miyin-core = { path = "../miyin-core", version = "1.0.2-alpha.6" }
+miyin-core = { path = "../miyin-core", version = "1.0.2-alpha.7" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 
