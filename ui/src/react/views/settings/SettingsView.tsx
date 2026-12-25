@@ -7,9 +7,6 @@ import { isMac } from "../../../api/webview";
 import type {
   InstalledCampaign,
   Installation,
-  SaveBackup,
-  SaveSet,
-  SlotView,
   Staged,
   UpdateCheck,
   UpdateProgress,
@@ -19,7 +16,6 @@ import { useDevMode } from "../../lib/devMode";
 import { useSupportTimer } from "../../lib/supportTimer";
 import { TAB_DEFS, useTabMode } from "../../lib/tabMode";
 import { usePermissionGate } from "../../state/usePermission";
-import type { SaveIsolationState } from "../../state/useSaves";
 import { useStyleMode } from "../../state/useStyle";
 import { useLayoutMode } from "../../state/useLayout";
 import { Button, Choice, Sheet } from "../../ui";
@@ -36,12 +32,6 @@ export interface SettingsViewProps {
   libraryRoot: string;
   isDesktop: boolean;
   installedCampaigns: InstalledCampaign[];
-  saves: SaveSet | null;
-  saveBackups: SaveBackup[];
-  saveIsolation: SaveIsolationState;
-  /** 隔离状态文件读不出来时的提示（后端 `Isolation.warning`），没有就是 null。 */
-  saveIsolationWarning?: string | null;
-  slots: SlotView[];
   busy: boolean;
   launcherVersion: string;
   update: {
@@ -58,13 +48,7 @@ export interface SettingsViewProps {
   chooseDataRoot: () => void;
     reveal: (path: string) => void;
     collectCampaign: (dir: string) => void;
-    toggleSaveIsolation: (enabled: boolean) => void;
-    saveCurrentSaves: () => void;
-    switchSaveProfile: (name: string) => void;
-    assignSaveProfile: (name: string, slot: string | null) => void;
-    backupSaves: () => void;
-    restoreSaves: (name: string) => void;
-    /** 挂载时刷新存档与「游戏目录里已经装着的」。 */
+    /** 挂载时刷新「游戏目录里已经装着的」战役。 */
     refresh: () => void;
     checkUpdate: () => void;
     downloadUpdate: () => void;
@@ -83,7 +67,7 @@ export interface SettingsViewProps {
  * 可选工具与更新两块面板也在此页内呈现。
  */
 export function SettingsView(props: SettingsViewProps) {
-  const { installation, saves, saveIsolation, saveBackups, busy, actions } = props;
+  const { installation, busy, actions } = props;
   const [layoutMode, setLayoutMode] = useLayoutMode();
   const [styleMode, setStyleMode] = useStyleMode();
   const [devMode, setDevMode] = useDevMode();
@@ -94,8 +78,6 @@ export function SettingsView(props: SettingsViewProps) {
   const [installingCursor, setInstallingCursor] = useState(false);
   /** 提权闸门：「全部停用」也是写盘动作。 */
   const permission = usePermissionGate();
-  /** 开启隔离要二次确认：它会按战役整套替换 Banks。 */
-  const [confirmIsolation, setConfirmIsolation] = useState(false);
   /** 「全部停用」是不可逆的写盘动作，需二次确认。 */
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
 
@@ -378,116 +360,6 @@ export function SettingsView(props: SettingsViewProps) {
         </section>
       )}
 
-      {/* 状态文件损坏时把错误原样展示，避免用户误以为分组丢失 */}
-      {props.saveIsolationWarning && (
-        <p
-          className="m-0 rounded-[var(--radius-md)] border border-[color-mix(in_srgb,var(--warning)_45%,transparent)] bg-[var(--warning-soft)] p-4 text-[12.5px] leading-relaxed text-on-surface"
-          role="alert"
-        >
-          <strong className="text-[var(--warning)]">存档隔离状态读取失败：</strong>
-          {props.saveIsolationWarning}
-        </p>
-      )}
-
-      <section className="card panel">
-        <header className="panel__head">
-          <h3 className="panel__title">存档</h3>
-          <span className="version">我的文档 / StarCraft II / Accounts/&lt;账号&gt;/&lt;地域&gt;/Banks</span>
-        </header>
-        {saves?.missing ? (
-          <p className="hint">尚无 Banks 进度。可加载的游戏存档请在存档页查看。</p>
-        ) : saves ? (
-          <p className="hint">
-            当前有 {saves.files.length} 个 Banks 进度文件，共 {(saves.bytes / 1024).toFixed(0)} KB。
-          </p>
-        ) : null}
-        {saveIsolation.enabled && saveIsolation.active && (
-          <p className="hint">正在使用「{saveIsolation.active}」存档组。</p>
-        )}
-
-        <p className="my-3 rounded-lg bg-[var(--warning-soft)] p-3 text-sm" role="note">
-          <strong className="text-[var(--warning)]">存档隔离仍在测试中。分组错误可能损坏进度，切换前请退出游戏并另行备份。</strong>
-        </p>
-        <div className="isolation">
-          <label className="isolation__switch">
-            <input
-              type="checkbox"
-              checked={saveIsolation.enabled && !saveIsolation.pending}
-              disabled={busy || saveIsolation.pending}
-              onChange={(event) => {
-                // 开启会按战役整套替换 Banks，先弹确认；关闭会保存当前组
-                if (event.target.checked) setConfirmIsolation(true);
-                else actions.toggleSaveIsolation(false);
-              }}
-            />
-            <span>按战役隔离存档</span>
-          </label>
-          <p className="hint">
-            {saveIsolation.enabled && saveIsolation.manage_saves === false && (
-              <strong>当前仅隔离 Banks。请关闭后重新开启，以纳入游戏存档。</strong>
-            )}
-            默认关闭。首次开启并归组时将已有存档归入「原版」，并在数据目录的 save-original 中保留首次快照。请从战役页开始游戏，切换改版或自制战役时，进度和可加载存档一起切换。
-            切换存档组时，各账号、区服的全部 .SC2Save 都按原目录保留。
-            Banks 进度整套保留，原版存档不清理。游玩期间不自动清理，关闭隔离会保存当前组。
-          </p>
-        </div>
-
-        <p className="about__actions">
-          <Button variant="tonal" disabled={!saves || saves.missing} onClick={actions.saveCurrentSaves}>
-            保存当前 Banks
-          </Button>
-          <Button disabled={!saves || saves.missing} onClick={actions.backupSaves}>
-            备份 Banks
-          </Button>
-        </p>
-
-        {saveBackups.length > 0 && (
-          <>
-            <p className="hint">
-              共 {saveBackups.length} 组。文件数与备份、还原均针对 Banks；开启隔离后，「切换使用」同时切换可加载存档。
-              <strong>切换前请退出游戏并备份存档。</strong>
-            </p>
-            <ul className="plist">
-              {saveBackups.map((item) => (
-                <li key={item.name} className="pitem pitem--save">
-                  <span className="pitem__name">{item.label}</span>
-                  <span className="tag">
-                    {item.files} 个文件 · {(item.bytes / 1024).toFixed(0)} KB
-                  </span>
-                  <select
-                    className="savepick"
-                    value={saveIsolation.assignments[item.name] ?? ""}
-                    onChange={(event) => actions.assignSaveProfile(item.name, event.target.value || null)}
-                  >
-                    <option value="">不归属任何战役</option>
-                    {saveIsolation.assignments[item.name]?.includes("/") && (
-                      <option value={saveIsolation.assignments[item.name]}>{item.label}</option>
-                    )}
-                    {props.slots.map((slot) => (
-                      <option key={slot.slug} value={slot.slug}>
-                        {slot.display_name}
-                      </option>
-                    ))}
-                  </select>
-                  <Button
-                    disabled={busy || saveIsolation.active === item.name}
-                    onClick={() => actions.switchSaveProfile(item.name)}
-                  >
-                    {saveIsolation.active === item.name ? "正在使用" : "切换使用"}
-                  </Button>
-                  <Button
-                    disabled={busy || saveIsolation.active === item.name}
-                    onClick={() => actions.restoreSaves(item.name)}
-                  >
-                    还原 Banks
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
-
       {confirmDeactivate && (
         <Sheet
           title="停用全部战役？"
@@ -504,34 +376,6 @@ export function SettingsView(props: SettingsViewProps) {
           <p className="sheet__text">
             将从游戏目录移除启动器写入的所有战役文件，并把索引与存档组切回原版；
             被挪走的原始文件按安装清单还原。
-          </p>
-        </Sheet>
-      )}
-
-      {/* 开启隔离前二次确认：它会改写用户存档 */}
-      {confirmIsolation && (
-        <Sheet
-          title="开启「按战役隔离存档」？"
-          onClose={() => setConfirmIsolation(false)}
-          actions={
-            <>
-              <Button onClick={() => setConfirmIsolation(false)}>取消</Button>
-              <Button
-                variant="primary"
-                disabled={busy}
-                onClick={() => {
-                  setConfirmIsolation(false);
-                  actions.toggleSaveIsolation(true);
-                }}
-              >
-                仍要开启
-              </Button>
-            </>
-          }
-        >
-          <p className="sheet__text">
-            <strong>开启隔离后，存档按战役切换。</strong>
-            开启前请退出游戏并备份当前存档。现有存档归入「原版」，此后所有账号的 Banks 与 .SC2Save 随战役切换。
           </p>
         </Sheet>
       )}

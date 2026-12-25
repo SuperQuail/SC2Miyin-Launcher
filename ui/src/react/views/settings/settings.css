@@ -243,20 +243,6 @@ html[data-layout="hub"] .settings {
   border-color: var(--accent);
 }
 
-.pitem--save {
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.savepick {
-  padding: 3px 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
-  background: color-mix(in srgb, var(--surface-1) 58%, transparent);
-  color: var(--on-surface);
-  font-size: 12px;
-}
-
 .rows {
   display: flex;
   flex-direction: column;
@@ -685,7 +671,6 @@ html[data-layout="hub"] .settings {
 .settings .plist { margin: 0; padding: 0; list-style: none; }
 .settings .pitem { padding-block: 6px; border-top: 1px solid var(--outline); }
 .settings .pitem__name { flex: 1 1 150px; }
-.settings .savepick { max-width: min(100%, 15rem); }
 
 .settings-update {
   display: flex;
