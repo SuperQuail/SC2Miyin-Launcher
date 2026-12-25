@@ -21,7 +21,7 @@
         "center": true,
         "resizable": true,
         "dragDropEnabled": true,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --no-proxy-server --disable-blink-features=AutomationControlled --autoplay-policy=no-user-gesture-required",
         "decorations": false,
         "transparent": false,
         "shadow": true

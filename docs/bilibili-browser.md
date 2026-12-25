@@ -37,8 +37,11 @@
 
 ### 3.1 412 风控处理
 
-- 子 WebView 与小窗使用标准桌面 Chrome User-Agent，并关闭 `navigator.webdriver` 标记，
-  避免被 B 站当成自动化/不完整浏览器。
+- 子 WebView 与小窗使用标准桌面 Chrome User-Agent，并关闭 `navigator.webdriver` 标记、
+  补齐 `window.chrome` 等常见浏览器环境标记，避免被 B 站当成自动化/不完整浏览器。
+- **绕过系统代理直连**：WebView2 的 `additionalBrowserArgs` 加上 `--no-proxy-server`
+  （并关闭自动化受控标记）。系统代理（如 Clash `127.0.0.1:7897`）的出口 IP 很容易被 B 站判定为
+  风控并直接返回 412；直连时未登录也能正常打开视频页与空间页。
 - 子 WebView 一律先在首页加载完成预热 Cookie（`buvid3` / `b_nut` 等），再跳转目标地址；
   首次从资料卡或投稿入口直接打开视频 / 空间页时不会以空 Cookie 直撞风控。
 - 页面加载完成后检查正文是否命中「错误号 412 / security control policy」：

@@ -38,9 +38,18 @@ const BROWSER_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleW
 #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
 const BROWSER_UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-/// 远程页面的自动化标记兜底，降低 WebView 被风控误判的概率。
-const STEALTH_SCRIPT: &str =
-    r#"Object.defineProperty(navigator, "webdriver", { get: function () { return false; } });"#;
+/// 补齐常见浏览器环境标记，降低 WebView 被风控误判的概率。
+const STEALTH_SCRIPT: &str = r#"
+Object.defineProperty(navigator, "webdriver", { get: function () { return false; } });
+if (!window.chrome) {
+  window.chrome = {
+    runtime: {},
+    app: { isInstalled: false },
+    csi: function () {},
+    loadTimes: function () {}
+  };
+}
+"#;
 
 /// 读取 B 站登录信息；结果编码进页面标题由 Rust 侧解析。
 const PROBE_SCRIPT: &str = r#"
