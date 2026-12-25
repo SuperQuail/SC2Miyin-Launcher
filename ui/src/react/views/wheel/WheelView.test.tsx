@@ -3,6 +3,7 @@ import { act } from "react-dom/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SlotView, Variant } from "../../../api/types";
+import type { Entry } from "../../app/librarySearch";
 import { WheelView, type WheelViewProps } from "./WheelView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -64,6 +65,25 @@ function slot(
 
 const TWO = [slot("wol", "自由之翼", [variant("a", "甲"), variant("b", "乙")])];
 
+let nextEntryId = 1;
+function libraryEntry(name: string, extra: Partial<Entry> = {}): Entry {
+  return {
+    id: nextEntryId++,
+    name,
+    category: 5,
+    author: "作者",
+    family: "",
+    series: "",
+    description: "描述",
+    note: "",
+    aliases: "",
+    shareUrl: "https://pan.example.com/s/abc",
+    videoUrl: "",
+    videoTitle: "",
+    ...extra,
+  } as Entry;
+}
+
 async function renderView(props: Partial<WheelViewProps> = {}): Promise<HTMLDivElement> {
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -96,7 +116,7 @@ describe("WheelView", () => {
     const host = await renderView({ random: () => 0.99 });
     expect(
       [...host.querySelectorAll(".wheel-page__categories button")].map((item) => item.textContent),
-    ).toEqual(["已有战役", "战役数据库"]);
+    ).toEqual(["已有战役", "战役库"]);
     expect(host.querySelector("h2")?.textContent).toBe("战役转盘");
     expect(host.querySelector("img.wheel-pointer__img")?.getAttribute("src")).toBe(
       "/wheel/dajiaozhu-pointer.png",
@@ -201,32 +221,18 @@ describe("WheelView", () => {
     expect(host.querySelectorAll(".wheel-disc path")).toHaveLength(2);
   });
 
-  it("数据库抽到后显示资料卡，下载源为可点击链接", async () => {
-    const database = [
-      {
-        id: "db-a",
-        title: "数据战役甲",
-        type: "custom" as const,
-        typeLabel: "自制战役",
-        authors: ["作者甲"],
+  it("战役库抽到后复用资料卡，下载源使用资料卡按钮", async () => {
+    const library = [
+      libraryEntry("资料战役A", {
         description: "描述甲",
-        download_sources: ["https://pan.example.com/s/abc"],
-        author_links: ["https://example.com/author"],
-      },
-      {
-        id: "db-b",
-        title: "数据战役乙",
-        type: "custom" as const,
-        typeLabel: "自制战役",
-        authors: [],
-        description: "",
-        download_sources: [],
-        author_links: [],
-      },
+        shareUrl: "https://pan.example.com/s/abc",
+        linkLabel: "下载甲",
+      }),
+      libraryEntry("资料战役B"),
     ];
-    const host = await renderView({ database, random: () => 0 });
+    const host = await renderView({ library, random: () => 0 });
     const tab = [...host.querySelectorAll<HTMLButtonElement>(".wheel-page__categories button")].find(
-      (item) => item.textContent === "战役数据库",
+      (item) => item.textContent === "战役库",
     );
 
     await act(async () => {
@@ -236,7 +242,7 @@ describe("WheelView", () => {
 
     expect(host.querySelector(".wheel-disc path")).not.toBeNull();
     expect(host.querySelector<HTMLInputElement>('input[name="wheel-auto-apply"]')).toBeNull();
-    expect(host.querySelector(".wheel-database-count")?.textContent).toBe("共 2 部战役");
+    expect(host.querySelector(".wheel-library-count")?.textContent).toBe("共 2 部战役");
 
     await act(async () => {
       spinButton(host).click();
@@ -245,25 +251,22 @@ describe("WheelView", () => {
       vi.advanceTimersByTime(4100);
     });
 
-    expect(document.querySelector(".sheet__title")?.textContent).toBe("数据战役甲");
-    const link = document.querySelector<HTMLAnchorElement>(".campaign-card__link");
-    expect(link?.getAttribute("href")).toBe("https://pan.example.com/s/abc");
+    const detail = document.querySelector(".sheet .atlas-detail");
+    expect(detail).not.toBeNull();
+    expect(detail?.querySelector(".atlas-cover h2")?.textContent).toBe("资料战役A");
+    expect(detail?.querySelector(".atlas-info")?.textContent).toContain("描述甲");
+    const download = [...document.querySelectorAll<HTMLButtonElement>(".sheet .atlas-links button")]
+      .find((item) => item.textContent?.includes("下载甲"));
+    expect(download).toBeTruthy();
   });
 
-  it("数据库候选全量上盘", async () => {
-    const database = Array.from({ length: 12 }, (_, index) => ({
-      id: "db-" + index,
-      title: "数据战役" + index,
-      type: "custom" as const,
-      typeLabel: "自制战役",
-      authors: [],
-      description: "",
-      download_sources: [],
-      author_links: [],
-    }));
-    const host = await renderView({ database, random: () => 0 });
+  it("战役库候选全量上盘", async () => {
+    const library = Array.from({ length: 12 }, (_, index) =>
+      libraryEntry("资料战役" + String.fromCharCode(65 + index)),
+    );
+    const host = await renderView({ library, random: () => 0 });
     const tab = [...host.querySelectorAll<HTMLButtonElement>(".wheel-page__categories button")].find(
-      (item) => item.textContent === "战役数据库",
+      (item) => item.textContent === "战役库",
     );
 
     await act(async () => {
@@ -280,7 +283,7 @@ describe("WheelView", () => {
       vi.advanceTimersByTime(4100);
     });
 
-    expect(document.querySelector(".sheet__title")?.textContent).toBe("数据战役0");
+    expect(document.querySelector(".sheet .atlas-cover h2")?.textContent).toBe("资料战役A");
   });
 
   it("少于两个候选时按钮禁用", async () => {
