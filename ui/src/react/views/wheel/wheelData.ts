@@ -69,15 +69,3 @@ export function targetRotation(current: number, winner: number, count: number, t
   const delta = ((center - normalized) % 360 + 360) % 360;
   return current + turns * 360 + delta + jitter;
 }
-
-/** 示例数据：只验证技术栈与观感，不是最终抽奖池。 */
-export const SAMPLE_ENTRIES: WheelEntry[] = [
-  { id: "wol-reborn", label: "自由之翼：重生", short: "自由之翼" },
-  { id: "hots-evolution", label: "虫群之心：进化重制", short: "虫群进化" },
-  { id: "lotv-scrolls", label: "虚空之遗：残卷", short: "虚空残卷" },
-  { id: "lotv-rogue", label: "虚空之遗：肉鸽", short: "虚空肉鸽" },
-  { id: "nova", label: "诺娃隐秘行动", short: "诺娃隐秘" },
-  { id: "scmr", label: "Starcraft Mass Recall", short: "SCMR" },
-  { id: "frontier", label: "边境之地", short: "边境之地" },
-  { id: "custom-demo", label: "自制战役 · 示例", short: "自制示例" },
-];

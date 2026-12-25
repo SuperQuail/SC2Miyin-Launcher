@@ -7,6 +7,7 @@ import { copyText } from "../lib/clipboard";
 import type { Notify } from "../state/useNotify";
 import { Button } from "../ui/Button";
 import { categories, type Entry } from "./librarySearch";
+import "./library.css";
 
 const providers: Record<string, string> = {
   "pan.quark.cn": "夸克网盘",

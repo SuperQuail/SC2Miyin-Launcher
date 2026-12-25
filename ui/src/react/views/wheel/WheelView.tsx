@@ -1,18 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Preview, SlotView } from "../../../api/types";
+import { LibraryDetail } from "../../app/LibraryDetail";
+import type { Entry } from "../../app/librarySearch";
+import type { Notify } from "../../state/useNotify";
 import { Button, Checkbox, Disclosure, Sheet } from "../../ui";
 import { ActivationPreviewDialog } from "../campaigns/ActivationPreviewDialog";
-import { CampaignCard } from "./CampaignCard";
-import {
-  DATABASE_CAMPAIGNS,
-  databaseWheelItems,
-  type DatabaseCampaign,
-  type DatabaseWheelItem,
-} from "./campaignDatabase";
 import { WHEEL_SIZE, WheelDisc } from "./WheelDisc";
 import { buildCandidates, type WheelCandidate } from "./wheelCandidates";
 import { pickIndex, targetRotation, WHEEL_TEXT_LIMIT } from "./wheelData";
+import { LIBRARY_ENTRIES, libraryWheelItems, type LibraryWheelItem } from "./wheelLibrary";
 import { readPalette } from "./wheelPalette";
 import "./wheel.css";
 
@@ -22,18 +19,18 @@ const DEFAULT_POINTER = "/wheel/dajiaozhu-pointer.png";
 const POINTER_ANGLE_OFFSET = -180;
 
 type OnOff = "on" | "off";
-type WheelScope = "owned" | "database";
-type WheelItem = WheelCandidate | DatabaseWheelItem;
+type WheelScope = "owned" | "library";
+type WheelItem = WheelCandidate | LibraryWheelItem;
 
 export interface WheelViewProps {
   theme?: "light" | "dark";
   slots: readonly SlotView[];
-  /** 测试注入用；不传就读构建时打包进来的数据区。 */
-  database?: readonly DatabaseCampaign[];
+  /** 测试注入用；不传就读构建时打包进来的完整战役库。 */
+  library?: readonly Entry[];
   loading?: boolean;
   busy?: boolean;
   activate?: (slot: string, variantId: string | null) => Promise<boolean>;
-  notify?: (kind: "info" | "success" | "error", text: string) => void;
+  notify?: Notify;
   pendingActivation?: { variantId: string; preview: Preview } | null;
   confirmActivation?: () => Promise<boolean>;
   cancelActivation?: () => void;
@@ -47,7 +44,7 @@ function prefersReducedMotion(): boolean {
 export function WheelView({
   theme = "light",
   slots,
-  database,
+  library,
   loading = false,
   busy = false,
   activate,
@@ -58,21 +55,21 @@ export function WheelView({
   random = Math.random,
 }: WheelViewProps) {
   const ownedCandidates = useMemo(() => buildCandidates(slots), [slots]);
-  const databaseItems = useMemo(
-    () => databaseWheelItems(database ?? DATABASE_CAMPAIGNS),
-    [database],
+  const libraryItems = useMemo(
+    () => libraryWheelItems(library ?? LIBRARY_ENTRIES),
+    [library],
   );
   const [scope, setScope] = useState<WheelScope>("owned");
   const candidates = useMemo<WheelItem[]>(
-    () => (scope === "owned" ? ownedCandidates : databaseItems),
-    [scope, ownedCandidates, databaseItems],
+    () => (scope === "owned" ? ownedCandidates : libraryItems),
+    [scope, ownedCandidates, libraryItems],
   );
   const [offTypes, setOffTypes] = useState<Set<string>>(() => new Set());
   const [offCampaigns, setOffCampaigns] = useState<Set<string>>(() => new Set());
   const [autoApply, setAutoApply] = useState<OnOff>("on");
   const [excludeDrawn, setExcludeDrawn] = useState<OnOff>("off");
   const [prompt, setPrompt] = useState<WheelItem | null>(null);
-  const [campaignCard, setCampaignCard] = useState<DatabaseCampaign | null>(null);
+  const [libraryCard, setLibraryCard] = useState<Entry | null>(null);
   const [pool, setPool] = useState<WheelItem[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
@@ -137,7 +134,7 @@ export function WheelView({
 
   useEffect(() => {
     setPrompt(null);
-    setCampaignCard(null);
+    setLibraryCard(null);
   }, [scope]);
 
   useEffect(() => {
@@ -219,7 +216,7 @@ export function WheelView({
       setRotation((current) => ((current % 360) + 360) % 360);
       drawn.current.add(winner.id);
       setDrawnVersion((version) => version + 1);
-      if ("campaign" in winner) setCampaignCard(winner.campaign);
+      if ("entry" in winner) setLibraryCard(winner.entry);
       else if (autoApply === "on") void applyChoice(winner);
       else setPrompt(winner);
     }, duration + REST_MS);
@@ -245,17 +242,17 @@ export function WheelView({
           已有战役
         </Button>
         <Button
-          variant={scope === "database" ? "primary" : "text"}
-          onClick={() => setScope("database")}
+          variant={scope === "library" ? "primary" : "text"}
+          onClick={() => setScope("library")}
         >
-          战役数据库
+          战役库
         </Button>
       </div>
 
       <div className="wheel-layout">
         <aside className="wheel-panel wheel-panel--filters">
-          {scope === "database" && (
-            <div className="wheel-database-count">共 {databaseItems.length} 部战役</div>
+          {scope === "library" && (
+            <div className="wheel-library-count">共 {libraryItems.length} 部战役</div>
           )}
           <div className="wheel-filter">
             <div className="wheel-filter__head">
@@ -383,8 +380,16 @@ export function WheelView({
         </aside>
       </div>
 
-      {campaignCard && (
-        <CampaignCard campaign={campaignCard} onClose={() => setCampaignCard(null)} />
+      {libraryCard && (
+        <Sheet
+          className="wheel-library-sheet"
+          onClose={() => setLibraryCard(null)}
+          actions={<Button onClick={() => setLibraryCard(null)}>关闭</Button>}
+        >
+          <div className="atlas wheel-library-detail">
+            <LibraryDetail item={libraryCard} notify={notify ?? (() => {})} />
+          </div>
+        </Sheet>
       )}
 
       {prompt && (

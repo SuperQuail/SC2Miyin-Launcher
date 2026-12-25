@@ -1,6 +1,6 @@
 # 大转盘（自绘 SVG 版）
 
-> 状态：技术验证页（`?view=wheel` / 顶栏「转盘」）已改为**自绘轮盘 + 旋转圆心指针**，使用示例数据。
+> 状态：顶栏「转盘」使用**自绘轮盘 + 旋转圆心指针**；「已有战役」读取已安装槽位，「战役库」读取完整战役库，抽取结果复用战役库资料卡。
 > 背景：先试了 `react-custom-roulette` 和 `lucky-canvas`，两者转的都是扇区；而我们要的是
 > **指针转、轮盘不动**，加上选型报告里没有库满足可靠性门槛，所以改为自己做。
 > 选型过程见 [wheel-library-report.md](wheel-library-report.md)。
@@ -8,6 +8,7 @@
 ## 1. 结构
 
 - `WheelDisc.tsx`：静止轮盘，SVG 画扇区 + 短标签；颜色/文字从 `WheelPalette` 传入。
+- `wheelLibrary.ts`：把完整战役库条目映射为轮盘候选，分类与资料卡复用战役库的数据和组件。
 - `wheelGeometry.ts`：扇区 path 与标签位置，纯函数；`WheelDisc` 与单测共用。
 - `WheelView.tsx`：抽奖与指针旋转；`targetRotation` 至少 4 圈、最后指向中奖扇区中心。
 - `wheelData.ts`：`pickIndex` / `sectorCenter` / `targetRotation` / `shortLabel`。
