@@ -641,6 +641,7 @@ pub fn run() {
             commands::browser::bilibili_refresh_login,
             commands::browser::bilibili_state,
             commands::browser::bilibili_open_mini,
+            commands::browser::player_video_show,
             patch::list_patches,
             patch::list_bindings,
             patch::list_available_patches,

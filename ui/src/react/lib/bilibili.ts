@@ -46,27 +46,6 @@ export function bvidFromUrl(url: string): string | null {
   return url.match(/BV[0-9A-Za-z]{10}/)?.[0] ?? null;
 }
 
-/** 生成带弹幕的 B 站内嵌播放器地址。 */
-export function embeddedPlayerUrl(url: string): string | null {
-  const bvid = bvidFromUrl(url);
-  if (!bvid) return null;
-  let page = 1;
-  try {
-    const parsed = new URL(url);
-    const raw = parsed.searchParams.get("p") ?? parsed.searchParams.get("page");
-    if (raw && /^\d+$/.test(raw)) page = Math.max(1, Number(raw));
-  } catch {
-    // 不是完整地址时按第一 P 处理
-  }
-  return (
-    "https://player.bilibili.com/player.html?bvid=" +
-    bvid +
-    "&page=" +
-    page +
-    "&danmaku=1&high_quality=1&autoplay=1"
-  );
-}
-
 /** 在启动器内的哔哩哔哩页打开链接。 */
 export function openBilibiliPage(url: string): void {
   navigate({ view: "bilibili", url });
