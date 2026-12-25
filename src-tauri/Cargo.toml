@@ -22,7 +22,7 @@ custom-protocol = ["tauri/custom-protocol"]
 # 只给测试用：把内嵌 7-Zip 解到临时目录、验子目录与文件是否齐。
 tempfile = "3.27.0"
 # 只给测试用：假安装目录的标记按平台生成（macOS 是 .app 包 + .build.info）
-miyin-core = { path = "../crates/miyin-core", version = "1.0.2", features = ["test-support"] }
+miyin-core = { path = "../crates/miyin-core", features = ["test-support"] }
 
 [build-dependencies]
 tauri-build = "~2.7.6"
