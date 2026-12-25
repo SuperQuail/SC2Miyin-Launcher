@@ -12,6 +12,7 @@ const demoState: BilibiliBrowserState = {
   title: "哔哩哔哩",
   loading: false,
   login: demoLogin,
+  risk: false,
 };
 
 export const bilibiliDemo = {

@@ -16,6 +16,7 @@ import type { Notify } from "../../state/useNotify";
 import "./bilibili.css";
 
 const POPULAR_URL = "https://www.bilibili.com/v/popular/all";
+const SC2_SEARCH_URL = "https://search.bilibili.com/all?keyword=" + encodeURIComponent("SC2绝迹");
 
 /**
  * 哔哩哔哩页：桌面壳里在主窗口内容区挂一个内嵌 WebView 显示 B 站页面。
@@ -33,6 +34,7 @@ export function BilibiliView({ isDesktop, notify }: { isDesktop: boolean; notify
     title: "",
     loading: false,
     login: null,
+    risk: false,
   });
   const [address, setAddress] = useState(BILIBILI_HOME);
   const [error, setError] = useState<string | null>(null);
@@ -143,7 +145,7 @@ export function BilibiliView({ isDesktop, notify }: { isDesktop: boolean; notify
     setAddress(target);
     setError(null);
     if (!isDesktop) {
-      setBrowser((previous) => ({ ...previous, url: target, loading: false }));
+      setBrowser((previous) => ({ ...previous, url: target, loading: false, risk: false }));
       return;
     }
     void api.bilibiliNavigate(target).catch((reason) => {
@@ -162,6 +164,17 @@ export function BilibiliView({ isDesktop, notify }: { isDesktop: boolean; notify
   function refreshLogin() {
     if (!isDesktop) return;
     void api.bilibiliRefreshLogin().catch((reason) => {
+      notify("error", errorText(reason));
+    });
+  }
+
+  function retryAfterRisk() {
+    setError(null);
+    if (!isDesktop) {
+      setBrowser((previous) => ({ ...previous, risk: false }));
+      return;
+    }
+    void api.bilibiliReload().catch((reason) => {
       notify("error", errorText(reason));
     });
   }
@@ -298,6 +311,27 @@ export function BilibiliView({ isDesktop, notify }: { isDesktop: boolean; notify
             小窗播放
           </button>
         </div>
+        {browser.risk && (
+          <div className="bilibili-risk" role="alert">
+            <span>
+              B 站风控拦截了这次访问（412）。登录 B 站账号后再打开通常可恢复，也可以刷新或换搜索页重试。
+            </span>
+            <div className="bilibili-risk__actions">
+              <button type="button" onClick={retryAfterRisk}>
+                刷新重试
+              </button>
+              <button type="button" onClick={() => go(BILIBILI_LOGIN)}>
+                去登录
+              </button>
+              <button type="button" onClick={() => go(SC2_SEARCH_URL)}>
+                搜索 SC2绝迹
+              </button>
+              <button type="button" onClick={() => go(BILIBILI_HOME)}>
+                打开首页
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="bilibili-stage" ref={stageRef} aria-label="哔哩哔哩内嵌浏览器">
