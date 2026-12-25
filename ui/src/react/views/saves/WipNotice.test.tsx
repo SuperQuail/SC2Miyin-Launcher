@@ -3,29 +3,17 @@ import { createRoot } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../../api/bridge", () => ({
-  api: {
-    listTools: async () => [],
-    listIncrementalPatchBackups: async () => [],
-    networkSettings: async () => ({
-      proxy_mode: "auto",
-      proxy_url: null,
-      use_mirrors: true,
-      receive_prerelease_updates: false,
-    }),
-    detectedProxy: async () => null,
-  },
-}));
-
-import { SettingsView } from "../settings/SettingsView";
+import type { SaveInventory } from "../../../api/types";
+import { SavesView } from "./SavesView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const emptyInventory: SaveInventory = { accounts: [], saves: [], banks: [] };
 const mounted: Array<() => Promise<void>> = [];
+
 afterEach(async () => {
   for (const unmount of mounted.splice(0)) await unmount();
   document.body.innerHTML = "";
-  localStorage.clear();
 });
 
 async function mount(isolationWarning: string | null = null) {
@@ -36,27 +24,24 @@ async function mount(isolationWarning: string | null = null) {
   const root = createRoot(host);
   await act(async () => {
     root.render(
-      createElement(SettingsView, {
-        notify: noop,
-        installation: null,
-        libraryRoot: "C:/lib",
-        isDesktop: false,
-        installedCampaigns: [],
+      createElement(SavesView, {
+        inventory: emptyInventory,
+        busy: false,
         saves: null,
         saveBackups: [],
         saveIsolation: { enabled: false, active: null, assignments: {} },
         saveIsolationWarning: isolationWarning,
         slots: [],
-        busy: false,
-        launcherVersion: "0.1.0a14",
-        update: { check: null, staged: null, progress: null, logs: [], checking: false, downloading: false },
         actions: {
-          chooseGameDirectory: noop, chooseDataRoot: noop, reveal: noop, collectCampaign: noop,
-          toggleSaveIsolation, saveCurrentSaves: noop, switchSaveProfile: noop,
-          assignSaveProfile: noop, backupSaves: noop, restoreSaves: noop,
-          refresh: noop, checkUpdate: noop, downloadUpdate: noop, applyUpdate: noop,
-          openRoom: noop, openDevPage: noop,
+          toggleSaveIsolation,
+          saveCurrentSaves: noop,
+          switchSaveProfile: noop,
+          assignSaveProfile: noop,
+          backupSaves: noop,
+          restoreSaves: noop,
         },
+        scanSaves: noop,
+        refreshSaves: noop,
       }),
     );
   });
@@ -76,14 +61,13 @@ function isolationCheckbox(): HTMLInputElement {
   return label?.querySelector("input") as HTMLInputElement;
 }
 
-it("存档面板对所有用户可见，开发者模式默认关闭", async () => {
+it("存档页显示存档隔离开关", async () => {
   await mount();
-  expect(isolationCheckbox(), "存档面板不该被任何开关藏起来").toBeTruthy();
-  expect(document.body.textContent).toContain("开发者模式");
-  expect(document.body.textContent).not.toContain("进入开发者房间");
+  expect(isolationCheckbox()).toBeTruthy();
+  expect(document.querySelector('[aria-label="存档隔离与存档组"]')).not.toBeNull();
 });
 
-describe("设置页开启隔离：先确认", () => {
+describe("存档页开启隔离：先确认", () => {
   it("勾开关只弹确认框，不直接开", async () => {
     const { toggleSaveIsolation } = await mount();
     await act(async () => {

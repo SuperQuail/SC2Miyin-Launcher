@@ -143,12 +143,6 @@ export function AppShell() {
     libraryRoot: app.installation.libraryRoot,
     isDesktop: app.isDesktop,
     installedCampaigns: app.saves.installedCampaigns,
-    saves: app.saves.saves,
-    saveBackups: app.saves.saveBackups,
-    saveIsolation: app.saves.saveIsolation,
-    // 状态文件读取失败时不按关闭处理：设置页的隔离卡片需展示该提示
-    saveIsolationWarning: app.saves.saveIsolation.warning ?? null,
-    slots: app.library.slots,
     busy: app.busy,
     launcherVersion: app.installation.launcherVersion,
     update: {
@@ -164,17 +158,7 @@ export function AppShell() {
       chooseDataRoot: () => void app.installation.chooseDataRoot(),
       reveal: app.installation.reveal,
       collectCampaign: (dir) => void app.saves.collectCampaign(dir),
-      toggleSaveIsolation: (enabled) => void app.saves.toggleSaveIsolation(enabled),
-      saveCurrentSaves: () => void app.saves.saveCurrentSaves(),
-      switchSaveProfile: (name) => void app.saves.switchSaveProfile(name),
-      assignSaveProfile: (name, slot) => void app.saves.assignSaveProfile(name, slot),
-      // 备份一份存档：外壳实现需要标签参数，此处传入默认值
-      backupSaves: () => void app.saves.backupSaves("手动"),
-      restoreSaves: (name) => void app.saves.restoreSaves(name),
-      refresh: () => {
-        void app.saves.refreshSaves();
-        void app.saves.refreshInstalled();
-      },
+      refresh: () => void app.saves.refreshInstalled(),
       checkUpdate: () => void app.update.checkUpdateNow(false),
       downloadUpdate: () => void app.update.downloadUpdateNow(),
       applyUpdate: () => void app.update.applyUpdateNow(),
@@ -234,7 +218,21 @@ export function AppShell() {
                 <SavesView
                   inventory={app.saves.inventory}
                   busy={app.busy}
-                  onScan={() => void app.saves.scanSaves()}
+                  saves={app.saves.saves}
+                  saveBackups={app.saves.saveBackups}
+                  saveIsolation={app.saves.saveIsolation}
+                  saveIsolationWarning={app.saves.saveIsolation.warning ?? null}
+                  slots={app.library.slots}
+                  actions={{
+                    toggleSaveIsolation: (enabled) => void app.saves.toggleSaveIsolation(enabled),
+                    saveCurrentSaves: () => void app.saves.saveCurrentSaves(),
+                    switchSaveProfile: (name) => void app.saves.switchSaveProfile(name),
+                    assignSaveProfile: (name, slot) => void app.saves.assignSaveProfile(name, slot),
+                    backupSaves: () => void app.saves.backupSaves("手动"),
+                    restoreSaves: (name) => void app.saves.restoreSaves(name),
+                  }}
+                  scanSaves={() => void app.saves.scanSaves()}
+                  refreshSaves={() => void app.saves.refreshSaves()}
                 />
               )}
               {view === "wheel" && (

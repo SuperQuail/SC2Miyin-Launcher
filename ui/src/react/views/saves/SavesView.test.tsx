@@ -35,11 +35,32 @@ afterEach(async () => {
 
 async function mount(data: SaveInventory | null = inventory) {
   const onScan = vi.fn();
+  const onRefresh = vi.fn();
+  const noop = () => {};
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
   await act(async () => {
-    root.render(createElement(SavesView, { inventory: data, busy: false, onScan }));
+    root.render(
+      createElement(SavesView, {
+        inventory: data,
+        busy: false,
+        saves: null,
+        saveBackups: [],
+        saveIsolation: { enabled: false, active: null, assignments: {} },
+        slots: [],
+        actions: {
+          toggleSaveIsolation: noop,
+          saveCurrentSaves: noop,
+          switchSaveProfile: noop,
+          assignSaveProfile: noop,
+          backupSaves: noop,
+          restoreSaves: noop,
+        },
+        scanSaves: onScan,
+        refreshSaves: onRefresh,
+      }),
+    );
   });
   mounted.push(async () => {
     await act(async () => {
@@ -47,7 +68,7 @@ async function mount(data: SaveInventory | null = inventory) {
     });
     host.remove();
   });
-  return { onScan };
+  return { onScan, onRefresh };
 }
 
 describe("存档页", () => {
