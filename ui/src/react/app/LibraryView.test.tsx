@@ -9,7 +9,11 @@ import { Library } from "./Library";
 import catalog from "./catalog.json";
 
 vi.mock("../../api/bridge", () => ({
-  api: { openUrl: vi.fn().mockResolvedValue(undefined), latestSc2Video: vi.fn() },
+  api: {
+    openUrl: vi.fn().mockResolvedValue(undefined),
+    openBilibiliMini: vi.fn().mockResolvedValue(undefined),
+    latestSc2Video: vi.fn(),
+  },
 }));
 vi.mock("../lib/clipboard", () => ({ copyText: vi.fn().mockResolvedValue(true) }));
 
@@ -25,9 +29,15 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   document.body.innerHTML = "";
+  window.history.replaceState(null, "", "/");
+  window.dispatchEvent(new Event("popstate"));
   vi.useRealTimers();
   vi.clearAllMocks();
 });
+
+function embeddedUrl(): string | null {
+  return new URLSearchParams(location.search).get("url");
+}
 
 function button(selector: string, text: string) {
   return [...document.querySelectorAll<HTMLButtonElement>(selector)].find(el => el.textContent?.includes(text))!;
@@ -54,11 +64,23 @@ describe("战役库界面", () => {
       expect(visited.has(item.id), title).toBe(false);
       visited.add(item.id);
       vi.mocked(api.openUrl).mockClear();
+      vi.mocked(api.openBilibiliMini).mockClear();
       vi.mocked(copyText).mockClear();
+      window.history.replaceState(null, "", "/");
       const buttons = document.querySelectorAll<HTMLButtonElement>("article .atlas-links button");
       act(() => buttons.forEach(link => link.click()));
-      const expected = [item.shareUrl, item.extraUrl, item.translationUrl, item.videoUrl].filter(Boolean);
+      const expected = [item.shareUrl, item.extraUrl, item.translationUrl].filter(Boolean);
       expect(vi.mocked(api.openUrl).mock.calls.map(([link]) => link), title).toEqual(expected);
+      if (item.videoUrl) {
+        expect(embeddedUrl(), title).toBe(item.videoUrl);
+        if (/BV[0-9A-Za-z]{10}/.test(item.videoUrl)) {
+          expect(api.openBilibiliMini, title).toHaveBeenCalledWith(item.videoUrl, item.videoTitle || item.name);
+        } else {
+          expect(api.openBilibiliMini, title).not.toHaveBeenCalled();
+        }
+      } else {
+        expect(api.openBilibiliMini, title).not.toHaveBeenCalled();
+      }
       expect(vi.mocked(copyText).mock.calls.map(([value]) => value), title).toEqual([item.code, item.extraCode].filter(Boolean));
     }
     for (const row of document.querySelectorAll<HTMLButtonElement>(".atlas-row")) {
@@ -160,11 +182,13 @@ describe("战役库界面", () => {
     expect(group.getAttribute("aria-expanded")).toBe("true");
     expect(document.querySelector(".atlas-versions [aria-pressed=true]")?.textContent).toContain("轻享版");
     const item = catalog.find(x => x.id === 171)!;
-    expect(document.querySelectorAll(".atlas-links button")).toHaveLength(2);
-    expect(document.querySelectorAll("article button")).toHaveLength(2);
+    expect(document.querySelectorAll(".atlas-links button")).toHaveLength(3);
+    expect(document.querySelectorAll("article button")).toHaveLength(3);
     await act(async () => button(".atlas-links button", "下载").click());
     await act(async () => button(".atlas-links button", "观看").click());
-    expect(vi.mocked(api.openUrl).mock.calls).toEqual([[item.shareUrl], [item.videoUrl]]);
+    expect(vi.mocked(api.openUrl).mock.calls).toEqual([[item.shareUrl]]);
+    expect(embeddedUrl()).toBe(item.videoUrl);
+    expect(api.openBilibiliMini).not.toHaveBeenCalled();
     expect(copyText).not.toHaveBeenCalled();
   });
 
@@ -236,7 +260,8 @@ describe("战役库界面", () => {
     for (const name of ["噩梦版", "普残汉化版", "观看实况"]) {
       await act(async () => button("article button", name).click());
     }
-    expect(vi.mocked(api.openUrl).mock.calls).toEqual([[item.shareUrl], [item.extraUrl], [item.videoUrl]]);
+    expect(vi.mocked(api.openUrl).mock.calls).toEqual([[item.shareUrl], [item.extraUrl]]);
+    expect(embeddedUrl()).toBe(item.videoUrl);
     for (const label of ["噩梦版", "普残汉化版"]) {
       const control = document.querySelector<HTMLButtonElement>('article button[aria-label="复制' + label + '提取码"]')!;
       expect(control.previousElementSibling?.textContent).toContain(label);
@@ -253,7 +278,8 @@ describe("战役库界面", () => {
     for (const name of ["2.3 版", "原作分享", "机翻汉化版", "观看实况"]) {
       await act(async () => button("article button", name).click());
     }
-    expect(vi.mocked(api.openUrl).mock.calls).toEqual([[item.shareUrl], [item.extraUrl], [item.translationUrl], [item.videoUrl]]);
+    expect(vi.mocked(api.openUrl).mock.calls).toEqual([[item.shareUrl], [item.extraUrl], [item.translationUrl]]);
+    expect(embeddedUrl()).toBe(item.videoUrl);
     expect(copyText).not.toHaveBeenCalled();
   });
 
@@ -263,7 +289,8 @@ describe("战役库界面", () => {
     input("UPL之翼");
     await act(async () => button("article button", "1.15").click());
     await act(async () => button("article button", "观看实况").click());
-    expect(vi.mocked(api.openUrl).mock.calls).toEqual([[item.shareUrl], [item.videoUrl]]);
+    expect(vi.mocked(api.openUrl).mock.calls).toEqual([[item.shareUrl]]);
+    expect(embeddedUrl()).toBe(item.videoUrl);
     input("UPL进入虚空");
     expect(document.querySelector("article")?.textContent).toContain("Deep Dark Fantasies UPL.SC2Mod");
   });
@@ -295,21 +322,20 @@ describe("首页投稿提醒", () => {
     const icon = document.querySelector<HTMLButtonElement>(".support-latest")!;
     expect(icon.textContent).not.toContain("点它");
     expect(api.latestSc2Video).toHaveBeenCalledTimes(1);
-    expect(api.openUrl).not.toHaveBeenCalled();
     act(() => icon.focus());
     await act(async () => icon.click());
     await act(async () => icon.click());
     expect(localStorage.getItem(key)).toBeNull();
     expect(api.latestSc2Video).toHaveBeenCalledTimes(1);
-    expect(api.openUrl).toHaveBeenCalledTimes(2);
-    expect(api.openUrl).toHaveBeenCalledWith("https://www.bilibili.com/video/BV1234567890/");
+    expect(embeddedUrl()).toBe("https://www.bilibili.com/video/BV1234567890/");
+    expect(api.openUrl).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(1000); });
     expect(icon.textContent).toContain("点它");
     expect(api.latestSc2Video).toHaveBeenCalledTimes(2);
     await act(async () => icon.click());
     expect(icon.textContent).not.toContain("点它");
     expect(notify).toHaveBeenCalledWith("info", expect.stringContaining("无法获取最新视频"));
-    expect(api.openUrl).toHaveBeenLastCalledWith("https://space.bilibili.com/32724316/video");
+    expect(embeddedUrl()).toBe("https://space.bilibili.com/32724316/video");
     vi.setSystemTime(new Date("2026-12-17T16:00:00Z"));
     act(() => { document.dispatchEvent(new Event("visibilitychange")); });
     expect(icon.textContent).not.toContain("点它");
@@ -343,7 +369,8 @@ describe("首页投稿提醒", () => {
     const reopened = document.querySelector<HTMLButtonElement>(".support-latest")!;
     expect(reopened.textContent).not.toContain("点它");
     await act(async () => reopened.click());
-    expect(api.openUrl).toHaveBeenCalledTimes(2);
+    expect(embeddedUrl()).toBe("https://www.bilibili.com/video/BV1234567890/");
+    expect(api.openUrl).not.toHaveBeenCalled();
     vi.setSystemTime(new Date("2027-01-01T18:01:00+08:00"));
     act(() => { document.dispatchEvent(new Event("visibilitychange")); });
     expect(reopened.textContent).toContain("点它");
@@ -384,7 +411,8 @@ describe("首页投稿提醒", () => {
     act(() => { vi.advanceTimersByTime(120000); });
     expect(api.latestSc2Video).not.toHaveBeenCalled();
     await act(async () => icon.click());
-    expect(api.openUrl).toHaveBeenCalledWith("https://space.bilibili.com/32724316/video");
+    expect(embeddedUrl()).toBe("https://space.bilibili.com/32724316/video");
+    expect(api.openUrl).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();
   });
 
@@ -395,7 +423,20 @@ describe("首页投稿提醒", () => {
     expect(api.latestSc2Video).toHaveBeenCalledTimes(1);
     await act(async () => icon.click());
     expect(notify).toHaveBeenCalledWith("info", expect.stringContaining("无法获取最新视频"));
-    expect(api.openUrl).toHaveBeenLastCalledWith("https://space.bilibili.com/32724316/video");
+    expect(embeddedUrl()).toBe("https://space.bilibili.com/32724316/video");
+  });
+
+  it("小窗播放按钮直接把最新视频交给弹幕小窗", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-02-01T10:00:00+08:00"));
+    vi.mocked(api.latestSc2Video).mockResolvedValue("https://www.bilibili.com/video/BV1234567890/");
+    act(() => root.render(<Support notify={notify} />));
+    const mini = document.querySelector<HTMLButtonElement>(".support-mini")!;
+    await act(async () => mini.click());
+    expect(api.openBilibiliMini).toHaveBeenCalledWith(
+      "https://www.bilibili.com/video/BV1234567890/",
+      "SC2绝迹最新视频",
+    );
   });
 
   it("星标按钮仍指向 NeoBot 仓库", async () => {

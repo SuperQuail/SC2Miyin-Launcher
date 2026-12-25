@@ -15,6 +15,7 @@ export type ViewId =
   | "campaigns"
   | "catalog"
   | "wheel"
+  | "bilibili"
   | "custom"
   | "hotkeys"
   | "mods"
@@ -23,7 +24,7 @@ export type ViewId =
   | "install";
 
 /** 页签里认得的那几页；room 只能从设置页进。 */
-const VIEWS: ViewId[] = ["campaigns", "catalog", "wheel", "custom", "hotkeys", "mods", "settings", "install"];
+const VIEWS: ViewId[] = ["campaigns", "catalog", "wheel", "bilibili", "custom", "hotkeys", "mods", "settings", "install"];
 
 /** `?view=` 指向的顶层页；认不出来就是战役页。 */
 export function viewFromSearch(search: string): ViewId {

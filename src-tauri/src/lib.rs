@@ -532,6 +532,7 @@ pub fn run() {
 
             // 迁移数据可能跨盘，在后台准备并通过 boot_ready 通知界面。
             app.manage(BootStatus::default());
+            app.manage(commands::browser::BrowserState::default());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 // 这个线程上的 panic 不弹原生框：原因会走 boot_ready 显示在界面上
@@ -631,6 +632,15 @@ pub fn run() {
             settings::apply_update,
             ui::open_url,
             ui::latest_sc2_video,
+            commands::browser::bilibili_show,
+            commands::browser::bilibili_hide,
+            commands::browser::bilibili_navigate,
+            commands::browser::bilibili_back,
+            commands::browser::bilibili_forward,
+            commands::browser::bilibili_reload,
+            commands::browser::bilibili_refresh_login,
+            commands::browser::bilibili_state,
+            commands::browser::bilibili_open_mini,
             patch::list_patches,
             patch::list_bindings,
             patch::list_available_patches,

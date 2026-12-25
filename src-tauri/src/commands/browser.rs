@@ -1,0 +1,393 @@
+//! 启动器内嵌浏览器：哔哩哔哩页与带弹幕的小窗播放。
+//!
+//! - 「哔哩哔哩页」在主窗口里挂一个子 WebView，按前端传入的区域定位；
+//!   子 WebView 使用应用默认的 WebView 数据目录，B 站登录 Cookie 随程序持久保存。
+//! - 登录状态由注入到 B 站页面里的 `fetch('/x/web-interface/nav')` 读取，
+//!   通过 `document.title` 的专用前缀送回后端，不向远程页面开放任何 Tauri IPC 权限。
+//! - 「小窗播放」是一个独立的无边框窗口，加载本地 `player.html`（内嵌 B 站弹幕播放器），
+//!   置顶和窗口化全屏由播放器页面通过窗口 API 控制。
+
+use std::sync::Mutex;
+
+use serde::Serialize;
+use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewUrl,
+    WebviewWindowBuilder,
+};
+
+use crate::platform;
+
+pub(crate) const BROWSER_LABEL: &str = "miyin-bilibili";
+pub(crate) const PLAYER_LABEL: &str = "bilibili-player";
+const MAIN_WINDOW: &str = "main";
+const HOME_URL: &str = "https://www.bilibili.com/";
+const LOGIN_PREFIX: &str = "MIYIN_NAV:";
+const STATE_EVENT: &str = "bilibili://state";
+const LOGIN_EVENT: &str = "bilibili://login";
+const PLAYER_LOAD_EVENT: &str = "player://load";
+
+/// 读取 B 站登录信息；结果编码进页面标题由 Rust 侧解析。
+const PROBE_SCRIPT: &str = r#"
+(function () {
+  fetch("https://api.bilibili.com/x/web-interface/nav", { credentials: "include" })
+    .then(function (response) { return response.json(); })
+    .then(function (json) {
+      var data = (json && json.data) || {};
+      document.title = "MIYIN_NAV:" + encodeURIComponent(JSON.stringify({
+        isLogin: !!data.isLogin,
+        uname: data.uname || "",
+        mid: data.mid || 0,
+        face: (data.face || "").replace(/^http:/, "https:"),
+        error: null
+      }));
+    })
+    .catch(function (error) {
+      document.title = "MIYIN_NAV:" + encodeURIComponent(JSON.stringify({
+        isLogin: false, uname: "", mid: 0, face: "", error: String(error)
+      }));
+    });
+})();
+"#;
+
+#[derive(Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BrowserSnapshot {
+    url: String,
+    title: String,
+    loading: bool,
+    /// 登录信息原始编码（`encodeURIComponent(JSON)`），前端解码展示。
+    login: Option<String>,
+}
+
+#[derive(Default)]
+pub(crate) struct BrowserState {
+    snapshot: Mutex<BrowserSnapshot>,
+}
+
+#[derive(Clone, Serialize)]
+struct PlayerPayload {
+    url: String,
+    title: String,
+}
+
+fn validate_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("地址不能为空".to_string());
+    }
+    let parsed = tauri::Url::parse(trimmed).map_err(|error| format!("无效的网址：{error}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("只允许打开 http(s) 链接".to_string());
+    }
+    Ok(parsed.to_string())
+}
+
+fn browser_args(app: &AppHandle) -> Option<String> {
+    app.config()
+        .app
+        .windows
+        .iter()
+        .find_map(|window| window.additional_browser_args.clone())
+}
+
+fn update_snapshot(app: &AppHandle, change: impl FnOnce(&mut BrowserSnapshot)) {
+    let snapshot = {
+        let Some(state) = app.try_state::<BrowserState>() else {
+            return;
+        };
+        let Ok(mut current) = state.snapshot.lock() else {
+            return;
+        };
+        change(&mut current);
+        current.clone()
+    };
+    let _ = app.emit_to(MAIN_WINDOW, STATE_EVENT, snapshot);
+}
+
+fn create_browser_webview(
+    app: &AppHandle,
+    initial: &str,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    let window = app
+        .get_window(MAIN_WINDOW)
+        .ok_or_else(|| "找不到主窗口，无法打开内嵌浏览器".to_string())?;
+    let initial_url = tauri::Url::parse(initial).map_err(|error| format!("无效的网址：{error}"))?;
+
+    let app_nav = app.clone();
+    let app_load = app.clone();
+    let app_title = app.clone();
+    let mut builder = WebviewBuilder::new(BROWSER_LABEL, WebviewUrl::External(initial_url))
+        .on_navigation(move |url| {
+            let allowed = matches!(url.scheme(), "http" | "https");
+            if allowed {
+                let target = url.to_string();
+                update_snapshot(&app_nav, |snapshot| {
+                    snapshot.url = target;
+                    snapshot.loading = true;
+                });
+            }
+            allowed
+        })
+        .on_new_window(move |url, _| {
+            // 新窗口链接交给系统浏览器，内嵌浏览器只保留当前页
+            if matches!(url.scheme(), "http" | "https") {
+                let _ = platform::open_in_browser(url.as_str());
+            }
+            NewWindowResponse::Deny
+        })
+        .on_page_load(move |webview, payload| {
+            let url = payload.url().to_string();
+            match payload.event() {
+                PageLoadEvent::Started => update_snapshot(&app_load, |snapshot| {
+                    snapshot.url = url;
+                    snapshot.loading = true;
+                }),
+                PageLoadEvent::Finished => {
+                    update_snapshot(&app_load, |snapshot| {
+                        snapshot.url = url;
+                        snapshot.loading = false;
+                    });
+                    let _ = webview.eval(PROBE_SCRIPT);
+                }
+            }
+        })
+        .on_document_title_changed(move |_, title| {
+            if let Some(raw) = title.strip_prefix(LOGIN_PREFIX) {
+                let raw = raw.to_string();
+                if let Some(state) = app_title.try_state::<BrowserState>() {
+                    if let Ok(mut snapshot) = state.snapshot.lock() {
+                        snapshot.login = Some(raw.clone());
+                    }
+                }
+                let _ = app_title.emit_to(MAIN_WINDOW, LOGIN_EVENT, raw);
+            } else {
+                update_snapshot(&app_title, |snapshot| snapshot.title = title);
+            }
+        });
+    if let Some(args) = browser_args(app) {
+        builder = builder.additional_browser_args(&args);
+    }
+    window
+        .add_child(
+            builder,
+            LogicalPosition::new(x, y),
+            LogicalSize::new(width.max(1.0), height.max(1.0)),
+        )
+        .map_err(|error| format!("创建内嵌浏览器失败：{error}"))?;
+    Ok(())
+}
+
+/// 显示内嵌浏览器并同步到给定区域。传 `url` 时同时导航过去。
+#[tauri::command(async)]
+pub(crate) fn bilibili_show(
+    app: AppHandle,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    url: Option<String>,
+) -> Result<(), String> {
+    let requested = match url.as_deref() {
+        Some(raw) => Some(validate_url(raw)?),
+        None => None,
+    };
+    let initial = requested.clone().unwrap_or_else(|| HOME_URL.to_string());
+
+    if let Some(webview) = app.get_webview(BROWSER_LABEL) {
+        webview
+            .set_position(LogicalPosition::new(x, y))
+            .map_err(|error| format!("调整内嵌浏览器位置失败：{error}"))?;
+        webview
+            .set_size(LogicalSize::new(width.max(1.0), height.max(1.0)))
+            .map_err(|error| format!("调整内嵌浏览器大小失败：{error}"))?;
+        webview
+            .show()
+            .map_err(|error| format!("显示内嵌浏览器失败：{error}"))?;
+        if let Some(target) = requested {
+            let current = webview.url().ok().map(|value| value.to_string());
+            if current.as_deref() != Some(target.as_str()) {
+                let parsed =
+                    tauri::Url::parse(&target).map_err(|error| format!("无效的网址：{error}"))?;
+                webview
+                    .navigate(parsed)
+                    .map_err(|error| format!("打开页面失败：{error}"))?;
+                update_snapshot(&app, |snapshot| {
+                    snapshot.url = target;
+                    snapshot.loading = true;
+                });
+            }
+        }
+        return Ok(());
+    }
+
+    update_snapshot(&app, |snapshot| {
+        snapshot.url = initial.clone();
+        snapshot.loading = true;
+    });
+    create_browser_webview(&app, &initial, x, y, width, height)
+}
+
+/// 离开哔哩哔哩页时隐藏子 WebView（保留页面与登录态，不销毁）。
+#[tauri::command(async)]
+pub(crate) fn bilibili_hide(app: AppHandle) -> Result<(), String> {
+    if let Some(webview) = app.get_webview(BROWSER_LABEL) {
+        webview
+            .hide()
+            .map_err(|error| format!("隐藏内嵌浏览器失败：{error}"))?;
+    }
+    Ok(())
+}
+
+/// 在内嵌浏览器里打开一个地址。
+#[tauri::command(async)]
+pub(crate) fn bilibili_navigate(app: AppHandle, url: String) -> Result<(), String> {
+    let target = validate_url(&url)?;
+    let webview = app
+        .get_webview(BROWSER_LABEL)
+        .ok_or_else(|| "内置浏览器尚未打开，请先进入哔哩哔哩页面".to_string())?;
+    let parsed = tauri::Url::parse(&target).map_err(|error| format!("无效的网址：{error}"))?;
+    webview
+        .navigate(parsed)
+        .map_err(|error| format!("打开页面失败：{error}"))?;
+    update_snapshot(&app, |snapshot| {
+        snapshot.url = target;
+        snapshot.loading = true;
+    });
+    Ok(())
+}
+
+fn eval_browser(app: &AppHandle, script: &str) -> Result<(), String> {
+    let webview = app
+        .get_webview(BROWSER_LABEL)
+        .ok_or_else(|| "内置浏览器尚未打开，请先进入哔哩哔哩页面".to_string())?;
+    webview.eval(script).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub(crate) fn bilibili_back(app: AppHandle) -> Result<(), String> {
+    eval_browser(&app, "window.history.back()")
+}
+
+#[tauri::command(async)]
+pub(crate) fn bilibili_forward(app: AppHandle) -> Result<(), String> {
+    eval_browser(&app, "window.history.forward()")
+}
+
+#[tauri::command(async)]
+pub(crate) fn bilibili_reload(app: AppHandle) -> Result<(), String> {
+    eval_browser(&app, "window.location.reload()")
+}
+
+/// 主动刷新一次登录状态（页面加载完成时会自动探一次，前端也会定时调用）。
+#[tauri::command(async)]
+pub(crate) fn bilibili_refresh_login(app: AppHandle) -> Result<bool, String> {
+    let Some(webview) = app.get_webview(BROWSER_LABEL) else {
+        return Ok(false);
+    };
+    webview
+        .eval(PROBE_SCRIPT)
+        .map_err(|error| error.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command(async)]
+pub(crate) fn bilibili_state(state: State<'_, BrowserState>) -> Result<BrowserSnapshot, String> {
+    state
+        .snapshot
+        .lock()
+        .map(|snapshot| snapshot.clone())
+        .map_err(|error| error.to_string())
+}
+
+fn percent_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for byte in input.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// 打开（或唤起）带弹幕的小窗播放器。
+#[tauri::command(async)]
+pub(crate) fn bilibili_open_mini(
+    app: AppHandle,
+    url: String,
+    title: Option<String>,
+) -> Result<(), String> {
+    let target = validate_url(&url)?;
+    let title = title.unwrap_or_default();
+
+    if let Some(window) = app.get_webview_window(PLAYER_LABEL) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        let _ = app.emit_to(
+            PLAYER_LABEL,
+            PLAYER_LOAD_EVENT,
+            PlayerPayload {
+                url: target,
+                title,
+            },
+        );
+        return Ok(());
+    }
+
+    let query = format!(
+        "url={}&title={}",
+        percent_encode(&target),
+        percent_encode(&title)
+    );
+    let target_url = WebviewUrl::App(format!("player.html?{query}").into());
+    let mut builder = WebviewWindowBuilder::new(&app, PLAYER_LABEL, target_url)
+        .title("弹幕小窗 · 哔哩哔哩")
+        .inner_size(520.0, 340.0)
+        .min_inner_size(320.0, 220.0)
+        .decorations(false)
+        .always_on_top(true)
+        .resizable(true)
+        .on_new_window(|_, _| NewWindowResponse::Deny);
+    if let Some(args) = browser_args(&app) {
+        builder = builder.additional_browser_args(&args);
+    }
+    let window = builder
+        .build()
+        .map_err(|error| format!("无法创建小窗播放窗口：{error}"))?;
+    window
+        .show()
+        .map_err(|error| format!("小窗播放窗口显示失败：{error}"))?;
+    let _ = window.set_focus();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_http_urls_are_accepted() {
+        assert_eq!(
+            validate_url(" https://www.bilibili.com/video/BV1xx411c7mD/ ").unwrap(),
+            "https://www.bilibili.com/video/BV1xx411c7mD/"
+        );
+        assert!(validate_url("javascript:alert(1)").is_err());
+        assert!(validate_url("file:///C:/Windows/win.ini").is_err());
+        assert!(validate_url("   ").is_err());
+    }
+
+    #[test]
+    fn query_parts_are_percent_encoded() {
+        assert_eq!(
+            percent_encode("https://www.bilibili.com/video/BV1xx?a=1&b=中文"),
+            "https%3A%2F%2Fwww.bilibili.com%2Fvideo%2FBV1xx%3Fa%3D1%26b%3D%E4%B8%AD%E6%96%87"
+        );
+    }
+}

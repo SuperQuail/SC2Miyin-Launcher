@@ -1,0 +1,176 @@
+/* 带弹幕的小窗播放器（独立无边框窗口）。 */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#player-root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: #0b0e18;
+  color: #e8ecf6;
+  font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "PingFang SC",
+    system-ui, sans-serif;
+  font-size: 12.5px;
+  user-select: none;
+}
+
+.player {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(130, 160, 255, 0.24);
+  border-radius: 12px;
+  background: #0b0e18;
+}
+
+.player__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 4px 0 10px;
+  background: linear-gradient(120deg, #1c2544 0%, #141c34 60%, #10172c 100%);
+  border-bottom: 1px solid rgba(130, 160, 255, 0.16);
+  cursor: move;
+}
+
+.player__mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: #fb7299;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.player__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #eef2ff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.player__actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+}
+
+.player__btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(232, 236, 246, 0.82);
+  cursor: pointer;
+}
+
+.player__btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.player__btn:hover {
+  background: rgba(255, 255, 255, 0.11);
+  color: #fff;
+}
+
+.player__btn--on {
+  background: rgba(251, 114, 153, 0.24);
+  color: #ffd3e1;
+}
+
+.player__btn--close:hover {
+  background: #d13438;
+  color: #fff;
+}
+
+.player__stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #000;
+}
+
+.player__frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000;
+}
+
+.player__empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  color: #aeb7cc;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.player__empty strong {
+  color: #eef2ff;
+  font-size: 13px;
+}
+
+.player__grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background:
+    linear-gradient(135deg, transparent 45%, rgba(255, 255, 255, 0.28) 45%, rgba(255, 255, 255, 0.28) 55%, transparent 55%),
+    linear-gradient(135deg, transparent 70%, rgba(255, 255, 255, 0.22) 70%, rgba(255, 255, 255, 0.22) 80%, transparent 80%);
+}
+
+.player__error {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 6;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(209, 52, 56, 0.9);
+  color: #fff;
+  font-size: 11.5px;
+}

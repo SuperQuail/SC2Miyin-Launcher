@@ -20,6 +20,7 @@ import type { CustomHost } from "../views/custom/host";
 import { ModsView } from "../views/mods/ModsView";
 import type { ModsHost } from "../views/mods/useMods";
 import { RoomView } from "../views/room/RoomView";
+import { BilibiliView } from "../views/bilibili/BilibiliView";
 import { SavesView } from "../views/saves/SavesView";
 import { SettingsView, type SettingsViewProps } from "../views/settings/SettingsView";
 import { UpdateNotice } from "../views/update/UpdateNotice";
@@ -250,6 +251,9 @@ export function AppShell() {
               )}
               {view === "catalog" && (
                 <Library notify={app.notify} />
+              )}
+              {view === "bilibili" && (
+                <BilibiliView isDesktop={app.isDesktop} notify={app.notify} />
               )}
               {view === "settings" && <SettingsView {...settingsProps} />}
               {view === "room" && <RoomView onBack={() => app.nav.setView("settings")} />}

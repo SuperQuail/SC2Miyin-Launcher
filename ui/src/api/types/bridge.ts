@@ -155,6 +155,22 @@ export interface ImportProgressEvent {
   bytes?: number;
 }
 
+export interface BilibiliBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  url?: string;
+}
+
+export interface BilibiliBrowserState {
+  url: string;
+  title: string;
+  loading: boolean;
+  /** 登录信息原始编码（`encodeURIComponent(JSON)`），前端解码展示。 */
+  login: string | null;
+}
+
 export interface LauncherApi {
   listVariantVersions(slot: string, variantId: string): Promise<VariantVersions>;
   previewVariantVersion(slot: string, variantId: string, path: string, targetVersion?: string, password?: string): Promise<VersionPreview>;
@@ -380,6 +396,24 @@ export interface LauncherApi {
   applyUpdate(): Promise<void>;
   latestSc2Video(): Promise<string | null>;
   openUrl(url: string): Promise<void>;
+  /** 显示内嵌哔哩哔哩页并同步到指定区域；传 url 时同时导航。 */
+  bilibiliShow(bounds: BilibiliBounds): Promise<void>;
+  /** 离开哔哩哔哩页时隐藏内嵌 WebView（保留页面与登录态）。 */
+  bilibiliHide(): Promise<void>;
+  bilibiliNavigate(url: string): Promise<void>;
+  bilibiliBack(): Promise<void>;
+  bilibiliForward(): Promise<void>;
+  bilibiliReload(): Promise<void>;
+  /** 重新读取一次 B 站登录状态；尚未创建内嵌页时返回 false。 */
+  bilibiliRefreshLogin(): Promise<boolean>;
+  /** 当前内嵌页状态（地址、标题、登录信息原始编码）。 */
+  bilibiliState(): Promise<BilibiliBrowserState>;
+  /** 打开（或唤起）带弹幕的小窗播放器。 */
+  openBilibiliMini(url: string, title?: string): Promise<void>;
+  /** 订阅内嵌页地址 / 标题 / 加载状态。 */
+  onBilibiliState(handler: (state: BilibiliBrowserState) => void): Promise<() => void>;
+  /** 订阅 B 站登录信息（`encodeURIComponent(JSON)` 字符串）。 */
+  onBilibiliLogin(handler: (raw: string) => void): Promise<() => void>;
   /** 订阅下载进度，返回取消订阅的函数。 */
   onUpdateProgress(handler: (progress: UpdateProgress) => void): Promise<() => void>;
   /** 订阅战役包安装进度。后端不提供该事件时可不实现，进度条保持不确定状态。 */

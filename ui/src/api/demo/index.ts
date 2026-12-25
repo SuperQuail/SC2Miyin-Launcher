@@ -8,6 +8,7 @@
  */
 import type { LauncherApi } from "../types";
 
+import { bilibiliDemo } from "./bilibili";
 import { campaignDemo } from "./campaign";
 import { devDemo } from "./dev";
 import { hotkeysDemo } from "./hotkeys";
@@ -24,6 +25,7 @@ import { wallpaperDemo } from "./wallpaper";
 /** 各域拼装成与真实桥同形的接口表；缺少任一方法都会在编译期报出。 */
 export const demo: LauncherApi = {
   ...campaignDemo,
+  ...bilibiliDemo,
   ...versionsDemo,
   ...patchesDemo,
   inspectIncrementalPatch: async () => null,

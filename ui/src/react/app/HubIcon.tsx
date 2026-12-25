@@ -38,6 +38,13 @@ const PATHS: Record<HubIconName, ReactNode> = {
       <path d="M12 4v5.5M12 14.5V20M4 12h5.5M14.5 12H20" />
     </>
   ),
+  bilibili: (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="3" />
+      <path d="M8 3l3 3M16 3l-3 3" />
+      <path d="M8.5 11v2M15.5 11v2" />
+    </>
+  ),
   mods: (
     <>
       <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" />

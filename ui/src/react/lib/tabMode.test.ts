@@ -27,6 +27,7 @@ describe("标签页模式", () => {
       "hotkeys",
       "catalog",
       "wheel",
+      "bilibili",
       "settings",
     ]);
   });
