@@ -8,6 +8,7 @@
 ```text
 ui/index.html → src/main.tsx      用户侧界面
 ui/ide.html   → src/ide/main.tsx  开发者页（IDE 工作台 + #gallery 控件展台）
+ui/player.html → src/player/main.tsx  带弹幕的小窗播放器
 
 ui/src/
   api/        框架无关：bridge / types / markdown / art / format —— 不许 import react
@@ -15,7 +16,7 @@ ui/src/
     app/      外壳、战役库：AppShell / TopBar / Library / Dialogs / ContextMenu
     state/    领域状态：useInstallation / useLibrary / useSaves / useUpdate / useTheme / …
     ui/       控件层（Button / Field / Sheet）—— 用户侧唯一的控件来源
-    views/    页面：campaigns / custom / mods / settings / cheats / room
+    views/    页面：campaigns / custom / mods / settings / saves / wheel / bilibili / cheats / room
     lib/      useCommand / clipboard / devMode / contextMenu
   ide/        workbench / gallery / lib（Ring UI）
   styles/     tokens.css（设计令牌）+ base.css
@@ -24,7 +25,7 @@ ui/src/
 ## 界面模式
 
 顶栏标签页的显示方式在「设置 → 标签页模式」里切换：精简模式显示「战役」「自制战役」「设置」；
-标准模式（默认）再加上「快捷键设置」「战役库」「转盘」；自定义模式自由勾选
+标准模式（默认）再加上「快捷键设置」「战役库」「转盘」「哔哩哔哩」；自定义模式自由勾选
 （战役 / 自制战役 / 设置 始终显示，不能取消勾选）。偏好只存于本机的 `miyin.tabMode`
 与 `miyin.tabCustom`，不进 data/。
 
@@ -37,7 +38,7 @@ ui/src/
 
 ## 战役库
 
-顶栏的「战役库」使用 `?view=catalog`，转盘保留 `?view=wheel`。它只浏览随程序分发的作品目录。
+顶栏的「战役库」使用 `?view=catalog`，转盘保留 `?view=wheel`，哔哩哔哩页使用 `?view=bilibili`（可带 `url` 初始地址）。战役库只浏览随程序分发的作品目录；哔哩哔哩页的内嵌浏览器与弹幕小窗见 [bilibili-browser.md](bilibili-browser.md)。
 本地导入和启用仍由「战役」「自制战役」负责，玩家的安装清单由 `useLibrary` 管理。
 
 - `react/app/catalog.json` 每个版本一条，`id` 唯一，`family` 关联同一作品的改版。

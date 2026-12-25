@@ -5,6 +5,7 @@
 //! `generate_handler!` 注册。
 
 pub(crate) mod author_notes;
+pub(crate) mod browser;
 pub(crate) mod campaign;
 pub(crate) mod companion;
 pub(crate) mod dev;

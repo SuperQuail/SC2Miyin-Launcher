@@ -15,6 +15,7 @@ const TAB_VIEWS: ViewId[] = [
   "hotkeys",
   "catalog",
   "wheel",
+  "bilibili",
   "mods",
   "saves",
   "settings",

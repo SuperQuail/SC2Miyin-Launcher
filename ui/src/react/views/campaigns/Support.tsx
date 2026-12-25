@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
+import { openBilibiliPage } from "../../lib/bilibili";
 import { useSupportTimer } from "../../lib/supportTimer";
 import type { CampaignsHost } from "./host";
 import "./support.css";
@@ -100,14 +101,32 @@ export function Support({ notify }: Pick<CampaignsHost, "notify">) {
     setBusy(true);
     try {
       if (!enabled) {
-        await api.openUrl(SUBMISSIONS_URL);
+        openBilibiliPage(SUBMISSIONS_URL);
         return;
       }
       rememberClick(Date.now());
       setActive(false);
       const url = await latestVideo();
       if (!url) notify("info", "无法获取最新视频，请在 SC2绝迹 的投稿页查看最新发布；离线时需联网后重试。");
-      await api.openUrl(url ?? SUBMISSIONS_URL);
+      openBilibiliPage(url ?? SUBMISSIONS_URL);
+    } catch (error) {
+      notify("error", errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function visitMini() {
+    setBusy(true);
+    try {
+      const url = await latestVideo();
+      if (!url) {
+        notify("info", "无法获取最新视频，请稍后重试。");
+        return;
+      }
+      rememberClick(Date.now());
+      setActive(false);
+      await api.openBilibiliMini(url, "SC2绝迹最新视频");
     } catch (error) {
       notify("error", errorText(error));
     } finally {
@@ -143,6 +162,15 @@ export function Support({ notify }: Pick<CampaignsHost, "notify">) {
             {enabled && active && <span className="support-latest__hint">点它</span>}
           </>
         )}
+      </button>
+      <button
+        className="support-mini"
+        type="button"
+        disabled={busy}
+        title="用带弹幕的小窗播放 SC2绝迹 最新视频"
+        onClick={() => void visitMini()}
+      >
+        小窗播放
       </button>
     </div>
   );

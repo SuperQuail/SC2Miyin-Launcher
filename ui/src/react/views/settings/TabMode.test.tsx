@@ -116,7 +116,7 @@ describe("设置页 · 标签页模式", () => {
       expect(isOn(label)).toBe(true);
       expect(tabButton(label).disabled).toBe(true);
     }
-    for (const label of ["快捷键设置", "战役库", "转盘", "模组", "存档", "开发"]) {
+    for (const label of ["快捷键设置", "战役库", "转盘", "哔哩哔哩", "模组", "存档", "开发"]) {
       expect(isOn(label)).toBe(false);
       expect(tabButton(label).disabled).toBe(false);
     }

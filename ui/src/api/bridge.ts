@@ -11,6 +11,7 @@ import { listen } from "@tauri-apps/api/event";
 import { delay, demo, demoActivationConflicts } from "./demo";
 import type {
   AuthorNote,
+  BilibiliBrowserState,
   GameCommands,
   BoundPatch,
   CompanionLaunch,
@@ -280,6 +281,27 @@ const desktop: LauncherApi = {
   applyUpdate: () => invoke<void>("apply_update"),
   latestSc2Video: () => invoke<string | null>("latest_sc2_video"),
   openUrl: (url) => invoke<void>("open_url", { url }),
+  bilibiliShow: (bounds) =>
+    invoke<void>("bilibili_show", {
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      url: bounds.url ?? null,
+    }),
+  bilibiliHide: () => invoke<void>("bilibili_hide"),
+  bilibiliNavigate: (url) => invoke<void>("bilibili_navigate", { url }),
+  bilibiliBack: () => invoke<void>("bilibili_back"),
+  bilibiliForward: () => invoke<void>("bilibili_forward"),
+  bilibiliReload: () => invoke<void>("bilibili_reload"),
+  bilibiliRefreshLogin: () => invoke<boolean>("bilibili_refresh_login"),
+  bilibiliState: () => invoke<BilibiliBrowserState>("bilibili_state"),
+  openBilibiliMini: (url, title) =>
+    invoke<void>("bilibili_open_mini", { url, title: title ?? null }),
+  onBilibiliState: async (handler) =>
+    listen<BilibiliBrowserState>("bilibili://state", (event) => handler(event.payload)),
+  onBilibiliLogin: async (handler) =>
+    listen<string>("bilibili://login", (event) => handler(event.payload)),
   onUpdateProgress: async (handler) =>
     listen<UpdateProgress>("update://progress", (event) => handler(event.payload)),
   onUpdateLog: async (handler) =>

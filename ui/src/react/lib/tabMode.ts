@@ -18,6 +18,7 @@ export type TabId =
   | "hotkeys"
   | "catalog"
   | "wheel"
+  | "bilibili"
   | "mods"
   | "saves"
   | "settings"
@@ -37,6 +38,7 @@ export const TAB_DEFS: TabDef[] = [
   { id: "hotkeys", label: "快捷键设置" },
   { id: "catalog", label: "战役库" },
   { id: "wheel", label: "转盘" },
+  { id: "bilibili", label: "哔哩哔哩" },
   { id: "mods", label: "模组" },
   { id: "saves", label: "存档" },
   { id: "settings", label: "设置", required: true },

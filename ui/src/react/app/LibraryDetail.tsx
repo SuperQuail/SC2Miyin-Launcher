@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import { BACKDROP, campaignArt } from "../../api/art";
 import { api } from "../../api/bridge";
 import { errorText } from "../../api/errors";
+import { bvidFromUrl, openBilibiliPage } from "../lib/bilibili";
 import { copyText } from "../lib/clipboard";
 import type { Notify } from "../state/useNotify";
 import { Button } from "../ui/Button";
@@ -91,12 +92,29 @@ export function LibraryDetail({ item, notify }: { item: Entry; notify: Notify })
           {download(shareUrl, item.linkLabel || "下载资源", code, true)}
           {extraUrl && download(extraUrl, item.extraLabel || "附加资源", item.extraCode)}
           {translationUrl && download(translationUrl, "机翻汉化版")}
-          {videoUrl && <Button variant="outline" title={videoTitle} onClick={() => visit(videoUrl)}>
+          {videoUrl && <Button variant="outline" title={videoTitle} onClick={() => openBilibiliPage(videoUrl)}>
             <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M3 2.5q0-1.4 1.2-.7l9.2 5.5q1.2.7 0 1.4l-9.2 5.5Q3 15 3 13.5Z" fill="currentColor" />
             </svg>
             观看实况
           </Button>}
+          {videoUrl && bvidFromUrl(videoUrl) && (
+            <Button
+              variant="outline"
+              title="用带弹幕的小窗播放实况"
+              onClick={() => {
+                void api.openBilibiliMini(videoUrl, videoTitle || name).catch((error) =>
+                  notify("error", errorText(error)),
+                );
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4">
+                <rect x="2.5" y="4" width="8" height="6.5" rx="1.2" />
+                <path d="M10.5 6.5l3-1.8v5.1l-3-1.8z" />
+              </svg>
+              小窗播放
+            </Button>
+          )}
         </div>
         {item.shareNote && <p>{item.shareNote}</p>}
         {videoTitle && <p title="实况供了解玩法，录制版本可能与所选版本不同。">

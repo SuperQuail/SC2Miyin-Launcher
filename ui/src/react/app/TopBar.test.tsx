@@ -66,7 +66,7 @@ function tabLabels(): string[] {
 describe("顶栏标签页模式", () => {
   it("标准模式不显示模组、存档、开发", async () => {
     await mount();
-    expect(tabLabels()).toEqual(["战役", "自制战役", "快捷键设置", "战役库", "转盘", "设置"]);
+    expect(tabLabels()).toEqual(["战役", "自制战役", "快捷键设置", "战役库", "转盘", "哔哩哔哩", "设置"]);
     expect(document.querySelector(".tab--dev")).toBeNull();
   });
 
@@ -109,7 +109,7 @@ describe("枢纽布局的侧栏与页头", () => {
       [...document.querySelectorAll(".hub-nav__item .hub-nav__label")].map(
         (item) => item.textContent,
       ),
-    ).toEqual(["战役", "自制战役", "快捷键设置", "战役库", "转盘", "设置"]);
+    ).toEqual(["战役", "自制战役", "快捷键设置", "战役库", "转盘", "哔哩哔哩", "设置"]);
 
     const wheel = [...document.querySelectorAll<HTMLButtonElement>(".hub-nav__item")].find(
       (button) => button.textContent?.includes("转盘"),

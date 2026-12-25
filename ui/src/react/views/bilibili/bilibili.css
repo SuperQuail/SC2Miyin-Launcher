@@ -1,0 +1,229 @@
+/* 哔哩哔哩页：工具栏 + 内嵌 WebView 占位区。 */
+
+.bilibili-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: calc(100vw - 52px);
+  max-width: none;
+  height: calc(100vh - var(--header-height) - 64px);
+  min-height: 420px;
+}
+
+.app--hub .view:has(.bilibili-page) {
+  max-width: none;
+}
+
+.app--hub .bilibili-page {
+  width: 100%;
+  height: calc(100vh - 92px);
+  min-height: 360px;
+}
+
+.bilibili-chrome {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+
+.bilibili-chrome__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bilibili-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.bilibili-iconbtn {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface-2) 82%, transparent);
+  color: var(--on-surface);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.bilibili-iconbtn:hover {
+  border-color: var(--accent);
+}
+
+.bilibili-address {
+  display: flex;
+  align-items: center;
+  flex: 1 1 260px;
+  min-width: 180px;
+  gap: 6px;
+}
+
+.bilibili-address input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--on-surface);
+  font-size: 12.5px;
+}
+
+.bilibili-address input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.bilibili-address button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.bilibili-account {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  font-size: 12.5px;
+}
+
+.bilibili-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  background: var(--surface-2);
+}
+
+.bilibili-avatar--text,
+.bilibili-avatar--guest {
+  display: inline-grid;
+  place-items: center;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bilibili-avatar--guest {
+  background: color-mix(in srgb, var(--outline) 65%, transparent);
+}
+
+.bilibili-account__name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.bilibili-linkbtn {
+  padding: 2px 4px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bilibili-linkbtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.bilibili-chrome__row--sub {
+  padding-top: 2px;
+  border-top: 1px solid color-mix(in srgb, var(--outline) 24%, transparent);
+}
+
+.bilibili-quicklinks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.bilibili-quicklinks button {
+  padding: 2px 0;
+  color: var(--on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bilibili-quicklinks button:hover {
+  color: var(--accent);
+}
+
+.bilibili-page-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--on-surface-variant);
+  font-size: 12px;
+}
+
+.bilibili-mini {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bilibili-mini:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.bilibili-mini:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.bilibili-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+
+.bilibili-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  color: var(--on-surface-variant);
+  font-size: 13px;
+  text-align: center;
+}
+
+.bilibili-placeholder strong {
+  color: var(--on-surface);
+  font-size: 15px;
+}

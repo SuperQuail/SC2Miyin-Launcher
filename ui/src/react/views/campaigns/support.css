@@ -8,7 +8,8 @@
   margin-top: 12px;
 }
 .support-author,
-.support-latest {
+.support-latest,
+.support-mini {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -19,10 +20,12 @@
   transition: opacity var(--duration) var(--ease);
 }
 .support-author:hover,
-.support-latest:hover {
+.support-latest:hover,
+.support-mini:hover {
   opacity: 0.8;
 }
-.support-latest:disabled {
+.support-latest:disabled,
+.support-mini:disabled {
   opacity: 0.6;
 }
 .support-latest__hint {

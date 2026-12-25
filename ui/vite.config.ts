@@ -44,6 +44,8 @@ export default defineConfig({
         panel: "panel.html",
         // 托管窗口外壳：顶栏是我们的，顶栏以下是托管进来的第三方原生窗口
         native: "native.html",
+        // 弹幕小窗播放器：独立无边框窗口，内嵌 B 站播放器 iframe
+        player: "player.html",
       },
     },
     // 不在这里清空：dist 里还有开发者页的产物（另一次构建写的）。
