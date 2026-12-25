@@ -20,6 +20,7 @@ use tauri::{
 
 pub(crate) const BROWSER_LABEL: &str = "miyin-bilibili";
 pub(crate) const PLAYER_LABEL: &str = "bilibili-player";
+pub(crate) const PLAYER_WEB_LABEL: &str = "miyin-player-web";
 const MAIN_WINDOW: &str = "main";
 const HOME_URL: &str = "https://www.bilibili.com/";
 const LOGIN_PREFIX: &str = "MIYIN_NAV:";
@@ -72,6 +73,39 @@ const PROBE_SCRIPT: &str = r#"
 })();
 "#;
 
+/// 小窗播放：完整视频页加载后自动进入「网页全屏」，只留播放器铺满小窗。
+const PLAYER_VIEW_SCRIPT: &str = r#"
+(function () {
+  function ensureStyle() {
+    if (document.getElementById("miyin-player-style")) return;
+    var style = document.createElement("style");
+    style.id = "miyin-player-style";
+    style.textContent = "html,body{background:#000!important;} .bili-header,.international-header,.mini-header{display:none!important;}";
+    (document.head || document.documentElement).appendChild(style);
+  }
+  function enterWebFull() {
+    var button = document.querySelector(".bpx-player-ctrl-web");
+    if (!button) return false;
+    if (!document.body || !document.body.classList.contains("webscreen-fix")) {
+      try { button.click(); } catch (error) {}
+    }
+    return true;
+  }
+  var tries = 0;
+  function tick() {
+    ensureStyle();
+    if (enterWebFull() || tries++ > 50) return;
+    window.setTimeout(tick, 300);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tick);
+  else tick();
+  window.addEventListener("resize", function () {
+    window.setTimeout(function () { ensureStyle(); enterWebFull(); }, 300);
+  });
+  window.setInterval(function () { ensureStyle(); enterWebFull(); }, 1500);
+})();
+"#;
+
 /// 页面渲染后检查是否落在 B 站 412 风控页；命中时用标题通道通知后端。
 const RISK_SCRIPT: &str = r#"
 (function () {
@@ -107,6 +141,8 @@ pub(crate) struct BrowserState {
     risk_retries: Mutex<u8>,
     /// 下一次导航是否由内部预热 / 风控恢复发起（不重置重试次数）。
     internal_nav: Mutex<bool>,
+    /// 小窗子 WebView 是否正在创建（避免连续 resize 时并发创建报重名）。
+    player_creating: Mutex<bool>,
 }
 
 #[derive(Clone, Serialize)]
@@ -535,6 +571,110 @@ fn percent_encode(input: &str) -> String {
     out
 }
 
+fn create_player_video_webview(
+    app: &AppHandle,
+    target: &str,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    let window = app
+        .get_window(PLAYER_LABEL)
+        .ok_or_else(|| "小窗尚未打开".to_string())?;
+    let initial = tauri::Url::parse(target).map_err(|error| format!("无效的网址：{error}"))?;
+    let app_new = app.clone();
+    let mut builder = WebviewBuilder::new(PLAYER_WEB_LABEL, WebviewUrl::External(initial))
+        .user_agent(BROWSER_UA)
+        .initialization_script(PLAYER_VIEW_SCRIPT)
+        .on_navigation(|url| matches!(url.scheme(), "http" | "https"))
+        .on_new_window(move |url, _| {
+            if matches!(url.scheme(), "http" | "https")
+                && let Some(webview) = app_new.get_webview(PLAYER_WEB_LABEL)
+            {
+                let _ = webview.navigate(url);
+            }
+            NewWindowResponse::Deny
+        })
+        .on_page_load(move |webview, payload| {
+            if matches!(payload.event(), PageLoadEvent::Finished) {
+                let _ = webview.eval(PLAYER_VIEW_SCRIPT);
+            }
+        });
+    if let Some(args) = browser_args(app) {
+        builder = builder.additional_browser_args(&args);
+    }
+    window
+        .add_child(
+            builder,
+            LogicalPosition::new(x, y),
+            LogicalSize::new(width.max(1.0), height.max(1.0)),
+        )
+        .map_err(|error| format!("创建小窗视频画面失败：{error}"))?;
+    Ok(())
+}
+
+/// 小窗开始播放前暂停内嵌浏览器里的视频，避免两处同时出声。
+fn pause_browser_playback(app: &AppHandle) {
+    if let Some(webview) = app.get_webview(BROWSER_LABEL) {
+        let _ = webview.eval(
+            "document.querySelectorAll('video').forEach(function (video) { if (!video.paused) video.pause(); });",
+        );
+    }
+}
+
+/// 小窗里的完整视频页：按小窗传给它的矩形显示子 WebView，传新地址时切换视频。
+#[tauri::command(async)]
+pub(crate) fn player_video_show(
+    app: AppHandle,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    url: String,
+) -> Result<(), String> {
+    let target = validate_url(&url)?;
+    pause_browser_playback(&app);
+    if let Some(webview) = app.get_webview(PLAYER_WEB_LABEL) {
+        webview
+            .set_position(LogicalPosition::new(x, y))
+            .map_err(|error| format!("调整小窗视频位置失败：{error}"))?;
+        webview
+            .set_size(LogicalSize::new(width.max(1.0), height.max(1.0)))
+            .map_err(|error| format!("调整小窗视频大小失败：{error}"))?;
+        webview
+            .show()
+            .map_err(|error| format!("显示小窗视频失败：{error}"))?;
+        let current = webview.url().ok().map(|value| value.to_string());
+        if current.as_deref() != Some(target.as_str()) {
+            let parsed =
+                tauri::Url::parse(&target).map_err(|error| format!("无效的网址：{error}"))?;
+            webview
+                .navigate(parsed)
+                .map_err(|error| format!("打开视频页失败：{error}"))?;
+        }
+        return Ok(());
+    }
+    let Some(state) = app.try_state::<BrowserState>() else {
+        return create_player_video_webview(&app, &target, x, y, width, height);
+    };
+    let Ok(mut creating) = state.player_creating.lock() else {
+        return create_player_video_webview(&app, &target, x, y, width, height);
+    };
+    if *creating {
+        return Ok(());
+    }
+    *creating = true;
+    drop(creating);
+    let result = create_player_video_webview(&app, &target, x, y, width, height);
+    if let Some(state) = app.try_state::<BrowserState>()
+        && let Ok(mut creating) = state.player_creating.lock()
+    {
+        *creating = false;
+    }
+    result
+}
+
 /// 打开（或唤起）带弹幕的小窗播放器。
 #[tauri::command(async)]
 pub(crate) fn bilibili_open_mini(
@@ -544,6 +684,7 @@ pub(crate) fn bilibili_open_mini(
 ) -> Result<(), String> {
     let target = validate_url(&url)?;
     let title = title.unwrap_or_default();
+    pause_browser_playback(&app);
 
     if let Some(window) = app.get_webview_window(PLAYER_LABEL) {
         let _ = window.show();
@@ -565,8 +706,8 @@ pub(crate) fn bilibili_open_mini(
     let target_url = WebviewUrl::App(format!("player.html?{query}").into());
     let mut builder = WebviewWindowBuilder::new(&app, PLAYER_LABEL, target_url)
         .title("弹幕小窗 · 哔哩哔哩")
-        .inner_size(520.0, 340.0)
-        .min_inner_size(320.0, 220.0)
+        .inner_size(720.0, 450.0)
+        .min_inner_size(640.0, 400.0)
         .decorations(false)
         .always_on_top(true)
         .resizable(true)

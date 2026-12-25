@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   BILIBILI_HOME,
-  embeddedPlayerUrl,
   normalizeBilibiliInput,
   openBilibiliPage,
   parseBilibiliLogin,
@@ -44,18 +43,6 @@ describe("哔哩哔哩地址工具", () => {
     });
     expect(parseBilibiliLogin(null)).toBeNull();
     expect(parseBilibiliLogin("%E0%A4%A")).toBeNull();
-  });
-
-  it("生成带弹幕的内嵌播放器地址并保留分 P", () => {
-    expect(
-      embeddedPlayerUrl("https://www.bilibili.com/video/BV1xx411c7mD/?p=3"),
-    ).toBe(
-      "https://player.bilibili.com/player.html?bvid=BV1xx411c7mD&page=3&danmaku=1&high_quality=1&autoplay=1",
-    );
-    expect(
-      embeddedPlayerUrl("https://www.bilibili.com/video/BV1xx411c7mD/"),
-    ).toContain("page=1&danmaku=1");
-    expect(embeddedPlayerUrl("https://space.bilibili.com/32724316/video")).toBeNull();
   });
 
   it("在启动器内路由到哔哩哔哩页并携带目标地址", () => {

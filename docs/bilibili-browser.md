@@ -51,16 +51,22 @@
 
 ## 4. 视频入口与弹幕小窗
 
-- `lib/bilibili.ts`：`normalizeBilibiliInput`、`bvidFromUrl`、`embeddedPlayerUrl`、`openBilibiliPage`。
+- `lib/bilibili.ts`：`normalizeBilibiliInput`、`bvidFromUrl`、`openBilibiliPage`。
 - 战役页「SC2绝迹最新视频」与战役库资料卡的「观看实况」调用 `openBilibiliPage(url)`，
   路由到哔哩哔哩页并打开对应视频；资料卡与绝迹入口另提供「小窗播放」按钮。
-- 小窗由 `bilibili_open_mini` 创建独立无边框 Tauri 窗口 `bilibili-player`，加载本地
-  `player.html`（Vite 多入口 `ui/src/player/main.tsx`）：窗口内用 iframe 嵌入
-  `https://player.bilibili.com/player.html?bvid=…&page=…&danmaku=1&high_quality=1&autoplay=1`，
-  自带 B 站弹幕。
+- 小窗由 `bilibili_open_mini` 创建独立无边框 Tauri 窗口 `bilibili-player`，外壳是本地
+  `player.html`（Vite 多入口 `ui/src/player/main.tsx`）：舞台区域通过 `player_video_show`
+  挂子 WebView `miyin-player-web`，直接加载完整视频页 `https://www.bilibili.com/video/BV…`。
+- 子 WebView 的注入脚本在页面加载后自动点击 B 站播放器的「网页全屏」按钮（`.bpx-player-ctrl-web`，
+  页面 body 进入 `webscreen-fix`），让完整播放器铺满小窗，保留完整清晰度切换菜单、弹幕、字幕等控件。
+  > 不再使用 `player.bilibili.com/player.html` 内嵌 iframe：该嵌入播放器会强制 360P、隐藏清晰度按钮，
+  > 切换分辨率无效；完整视频页（登录后）可切 1080P / 720P / 480P 等。
 - 小窗顶栏可拖动，按钮提供：置顶切换（默认置顶，`setAlwaysOnTop`）、窗口化全屏（无边框最大化 / 还原）、
-  最小化、关闭；右下角拖动调整大小。再次打开小窗时复用现有窗口并通过 `player://load` 更新视频。
-- 主窗口 CSP 的 `frame-src` 增加 `https://*.bilibili.com`，供小窗播放器 iframe 使用。
+  最小化、关闭；右下角留出拖拽角调整大小。再次打开小窗时复用现有窗口并通过 `player://load` 更新视频。
+- 打开小窗或切换小窗视频时，先执行 `document.querySelectorAll('video').forEach(v => v.pause())`
+  暂停内嵌浏览器里的视频，避免两处同时出声。
+- 小窗默认 720×450、最小 640×400：保证 B 站播放器在网页全屏下仍显示清晰度等控制条
+  （实测播放器内容宽度小于约 600px 时 B 站会隐藏清晰度按钮）。
 
 ## 5. 接口表（后端命令 / 前端桥）
 

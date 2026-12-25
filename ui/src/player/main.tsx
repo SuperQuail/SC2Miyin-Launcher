@@ -1,10 +1,10 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { createRoot } from "react-dom/client";
 
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-import { embeddedPlayerUrl } from "../react/lib/bilibili";
 import "../styles/tokens.css";
 import "./player.css";
 
@@ -18,23 +18,26 @@ function readInitial(): PlayerPayload {
   return { url: params.get("url") ?? "", title: params.get("title") ?? "" };
 }
 
+function hasTauri(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
 /** 浏览器预览里没有 Tauri 窗口 API，退回无操作状态。 */
 function appWindow() {
-  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return null;
+  if (!hasTauri()) return null;
   return getCurrentWindow();
 }
 
 /**
- * 弹幕小窗：无边框小窗口，内嵌 B 站带弹幕的播放器 iframe。
- *
- * 顶栏支持拖动、置顶切换、窗口化全屏（无边框最大化）与关闭；右下角可拖动调整大小。
+ * 弹幕小窗：无边框小窗口，舞台区域由子 WebView 加载完整 B 站视频页并自动进入网页全屏，
+ * 保留完整清晰度切换与弹幕；顶栏负责拖动、置顶、窗口化全屏、最小化与关闭。
  */
 function PlayerWindow() {
   const [video, setVideo] = useState<PlayerPayload>(readInitial);
   const [pinned, setPinned] = useState(true);
   const [maximized, setMaximized] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const embed = embeddedPlayerUrl(video.url);
+  const stageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +71,39 @@ function PlayerWindow() {
   useEffect(() => {
     document.title = video.title ? video.title + " · 弹幕小窗" : "弹幕小窗 · 哔哩哔哩";
   }, [video.title]);
+
+  useEffect(() => {
+    if (!hasTauri()) return;
+    const stage = stageRef.current;
+    if (!stage || !video.url) return;
+    let frame = 0;
+    const sync = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        const rect = stage.getBoundingClientRect();
+        if (rect.width < 2 || rect.height < 2) return;
+        // 右下角留出 16px 给调整大小的拖拽角，子 WebView 不遮挡它
+        void invoke("player_video_show", {
+          x: Math.round(rect.left),
+          y: Math.round(rect.top),
+          width: Math.max(1, Math.round(rect.width - 16)),
+          height: Math.max(1, Math.round(rect.height - 16)),
+          url: video.url,
+        })
+          .then(() => setError(null))
+          .catch((reason) => setError(errorText(reason)));
+      });
+    };
+    sync();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
+    observer?.observe(stage);
+    window.addEventListener("resize", sync);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("resize", sync);
+    };
+  }, [video.url]);
 
   async function togglePinned() {
     const next = !pinned;
@@ -196,19 +232,15 @@ function PlayerWindow() {
           </button>
         </div>
       </header>
-      <main className="player__stage">
-        {embed ? (
-          <iframe
-            className="player__frame"
-            src={embed}
-            title={video.title || "哔哩哔哩弹幕播放器"}
-            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-            allowFullScreen
-          />
+      <main className="player__stage" ref={stageRef}>
+        {!hasTauri() ? (
+          <div className="player__empty">
+            <strong>弹幕小窗预览</strong>
+            <span>{video.url || "没有拿到视频地址"}</span>
+          </div>
         ) : (
           <div className="player__empty">
-            <strong>无法识别这条视频</strong>
-            <span>{video.url || "没有拿到视频地址"}</span>
+            <span>正在加载视频…</span>
           </div>
         )}
       </main>
