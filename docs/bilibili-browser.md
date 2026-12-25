@@ -18,7 +18,7 @@
   后端在主窗口 `main` 上用 `window.add_child(WebviewBuilder…)` 挂子 WebView 并同步位置与大小。
 - 离开页面时调用 `bilibili_hide` 隐藏子 WebView，不销毁页面：返回时保留已打开的页面与登录态。
 - 地址栏输入支持完整网址、`BV…`、`av…`、域名（补 `https://`）与普通关键词（B 站搜索）。
-- 子 WebView 只允许 `http` / `https` 导航；`target=_blank` 的新窗口链接交给系统浏览器打开。
+- 子 WebView 只允许 `http` / `https` 导航；`target=_blank` / `window.open` 的新窗口链接同样在当前内嵌 WebView 内跳转，不打开系统浏览器。
 - 远程页面不获得任何 Tauri 命令权限：capabilities 只给 `main` 和 `bilibili-player`，
   且远程来源不匹配本地执行上下文。
 

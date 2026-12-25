@@ -18,8 +18,6 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
-use crate::platform;
-
 pub(crate) const BROWSER_LABEL: &str = "miyin-bilibili";
 pub(crate) const PLAYER_LABEL: &str = "bilibili-player";
 const MAIN_WINDOW: &str = "main";
@@ -286,6 +284,7 @@ fn create_browser_webview(
     let app_nav = app.clone();
     let app_load = app.clone();
     let app_title = app.clone();
+    let app_new = app.clone();
     let mut builder = WebviewBuilder::new(BROWSER_LABEL, WebviewUrl::External(initial_url))
         .user_agent(BROWSER_UA)
         .initialization_script(STEALTH_SCRIPT)
@@ -305,9 +304,12 @@ fn create_browser_webview(
             allowed
         })
         .on_new_window(move |url, _| {
-            // 新窗口链接交给系统浏览器，内嵌浏览器只保留当前页
-            if matches!(url.scheme(), "http" | "https") {
-                let _ = platform::open_in_browser(url.as_str());
+            // target=_blank / window.open 的链接改为在当前内嵌 WebView 内跳转
+            if matches!(url.scheme(), "http" | "https")
+                && let Some(webview) = app_new.get_webview(BROWSER_LABEL)
+            {
+                let target = url.to_string();
+                let _ = navigate_to(&app_new, &webview, &target);
             }
             NewWindowResponse::Deny
         })
