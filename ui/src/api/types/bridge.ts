@@ -169,6 +169,8 @@ export interface BilibiliBrowserState {
   loading: boolean;
   /** 登录信息原始编码（`encodeURIComponent(JSON)`），前端解码展示。 */
   login: string | null;
+  /** 自动重试后仍被 B 站 412 风控拦截。 */
+  risk: boolean;
 }
 
 export interface LauncherApi {

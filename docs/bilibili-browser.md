@@ -35,6 +35,20 @@
 - 前端每 12 秒及点击「刷新状态」时调用 `bilibili_refresh_login` 重新探测；
   未登录时显示「未登录」与「去登录」入口（跳转 `passport.bilibili.com/login`）。
 
+### 3.1 412 风控处理
+
+- 子 WebView 与小窗使用标准桌面 Chrome User-Agent，并关闭 `navigator.webdriver` 标记、
+  补齐 `window.chrome` 等常见浏览器环境标记，避免被 B 站当成自动化/不完整浏览器。
+- **绕过系统代理直连**：WebView2 的 `additionalBrowserArgs` 加上 `--no-proxy-server`
+  （并关闭自动化受控标记）。系统代理（如 Clash `127.0.0.1:7897`）的出口 IP 很容易被 B 站判定为
+  风控并直接返回 412；直连时未登录也能正常打开视频页与空间页。
+- 子 WebView 一律先在首页加载完成预热 Cookie（`buvid3` / `b_nut` 等），再跳转目标地址；
+  首次从资料卡或投稿入口直接打开视频 / 空间页时不会以空 Cookie 直撞风控。
+- 页面加载完成后检查正文是否命中「错误号 412 / security control policy」：
+  命中后自动回首页刷新 Cookie 再打开目标页（最多两次），仍被拦截时工具栏显示提示条，
+  提供「刷新重试」「去登录」「搜索 SC2绝迹」「打开首页」四个恢复入口。
+- 未登录状态最容易触发空间页 / 视频页 412；登录后 Cookie 持久化，可明显降低触发概率。
+
 ## 4. 视频入口与弹幕小窗
 
 - `lib/bilibili.ts`：`normalizeBilibiliInput`、`bvidFromUrl`、`embeddedPlayerUrl`、`openBilibiliPage`。

@@ -2,6 +2,8 @@
 //!
 //! - 「哔哩哔哩页」在主窗口里挂一个子 WebView，按前端传入的区域定位；
 //!   子 WebView 使用应用默认的 WebView 数据目录，B 站登录 Cookie 随程序持久保存。
+//! - 打开目标页前先用首页预热 Cookie（拿到 buvid 等），命中 B 站 412 风控时
+//!   自动回首页刷新 Cookie 后重试，超过次数再通过界面提示条让用户登录 / 刷新 / 换搜索页。
 //! - 登录状态由注入到 B 站页面里的 `fetch('/x/web-interface/nav')` 读取，
 //!   通过 `document.title` 的专用前缀送回后端，不向远程页面开放任何 Tauri IPC 权限。
 //! - 「小窗播放」是一个独立的无边框窗口，加载本地 `player.html`（内嵌 B 站弹幕播放器），
@@ -23,9 +25,31 @@ pub(crate) const PLAYER_LABEL: &str = "bilibili-player";
 const MAIN_WINDOW: &str = "main";
 const HOME_URL: &str = "https://www.bilibili.com/";
 const LOGIN_PREFIX: &str = "MIYIN_NAV:";
+const RISK_PREFIX: &str = "MIYIN_RISK:";
 const STATE_EVENT: &str = "bilibili://state";
 const LOGIN_EVENT: &str = "bilibili://login";
 const PLAYER_LOAD_EVENT: &str = "player://load";
+const MAX_RISK_RETRIES: u8 = 2;
+
+#[cfg(target_os = "windows")]
+const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+#[cfg(target_os = "macos")]
+const BROWSER_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+const BROWSER_UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+/// 补齐常见浏览器环境标记，降低 WebView 被风控误判的概率。
+const STEALTH_SCRIPT: &str = r#"
+Object.defineProperty(navigator, "webdriver", { get: function () { return false; } });
+if (!window.chrome) {
+  window.chrome = {
+    runtime: {},
+    app: { isInstalled: false },
+    csi: function () {},
+    loadTimes: function () {}
+  };
+}
+"#;
 
 /// 读取 B 站登录信息；结果编码进页面标题由 Rust 侧解析。
 const PROBE_SCRIPT: &str = r#"
@@ -50,6 +74,18 @@ const PROBE_SCRIPT: &str = r#"
 })();
 "#;
 
+/// 页面渲染后检查是否落在 B 站 412 风控页；命中时用标题通道通知后端。
+const RISK_SCRIPT: &str = r#"
+(function () {
+  window.setTimeout(function () {
+    var text = document.body ? document.body.innerText : "";
+    if (/错误号\s*[:：]?\s*412|bilibili security control policy/i.test(text)) {
+      document.title = "MIYIN_RISK:" + location.href;
+    }
+  }, 600);
+})();
+"#;
+
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BrowserSnapshot {
@@ -58,11 +94,21 @@ pub(crate) struct BrowserSnapshot {
     loading: bool,
     /// 登录信息原始编码（`encodeURIComponent(JSON)`），前端解码展示。
     login: Option<String>,
+    /// 自动重试后仍被 B 站 412 风控拦截。
+    risk: bool,
 }
 
 #[derive(Default)]
 pub(crate) struct BrowserState {
     snapshot: Mutex<BrowserSnapshot>,
+    /// 首页预热完成后要导航到的目标地址。
+    pending: Mutex<Option<String>>,
+    /// 子 WebView 是否已完成过至少一次页面加载（Cookie 已预热）。
+    warmed: Mutex<bool>,
+    /// 412 风控自动重试次数。
+    risk_retries: Mutex<u8>,
+    /// 下一次导航是否由内部预热 / 风控恢复发起（不重置重试次数）。
+    internal_nav: Mutex<bool>,
 }
 
 #[derive(Clone, Serialize)]
@@ -105,9 +151,127 @@ fn update_snapshot(app: &AppHandle, change: impl FnOnce(&mut BrowserSnapshot)) {
     let _ = app.emit_to(MAIN_WINDOW, STATE_EVENT, snapshot);
 }
 
+fn set_pending(app: &AppHandle, target: Option<String>) {
+    if let Some(state) = app.try_state::<BrowserState>()
+        && let Ok(mut pending) = state.pending.lock()
+    {
+        *pending = target;
+    }
+}
+
+fn take_pending(app: &AppHandle) -> Option<String> {
+    app.try_state::<BrowserState>().and_then(|state| {
+        state
+            .pending
+            .lock()
+            .ok()
+            .and_then(|mut pending| pending.take())
+    })
+}
+
+fn is_warmed(app: &AppHandle) -> bool {
+    app.try_state::<BrowserState>()
+        .and_then(|state| state.warmed.lock().ok().map(|warmed| *warmed))
+        .unwrap_or(false)
+}
+
+fn mark_warmed(app: &AppHandle) {
+    if let Some(state) = app.try_state::<BrowserState>()
+        && let Ok(mut warmed) = state.warmed.lock()
+    {
+        *warmed = true;
+    }
+}
+
+fn reset_risk(app: &AppHandle) {
+    if let Some(state) = app.try_state::<BrowserState>()
+        && let Ok(mut retries) = state.risk_retries.lock()
+    {
+        *retries = 0;
+    }
+    update_snapshot(app, |snapshot| snapshot.risk = false);
+}
+
+fn set_internal_nav(app: &AppHandle, value: bool) {
+    if let Some(state) = app.try_state::<BrowserState>()
+        && let Ok(mut internal) = state.internal_nav.lock()
+    {
+        *internal = value;
+    }
+}
+
+fn take_internal_nav(app: &AppHandle) -> bool {
+    app.try_state::<BrowserState>()
+        .and_then(|state| {
+            state
+                .internal_nav
+                .lock()
+                .ok()
+                .map(|mut internal| std::mem::take(&mut *internal))
+        })
+        .unwrap_or(false)
+}
+
+fn navigate_to(app: &AppHandle, webview: &tauri::Webview, target: &str) -> Result<(), String> {
+    let parsed = tauri::Url::parse(target).map_err(|error| format!("无效的网址：{error}"))?;
+    webview
+        .navigate(parsed)
+        .map_err(|error| format!("打开页面失败：{error}"))?;
+    update_snapshot(app, |snapshot| {
+        snapshot.url = target.to_string();
+        snapshot.loading = true;
+        snapshot.risk = false;
+    });
+    Ok(())
+}
+
+/// 命中 412：回首页刷新 Cookie 后重试，超过次数则把拦截状态交给界面。
+fn handle_risk(app: &AppHandle, webview: &tauri::Webview) {
+    let retries = {
+        let Some(state) = app.try_state::<BrowserState>() else {
+            return;
+        };
+        let Ok(mut retries) = state.risk_retries.lock() else {
+            return;
+        };
+        *retries = retries.saturating_add(1);
+        *retries
+    };
+    if retries <= MAX_RISK_RETRIES {
+        let target = app
+            .try_state::<BrowserState>()
+            .and_then(|state| {
+                state
+                    .snapshot
+                    .lock()
+                    .ok()
+                    .map(|snapshot| snapshot.url.clone())
+            })
+            .unwrap_or_default();
+        set_pending(
+            app,
+            if target.is_empty() || target == HOME_URL {
+                None
+            } else {
+                Some(target)
+            },
+        );
+        if let Ok(home) = tauri::Url::parse(HOME_URL) {
+            set_internal_nav(app, true);
+            let _ = webview.navigate(home);
+        }
+    } else {
+        update_snapshot(app, |snapshot| {
+            snapshot.risk = true;
+            snapshot.loading = false;
+            snapshot.title = "受 B 站风控拦截".to_string();
+        });
+    }
+}
+
 fn create_browser_webview(
     app: &AppHandle,
-    initial: &str,
+    requested: Option<&str>,
     x: f64,
     y: f64,
     width: f64,
@@ -116,15 +280,22 @@ fn create_browser_webview(
     let window = app
         .get_window(MAIN_WINDOW)
         .ok_or_else(|| "找不到主窗口，无法打开内嵌浏览器".to_string())?;
-    let initial_url = tauri::Url::parse(initial).map_err(|error| format!("无效的网址：{error}"))?;
+    let initial_url =
+        tauri::Url::parse(HOME_URL).map_err(|error| format!("无效的网址：{error}"))?;
 
     let app_nav = app.clone();
     let app_load = app.clone();
     let app_title = app.clone();
     let mut builder = WebviewBuilder::new(BROWSER_LABEL, WebviewUrl::External(initial_url))
+        .user_agent(BROWSER_UA)
+        .initialization_script(STEALTH_SCRIPT)
         .on_navigation(move |url| {
             let allowed = matches!(url.scheme(), "http" | "https");
             if allowed {
+                let internal = take_internal_nav(&app_nav);
+                if !internal {
+                    reset_risk(&app_nav);
+                }
                 let target = url.to_string();
                 update_snapshot(&app_nav, |snapshot| {
                     snapshot.url = target;
@@ -149,14 +320,24 @@ fn create_browser_webview(
                 }),
                 PageLoadEvent::Finished => {
                     update_snapshot(&app_load, |snapshot| {
-                        snapshot.url = url;
+                        snapshot.url = url.clone();
                         snapshot.loading = false;
                     });
+                    mark_warmed(&app_load);
+                    if let Some(target) = take_pending(&app_load)
+                        && target != url
+                    {
+                        set_internal_nav(&app_load, true);
+                        if let Err(error) = navigate_to(&app_load, &webview, &target) {
+                            update_snapshot(&app_load, |snapshot| snapshot.title = error);
+                        }
+                    }
                     let _ = webview.eval(PROBE_SCRIPT);
+                    let _ = webview.eval(RISK_SCRIPT);
                 }
             }
         })
-        .on_document_title_changed(move |_, title| {
+        .on_document_title_changed(move |webview, title| {
             if let Some(raw) = title.strip_prefix(LOGIN_PREFIX) {
                 let raw = raw.to_string();
                 if let Some(state) = app_title.try_state::<BrowserState>()
@@ -165,6 +346,8 @@ fn create_browser_webview(
                     snapshot.login = Some(raw.clone());
                 }
                 let _ = app_title.emit_to(MAIN_WINDOW, LOGIN_EVENT, raw);
+            } else if title.starts_with(RISK_PREFIX) {
+                handle_risk(&app_title, &webview);
             } else {
                 update_snapshot(&app_title, |snapshot| snapshot.title = title);
             }
@@ -172,6 +355,21 @@ fn create_browser_webview(
     if let Some(args) = browser_args(app) {
         builder = builder.additional_browser_args(&args);
     }
+
+    let target = requested.map(str::to_string);
+    set_pending(
+        app,
+        target
+            .as_ref()
+            .filter(|value| value.as_str() != HOME_URL)
+            .cloned(),
+    );
+    update_snapshot(app, |snapshot| {
+        snapshot.url = target.unwrap_or_else(|| HOME_URL.to_string());
+        snapshot.loading = true;
+        snapshot.risk = false;
+    });
+
     window
         .add_child(
             builder,
@@ -196,7 +394,6 @@ pub(crate) fn bilibili_show(
         Some(raw) => Some(validate_url(raw)?),
         None => None,
     };
-    let initial = requested.clone().unwrap_or_else(|| HOME_URL.to_string());
 
     if let Some(webview) = app.get_webview(BROWSER_LABEL) {
         webview
@@ -209,13 +406,22 @@ pub(crate) fn bilibili_show(
             .show()
             .map_err(|error| format!("显示内嵌浏览器失败：{error}"))?;
         if let Some(target) = requested {
-            let current = webview.url().ok().map(|value| value.to_string());
-            if current.as_deref() != Some(target.as_str()) {
-                let parsed =
-                    tauri::Url::parse(&target).map_err(|error| format!("无效的网址：{error}"))?;
-                webview
-                    .navigate(parsed)
-                    .map_err(|error| format!("打开页面失败：{error}"))?;
+            reset_risk(&app);
+            if is_warmed(&app) {
+                set_pending(&app, None);
+                let current = webview.url().ok().map(|value| value.to_string());
+                if current.as_deref() != Some(target.as_str()) {
+                    navigate_to(&app, &webview, &target)?;
+                }
+            } else {
+                set_pending(
+                    &app,
+                    if target == HOME_URL {
+                        None
+                    } else {
+                        Some(target.clone())
+                    },
+                );
                 update_snapshot(&app, |snapshot| {
                     snapshot.url = target;
                     snapshot.loading = true;
@@ -225,11 +431,7 @@ pub(crate) fn bilibili_show(
         return Ok(());
     }
 
-    update_snapshot(&app, |snapshot| {
-        snapshot.url = initial.clone();
-        snapshot.loading = true;
-    });
-    create_browser_webview(&app, &initial, x, y, width, height)
+    create_browser_webview(&app, requested.as_deref(), x, y, width, height)
 }
 
 /// 离开哔哩哔哩页时隐藏子 WebView（保留页面与登录态，不销毁）。
@@ -250,15 +452,25 @@ pub(crate) fn bilibili_navigate(app: AppHandle, url: String) -> Result<(), Strin
     let webview = app
         .get_webview(BROWSER_LABEL)
         .ok_or_else(|| "内置浏览器尚未打开，请先进入哔哩哔哩页面".to_string())?;
-    let parsed = tauri::Url::parse(&target).map_err(|error| format!("无效的网址：{error}"))?;
-    webview
-        .navigate(parsed)
-        .map_err(|error| format!("打开页面失败：{error}"))?;
-    update_snapshot(&app, |snapshot| {
-        snapshot.url = target;
-        snapshot.loading = true;
-    });
-    Ok(())
+    reset_risk(&app);
+    if is_warmed(&app) {
+        set_pending(&app, None);
+        navigate_to(&app, &webview, &target)
+    } else {
+        set_pending(
+            &app,
+            if target == HOME_URL {
+                None
+            } else {
+                Some(target.clone())
+            },
+        );
+        update_snapshot(&app, |snapshot| {
+            snapshot.url = target;
+            snapshot.loading = true;
+        });
+        Ok(())
+    }
 }
 
 fn eval_browser(app: &AppHandle, script: &str) -> Result<(), String> {
@@ -280,7 +492,12 @@ pub(crate) fn bilibili_forward(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub(crate) fn bilibili_reload(app: AppHandle) -> Result<(), String> {
-    eval_browser(&app, "window.location.reload()")
+    reset_risk(&app);
+    set_pending(&app, None);
+    eval_browser(
+        &app,
+        "try { sessionStorage.removeItem('miyin_risk_retry'); } catch (e) {} window.location.reload()",
+    )
 }
 
 /// 主动刷新一次登录状态（页面加载完成时会自动探一次，前端也会定时调用）。
@@ -351,6 +568,7 @@ pub(crate) fn bilibili_open_mini(
         .decorations(false)
         .always_on_top(true)
         .resizable(true)
+        .user_agent(BROWSER_UA)
         .on_new_window(|_, _| NewWindowResponse::Deny);
     if let Some(args) = browser_args(&app) {
         builder = builder.additional_browser_args(&args);

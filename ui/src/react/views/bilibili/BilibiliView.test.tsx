@@ -33,6 +33,7 @@ const loggedInState: BilibiliBrowserState = {
   login: encodeURIComponent(
     JSON.stringify({ isLogin: true, uname: "测试用户", mid: 42, face: "" }),
   ),
+  risk: false,
 };
 
 const mounted: Array<() => Promise<void>> = [];
@@ -131,6 +132,31 @@ describe("哔哩哔哩页", () => {
     );
   });
 
+  it("412 风控拦截时显示提示条，刷新重试可恢复", async () => {
+    vi.mocked(api.bilibiliState).mockResolvedValue({
+      ...loggedInState,
+      title: "受 B 站风控拦截",
+      risk: true,
+    });
+    await mount(false);
+    const banner = document.querySelector(".bilibili-risk");
+    expect(banner?.textContent).toContain("412");
+    await act(async () => button("刷新重试").click());
+    expect(document.querySelector(".bilibili-risk")).toBeNull();
+    await mounted.pop()!();
+
+    vi.mocked(api.bilibiliState).mockResolvedValue({
+      ...loggedInState,
+      title: "受 B 站风控拦截",
+      risk: true,
+    });
+    await mount(false);
+    await act(async () => button("搜索 SC2绝迹").click());
+    expect(document.querySelector(".bilibili-placeholder")?.textContent).toContain(
+      "search.bilibili.com/all?keyword=SC2",
+    );
+  });
+
   it("桌面壳里按舞台矩形挂载内嵌 WebView，离开时隐藏", async () => {
     window.history.replaceState(
       null,
@@ -143,6 +169,7 @@ describe("哔哩哔哩页", () => {
       title: "哔哩哔哩",
       loading: false,
       login: null,
+      risk: false,
     });
     const rectSpy = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
