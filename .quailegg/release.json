@@ -1,10 +1,9 @@
 {
   "schema_version": 1,
-  "version": "1.0.2-alpha.7",
-  "created_at": "2026-12-24T13:57:16.809385312Z",
+  "version": "1.0.2",
+  "created_at": "2026-12-24T15:30:46.294872088Z",
   "mode": "pr",
-  "channel": "alpha",
-  "fingerprint": "sha256:baa92fb231a2517eef01a6cfee2d4383ca2e221490ce0fb33cef64dea58c2e95",
+  "fingerprint": "sha256:776764460b0de4cde8103375bd3ede455c60698fee3b53a343e55582b8559f73",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -16,62 +15,61 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2026-12-24T13:57:16.809385965Z"
+    "at": "2026-12-24T15:30:46.294872554Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.2-alpha.6",
-      "next": "1.0.2-alpha.7",
+      "current": "1.0.2-alpha.7",
+      "next": "1.0.2",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.7",
+      "tag": "v1.0.2",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.2-alpha.6",
-      "next": "1.0.2-alpha.7",
+      "current": "1.0.2-alpha.7",
+      "next": "1.0.2",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.7",
+      "tag": "v1.0.2",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.2-alpha.6",
-      "next": "1.0.2-alpha.7",
+      "current": "1.0.2-alpha.7",
+      "next": "1.0.2",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.7",
+      "tag": "v1.0.2",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.2-alpha.6",
-      "next": "1.0.2-alpha.7",
+      "current": "1.0.2-alpha.7",
+      "next": "1.0.2",
       "bump": "patch",
-      "tag": "v1.0.2-alpha.7",
+      "tag": "v1.0.2",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.2-alpha.7",
-      "tag": "v1.0.2-alpha.7",
-      "previous_tag": "v1.0.2-alpha.6",
+      "version": "1.0.2",
+      "tag": "v1.0.2",
+      "previous_tag": "v1.0.1",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
         "rust@miyin-core",
         "rust@miyin-launcher"
-      ],
-      "prerelease": "alpha"
+      ]
     }
   ],
   "changes": [
@@ -560,40 +558,6 @@
       "pull_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/pull/76",
       "author": "Tang-Tian-dev"
     }
-  ],
-  "previous_changes": [
-    ".changes/add-a-settings.md",
-    ".changes/add-change-record.md",
-    ".changes/author-notes-size.md",
-    ".changes/campaign-hotkeys.md",
-    ".changes/catalog-videos.md",
-    ".changes/declared-document-path.md",
-    ".changes/file-overlay.md",
-    ".changes/first-snapshot.md",
-    ".changes/formalize-copy.md",
-    ".changes/glass-ui.md",
-    ".changes/hotkey-plans.md",
-    ".changes/import-community-campaign.md",
-    ".changes/keep-every-save.md",
-    ".changes/layout-style.md",
-    ".changes/library-filters.md",
-    ".changes/library-swaps.md",
-    ".changes/macos-support.md",
-    ".changes/mod-commands.md",
-    ".changes/mod-versions.md",
-    ".changes/overlay-index.md",
-    ".changes/random-wallpaper.md",
-    ".changes/record-tab-mode.md",
-    ".changes/remove-guide-tour.md",
-    ".changes/remove-startup-announcements.md",
-    ".changes/scoped-patches.md",
-    ".changes/splash-screen.md",
-    ".changes/split-archives.md",
-    ".changes/support-cycle.md",
-    ".changes/support-links.md",
-    ".changes/text-audit.md",
-    ".changes/ui-interaction-fixes.md",
-    ".changes/update-notes-markdown.md"
   ],
   "qegg": {
     "version": "0.12.0"
