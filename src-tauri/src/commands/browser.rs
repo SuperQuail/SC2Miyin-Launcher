@@ -159,10 +159,10 @@ fn create_browser_webview(
         .on_document_title_changed(move |_, title| {
             if let Some(raw) = title.strip_prefix(LOGIN_PREFIX) {
                 let raw = raw.to_string();
-                if let Some(state) = app_title.try_state::<BrowserState>() {
-                    if let Ok(mut snapshot) = state.snapshot.lock() {
-                        snapshot.login = Some(raw.clone());
-                    }
+                if let Some(state) = app_title.try_state::<BrowserState>()
+                    && let Ok(mut snapshot) = state.snapshot.lock()
+                {
+                    snapshot.login = Some(raw.clone());
                 }
                 let _ = app_title.emit_to(MAIN_WINDOW, LOGIN_EVENT, raw);
             } else {
@@ -333,10 +333,7 @@ pub(crate) fn bilibili_open_mini(
         let _ = app.emit_to(
             PLAYER_LABEL,
             PLAYER_LOAD_EVENT,
-            PlayerPayload {
-                url: target,
-                title,
-            },
+            PlayerPayload { url: target, title },
         );
         return Ok(());
     }
