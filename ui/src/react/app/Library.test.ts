@@ -175,6 +175,18 @@ describe("战役库与投稿提醒", () => {
     }
   });
 
+  it("猫灯统一归入银河猫灯，简称和全名都能搜到全部作品", () => {
+    const authors = filterSections.find(section => section.name === "作者")!.filters;
+    expect(authors.some(f => f.label === "猫灯")).toBe(false);
+    const works = catalog.filter(authors.find(f => f.label === "银河猫灯")!.accepts);
+    expect(works.map(x => x.id)).toEqual(expect.arrayContaining([66, 142, 203, 207, 212, 5101, 5105, 5168]));
+    for (const name of ["猫灯", "银河猫灯"]) {
+      expect(searchLibrary(name)).toEqual(expect.arrayContaining(works));
+    }
+    expect(searchLibrary("Falcon2142").map(x => x.id)).toEqual(expect.arrayContaining([203, 5168]));
+    expect(catalog.filter(authors.find(f => f.label === "SquinMas")!.accepts).map(x => x.id)).toContain(5168);
+  });
+
   it("作者和系列各只有一个入口，联合作品可按署名查询，分类别名可搜", () => {
     const [races, authors, series] = filterSections.map(section => section.filters);
     for (const filters of [authors, series]) {
