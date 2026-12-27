@@ -101,6 +101,19 @@ export interface HotkeyEntry {
   value: string;
 }
 
+export interface GameGlobalKey {
+  id: string;
+  name: string;
+  value: string;
+  variants: Record<string, string>;
+}
+
+export interface HotkeyIconRequest {
+  kind: "unit" | "button";
+  id: string;
+  group?: string;
+}
+
 /** 战役命令卡上的一格。 */
 export interface CampaignUnitCommand {
   button: string;
@@ -108,7 +121,7 @@ export interface CampaignUnitCommand {
   key: string;
   slot: number;
   /** 同一命令可能在当前单位的多个卡页上出现。 */
-  positions?: { card: string; slot: number }[];
+  positions?: { card: string; slot: number; inherit?: { index: number; row?: number | null; column?: number | null } }[];
   /** 存在别名或通用键时，使用实际的 Commands 条目。 */
   binding_id?: string;
   hotkey_set?: string;
@@ -380,6 +393,9 @@ export interface LauncherApi {
   listCampaignHotkeys(slot: string, variantId: string): Promise<CampaignHotkeyEntry[]>;
   /** 按单位归组解析战役命令卡与默认键。 */
   listCampaignUnits(slot: string, variantId: string, mode?: "preload" | "refresh"): Promise<CampaignUnit[]>;
+  hotkeyDefaults(): Promise<GameGlobalKey[]>;
+  hotkeyIcons(items: HotkeyIconRequest[], slot?: string, variantId?: string): Promise<(string | null)[]>;
+  releaseHotkeyAssets(): Promise<void>;
   /** 修改战役默认热键；写前备份。 */
   updateCampaignHotkeys(
     slot: string,

@@ -533,6 +533,7 @@ pub fn run() {
             // 迁移数据可能跨盘，在后台准备并通过 boot_ready 通知界面。
             app.manage(BootStatus::default());
             app.manage(commands::browser::BrowserState::default());
+            app.manage(commands::hotkeys::HotkeyAssets::default());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 // 这个线程上的 panic 不弹原生框：原因会走 boot_ready 显示在界面上
@@ -604,6 +605,9 @@ pub fn run() {
             hotkeys::restore_hotkey_profile,
             hotkeys::list_campaign_hotkeys,
             hotkeys::list_campaign_units,
+            hotkeys::hotkey_defaults,
+            hotkeys::hotkey_icons,
+            hotkeys::release_hotkey_assets,
             hotkeys::update_campaign_hotkeys,
             campaign::preview_activation,
             campaign::activation_conflicts,

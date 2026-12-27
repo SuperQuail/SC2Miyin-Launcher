@@ -96,7 +96,7 @@ pub(super) fn relevant(file: &Path) -> bool {
     kind(filename(file), false).is_some() || is_archive(file)
 }
 
-fn is_archive(file: &Path) -> bool {
+pub(super) fn is_archive(file: &Path) -> bool {
     matches!(
         file.extension()
             .and_then(|s| s.to_str())

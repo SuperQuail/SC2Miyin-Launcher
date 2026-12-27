@@ -87,6 +87,8 @@ macOS 支持的实现说明见 [docs/macos-port.md](docs/macos-port.md)。
 
 ## 从源码构建
 
+桌面版和核心库通过 `whiteoutlib` 读取本机星际 II 资源。构建需要 CMake 和支持 C++20 的编译器。玩家运行成品时无需安装这些工具。
+
 ```bash
 # 前端
 pnpm -C ui install
@@ -94,7 +96,7 @@ pnpm -C ui build
 
 # 桌面版（release 必须带 custom-protocol，否则不会内嵌前端）
 cargo build --release -p miyin-launcher --features custom-protocol
-# 产物：target/release/SC2Miyin Launcher.exe
+# Windows 产物：target/release/miyin-launcher.exe
 ```
 
 调试运行需要先起 dev server（debug 版连 `http://localhost:5183`）：

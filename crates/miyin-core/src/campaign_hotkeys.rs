@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 
+pub mod art;
 mod buttons;
 mod cache;
 mod layouts;
@@ -57,6 +58,9 @@ pub struct CommandPosition {
     pub card: String,
     /// 格位 0–14。
     pub slot: u16,
+    /// 局部覆盖时保留缺少的行列，读取游戏资源后再确认位置。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) inherit: Option<layouts::Inherited>,
 }
 
 fn raw_attr(tag: &BytesStart<'_>, name: &[u8]) -> Option<String> {

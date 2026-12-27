@@ -211,7 +211,7 @@ pub(super) fn load(root: &Path, cache: Option<&Path>, force: bool) -> Result<Vec
             .unwrap_or_else(|e| e.into_inner())
     });
     let index = cache.map(|base| {
-        base.join("campaign-hotkeys-v1")
+        base.join("campaign-hotkeys-v2")
             .join(format!("{id:x}.json"))
     });
     let files = inventory(root)?;
