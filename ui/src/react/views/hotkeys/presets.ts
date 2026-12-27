@@ -27,20 +27,6 @@ const STORAGE_KEY = "miyin.hotkeys.demo.v2";
 /** SC2 的快捷施法底键：LeftMouseButton 始终保留。 */
 export const QUICK_CAST_BASE = "LeftMouseButton";
 
-const GRID_OVERRIDES: Record<string, string> = {
-  "Marine/Barracks": "Q",
-  "Marauder/Barracks": "W",
-  "Reaper/Barracks": "E",
-  "Ghost/Barracks": "R",
-  Zealot: "Q",
-  Stalker: "W",
-  Sentry: "E",
-  "Zergling/Larva": "Q",
-  Queen: "R",
-  "Hydralisk/Larva": "W",
-  "Roach/Larva": "E",
-};
-
 const COOP_OVERRIDES: Record<string, string> = {
   "Barracks/SCV": "B",
 };
@@ -53,14 +39,6 @@ export const SEED_PRESETS: Preset[] = [
     overrides: {},
     raw: {},
     quickCast: { enabled: false, keys: [] },
-  },
-  {
-    id: "grid",
-    name: "网格 QWER",
-    note: "生产键位集中到 QWER，启用快捷施法",
-    overrides: GRID_OVERRIDES,
-    raw: {},
-    quickCast: { enabled: true, keys: ["Q", "W", "E", "R"] },
   },
   {
     id: "coop",

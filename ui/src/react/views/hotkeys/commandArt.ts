@@ -1,10 +1,5 @@
 export const ART = "/sc2-art/";
 
-/** 名称首字：没有对应图标时作为技能块的视觉标记。 */
-export function glyphFor(name: string, fallback = "?"): string {
-  return (name.trim() || fallback).slice(0, 1).toUpperCase();
-}
-
 /** 只给语义明确的通用命令配参考项目图标。 */
 export function iconForText(text: string): string | null {
   const value = text.toLowerCase();
@@ -18,11 +13,5 @@ export function iconForText(text: string): string | null {
   }
   if (value.includes("build")) return ART + "btn-command-terran-buildstructure.png";
   if (value.includes("move") && !value.includes("remove")) return ART + "btn-command-move.png";
-  return null;
-}
-
-export function iconForKind(kind: string): string | null {
-  if (kind === "build") return ART + "btn-command-terran-buildstructure.png";
-  if (kind === "upgrade") return ART + "btn-command-terran-buildadvancedstructure.png";
   return null;
 }
