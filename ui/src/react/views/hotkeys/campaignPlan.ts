@@ -1,8 +1,8 @@
 import type { CampaignUnit, CampaignUnitCommand } from "../../../api/types";
 import { binding, bindingIds, campaignConflicts, canConflict, commandId, newConflicts, overrideValue } from "./campaignBindings";
 import { type Conflict, joinCombos, normalizeCombo, replaceCombo, splitCombos } from "./format";
-import { isSharedOrder, type KeyProtection } from "./globalKeys";
 
+export const GRID_KEYS = "QWERTASDFGZXCVB";
 type Values = Record<string, string>;
 const alternate = (value: string) => splitCombos(value).slice(1).map(normalizeCombo).join(",");
 type Owner = { unit: CampaignUnit; command: CampaignUnitCommand };
@@ -11,10 +11,11 @@ type Group = {
   id: string; owners: Owner[]; peers: Owner[]; campaigns: Set<string>;
   value: string; locked?: string; custom: boolean;
 };
+export type PlanMode = "smart" | "grid";
 export type PlanRow = { id: string; unit: CampaignUnit; command: CampaignUnitCommand; before: string;
   after: string; uses: number; campaigns: string[]; custom: boolean; reason?: string };
 
-function indexBindings(units: CampaignUnit[], overrides: Values, draft: Values) {
+function indexBindings(units: CampaignUnit[], overrides: Values, draft: Values, replaceCustom: boolean) {
   const groups = new Map<string, Group>();
   const aliases = new Set<string>();
   for (const unit of units) {
@@ -26,8 +27,7 @@ function indexBindings(units: CampaignUnit[], overrides: Values, draft: Values) 
       group.owners.push({ unit, command });
       group.custom ||= overrideValue(unit.id, command, overrides) !== undefined;
       if (group.value !== value) group.locked = "共用条目的原键不同";
-      if (isSharedOrder(id)) group.locked = "保留通用命令";
-      if (group.custom) group.locked = "保留已有改键";
+      if (!replaceCustom && group.custom) group.locked = "保留已有改键";
       if (bindingIds(unit.id, command).some((key) => Object.hasOwn(draft, key))) group.locked = "保留手动草稿";
       groups.set(id, group);
     }
@@ -62,78 +62,85 @@ function protectRelated(groups: Map<string, Group>, related: RelatedCampaign[], 
   }
 }
 
-function replacement(
-  group: Group, duplicate: string, overrides: Values, draft: Values, protection: KeyProtection,
-) {
+function gridKey(group: Group, all = false) {
+  const owners = all ? group.owners.concat(group.peers) : group.owners;
+  const slots = new Set(owners.flatMap(({ command }) =>
+    command.positions?.length ? command.positions.map((p) => p.slot) : [command.slot]));
+  return slots.size === 1 ? GRID_KEYS[group.owners[0].command.slot] : undefined;
+}
+
+function replacement(group: Group, duplicate: string, overrides: Values, draft: Values) {
   const keys = splitCombos(draft[group.id] ?? group.value);
   const index = keys.findIndex((key) => normalizeCombo(key) === duplicate);
   if (index < 0) return;
   const used = new Set(keys.map(normalizeCombo));
   for (const { unit, command } of group.owners.concat(group.peers)) {
     for (const other of unit.commands) {
-      if (!canConflict(unit.id, command, other, true)) continue;
+      if (!canConflict(unit.id, command, other)) continue;
       for (const key of splitCombos(binding(unit.id, other, overrides, draft))) used.add(normalizeCombo(key));
     }
   }
-  // 优先选容易记住的技能首字母，再尝试左手附近的键。与按钮所在格位无关。
-  const initial = group.owners[0].command.button.replace(/^(Train|Build|Research|Upgrade)/, "")[0];
-  const choices = (initial?.toUpperCase() ?? "") + "QERFTGZXCVBDWHYUASMPJKNILO";
-  const available = [...choices].find((key) => /^[A-Z]$/.test(key) &&
-    !protection.reserved.has(normalizeCombo(key)) && !used.has(normalizeCombo(key)));
+  const choices = (gridKey(group) ?? "") + GRID_KEYS + "YUIOPHJKLNM";
+  const available = [...choices].find((key) => !used.has(normalizeCombo(key)));
   if (available) return joinCombos(replaceCombo(keys, index, available));
 }
 
-/** 智能解决只替换冲突组合。全局键只能作为约束，不能成为写入目标。 */
+/** 先形成独立方案。只改一个冲突组合，网格模式也保留其他备用键。 */
 export function planBindings(
-  units: CampaignUnit[], overrides: Values, draft: Values, protection: KeyProtection,
+  mode: PlanMode, units: CampaignUnit[], overrides: Values, draft: Values, replaceCustom = false,
   related: RelatedCampaign[] = [],
 ) {
-  const groups = indexBindings(units, overrides, draft);
+  const groups = indexBindings(units, overrides, draft, mode === "grid" && replaceCustom);
   protectRelated(groups, related, overrides, draft);
   const byId = new Map(units.map((u) => [u.id, u]));
-  const before = campaignConflicts(units, overrides, draft, protection);
+  const before = campaignConflicts(units, overrides, draft);
   const proposed: Values = Object.assign(Object.create(null), draft);
   const reasons = new Map<string, string>();
   const sides = (pair: Conflict) => {
     const unit = byId.get(pair.scope)!;
-    return (pair.b.global ? [pair.a] : [pair.b, pair.a]).map(({ id }) => {
+    return [pair.b, pair.a].map(({ id }) => {
       const command = unit.commands.find((c) => c.button === id)!;
       return groups.get(commandId(unit.id, command))!;
     });
   };
-  for (const pair of before) {
-    const key = normalizeCombo(pair.hotkey);
-    const candidates = sides(pair).sort((a, b) =>
-      a.campaigns.size - b.campaigns.size || a.owners.length - b.owners.length);
-    // 共用条目可能已在上一个单位中解决。
-    const unit = byId.get(pair.scope)!;
-    if (!candidates.every((group) => {
-      const command = unit.commands.find((c) => commandId(unit.id, c) === group.id)!;
-      return splitCombos(binding(unit.id, command, overrides, proposed)).some((x) => normalizeCombo(x) === key);
-    })) continue;
-    for (const group of candidates) {
-      if (group.locked) continue;
-      const next = replacement(group, key, overrides, proposed, protection);
-      if (!next) continue;
-      proposed[group.id] = next;
-      break;
+  if (mode === "smart") {
+    for (const pair of before) {
+      const key = normalizeCombo(pair.hotkey);
+      const candidates = sides(pair).sort((a, b) =>
+        a.campaigns.size - b.campaigns.size || a.owners.length - b.owners.length);
+      // 共用条目可能已在上一个单位中解决。
+      const unit = byId.get(pair.scope)!;
+      if (![pair.a, pair.b].every((side) => {
+        const command = unit.commands.find((c) => c.button === side.id)!;
+        return splitCombos(binding(unit.id, command, overrides, proposed)).some((x) => normalizeCombo(x) === key);
+      })) continue;
+      for (const group of candidates) {
+        if (group.locked) continue;
+        const next = replacement(group, key, overrides, proposed);
+        if (!next) continue;
+        proposed[group.id] = next;
+        break;
+      }
+    }
+  } else {
+    for (const group of groups.values()) {
+      const key = gridKey(group, true);
+      const reason = group.locked ?? (!key ? (gridKey(group) ? "其他战役的格位不同" : "同一绑定占用多个格位") : undefined);
+      if (reason || !key) {
+        reasons.set(group.id, reason ?? "没有可用格位");
+        continue;
+      }
+      const next = joinCombos(replaceCombo(splitCombos(group.value), 0, key));
+      if (next !== group.value) proposed[group.id] = next;
     }
   }
 
-  // 不能把原有的全局键或快捷施法键当作备用键夹带进新绑定。
-  for (const [id, value] of Object.entries(proposed)) {
-    if (!Object.hasOwn(draft, id) && splitCombos(value).some((k) => protection.reserved.has(normalizeCombo(k)))) {
-      delete proposed[id];
-      reasons.set(id, "保留原键，避免占用全局键或快捷施法键");
-    }
-  }
-
-  // 撤回一项可能使原键与另一项相撞。检查共用该绑定的全部战役。
+  // 先整体换位，再检查被保留的自定义键和备用键。撤回一项可能使原键与另一项相撞。
   const scopes = [
     { units, byId, before },
     ...related.filter((peer) => peer.units.length).map((peer) => ({
       units: peer.units, byId: new Map(peer.units.map((u) => [u.id, u])),
-      before: campaignConflicts(peer.units, overrides, draft, protection),
+      before: campaignConflicts(peer.units, overrides, draft),
     })),
   ];
   let after = before;
@@ -141,12 +148,12 @@ export function planBindings(
     let unsafe = false;
     let removed = false;
     for (const scope of scopes) {
-      const next = campaignConflicts(scope.units, overrides, proposed, protection);
+      const next = campaignConflicts(scope.units, overrides, proposed);
       if (scope.units === units) after = next;
       for (const pair of newConflicts(next, scope.before)) {
         unsafe = true;
         const unit = scope.byId.get(pair.scope)!;
-        for (const side of pair.b.global ? [pair.a] : [pair.b, pair.a]) {
+        for (const side of [pair.b, pair.a]) {
           const command = unit.commands.find((c) => c.button === side.id)!;
           const id = commandId(unit.id, command);
           if (!Object.hasOwn(proposed, id) || Object.hasOwn(draft, id)) continue;
@@ -171,8 +178,10 @@ export function planBindings(
       break;
     }
   }
-  for (const pair of after) for (const group of sides(pair)) {
-    if (!reasons.has(group.id)) reasons.set(group.id, group.locked ?? "没有空闲字母键");
+  if (mode === "smart") {
+    for (const pair of after) for (const group of sides(pair)) {
+      reasons.set(group.id, group.locked ?? "没有空闲字母键");
+    }
   }
   const changes: PlanRow[] = [];
   const skipped: PlanRow[] = [];

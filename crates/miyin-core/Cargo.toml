@@ -20,8 +20,6 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 thiserror = "2.0.21"
 walkdir = "2.5.0"
-# 只读安装目录里的星际 II CASC 资源及按钮贴图。战役 MPQ 仍用内置读取器。
-whiteoutlib = { version = "0.3.0", features = ["casc"] }
 tempfile = "3.27.0"
 
 [features]

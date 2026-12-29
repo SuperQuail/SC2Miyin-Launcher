@@ -6,9 +6,6 @@ import type { HotkeyEntry } from "../../../api/types";
 import { HotkeysView } from "./HotkeysView";
 
 const api = vi.hoisted(() => ({
-  hotkeyDefaults: vi.fn(),
-  hotkeyIcons: vi.fn(),
-  releaseHotkeyAssets: vi.fn(),
   listHotkeyProfiles: vi.fn(),
   readHotkeyProfile: vi.fn(),
   updateHotkeyProfile: vi.fn(),
@@ -72,9 +69,6 @@ function bindings() {
 beforeEach(async () => {
   vi.resetAllMocks();
   slots.length = 1;
-  api.hotkeyDefaults.mockResolvedValue([]);
-  api.hotkeyIcons.mockImplementation(async (items: unknown[]) => items.map(() => "data:image/png;base64,AQ=="));
-  api.releaseHotkeyAssets.mockResolvedValue(undefined);
   const records: Record<string, HotkeyEntry[]> = { A: [entry("Control+J,E")], B: [entry("T,Y")] };
   api.listHotkeyProfiles.mockResolvedValue([profile("A", 2), profile("B", 1)]);
   api.readHotkeyProfile.mockImplementation(async (path: string) => records[path]);
@@ -102,133 +96,15 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-function loadConflict() {
-  api.listCampaignUnits.mockResolvedValueOnce([{
-    id: "U", name: "单位", group: "模组", commands: [
-      { button: "Fire", name: "开火", key: "B", slot: 0 },
-      { button: "Heal", name: "治疗", key: "E", slot: 1 },
-    ],
-  }]);
-}
-
 describe("战役快捷键", () => {
-  it("三族列表与全局分组都有图标，冲突只标对应单位，快捷施法也显示使用者和技能", async () => {
-    api.readHotkeyProfile.mockResolvedValueOnce([
-      { section: "hotkeys", id: "ControlGroupRecall9", value: "W" },
-      { section: "hotkeys", id: "TargetChoose", value: "LeftMouseButton,W" },
-      { section: "commands", id: "Marine/Barracks", value: "W" },
-    ]);
-    await click("button", "刷新");
-    for (const name of ["星灵", "异虫", "泰伦"]) {
-      await click(".hotkeys__race", name);
-      expect(host.querySelectorAll(".ct__unit .hk-art img").length).toBeGreaterThan(1);
-      expect(host.querySelector(".ct__cell .hk-art img")).toBeTruthy();
-      expect(host.querySelector('.ct__unit[data-conflict="false"] .hk-status')?.textContent).toBe("✓");
-    }
-    const barracks = element(".ct__unit", "兵营");
-    expect(barracks.dataset.conflict).toBe("true");
-    await click(".ct__unit", "兵营");
-    expect(element(".ct__conflict-hint").textContent).toContain("选择编队 9");
-    await click(".hotkeys__race", "全局");
-    expect(element(".ct__unit", "编队").dataset.conflict).toBe("true");
-    await click(".ct__unit", "编队");
-    expect(host.querySelector(".ct__cell--conflict svg")).toBeTruthy();
-    await click(".hotkeys__race", "快捷施法");
-    const item = element(".qc-entry", "兵营");
-    expect(item.dataset.conflict).toBe("true");
-    expect(item.querySelectorAll(".hk-art img")).toHaveLength(2);
-    expect(api.hotkeyIcons.mock.calls.every(([batch]) => batch.length <= 48)).toBe(true);
-  });
-
-  it("同名技能冲突时标出另一个按钮的实际位置", async () => {
-    api.listCampaignUnits.mockResolvedValueOnce([{
-      id: "Facility", name: "机械工厂", group: "模组", commands: [
-        { button: "Rogue", name: "折跃不朽者", key: "I", slot: 0 },
-        { button: "Immortal", name: "折跃不朽者", key: "I", slot: 9 },
-      ],
-    }]);
-    await select("已安装战役", "战役");
-    expect(element(".ct__conflict-hint").textContent).toContain("第 2 行第 5 列");
-    await click(".ct__cell:nth-child(10)");
-    expect(element(".ct__conflict-hint").textContent).toContain("第 1 行第 1 列");
-    expect(host.querySelectorAll(".ct__cell--conflict")).toHaveLength(2);
-  });
-
-  it("战役资源损坏时保留图标占位、红绿标记和手动改键功能", async () => {
-    api.hotkeyIcons.mockRejectedValueOnce(new Error("读取失败"));
-    await select("已安装战役", "战役");
-    expect(host.querySelector(".ct__unit .hk-art svg")).toBeTruthy();
-    expect(element(".ct__unit").dataset.conflict).toBe("false");
-    await click("button", "修改按键");
-    await key("R");
-    expect(bindings()).toEqual(["R", "E"]);
-  });
-
-  it("战役的图标按所选版本读取，晚到的上一个版本图片不串用", async () => {
-    slots.push({ slug: "other", display_name: "其他", variants: [{ id: "v2", name: "另一个" }] });
-    const late = pending<string[]>();
-    api.hotkeyIcons.mockImplementation(async (items: unknown[], slot?: string) =>
-      slot === "test" ? late.promise : items.map(() => "data:image/png;base64,Ag=="));
-    await click("button", "刷新");
-    await select("已安装战役", "战役");
-    expect(api.hotkeyIcons).toHaveBeenCalledWith(expect.arrayContaining([
-      { kind: "unit", id: "U", group: "模组" }, { kind: "button", id: "Fire", group: "模组" },
-    ]), "test", "v");
-    await select("已安装战役", "其他");
-    await act(async () => late.resolve(Array(4).fill("data:image/png;base64,AQ==")));
-    expect(element(".ct__unit img").getAttribute("src")).toBe("data:image/png;base64,Ag==");
-    expect(element(".ct__cell img").getAttribute("src")).toBe("data:image/png;base64,Ag==");
-  });
-
-  it("单条战役命令占用编队备用键时，智能解决后标绿，只保存 Commands", async () => {
-    const group = { section: "hotkeys", id: "ControlGroupRecall9", value: "9,W" };
-    api.readHotkeyProfile.mockResolvedValueOnce([group]);
-    api.listCampaignUnits.mockResolvedValueOnce([{
-      id: "U", name: "特种兵", group: "模组", commands: [{ button: "Warp", name: "跳跃", key: "W", slot: 0 }],
-    }]);
-    await click("button", "刷新");
-    await select("已安装战役", "战役");
-    expect(element(".ct__unit").dataset.conflict).toBe("true");
-    await click(".ct__tools button", "查看冲突");
-    expect(element(".ct-plan__protected").textContent).toContain("选择编队 9");
-    expect(host.querySelectorAll(".ct-plan__pair button")).toHaveLength(1);
-    await click(".sheet__actions button", "智能解决");
-    await click(".sheet__actions button", "应用到草稿");
-    expect(element(".ct__unit").dataset.conflict).toBe("false");
-    expect(bindings()).toEqual(["Q"]);
-    await click(".ct__head button", "保存");
-    expect(api.updateHotkeyProfile).toHaveBeenCalledWith("A", [
-      { section: "commands", id: "Warp/U", value: "Q" },
-    ], [group]);
-  });
-
-  it("应用草稿后把新键改成全局键时，保存会拦截智能分配的过期结果", async () => {
-    loadConflict();
-    await select("已安装战役", "战役");
-    await click(".ct__tools button", "智能解决");
-    await click(".sheet__actions button", "应用到草稿");
-    api.updateHotkeyProfile.mockResolvedValueOnce([entry("Control+J,E"),
-      { section: "hotkeys", id: "IdleWorker", value: "Q" }]);
-    await click(".hotkeys__race", "全局");
-    await click("button", "修改按键");
-    await key("Q");
-    await click(".hotkeys__race", "战役专有快捷键");
-    await click(".ct__head button", "保存");
-    expect(api.updateHotkeyProfile).toHaveBeenCalledOnce();
-    expect(notify).toHaveBeenCalledWith("error", expect.stringContaining("Q 已受保护"));
-    await click(".ct__tools button", "撤销批量修改");
-    expect(element(".ct__head button").disabled).toBe(true);
-  });
-
   it("打开预览才检查同档的其他战役，取消后迟到的响应不能修改或重开草稿", async () => {
-    loadConflict();
     slots.push({ slug: "other", display_name: "其他", variants: [{ id: "v2", name: "示例" }] });
     await click("button", "刷新");
     await select("已安装战役", "战役");
     expect(api.listCampaignUnits).toHaveBeenCalledTimes(1);
     const late = pending<unknown[]>();
     api.listCampaignUnits.mockReturnValueOnce(late.promise);
-    await click(".ct__tools button", "智能解决");
+    await click(".ct__tools button", "网格键位");
     expect(api.listCampaignUnits).toHaveBeenLastCalledWith("other", "v2");
     expect(element(".sheet__note").textContent).toContain("正在检查");
     await click(".sheet__actions button", "取消");
@@ -236,7 +112,7 @@ describe("战役快捷键", () => {
     expect(host.querySelector(".sheet")).toBeNull();
     expect(element(".ct__head button").disabled).toBe(true);
     api.listCampaignUnits.mockRejectedValueOnce(new Error("无法读取"));
-    await click(".ct__tools button", "智能解决");
+    await click(".ct__tools button", "网格键位");
     expect(element(".ct-plan__warning").textContent).toContain("其他 · 示例");
     expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
   });
@@ -272,19 +148,19 @@ describe("战役快捷键", () => {
     expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
   });
 
-  it("智能解决保护自定义按键，确认后只保存战役键，保留恢复整档功能", async () => {
-    loadConflict();
+  it("网格默认保护自定义按键，明确替换后保存并确认恢复整档", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     api.restoreHotkeyProfile.mockResolvedValueOnce([entry("Control+J,E")]);
     await select("已安装战役", "战役");
-    await click(".ct__tools button", "智能解决");
-    expect(host.textContent).not.toContain("网格键位");
-    expect(element(".ct-plan__summary").textContent).toContain("全局键");
+    await click(".ct__tools button", "网格键位");
+    expect(element(".ct-plan__keys").textContent).toBe("QWERTASDFGZXCVB");
+    expect(element(".ct-plan__filters button", "已保留").textContent).toContain("1");
+    await click(".ct-plan input[type=checkbox]");
     await click(".sheet__actions button", "应用到草稿");
-    expect(bindings()).toEqual(["Ctrl+J", "E"]);
+    expect(bindings()).toEqual(["Q", "E"]);
     expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
     await click(".ct__head button");
-    const expected = [{ section: "commands", id: "Heal/U", value: "Q" }];
+    const expected = [entry("Q,E"), { section: "commands", id: "Heal/U", value: "Q" }];
     expect(api.updateHotkeyProfile).toHaveBeenCalledWith("A", expected, [entry("Control+J,E")]);
     await click(".ct__tools button", "恢复");
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("A · 键位.SC2Hotkeys"));
@@ -298,11 +174,10 @@ describe("战役快捷键", () => {
     expect(api.listCampaignUnits).toHaveBeenLastCalledWith("test", "v", "refresh");
   });
 
-  it("未保存的智能解决草稿不会跟随切档，保存失败时保留草稿供重试", async () => {
-    loadConflict();
+  it("未保存的网格草稿不会跟随切档，保存失败时保留草稿供重试", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await select("已安装战役", "战役");
-    await click(".ct__tools button", "智能解决");
+    await click(".ct__tools button", "网格键位");
     await click(".sheet__actions button", "应用到草稿");
     api.updateHotkeyProfile.mockRejectedValueOnce(new Error("档案已变更"));
     await click(".ct__head button");

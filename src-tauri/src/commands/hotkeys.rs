@@ -4,73 +4,14 @@
 //! `Documents/StarCraft II/Accounts/*/Hotkeys` 与 `Documents/StarCraft II/Hotkeys` 内。
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use base64::{Engine, engine::general_purpose::STANDARD};
-use miyin_core::campaign_hotkeys::{self, art};
+use miyin_core::campaign_hotkeys;
 use miyin_core::hotkeys;
 use miyin_core::library::activation;
 use tauri::State;
 
 use crate::AppState;
-
-#[derive(Default)]
-pub(crate) struct HotkeyAssets(Mutex<art::Assets>);
-
-impl HotkeyAssets {
-    fn load(
-        &self,
-        state: &State<'_, AppState>,
-    ) -> Result<std::sync::MutexGuard<'_, art::Assets>, String> {
-        let root = crate::require_installation(state)
-            .ok()
-            .map(|game| game.root);
-        let mut assets = self.0.lock().map_err(crate::lock_error)?;
-        assets.set_installation(root.as_deref());
-        Ok(assets)
-    }
-}
-
-/// 读取游戏自带的全局键。缺少游戏资源时由界面提供常用键。
-#[tauri::command(async)]
-pub(crate) fn hotkey_defaults(
-    state: State<'_, AppState>,
-    resources: State<'_, HotkeyAssets>,
-) -> Result<Vec<art::GlobalKey>, String> {
-    Ok(resources.load(&state)?.defaults().to_vec())
-}
-
-/// 仅允许请求当前库中某个版本或基础游戏的单位、按钮 ID。
-#[tauri::command(async)]
-pub(crate) fn hotkey_icons(
-    state: State<'_, AppState>,
-    resources: State<'_, HotkeyAssets>,
-    items: Vec<art::IconRequest>,
-    slot: Option<String>,
-    variant_id: Option<String>,
-) -> Result<Vec<Option<String>>, String> {
-    if items.is_empty() || items.len() > 48 {
-        return Err("每次可读取 1 到 48 个图标".into());
-    }
-    let root = match (slot, variant_id) {
-        (Some(slot), Some(id)) => Some(campaign_root(&state, &slot, &id)?),
-        (None, None) => None,
-        _ => return Err("战役版本不完整".into()),
-    };
-    let images = resources.load(&state)?.icons(root.as_deref(), &items);
-    Ok(images
-        .into_iter()
-        .map(|png| png.map(|data| format!("data:image/png;base64,{}", STANDARD.encode(data))))
-        .collect())
-}
-
-/// 离开页面就释放游戏索引和战役包句柄。
-#[tauri::command(async)]
-pub(crate) fn release_hotkey_assets(resources: State<'_, HotkeyAssets>) -> Result<(), String> {
-    *resources.0.lock().map_err(crate::lock_error)? = art::Assets::default();
-    Ok(())
-}
 
 fn campaign_root(
     state: &State<'_, AppState>,
@@ -139,16 +80,10 @@ pub(crate) fn list_campaign_units(
     variant_id: String,
     mode: Option<String>,
     state: State<'_, AppState>,
-    resources: State<'_, HotkeyAssets>,
 ) -> Result<Vec<campaign_hotkeys::CampaignUnit>, String> {
     let root = campaign_root(&state, &slot, &variant_id)?;
     let cache = state.library.root().join("cache");
-    let mut units = if mode.as_deref() == Some("refresh") {
-        resources
-            .0
-            .lock()
-            .map_err(crate::lock_error)?
-            .clear_campaign();
+    let units = if mode.as_deref() == Some("refresh") {
         campaign_hotkeys::rebuild_campaign_units(&root, &cache)
     } else {
         campaign_hotkeys::campaign_units_cached(&root, &cache)
@@ -157,7 +92,6 @@ pub(crate) fn list_campaign_units(
     Ok(if mode.as_deref() == Some("preload") {
         Vec::new()
     } else {
-        resources.load(&state)?.resolve_positions(&mut units);
         units
     })
 }

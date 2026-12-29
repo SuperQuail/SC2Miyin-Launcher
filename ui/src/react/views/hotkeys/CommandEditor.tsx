@@ -1,5 +1,3 @@
-import { FunctionIcon } from "./FunctionIcon";
-import { HotkeyArt } from "./HotkeyArt";
 import { Button } from "../../ui";
 import { KeyCaps } from "./KeyCaps";
 import { Recorder } from "./Recorder";
@@ -7,7 +5,6 @@ import { Recorder } from "./Recorder";
 /** 中间命令编辑器：改键、加键、快捷施法、清除；单位与全局共用。 */
 export function CommandEditor({
   name,
-  warnings,
   id,
   combos,
   quickCastKeys,
@@ -24,7 +21,6 @@ export function CommandEditor({
   onCancel,
 }: {
   name?: string;
-  warnings: string[];
   id?: string;
   combos: string[];
   quickCastKeys: string[];
@@ -58,12 +54,9 @@ export function CommandEditor({
       <span className="ct__editor-title">命令编辑</span>
       {editing ? <Recorder live={live} onCancel={onCancel} /> : null}
       <div className="ct__editor-head">
-        {id && (showQuickCast ? <HotkeyArt kind="button" id={id} name={name} />
-          : <span className="hk-art"><FunctionIcon id={id} /></span>)}
         <span className="ct__editor-name">{name}</span>
         <span className="ct__editor-id">{id}</span>
       </div>
-      {warnings.length > 0 && <div className="ct__conflict-hint" role="status">{warnings.join("，")}</div>}
       <div className="ct__editor-keys">
         {combos.length === 0 ? (
           <span className="ct__unbound">未绑定</span>

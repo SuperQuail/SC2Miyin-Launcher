@@ -31,7 +31,6 @@ import type {
   ImportProgressEvent,
   CampaignHotkeyEntry,
   CampaignUnit,
-  GameGlobalKey,
   HotkeyEntry,
   HotkeyProfileInfo,
   Installation,
@@ -269,10 +268,6 @@ const desktop: LauncherApi = {
     invoke<CampaignHotkeyEntry[]>("list_campaign_hotkeys", { slot, variantId }),
   listCampaignUnits: (slot, variantId, mode) =>
     invoke<CampaignUnit[]>("list_campaign_units", { slot, variantId, mode }),
-  hotkeyDefaults: () => invoke<GameGlobalKey[]>("hotkey_defaults"),
-  hotkeyIcons: (items, slot, variantId) =>
-    invoke<(string | null)[]>("hotkey_icons", { items, slot, variantId }),
-  releaseHotkeyAssets: () => invoke<void>("release_hotkey_assets"),
   updateCampaignHotkeys: (slot, variantId, changes) =>
     invoke<CampaignHotkeyEntry[]>("update_campaign_hotkeys", { slot, variantId, changes }),
 

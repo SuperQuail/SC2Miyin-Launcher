@@ -241,7 +241,7 @@ export interface Conflict {
   /** 显示用的键位 */
   hotkey: string;
   a: { id: string; name: string };
-  b: { id: string; name: string; global?: boolean };
+  b: { id: string; name: string };
 }
 
 /** 同一张命令卡里的重复键；未绑定的跳过。 */
@@ -249,7 +249,6 @@ export function findConflicts(
   scope: string,
   commands: Array<{ id: string; name: string; hotkey: string }>,
   canConflict?: (a: string, b: string) => boolean,
-  globalKeys?: ReadonlyMap<string, Conflict["b"][]>,
 ): Conflict[] {
   const groups = new Map<string, Array<{ id: string; name: string; hotkey: string }>>();
   for (const command of commands) {
@@ -264,12 +263,7 @@ export function findConflicts(
     }
   }
   const conflicts: Conflict[] = [];
-  for (const [key, group] of groups) {
-    for (const b of globalKeys?.get(key) ?? []) {
-      for (const a of group) {
-        conflicts.push({ scope, hotkey: a.hotkey, a: { id: a.id, name: a.name }, b });
-      }
-    }
+  for (const group of groups.values()) {
     for (let index = 1; index < group.length; index += 1) {
       const b = group[index];
       // 战役的首个同键按钮可能在其他卡页，仍需比较其余命令。

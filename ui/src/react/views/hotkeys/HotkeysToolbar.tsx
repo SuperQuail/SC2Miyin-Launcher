@@ -65,7 +65,7 @@ export function HotkeysToolbar({
           <button
             type="button"
             className="hotkeys__conflict hotkeys__conflict--bad"
-            title="查看单位命令之间及与全局键的冲突，点击命令可定位"
+            title="查看同一张命令卡上的按键冲突，点击命令可定位"
             aria-haspopup="dialog"
             aria-live="polite"
             onClick={onCampaignConflicts}
@@ -75,11 +75,10 @@ export function HotkeysToolbar({
         ) : conflicts !== null && (
           <span
             className={"hotkeys__conflict" + (conflicts ? " hotkeys__conflict--bad" : "")}
-            title={race === "parsed" ? "检查同一命令卡上的已知按键及全局键，包括备用键" : undefined}
+            title={race === "parsed" ? "检查全战役各单位同一张命令卡上的已知按键，包括备用键" : undefined}
             aria-live="polite"
           >
-            {conflicts ? (race === "terran" || race === "protoss" || race === "zerg"
-              ? conflicts + " 个单位有冲突" : "冲突 " + conflicts)
+            {conflicts ? "冲突 " + conflicts
               : race === "parsed" ? "已知按键无冲突" : "无冲突"}
           </span>
         )}

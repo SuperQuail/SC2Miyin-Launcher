@@ -27,9 +27,7 @@
 }
 
 .ct__tools .btn-outline {
-  border-color: #46718d;
-  background: #13293e;
-  color: #c7eaff;
+  border-color: #415b50;
 }
 
 .ct__tools .btn:last-child {
@@ -74,9 +72,15 @@
   margin: 0 0 10px;
 }
 
-.ct-plan__protected {
-  color: var(--on-surface-variant);
-  padding: 6px 8px;
+.ct-plan__summary input {
+  accent-color: var(--accent);
+  vertical-align: middle;
+}
+
+.ct-plan__keys {
+  display: grid;
+  grid-template-columns: repeat(5, 23px);
+  gap: 3px;
 }
 
 .ct-plan kbd {

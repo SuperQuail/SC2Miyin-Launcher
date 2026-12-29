@@ -43,8 +43,7 @@ describe("预设", () => {
   });
 
   it("导出的档带上 TargetChoose 与命令覆盖行", () => {
-    const text = profileText({ ...SEED_PRESETS[0], overrides: { "Marine/Barracks": "Q" },
-      quickCast: { enabled: true, keys: ["Q", "W", "E", "R"] } });
+    const text = profileText(SEED_PRESETS[1]);
     expect(text).toContain("TargetChoose=LeftMouseButton,Q,W,E,R");
     expect(text).toContain("Marine/Barracks=Q");
   });

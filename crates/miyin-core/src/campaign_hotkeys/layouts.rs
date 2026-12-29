@@ -51,7 +51,7 @@ impl Layouts {
         }
         let mut seen = std::collections::HashSet::new();
         self.active
-            .retain(|pos| seen.insert((pos.card.clone(), pos.slot, pos.inherit)));
+            .retain(|pos| seen.insert((pos.card.clone(), pos.slot)));
         self.active
     }
 }
@@ -60,7 +60,6 @@ pub(super) type Units = BTreeMap<String, (String, BTreeMap<String, Layouts>)>;
 
 #[derive(Default)]
 struct Button {
-    index: Option<u16>,
     face: Option<String>,
     kind: Option<String>,
     ability: Option<String>,
@@ -69,22 +68,7 @@ struct Button {
 }
 
 impl Button {
-    fn position(&self, card: &str) -> CommandPosition {
-        let parse = |s: &Option<String>| s.as_deref().and_then(|s| s.parse::<u16>().ok());
-        let row = parse(&self.row).map(|v| v.min(2));
-        let column = parse(&self.column).map(|v| v.min(4));
-        CommandPosition {
-            card: card.to_owned(),
-            slot: row.unwrap_or_default() * 5 + column.unwrap_or_default(),
-            inherit: self
-                .index
-                .filter(|_| row.is_none() || column.is_none())
-                .map(|index| Inherited { index, row, column }),
-        }
-    }
-
     fn insert(self, units: &mut Units, group: &str, unit: &str, card: &str) {
-        let position = self.position(card);
         let Some(face) = self.face else { return };
         let buttons = &mut units
             .entry(unit.to_owned())
@@ -106,19 +90,17 @@ impl Button {
             None => &mut layouts.inherited,
             _ => return,
         };
-        positions.push(position);
+        let number = |value: Option<String>| value.and_then(|v| v.parse::<u16>().ok()).unwrap_or(0);
+        let slot = number(self.row).min(2) * 5 + number(self.column).min(4);
+        positions.push(CommandPosition {
+            card: card.to_owned(),
+            slot,
+        });
     }
 }
 
 pub(super) fn parse(text: &str, group: &str) -> Result<Units> {
     let mut units = Units::new();
-    visit(text, group, |id, card, b| {
-        b.insert(&mut units, group, id, card)
-    })?;
-    Ok(units)
-}
-
-fn visit(text: &str, group: &str, mut push: impl FnMut(&str, &str, Button)) -> Result<()> {
     let mut reader = Reader::from_str(text);
     reader.config_mut().expand_empty_elements = true;
     let mut unit = None;
@@ -155,7 +137,6 @@ fn visit(text: &str, group: &str, mut push: impl FnMut(&str, &str, Button)) -> R
                         && attr(&tag, b"removed").as_deref() != Some("1") =>
                 {
                     button = Some(Button {
-                        index: attr(&tag, b"index").and_then(|s| s.parse().ok()),
                         face: attr(&tag, b"Face"),
                         kind: attr(&tag, b"Type"),
                         ability: raw_attr(&tag, b"AbilCmd"),
@@ -184,7 +165,7 @@ fn visit(text: &str, group: &str, mut push: impl FnMut(&str, &str, Button)) -> R
             Event::End(tag) => match tag.name().as_ref() {
                 b"LayoutButtons" => {
                     if let (Some(b), Some(id)) = (button.take(), unit.as_deref()) {
-                        push(id, &card, b);
+                        b.insert(&mut units, group, id, &card);
                     }
                 }
                 b"CardLayouts" => {
@@ -201,108 +182,5 @@ fn visit(text: &str, group: &str, mut push: impl FnMut(&str, &str, Button)) -> R
             _ => {}
         }
     }
-    Ok(())
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Inherited {
-    index: u16,
-    row: Option<u16>,
-    column: Option<u16>,
-}
-
-impl Inherited {
-    fn resolve(&self, slot: u16) -> u16 {
-        self.row.unwrap_or(slot / 5) * 5 + self.column.unwrap_or(slot % 5)
-    }
-}
-
-/// index 是父卡上的条目序号，不是屏幕格位。包含取消、被动等不可编辑的条目。
-#[derive(Default)]
-pub(super) struct BaseCards(BTreeMap<String, BTreeMap<String, Vec<Option<u16>>>>);
-
-impl BaseCards {
-    pub fn extend(&mut self, text: &str) -> Result<()> {
-        visit(text, "游戏", |id, card, button| {
-            let positions = self
-                .0
-                .entry(id.to_owned())
-                .or_default()
-                .entry(card.to_owned())
-                .or_default();
-            let index = button.index.map_or(positions.len(), usize::from);
-            if index >= 256 {
-                return;
-            }
-            if positions.len() <= index {
-                positions.resize(index + 1, None);
-            }
-            let pos = button.position(card);
-            positions[index] = match pos.inherit {
-                Some(patch) => positions[index].map(|base| patch.resolve(base)),
-                None => Some(pos.slot),
-            };
-        })
-    }
-
-    pub fn resolve(&self, units: &mut [super::CampaignUnit]) {
-        for unit in units {
-            let Some(cards) = self.0.get(&unit.id) else {
-                continue;
-            };
-            for command in &mut unit.commands {
-                for pos in &mut command.positions {
-                    let Some(patch) = pos.inherit else { continue };
-                    let base = cards
-                        .get(&pos.card)
-                        .and_then(|row| row.get(usize::from(patch.index)));
-                    if let Some(Some(slot)) = base {
-                        pos.slot = patch.resolve(*slot);
-                        pos.inherit = None;
-                    }
-                }
-                if let Some(first) = command.positions.first() {
-                    command.slot = first.slot;
-                }
-            }
-            unit.commands.sort_by_key(|command| command.slot);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn inherits_by_button_index_including_passives_and_keeps_explicit_coordinates() {
-        let mut cards = BaseCards::default();
-        cards
-            .extend(
-                r#"<Catalog><CUnit id="Building"><CardLayouts>
-          <LayoutButtons Face="Passive" Type="Passive" Row="0" Column="0"/>
-          <LayoutButtons Face="Ship" Type="AbilCmd" Row="1" Column="3"/>
-        </CardLayouts></CUnit></Catalog>"#,
-            )
-            .unwrap();
-        let local = parse(
-            r#"<Catalog><CUnit id="Building"><CardLayouts index="0">
-          <LayoutButtons index="1" Face="NewShip" AbilCmd="Train,1"/>
-          <LayoutButtons index="1" Face="MovedShip" AbilCmd="Train,2" Row="2"/>
-          <LayoutButtons index="1" Face="Explicit" AbilCmd="Train,3" Row="0" Column="0"/>
-          <LayoutButtons index="8" Face="Other" AbilCmd="Train,4"/>
-        </CardLayouts></CUnit></Catalog>"#,
-            "fixture",
-        )
-        .unwrap();
-        let mut units =
-            super::super::assemble([super::super::Table::Units(local)].into_iter()).unwrap();
-        cards.resolve(&mut units);
-        let by_id = |id| units[0].commands.iter().find(|c| c.button == id).unwrap();
-        assert_eq!(by_id("NewShip").slot, 8);
-        assert_eq!(by_id("MovedShip").slot, 13);
-        assert_eq!(by_id("Explicit").slot, 0);
-        assert!(by_id("NewShip").positions[0].inherit.is_none());
-        assert!(by_id("Other").positions[0].inherit.is_some());
-    }
+    Ok(units)
 }

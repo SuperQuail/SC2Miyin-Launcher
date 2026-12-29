@@ -50,9 +50,6 @@ let campaignEntries: CampaignHotkeyEntry[] = [
 ];
 
 export const hotkeysDemo = {
-  hotkeyDefaults: async () => [],
-  hotkeyIcons: async (items: unknown[]) => items.map(() => null),
-  releaseHotkeyAssets: async () => {},
   listHotkeyProfiles: async (): Promise<HotkeyProfileInfo[]> => {
     await delay(120);
     return profiles;

@@ -11,8 +11,6 @@ import { CommandCard } from "./CommandCard";
 import { CommandEditor } from "./CommandEditor";
 import { GameHotkeySheet } from "./GameHotkeySheet";
 import { GlobalBoard } from "./GlobalBoard";
-import { FunctionIcon, globalGroup } from "./FunctionIcon";
-import { HotkeyArtProvider, StatusMark, UnitLabel } from "./HotkeyArt";
 import { HotkeysHeader } from "./HotkeysHeader";
 import { HotkeysToolbar } from "./HotkeysToolbar";
 
@@ -26,17 +24,15 @@ import { useKeyCapture } from "./useKeyCapture";
 import "./hotkeys.css";
 import "./hotkeys-board.css";
 import "./hotkeys-presets.css";
-import "./hotkey-art.css";
 
 /** 快捷键设置。基础命令即时写回，战役命令由用户主动保存。 */
 export function HotkeysView() {
   const app = useAppState();
   const lib = useGameHotkeys(app.notify);
   const [race, setRace] = useState<RaceTab>("terran");
-  const initialUnit = lib.units.find((u) => u.race === "terran");
-  const [unitId, setUnitId] = useState(() => initialUnit?.id ?? "");
+  const [unitId, setUnitId] = useState(() => lib.units[0]?.id ?? "");
   const [selectedId, setSelectedId] = useState<string | null>(
-    () => initialUnit?.commands[0]?.id ?? null,
+    () => lib.units[0]?.commands[0]?.id ?? null,
   );
   const [selectedGlobalId, setSelectedGlobalId] = useState<string | null>(
     () => lib.globals[0]?.id ?? null,
@@ -50,7 +46,7 @@ export function HotkeysView() {
   const [campaignEditor, setCampaignEditor] = useState<CampaignTab | null>(null);
   const [campaignTool, setCampaignTool] = useState<CampaignTool | null>(null);
   const campaignRequest = useRef(0);
-  const ready = lib.ready && !gameOpen && lib.defaultsReady;
+  const ready = lib.ready && !gameOpen;
   const searchRef = useRef<HTMLInputElement>(null);
 
   function findCommand(id: string) {
@@ -121,44 +117,20 @@ export function HotkeysView() {
     }
   }, [lib.globals, selectedGlobalId]);
 
-  const campaignIssues = useMemo(() =>
-    campaignEditor && !campaignEditor.loading && !campaignEditor.error
-      ? campaignConflicts(campaignEditor.units, lib.overrides, campaignEditor.draft, lib.protection)
-      : [], [campaignEditor, lib.overrides, lib.protection]);
-  const markedUnits = useMemo(() => new Set(lib.conflicts.map((c) => c.scope)), [lib.conflicts]);
   const scopeConflicts = useMemo(() => {
-    if (race === "global") return [...lib.conflicts, ...campaignIssues].filter((c) => c.scope === "全局" || c.b.global);
-    if (race === "parsed") return campaignIssues;
-    if (race === "quickcast") {
-      const keys = new Set(lib.quickCast.keys.map(normalizeCombo));
-      return [...lib.conflicts, ...campaignIssues].filter((c) => c.scope !== "全局" && keys.has(normalizeCombo(c.hotkey)));
+    if (race === "global") return lib.conflicts.filter((conflict) => conflict.scope === "全局");
+    if (race === "parsed") {
+      return campaignEditor && !campaignEditor.loading && !campaignEditor.error
+        ? campaignConflicts(campaignEditor.units, lib.overrides, campaignEditor.draft)
+        : [];
     }
-    return lib.conflicts.filter((c) => c.scope === unit?.id);
-  }, [lib.conflicts, lib.quickCast.keys, race, unit, campaignIssues]);
-  const conflictIds = useMemo(() => new Set(scopeConflicts.flatMap((c) =>
-    c.b.global ? [race === "global" ? c.b.id : c.a.id] : [c.a.id, c.b.id])), [scopeConflicts, race]);
-  const globalGroups = useMemo(() => {
-    const groups = new Map<string, typeof lib.globals>();
-    for (const command of lib.globals) {
-      const name = globalGroup(command.id);
-      if (!groups.has(name)) groups.set(name, []);
-      groups.get(name)!.push(command);
-    }
-    return groups;
-  }, [lib.globals]);
-  const globalTab = globalGroup(selectedGlobal?.id ?? "");
-  const raceIssues = lib.units.filter((u) => u.race === race && markedUnits.has(u.id)).length;
-  const activeId = race === "global" ? selectedGlobalId : selectedId;
-  const warnings = scopeConflicts.flatMap(({ a, b, scope, hotkey }) => {
-    if (race === "global" && b.global) {
-      const label = lib.units.find((u) => u.id === scope)?.name ??
-        campaignEditor?.units.find((u) => u.id === scope)?.name ?? scope;
-      return b.id === activeId ? [hotkey + " 与「" + label + " · " + a.name + "」冲突"] : [];
-    }
-    if (a.id !== activeId && (b.global || b.id !== activeId)) return [];
-    return [hotkey + " 与「" + (b.global ? "全局 · " : "") + (a.id === activeId ? b.name : a.name) + "」冲突"];
-  });
-
+    if (race === "quickcast") return [];
+    return unit ? lib.conflicts.filter((conflict) => conflict.scope === unit.name) : [];
+  }, [lib.conflicts, lib.overrides, race, unit, campaignEditor]);
+  const conflictIds = useMemo(
+    () => new Set(scopeConflicts.flatMap((conflict) => [conflict.a.id, conflict.b.id])),
+    [scopeConflicts],
+  );
   const campaigns = useMemo(
     () =>
       app.library.slots.flatMap((slot) =>
@@ -232,7 +204,7 @@ export function HotkeysView() {
     if (!allowDiscard()) return;
     cancelEdit();
     setCampaignTool(null);
-    setCampaignEditor((current) => current ? { ...current, draft: {}, planned: undefined, priorDraft: undefined } : null);
+    setCampaignEditor((current) => current ? { ...current, draft: {}, priorDraft: undefined } : null);
     action();
   }
 
@@ -287,7 +259,7 @@ export function HotkeysView() {
     changeProfile(() => {
       void lib.refresh();
       if (race === "parsed" && campaignEditor) {
-        const editor = { ...campaignEditor, draft: {}, planned: undefined, priorDraft: undefined, loading: true, error: null };
+        const editor = { ...campaignEditor, draft: {}, priorDraft: undefined, loading: true, error: null };
         setCampaignEditor(editor);
         void loadCampaignUnits(editor, "refresh");
       }
@@ -305,20 +277,16 @@ export function HotkeysView() {
     if (!ready) return;
     setCampaignEditor((current) =>
       current && current.key === campaignEditor?.key
-        ? { ...current, draft: { ...current.draft, [id]: combo },
-          planned: current.planned?.filter((key) => key !== id), priorDraft: undefined } : current,
+        ? { ...current, draft: { ...current.draft, [id]: combo }, priorDraft: undefined } : current,
     );
   }
 
   function applyCampaignPlan(draft?: CampaignTab["draft"]): void {
     if (!ready || !campaignEditor) return;
-    setCampaignEditor((current) => {
-      if (!current || current !== campaignEditor) return current;
-      if (!draft) return { ...current, ...current.priorDraft, priorDraft: undefined };
-      const added = Object.keys(draft).filter((id) => !Object.hasOwn(current.draft, id));
-      return { ...current, draft, planned: [...(current.planned ?? []), ...added],
-        priorDraft: { draft: current.draft, planned: current.planned } };
-    });
+    setCampaignEditor((current) => current && current === campaignEditor
+      ? { ...current, draft: draft ?? current.priorDraft ?? current.draft,
+          priorDraft: draft ? current.draft : undefined }
+      : current);
     setCampaignTool(null);
   }
 
@@ -329,28 +297,20 @@ export function HotkeysView() {
     if (!window.confirm("将恢复「" + profileLabel + "」上次保存前的整份热键档，包含全局按键和其他战役的设置。"
       + "\n恢复前会备份当前档案。确定继续？")) return;
     if (!await lib.restore()) return;
-    setCampaignEditor((current) => current === campaignEditor ? { ...current, draft: {}, planned: undefined, priorDraft: undefined } : current);
+    setCampaignEditor((current) => current === campaignEditor ? { ...current, draft: {}, priorDraft: undefined } : current);
     app.notify("success", "已恢复上次保存前的热键档");
   }
 
   async function saveCampaignTab(): Promise<boolean> {
     const editor = campaignEditor;
     if (!editor || !ready) return false;
-    // 预览之后仍可切到全局页和快捷施法页改键。保存前用最新档案复核自动分配的部分。
-    for (const id of editor.planned ?? []) {
-      const key = splitCombos(editor.draft[id]).find((k) => lib.protection.reserved.has(normalizeCombo(k)));
-      if (key) {
-        app.notify("error", "全局键或快捷施法已变更，" + id + " 的 " + key + " 已受保护。请撤销方案或手动改键。");
-        return false;
-      }
-    }
     const changes = campaignChanges(editor.units, editor.draft, lib.overrides);
     if (scopeConflicts.length) {
-      const added = newConflicts(scopeConflicts, campaignConflicts(editor.units, lib.overrides, undefined, lib.protection));
+      const added = newConflicts(scopeConflicts, campaignConflicts(editor.units, lib.overrides));
       if (added.length) {
         const examples = added.slice(0, 3).map(({ scope, hotkey, a, b }) => {
           const name = editor.units.find((row) => row.id === scope)?.name ?? scope;
-          return name + " · " + hotkey + " · " + a.name + " 与 " + (b.global ? "全局 · " : "") + b.name;
+          return name + " · " + hotkey + " · " + a.name + " 与 " + b.name;
         });
         if (!window.confirm("本次修改新增 " + added.length + " 处按键冲突\n" +
           examples.join("\n") + "\n仍要保存这些修改吗？")) return false;
@@ -358,7 +318,7 @@ export function HotkeysView() {
     }
     if (!await lib.writeChanges(changes)) return false;
     setCampaignEditor((current) =>
-      current === editor ? { ...current, draft: {}, planned: undefined, priorDraft: undefined } : current,
+      current === editor ? { ...current, draft: {}, priorDraft: undefined } : current,
     );
     app.notify("success", "已写回游戏热键档");
     return true;
@@ -413,7 +373,6 @@ export function HotkeysView() {
   );
 
   return (
-    <HotkeyArtProvider tab={campaignEditor}>
     <div className="page hotkeys">
       <HotkeysHeader
         onRefresh={refreshPage}
@@ -459,8 +418,8 @@ export function HotkeysView() {
         race={race}
         keyword={keyword}
         edited={lib.edited}
-        conflicts={!lib.defaultsReady || lib.loading || race === "parsed" && (!campaignEditor?.units.length || campaignEditor.loading || campaignEditor.error)
-          ? null : race === "parsed" || race === "quickcast" || race === "global" ? scopeConflicts.length : raceIssues}
+        conflicts={race === "parsed" && (lib.loading || !campaignEditor?.units.length || campaignEditor.loading || campaignEditor.error)
+          ? null : scopeConflicts.length}
         showSearch={race !== "global" && race !== "quickcast" && race !== "parsed"}
         searchRef={searchRef}
         onRace={pickRace}
@@ -475,25 +434,14 @@ export function HotkeysView() {
             <aside className="ct__rail">
               <span className="ct__rail-title">分组</span>
               <div className="ct__units">
-                {[...globalGroups].map(([name, items]) => {
-                  const conflict = items.some((item) => conflictIds.has(item.id));
-                  return <button key={name} type="button" aria-pressed={globalTab === name}
-                    className={"ct__unit" + (globalTab === name ? " ct__unit--on" : "")}
-                    data-conflict={conflict} onClick={() => {
-                      if (editingId) cancelEdit();
-                      setSelectedGlobalId(items[0].id);
-                    }}>
-                    <span className="hk-art"><FunctionIcon id={items[0].id} /></span>
-                    <span className="ct__unit-name">{name}</span>
-                    <span className="ct__unit-meta">{items.length}</span>
-                    <StatusMark conflict={conflict} />
-                  </button>;
-                })}
+                <button type="button" className="ct__unit ct__unit--on">
+                  <span className="ct__unit-name">全局热键</span>
+                  <span className="ct__unit-meta">{lib.globals.length}</span>
+                </button>
               </div>
             </aside>
 
             <CommandEditor
-              warnings={warnings}
               name={selectedGlobal?.name}
               id={selectedGlobal?.id}
               combos={splitCombos(selectedGlobal?.hotkey ?? "")}
@@ -519,8 +467,7 @@ export function HotkeysView() {
 
             <div className="ct__room">
               <GlobalBoard
-                commands={globalGroups.get(globalTab) ?? []}
-                group={globalTab}
+                commands={lib.globals}
                 selectedId={selectedGlobalId}
                 conflictIds={conflictIds}
                 onSelect={(id) => { if (editingId) cancelEdit(); setSelectedGlobalId(id); }}
@@ -534,9 +481,6 @@ export function HotkeysView() {
         <section className="hotkeys__stage">
           <QuickCastPanel
             units={lib.units}
-            tab={campaignEditor}
-            overrides={lib.overrides}
-            conflicts={scopeConflicts}
             keys={lib.quickCast.keys}
             onRemove={removeQuickCastKey}
             onClear={clearQuickCast}
@@ -552,7 +496,6 @@ export function HotkeysView() {
               tab={campaignEditor}
               campaigns={campaigns}
               conflicts={scopeConflicts}
-              protection={lib.protection}
               ready={ready}
               profilePath={lib.active?.path}
               profileLabel={profileLabel}
@@ -592,12 +535,10 @@ export function HotkeysView() {
                         key={item.id}
                         type="button"
                         className={"ct__unit" + (item.id === unit?.id ? " ct__unit--on" : "")}
-                        data-conflict={markedUnits.has(item.id)}
-                        aria-pressed={item.id === unit?.id}
                         onClick={() => pickUnit(item.id)}
                       >
-                        <UnitLabel id={item.id} name={item.name} count={item.commands.length}
-                          conflict={markedUnits.has(item.id)} />
+                        <span className="ct__unit-name">{item.name}</span>
+                        <span className="ct__unit-meta">{item.commands.length}</span>
                       </button>
                     ))
                   )}
@@ -605,7 +546,6 @@ export function HotkeysView() {
               </aside>
 
               <CommandEditor
-                warnings={warnings}
                 name={selectedCommand?.name}
                 id={selectedCommand?.id}
                 combos={splitCombos(selectedCommand?.hotkey ?? "")}
@@ -663,6 +603,5 @@ export function HotkeysView() {
         />
       )}
     </div>
-    </HotkeyArtProvider>
   );
 }

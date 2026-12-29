@@ -144,7 +144,6 @@ const UNIT_NAMES: Record<string, string> = {
 };
 
 export function translateUnitName(name: string): string {
-  name = name.split("///", 1)[0].trim() || name;
   const spaced = name.replace(/([a-z])([A-Z])/g, "$1 $2");
   return UNIT_NAMES[name] ?? UNIT_NAMES[spaced] ?? name;
 }

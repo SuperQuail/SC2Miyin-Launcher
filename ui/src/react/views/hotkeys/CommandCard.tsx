@@ -1,5 +1,5 @@
 import type { HotkeyCard, HotkeyUnit } from "./data";
-import { HotkeyArt } from "./HotkeyArt";
+import { glyphFor, iconForKind } from "./commandArt";
 import { primaryCombo, splitCombos } from "./format";
 import "./command-board.css";
 
@@ -32,7 +32,7 @@ export function CommandCard({
   return (
     <section className="ct__card">
       <header className="ct__card-head">
-        <HotkeyArt kind="unit" id={unit.id} name={unit.name} />
+        <span className="ct__unit-badge">{glyphFor(unit.name)}</span>
         <div className="ct__card-title">
           <h3>{unit.name}</h3>
           <span>
@@ -69,18 +69,21 @@ export function CommandCard({
                 (command.id === selectedId ? " ct__cell--on" : "") +
                 (conflictIds.has(command.id) ? " ct__cell--conflict" : "")
               }
-              title={command.name + " · " + (command.hotkey || "未绑定")}
-              aria-pressed={command.id === selectedId}
+              title={command.name}
               onClick={() => onSelect(command.id)}
             >
               <span className="ct__cell-key">{primaryCombo(command.hotkey) || "—"}</span>
-              <HotkeyArt kind="button" id={command.id} name={command.name} />
+              {iconForKind(command.kind) ? (
+                <img className="ct__cell-icon" src={iconForKind(command.kind) ?? undefined} alt="" />
+              ) : (
+                <span className="ct__cell-glyph">{glyphFor(command.name)}</span>
+              )}
               <span className="ct__cell-name">{command.name}</span>
               {splitCombos(command.hotkey).length > 1 && (
                 <span className="ct__cell-more">+{splitCombos(command.hotkey).length - 1}</span>
               )}
               {conflictIds.has(command.id) && (
-                <span className="ct__cell-flag" title="按键冲突">!</span>
+                <span className="ct__cell-flag" title="同一张命令卡内的重复键">!</span>
               )}
             </button>
           ) : (

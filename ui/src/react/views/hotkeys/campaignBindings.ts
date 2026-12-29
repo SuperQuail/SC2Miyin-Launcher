@@ -1,4 +1,3 @@
-import type { KeyProtection } from "./globalKeys";
 import type { CampaignUnit, CampaignUnitCommand, HotkeyEntry } from "../../../api/types";
 import { type Conflict, findConflicts, fromSc2Combo, normalizeCombo, toSc2Combo } from "./format";
 
@@ -50,36 +49,25 @@ function positions(command: CampaignUnitCommand) {
 }
 
 /** 同格的替代按钮、同一绑定以及同组的切换命令不互报。 */
-export function canConflict(unit: string, a: CampaignUnitCommand, b: CampaignUnitCommand, reserveUnknown = false) {
+export function canConflict(unit: string, a: CampaignUnitCommand, b: CampaignUnitCommand) {
   if (commandId(unit, a) === commandId(unit, b)) return false;
   if (a.hotkey_set && a.hotkey_set === b.hotkey_set) return false;
-  // 局部覆盖未能解析父卡坐标时，不根据占位格报冲突。分配新键仍避开这些未知位置的按键。
-  return positions(a).some((p) => positions(b).some((q) => {
-    if (p.card !== q.card) return false;
-    if (!p.inherit && !q.inherit) return p.slot !== q.slot;
-    const left = p.inherit ?? { row: Math.floor(p.slot / 5), column: p.slot % 5 };
-    const right = q.inherit ?? { row: Math.floor(q.slot / 5), column: q.slot % 5 };
-    return reserveUnknown ||
-      (left.row != null && right.row != null && left.row !== right.row) ||
-      (left.column != null && right.column != null && left.column !== right.column);
-  }));
+  return positions(a).some((p) => positions(b).some((q) => p.card === q.card && p.slot !== q.slot));
 }
 
-export function campaignConflicts(
-  units: CampaignUnit[], overrides: Values, draft?: Values, protection?: KeyProtection,
-): Conflict[] {
+export function campaignConflicts(units: CampaignUnit[], overrides: Values, draft?: Values): Conflict[] {
   return units.flatMap((unit) => {
     const byButton = new Map(unit.commands.map((c) => [c.button, c]));
     const commands = unit.commands.map((c) => ({
       id: c.button, name: c.name, hotkey: binding(unit.id, c, overrides, draft),
     }));
-    return findConflicts(unit.id, commands, (a, b) => canConflict(unit.id, byButton.get(a)!, byButton.get(b)!), protection?.owners);
+    return findConflicts(unit.id, commands, (a, b) => canConflict(unit.id, byButton.get(a)!, byButton.get(b)!));
   });
 }
 
 /** 仅提示新产生的冲突，避免已有的战役默认重复键妨碍无关改动。 */
 export function newConflicts(current: Conflict[], original: Conflict[]) {
-  const signature = (c: Conflict) => JSON.stringify([c.scope, c.a.id, c.b.id, !!c.b.global, normalizeCombo(c.hotkey)]);
+  const signature = (c: Conflict) => JSON.stringify([c.scope, c.a.id, c.b.id, normalizeCombo(c.hotkey)]);
   const existing = new Set(original.map(signature));
   return current.filter((conflict) => !existing.has(signature(conflict)));
 }
