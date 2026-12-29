@@ -23,7 +23,7 @@ function changeRow(row: PlanRow) {
         <HotkeyArt kind="unit" id={row.unit.id} group={row.unit.group} />
         <strong>{translateUnitName(unitLabel(row.unit))} · {row.command.name}</strong>
         {row.uses > 1 && <span> · 共用 {row.uses} 处</span>}
-        <small>{row.id}{!row.id.includes("/") && " · 档内共用"}{row.custom ? " · 已自定义" : ""}</small>
+        <small>{row.id}{!row.id.includes("/") && " · 本战役内共用"}{row.custom ? " · 已自定义" : ""}</small>
         {row.before !== row.after && row.reason && <small>{row.reason}</small>}
       </div>
       <span>{row.before || (row.command.missing_default && !row.custom ? "默认键未知" : "未绑定")}</span>
@@ -168,7 +168,7 @@ export function CampaignTools({
               </div>
             </div>
             <p className="sheet__note">
-              仅检查当前战役及其关卡。点击「保存」后才备份并写入热键档。同一档案中使用相同绑定 ID 的命令会共用改键。
+              仅检查当前战役及其关卡。点击「保存」后按版本独立保存，启用或从弥音启动时自动加载。同一热键档的全局键与快捷施法始终共用。
               {plan.after.length > 0 && "剩余冲突可在主界面逐项定位。"}
             </p>
           </>

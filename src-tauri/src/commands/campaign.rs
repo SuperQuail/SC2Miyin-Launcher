@@ -613,6 +613,8 @@ pub(crate) fn launch_game(slot: Option<String>, state: State<'_, AppState>) -> R
 
     library::activation::prepare_launch_saves(&state.library, &installation, slot.as_deref())
         .map_err(|e| e.to_string())?;
+    library::activation::prepare_launch_hotkeys(&state.library, &installation, slot.as_deref())
+        .map_err(|e| e.to_string())?;
     // macOS 上战网是 .app 包目录，解析细节在 launch.rs。
     crate::launch::launch_battle_net_process(&battle_net)?;
 

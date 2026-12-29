@@ -42,7 +42,7 @@ function quickCastFrom(entries: HotkeyEntry[]): QuickCast {
   return { enabled: keys.length > 0, keys };
 }
 
-/** 以账号里实际生效的 .SC2Hotkeys 为准；所有修改写回该文件。 */
+/** 公共键来自所选账号档，战役专用覆盖由当前战役页单独加载。 */
 export function useGameHotkeys(notify: (kind: "info" | "success" | "error", text: string) => void,
   pending?: { path: string; changes: HotkeyEntry[] }) {
   const profile = useHotkeyProfile(notify, true);

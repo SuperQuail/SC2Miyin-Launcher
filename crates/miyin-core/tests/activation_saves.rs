@@ -488,3 +488,69 @@ fn auto_isolation_rejects_unknown_launch_targets_and_restores_vanilla_on_failure
     launch(Some("wol")).unwrap();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "改版");
 }
+
+/// 不依赖存档隔离开关。正式激活、复用已安装地图、战网入口和停用共用一份用户档。
+#[test]
+fn campaign_hotkeys_follow_activation_play_map_reuse_and_return_to_vanilla() {
+    use miyin_core::hotkeys::{
+        Entry,
+        isolated::{Profiles, Target},
+    };
+    use miyin_core::library::{activation, install::AbortOnBusy};
+    if !miyin_core::archive::test_sevenzip_available() {
+        return;
+    }
+    let sandbox = Sandbox::new();
+    let lib = &sandbox.library;
+    let game = &sandbox.installation;
+    let docs = game.documents_root.as_deref().unwrap();
+    let file = docs.join("Accounts/test/Hotkeys/演示.SC2Hotkeys");
+    let original = "\u{feff}[Settings]\r\n[Hotkeys]\r\nTargetChoose=LeftMouseButton,E\r\n[Commands]\r\nEmpty=\r\n";
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, original).unwrap();
+    std::fs::write(docs.join("Variables.txt"), "hotkeyprofile=演示").unwrap();
+
+    let a = sandbox.import_variant("wol", "甲.zip", "战役甲", "WOL", &["A.SC2Map"]);
+    let b = sandbox.import_variant("wol", "乙.zip", "战役乙", "WOL", &["B.SC2Map"]);
+    let c = sandbox.import_variant("custom", "丙.zip", "战役丙", "custom", &["C.SC2Map"]);
+    let snapshot = || std::fs::read_to_string(&file).unwrap();
+    let profiles = Profiles::new(lib.root(), docs, &file);
+    for (slot, variant, value) in [("wol", &a, "E"), ("wol", &b, "R"), ("custom", &c, "G")] {
+        let mut target = Target {
+            slot: slot.to_string(),
+            variant_id: variant.id.clone(),
+            revision: None,
+            local_ids: Default::default(),
+        };
+        let view = profiles.read(Some(&target)).unwrap();
+        target.revision = Some(view.revision);
+        let key = Entry {
+            section: "commands".into(),
+            id: "Shared".into(),
+            value: value.to_owned(),
+        };
+        profiles
+            .edit(&target, false, &view.entries, Some(&[key]))
+            .unwrap();
+        assert_eq!(snapshot(), original);
+    }
+    sandbox.activate("wol", &a.id);
+    assert!(snapshot().contains("Shared=E"));
+    sandbox.activate("wol", &b.id);
+    assert!(snapshot().contains("Shared=R"));
+    activation::prepare_map_launch(lib, game, "custom", &c.id, &mut AbortOnBusy).unwrap();
+    assert!(snapshot().contains("Shared=G"));
+    assert!(activation::prepare_launch_hotkeys(lib, game, None).is_err());
+    activation::prepare_launch_hotkeys(lib, game, Some("wol")).unwrap();
+    assert!(snapshot().contains("Shared=R"));
+    activation::prepare_map_launch(lib, game, "custom", &c.id, &mut AbortOnBusy).unwrap();
+    assert!(snapshot().contains("Shared=G"));
+    remove_variant(lib, game, "wol", &a.id).unwrap();
+    assert!(snapshot().contains("Shared=G"));
+    activate(lib, game, "custom", None).unwrap();
+    assert_eq!(snapshot(), original);
+    activation::prepare_launch_hotkeys(lib, game, None).unwrap();
+    assert!(snapshot().contains("Shared=R"));
+    activation::deactivate(lib, game).unwrap();
+    assert_eq!(snapshot(), original);
+}

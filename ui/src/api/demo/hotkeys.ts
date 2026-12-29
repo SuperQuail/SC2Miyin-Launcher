@@ -1,4 +1,4 @@
-import type { CampaignUnit, HotkeyEntry, HotkeyProfileInfo, CampaignHotkeyEntry } from "../types";
+import type { CampaignKeyTarget, CampaignKeyView, CampaignUnit, HotkeyEntry, HotkeyProfileInfo, CampaignHotkeyEntry } from "../types";
 import { delay } from "./fixtures";
 
 const profiles: HotkeyProfileInfo[] = [
@@ -10,6 +10,32 @@ const profiles: HotkeyProfileInfo[] = [
     size: 222,
   },
 ];
+
+type DemoKeys = { keys: Record<string, string>; previous?: Record<string, string>; revision: number };
+const campaigns = new Map<string, DemoKeys>();
+function campaign(path: string, slot: string, id: string) {
+  const key = JSON.stringify([path, slot, id]);
+  let state = campaigns.get(key);
+  if (!state) {
+    state = { keys: {}, revision: 0 };
+    campaigns.set(key, state);
+  }
+  return state;
+}
+
+function editCampaign(path: string, target: CampaignKeyTarget, changes?: HotkeyEntry[]) {
+  const state = campaign(path, target.slot, target.variant_id);
+  if (String(state.revision) !== target.revision) throw new Error("战役按键已变化，请刷新后重试");
+  const next = changes
+    ? { ...state.keys, ...Object.fromEntries(changes.map((item) => [item.id, item.value])) }
+    : state.previous;
+  if (!next) throw new Error("本战役尚无可恢复的记录");
+  state.previous = state.keys;
+  state.keys = next;
+  state.revision++;
+  profiles[0].isolated = true;
+  return entries.map((e) => ({ ...e }));
+}
 
 let previous: HotkeyEntry[] | undefined;
 let entries: HotkeyEntry[] = [
@@ -81,7 +107,12 @@ export const hotkeysDemo = {
     }
     return entries.map((entry) => ({ ...entry }));
   },
-  updateHotkeyProfile: async (path: string, changes: HotkeyEntry[], expected: HotkeyEntry[]): Promise<HotkeyEntry[]> => {
+  readCampaignBindings: async (path: string, slot: string, id: string): Promise<CampaignKeyView> => {
+    const state = campaign(path, slot, id);
+    return { entries: entries.map((e) => ({ ...e })), bindings: { ...state.keys },
+      revision: String(state.revision), applied: false, can_restore: !!state.previous };
+  },
+  updateHotkeyProfile: async (path: string, changes: HotkeyEntry[], expected: HotkeyEntry[], target?: CampaignKeyTarget): Promise<HotkeyEntry[]> => {
     await delay(160);
     if (!profiles.some((profile) => profile.path === path)) {
       throw new Error("热键档不存在");
@@ -89,6 +120,7 @@ export const hotkeysDemo = {
     if (JSON.stringify(entries) !== JSON.stringify(expected)) {
       throw new Error("热键档内容已变化，未写入。请刷新后重新编辑。");
     }
+    if (target) return editCampaign(path, target, changes);
     previous = entries;
     entries = entries.map((entry) => {
       const change = changes.find(
@@ -107,7 +139,10 @@ export const hotkeysDemo = {
     await delay(150);
     return campaignEntries.map((entry) => ({ ...entry }));
   },
-  restoreHotkeyProfile: async (path: string, expected: HotkeyEntry[]): Promise<HotkeyEntry[]> => {
+  restoreHotkeyProfile: async (path: string, expected: HotkeyEntry[], target?: CampaignKeyTarget): Promise<HotkeyEntry[]> => {
+    if (target && profiles[0].path === path && JSON.stringify(entries) === JSON.stringify(expected)) {
+      return editCampaign(path, target);
+    }
     if (!previous || profiles[0].path !== path || JSON.stringify(entries) !== JSON.stringify(expected)) {
       throw new Error("此热键档没有可恢复的备份，或档案已变化");
     }

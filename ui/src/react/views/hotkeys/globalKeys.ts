@@ -38,7 +38,7 @@ const COMMAND_KEYS: Record<string, string> = {
   Attack: "A", Move: "M", MoveHoldPosition: "H", MovePatrol: "P", Stop: "S", Cancel: "Esc", Rally: "Y",
 };
 
-export const isSharedOrder = (id: string) => Object.hasOwn(COMMAND_KEYS, id);
+export const isSharedOrder = (id: string) => Object.hasOwn(COMMAND_KEYS, id.replace(/_(NRS|SC1|USD|USDL)$/, ""));
 
 const otherMode = /^(?:Observe|Leader|Replay|UIEditor|StatPanel|ToggleVersusModeSides)/i;
 const conditional = /^(?:Target|CameraLock|WarpIn|Story|ArmyCancel|Back_Control|Ok_Control|AI|Dialog|Conversation|Cinematic|Inventory|Chat(?!Default)|Minimap.*View|Selection|Ping$|SmartCommand|GameTooltips)/i;

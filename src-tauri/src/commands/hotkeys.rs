@@ -9,7 +9,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use miyin_core::campaign_hotkeys::{self, art};
-use miyin_core::hotkeys;
+use miyin_core::hotkeys::{
+    self,
+    isolated::{self, Profiles, Target},
+};
 use miyin_core::library::activation;
 use tauri::State;
 
@@ -109,20 +112,37 @@ pub(crate) fn list_hotkey_profiles(
     state: State<'_, AppState>,
 ) -> Result<Vec<hotkeys::Profile>, String> {
     let documents = documents(&state)?;
-    hotkeys::scan(&documents).map_err(|error| error.to_string())
+    isolated::list(state.library.root(), &documents).map_err(|e| e.to_string())
 }
 
-/// 解析一个热键档，按文件顺序返回所有条目。
+fn enabled(state: &State<'_, AppState>, target: &Target) -> Result<bool, String> {
+    let index = state.library.index();
+    let slot = index
+        .slots
+        .get(&target.slot)
+        .filter(|s| s.variants.iter().any(|v| v.id == target.variant_id))
+        .ok_or_else(|| "所选战役版本已变化，请刷新后重试".to_string())?;
+    Ok(slot.active.as_ref() == Some(&target.variant_id))
+}
+
+/// 按账号读取共用键，可同时读取指定版本的独立按键。浏览不会写入游戏档。
 #[tauri::command(async)]
 pub(crate) fn read_hotkey_profile(
     path: String,
+    target: Option<Target>,
     state: State<'_, AppState>,
-) -> Result<Vec<hotkeys::Entry>, String> {
+) -> Result<isolated::View, String> {
+    if let Some(t) = &target {
+        enabled(&state, t)?;
+    }
     let documents = documents(&state)?;
-    let path = PathBuf::from(path);
-    hotkeys::validate(&documents, &path).map_err(|error| error.to_string())?;
-    let text = hotkeys::read(&path).map_err(|error| error.to_string())?;
-    Ok(hotkeys::parse(&text))
+    Profiles::new(
+        state.library.root(),
+        &documents,
+        std::path::Path::new(&path),
+    )
+    .read(target.as_ref())
+    .map_err(|e| e.to_string())
 }
 
 /// 解析某个已安装战役自带的默认热键（`GameHotkeys.txt`）。
@@ -214,31 +234,50 @@ pub(crate) fn update_campaign_hotkeys(
     hotkeys::campaign_entries(&root).map_err(|error| error.to_string())
 }
 
-/// 仅恢复所选热键档上次保存前的副本，恢复前另存当前版本。
+/// 战役内仅恢复该版本上一次保存的按键。旧版整档恢复不可覆盖独立配置。
 #[tauri::command(async)]
 pub(crate) fn restore_hotkey_profile(
     path: String,
     expected: Vec<hotkeys::Entry>,
+    target: Option<Target>,
     state: State<'_, AppState>,
 ) -> Result<Vec<hotkeys::Entry>, String> {
     let documents = documents(&state)?;
-    let backup_root = state.library.root().join("backup").join("hotkeys");
-    hotkeys::restore_last(&documents, &PathBuf::from(path), &expected, &backup_root)
+    let path = PathBuf::from(path);
+    let data = state.library.root();
+    if let Some(t) = target {
+        return Profiles::new(data, &documents, &path)
+            .edit(&t, enabled(&state, &t)?, &expected, None)
+            .map_err(|e| e.to_string());
+    }
+    hotkeys::validate(&documents, &path).map_err(|e| e.to_string())?;
+    if isolated::has_settings(data, &path).map_err(|e| e.to_string())? {
+        return Err("热键档包含独立战役配置，请在对应战役中恢复".into());
+    }
+    let backup_root = data.join("backup").join("hotkeys");
+    hotkeys::restore_last(&documents, &path, &expected, &backup_root)
         .map_err(|error| error.to_string())
 }
 
-/// 只改点名的条目；其余行原样保留，写前备份。
+/// 未指定战役时仅修改公共按键，指定后只保存本版本的独立条目。
 #[tauri::command(async)]
 pub(crate) fn update_hotkey_profile(
     path: String,
     changes: Vec<hotkeys::Entry>,
     expected: Vec<hotkeys::Entry>,
+    target: Option<Target>,
     state: State<'_, AppState>,
 ) -> Result<Vec<hotkeys::Entry>, String> {
     let documents = documents(&state)?;
-    let path = PathBuf::from(path);
-    let backup_root = state.library.root().join("backup").join("hotkeys");
-    hotkeys::update(&documents, &path, &expected, &changes, &backup_root)
-        .map(|(entries, _)| entries)
-        .map_err(|error| error.to_string())
+    let profiles = Profiles::new(
+        state.library.root(),
+        &documents,
+        std::path::Path::new(&path),
+    );
+    if let Some(t) = target {
+        profiles.edit(&t, enabled(&state, &t)?, &expected, Some(&changes))
+    } else {
+        profiles.update_shared(&expected, &changes)
+    }
+    .map_err(|e| e.to_string())
 }

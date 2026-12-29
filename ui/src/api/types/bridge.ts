@@ -89,6 +89,10 @@ export interface ActivationConflict {
 export interface HotkeyProfileInfo {
   /** 客户端选用的名称可能在多个账号下重复。 */
   current?: boolean;
+  /** 这份档案在弥音中已经保存过独立战役键。 */
+  isolated?: boolean;
+  /** 同名档中上一次明确保存的目录。 */
+  preferred?: boolean;
   account: string | null;
   name: string;
   path: string;
@@ -101,6 +105,23 @@ export interface HotkeyEntry {
   section: string;
   id: string;
   value: string;
+}
+
+/** 写入时携带所选战役读取时的版本号，拒绝过期的草稿。 */
+export interface CampaignKeyTarget {
+  slot: string;
+  variant_id: string;
+  revision: string;
+  local_ids?: string[];
+}
+
+export interface CampaignKeyView {
+  entries: HotkeyEntry[];
+  /** 空串是玩家清空，null 表示在客户端移除了覆盖。 */
+  bindings: Record<string, string | null>;
+  revision: string;
+  applied: boolean;
+  can_restore: boolean;
 }
 
 export interface GameGlobalKey {
@@ -411,12 +432,13 @@ export interface LauncherApi {
   /** 当前程序版本。 */
   /** 扫描账号与离线目录下的全部 `.SC2Hotkeys`。 */
   listHotkeyProfiles(): Promise<HotkeyProfileInfo[]>;
-  /** 读取并解析一个热键档。 */
+  /** 读取共用热键档，不混入已应用的战役覆盖。 */
   readHotkeyProfile(path: string): Promise<HotkeyEntry[]>;
-  /** 只修改指定条目；写入前备份。 */
-  updateHotkeyProfile(path: string, changes: HotkeyEntry[], expected: HotkeyEntry[]): Promise<HotkeyEntry[]>;
-  /** 只恢复同账号同档案最后一次保存前的备份。 */
-  restoreHotkeyProfile(path: string, expected: HotkeyEntry[]): Promise<HotkeyEntry[]>;
+  readCampaignBindings(path: string, slot: string, variantId: string): Promise<CampaignKeyView>;
+  /** 指定战役时只更新本版配置。 */
+  updateHotkeyProfile(path: string, changes: HotkeyEntry[], expected: HotkeyEntry[], target?: CampaignKeyTarget): Promise<HotkeyEntry[]>;
+  /** 指定战役时只撤销本版上次保存，不覆盖全局键。 */
+  restoreHotkeyProfile(path: string, expected: HotkeyEntry[], target?: CampaignKeyTarget): Promise<HotkeyEntry[]>;
   /** 解析某个已安装战役自带的默认热键。 */
   listCampaignHotkeys(slot: string, variantId: string): Promise<CampaignHotkeyEntry[]>;
   /** 按单位归组解析战役命令卡与默认键。 */

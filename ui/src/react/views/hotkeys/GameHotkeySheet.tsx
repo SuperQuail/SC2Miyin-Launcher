@@ -116,7 +116,7 @@ export function GameHotkeySheet({
 
   return (
     <Sheet
-      title="游戏热键档"
+      title="游戏热键档 · 共用按键"
       className="gh-sheet"
       onClose={close}
       actions={
@@ -160,7 +160,7 @@ export function GameHotkeySheet({
               >
                 <span className="gh__name">{profile.name}</span>
                 <span className="gh__account">{profile.account ?? "离线"}
-                  {profile.current && (profiles.filter((p) => p.current).length === 1 ? " · 游戏当前" : " · 同名档")}
+                  {profile.current && (profiles.filter((p) => p.current).length === 1 ? " · 游戏当前" : profile.preferred ? " · 同名档 · 自动加载" : " · 同名档")}
                 </span>
               </button>
               ))

@@ -20,7 +20,7 @@ pub(super) fn expand(value: &str, id: &str) -> String {
     value.replace("##id##", id)
 }
 
-pub(super) fn order(path: &str) -> bool {
+pub(crate) fn order(path: &str) -> bool {
     let id = MODE_SUFFIXES
         .iter()
         .find_map(|suffix| path.strip_suffix(suffix))

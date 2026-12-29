@@ -12,6 +12,7 @@ use crate::error::Result;
 
 pub mod art;
 mod buttons;
+pub(crate) use buttons::order as is_shared_order;
 mod cache;
 mod catalog;
 mod dependencies;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
-import type { HotkeyEntry, HotkeyProfileInfo } from "../../../api/types";
+import type { CampaignKeyTarget, HotkeyEntry, HotkeyProfileInfo } from "../../../api/types";
 
 type Notify = (kind: "info" | "success" | "error", text: string) => void;
 type Loaded = { profile: HotkeyProfileInfo; entries: HotkeyEntry[] };
@@ -44,7 +44,8 @@ export function useHotkeyProfile(notify: Notify, autoSelect: boolean) {
           const matches = list.filter((item) => item.current);
           next = preferred.current
             ? list.find((item) => item.path === preferred.current)
-            : matches.length === 1 ? matches[0] : list.length === 1 && list[0].current == null ? list[0] : undefined;
+            : matches.length === 1 ? matches[0] : matches.find((p) => p.preferred)
+              ?? (list.length === 1 && list[0].current == null ? list[0] : undefined);
           if (!next && list.length) notifyRef.current("info", preferred.current
             ? "原热键档已不存在，请重新选择"
             : matches.length > 1 ? "多个目录有同名热键档，请选择正在使用的账号或离线档" : "未匹配到游戏当前热键档，请手动选择");
@@ -71,7 +72,7 @@ export function useHotkeyProfile(notify: Notify, autoSelect: boolean) {
     };
   }, [load]);
 
-  async function write(changes: HotkeyEntry[] | "restore"): Promise<boolean> {
+  async function write(changes: HotkeyEntry[] | "restore", scope?: CampaignKeyTarget): Promise<boolean> {
     if (!loaded || current.current !== loaded || writing.current ||
         (changes !== "restore" && !changes.length)) return false;
     writing.current = true;
@@ -87,9 +88,12 @@ export function useHotkeyProfile(notify: Notify, autoSelect: boolean) {
         }
       }
       const entries = changes === "restore"
-        ? await api.restoreHotkeyProfile(loaded.profile.path, loaded.entries)
-        : await api.updateHotkeyProfile(loaded.profile.path, changes, loaded.entries);
+        ? await api.restoreHotkeyProfile(loaded.profile.path, loaded.entries, scope)
+        : await api.updateHotkeyProfile(loaded.profile.path, changes, loaded.entries, scope);
       if (current.current !== loaded) return false;
+      if (scope && loaded.profile.current && profiles.filter((p) => p.current).length > 1) {
+        setProfiles((list) => list.map((p) => ({ ...p, preferred: p.path === loaded.profile.path })));
+      }
       current.current = { profile: loaded.profile, entries };
       setLoaded(current.current);
       return true;
@@ -116,7 +120,7 @@ export function useHotkeyProfile(notify: Notify, autoSelect: boolean) {
       }
       void load(profile);
     },
-    writeChanges: (changes: HotkeyEntry[]) => write(changes),
-    restore: () => write("restore"),
+    writeChanges: (changes: HotkeyEntry[], scope?: CampaignKeyTarget) => write(changes, scope),
+    restore: (scope: CampaignKeyTarget) => write("restore", scope),
   };
 }

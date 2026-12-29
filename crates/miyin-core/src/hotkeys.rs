@@ -30,6 +30,7 @@ use crate::error::{Error, Result};
 const EXTENSION: &str = "SC2Hotkeys";
 static WRITING: Mutex<()> = Mutex::new(());
 
+pub mod isolated;
 mod recovery;
 pub use recovery::restore_last;
 
@@ -45,6 +46,12 @@ pub struct Profile {
     /// Variables.txt 中的名称是否匹配。多个账号可以有同名档，不能据此猜登录账号。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current: Option<bool>,
+    /// 是否已在当前数据目录保存战役专用按键。扫描游戏文件时不访问弥音目录。
+    #[serde(default)]
+    pub isolated: bool,
+    /// 同名档中，玩家上次明确保存战役按键的那个目录。
+    #[serde(default)]
+    pub preferred: bool,
 }
 
 /// 热键档里的一行。`section` 为小写的段名（`hotkeys` / `commands` / `settings`）。
@@ -101,6 +108,8 @@ pub fn scan(documents: &Path) -> Result<Vec<Profile>> {
             }
             let metadata = file.metadata().ok();
             profiles.push(Profile {
+                isolated: false,
+                preferred: false,
                 current: selected.as_ref().map(|name| {
                     [path.file_stem(), path.file_name()]
                         .into_iter()
@@ -394,7 +403,19 @@ pub fn update(
         .map_err(|_| Error::Parse("热键档写入中断，请重试".into()))?;
     validate(documents, path)?;
     let original = std::fs::read_to_string(path)?;
-    let text = original.strip_prefix('\u{feff}').unwrap_or(&original);
+    let (entries, updated) = checked_patch(&original, expected, changes)?;
+    Ok((
+        entries,
+        recovery::save(path, &updated, backup_root, original.as_bytes())?,
+    ))
+}
+
+fn checked_patch(
+    original: &str,
+    expected: &[Entry],
+    changes: &[Entry],
+) -> Result<(Vec<Entry>, String)> {
+    let text = original.strip_prefix('\u{feff}').unwrap_or(original);
     if parse(text) != expected {
         return Err(Error::Parse(
             "热键档内容已变化，未写入。请刷新后重新编辑".into(),
@@ -423,10 +444,7 @@ pub fn update(
     if original.starts_with('\u{feff}') {
         updated.insert(0, '\u{feff}');
     }
-    Ok((
-        entries,
-        recovery::save(path, &updated, backup_root, original.as_bytes())?,
-    ))
+    Ok((entries, updated))
 }
 
 /// 战役自带的默认热键（`GameHotkeys.txt` 里的 `Button/Hotkey/<按钮ID>`）。

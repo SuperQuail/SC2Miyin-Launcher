@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { CampaignUnit, CampaignUnitCommand } from "../../../api/types";
+import type { CampaignKeyView, CampaignUnit, CampaignUnitCommand } from "../../../api/types";
 import { Button } from "../../ui";
 import { CampaignTools, type CampaignTool } from "./CampaignTools";
 import { KeyCaps } from "./KeyCaps";
@@ -9,7 +9,7 @@ import { binding, bindingState, campaignChanges, commandId, needsInspection, ove
 import { groupConflicts } from "./conflictGraph";
 import { type Conflict, joinCombos, primaryCombo, replaceCombo, splitCombos } from "./format";
 import { useKeyCapture } from "./useKeyCapture";
-import type { KeyProtection } from "./globalKeys";
+import { isSharedOrder, type KeyProtection } from "./globalKeys";
 import { HotkeyArt } from "./HotkeyArt";
 import { CampaignUnitList } from "./CampaignUnitList";
 import { translateUnitName } from "./data";
@@ -46,6 +46,7 @@ export function CampaignTabView({
   overrides,
   ready,
   canPlan,
+  settings,
   verifying,
   profilePath,
   profileLabel,
@@ -66,6 +67,7 @@ export function CampaignTabView({
   overrides: Record<string, string>;
   ready: boolean;
   canPlan: boolean;
+  settings?: CampaignKeyView;
   verifying: boolean;
   profilePath?: string;
   profileLabel: string;
@@ -147,7 +149,9 @@ export function CampaignTabView({
   const unknownDefault = unit && selectedCommand?.missing_default &&
     overrideValue(unit.id, selectedCommand, overrides, tab.draft) === undefined;
   const state = unit && selectedCommand && bindingState(unit.id, selectedCommand, overrides, tab.draft);
-  const editable = ready && !selectedCommand?.uncertain_binding;
+  const commandKey = unit && selectedCommand ? commandId(unit.id, selectedCommand) : "";
+  const common = isSharedOrder(commandKey);
+  const editable = ready && !selectedCommand?.uncertain_binding && !common;
   const selectedDisplay = selectedCommand && unit
     ? binding(unit.id, selectedCommand, overrides, tab.draft)
     : "";
@@ -213,7 +217,7 @@ export function CampaignTabView({
   );
 
   function edit(mode: "replace" | "append", index?: number, command: CampaignUnitCommand | null = selectedCommand): void {
-    if (!ready || !command || !unit || command.uncertain_binding) return;
+    if (!ready || !command || !unit || command.uncertain_binding || isSharedOrder(commandId(unit.id, command))) return;
     setSelected(command.button);
     setEditing({ profilePath, unitId: scope, button: command.button, mode, index });
     capture.begin();
@@ -227,6 +231,9 @@ export function CampaignTabView({
           <h2 className="ct__title">{tab.label}</h2>
           <span className="ct__sub">
             {tab.loading ? "读取中" : tab.units.length + " 个单位 · " + total + " 条命令"}{!profilePath ? " · 选择可用的热键档后即可改键" : ""}
+            {settings && !tab.loading && (Object.keys(settings.bindings).length
+              ? settings.applied ? " · 专有键已应用至此档" : " · 已独立保存，启用时加载"
+              : " · 按版本独立保存")}
           </span>
         </div>
         <input
@@ -259,8 +266,9 @@ export function CampaignTabView({
             <Button disabled={!ready || !!editing} onClick={() => onPlan()}>撤销批量修改</Button>
           )}
           <Button
-            disabled={!ready || !!editing || dirty > 0}
-            title={dirty ? "请先保存或撤销草稿" : "恢复该账号上次在弥音保存前的整份热键档"}
+            disabled={!ready || !!editing || dirty > 0 || !settings?.can_restore}
+            title={dirty ? "请先保存或撤销草稿" : settings?.can_restore
+              ? "仅恢复本战役当前版本上次保存前的专有按键" : "本战役尚无可恢复的记录"}
             onClick={() => void onRestore()}
           >
             恢复上次保存
@@ -321,6 +329,9 @@ export function CampaignTabView({
                       selectedCommand.positions.map((p) => p.submenu ? p.card : "主卡"))).join("、")}</span>
                   )}
                   {selectedCommand.uncertain_binding && <span className="ct__binding-note">无法确认写档条目，仅供核对</span>}
+                  {common && <span className="ct__binding-note">通用指令，沿用共用按键</span>}
+                  {!common && settings && Object.hasOwn(settings.bindings, commandKey) &&
+                    <span className="ct__binding-note">本战役专有设置</span>}
                   {state === "inherited" && <span className="ct__binding-note">继承默认键</span>}
                   {state === "cleared" && <span className="ct__binding-note">玩家已清空</span>}
                   {state === "unbound" && <span className="ct__binding-note">作者未指定按键</span>}
