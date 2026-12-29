@@ -43,3 +43,7 @@ macOS 没有内嵌图形「7-Zip 解压工具」（7zFM 只有 Windows 版），
 ## 前端转盘
 
 **没有第三方转盘依赖。** 轮盘由 `WheelDisc.tsx` 用 SVG 自绘，指针是页面上的 DOM + CSS transform。
+
+## WhiteoutLib 0.3.0
+
+快捷键页通过 [whiteoutlib](https://crates.io/crates/whiteoutlib/0.3.0) 的 CASC 接口只读访问本地游戏资源。Windows 绿色版随包的 [metadata.md](metadata.md#附录--快捷键资源读取组件) 附有完整的 BSD 3-Clause 许可声明。

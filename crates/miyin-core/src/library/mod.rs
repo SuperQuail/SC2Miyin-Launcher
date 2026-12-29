@@ -48,7 +48,7 @@ mod author_notes;
 mod cache;
 mod conflict;
 mod data_root;
-mod game_commands;
+pub(crate) mod game_commands;
 mod import_installed;
 mod main_map;
 mod mod_keys;

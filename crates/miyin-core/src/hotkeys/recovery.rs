@@ -14,11 +14,11 @@ struct Record {
     after: String,
 }
 
-fn digest(data: &[u8]) -> String {
+pub(super) fn digest(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
 }
 
-fn profile_id(path: &Path) -> Result<String> {
+pub(super) fn profile_id(path: &Path) -> Result<String> {
     Ok(digest(path.canonicalize()?.as_os_str().as_encoded_bytes()))
 }
 

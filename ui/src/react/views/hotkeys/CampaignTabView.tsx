@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { CampaignUnit } from "../../../api/types";
+import type { CampaignKeyView, CampaignUnit, CampaignUnitCommand } from "../../../api/types";
 import { Button } from "../../ui";
 import { CampaignTools, type CampaignTool } from "./CampaignTools";
 import { KeyCaps } from "./KeyCaps";
 import { Recorder } from "./Recorder";
-import { binding, campaignChanges, commandId, overrideValue } from "./campaignBindings";
+import { binding, bindingState, campaignChanges, commandId, needsInspection, overrideValue, unitLabel, unitScope } from "./campaignBindings";
+import { groupConflicts } from "./conflictGraph";
 import { type Conflict, joinCombos, primaryCombo, replaceCombo, splitCombos } from "./format";
 import { useKeyCapture } from "./useKeyCapture";
-import type { CampaignChoice } from "./useRelatedCampaigns";
-import { glyphFor, iconForText } from "./commandArt";
+import { isSharedOrder, type KeyProtection } from "./globalKeys";
+import { HotkeyArt } from "./HotkeyArt";
+import { CampaignUnitList } from "./CampaignUnitList";
 import { translateUnitName } from "./data";
 import "./campaign-tab.css";
 
@@ -23,7 +25,9 @@ export interface CampaignTab {
   error: string | null;
   /** 未保存的键，按实际热键档条目区分。 */
   draft: Record<string, string>;
-  priorDraft?: Record<string, string>;
+  /** 已由智能方案分配的条目，手动改过后由玩家决定。 */
+  planned?: string[];
+  priorDraft?: Pick<CampaignTab, "draft" | "planned">;
 }
 
 type EditTarget = { profilePath?: string; unitId: string; button: string; mode: "replace" | "append"; index?: number };
@@ -31,8 +35,9 @@ type EditTarget = { profilePath?: string; unitId: string; button: string; mode: 
 /** 一个战役选项卡：单位列表 / 中间命令编辑器 / 右侧命令卡。 */
 export function CampaignTabView({
   tab,
-  campaigns,
   conflicts,
+  review,
+  protection,
   onDraft,
   onSave,
   onRetry,
@@ -40,6 +45,9 @@ export function CampaignTabView({
   onQuickCast,
   overrides,
   ready,
+  canPlan,
+  settings,
+  verifying,
   profilePath,
   profileLabel,
   tool,
@@ -48,8 +56,9 @@ export function CampaignTabView({
   onRestore,
 }: {
   tab: CampaignTab;
-  campaigns: CampaignChoice[];
   conflicts: Conflict[];
+  review: Conflict[];
+  protection: KeyProtection;
   onDraft: (id: string, combo: string) => void;
   onSave: () => Promise<boolean>;
   onRetry: () => void;
@@ -57,6 +66,9 @@ export function CampaignTabView({
   onQuickCast: (key: string) => void;
   overrides: Record<string, string>;
   ready: boolean;
+  canPlan: boolean;
+  settings?: CampaignKeyView;
+  verifying: boolean;
   profilePath?: string;
   profileLabel: string;
   tool: CampaignTool | null;
@@ -65,7 +77,7 @@ export function CampaignTabView({
   onRestore: () => Promise<void>;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const [unitId, setUnitId] = useState(() => tab.units[0]?.id ?? "");
+  const [unitId, setUnitId] = useState(() => tab.units[0] ? unitScope(tab.units[0]) : "");
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("全部");
   const [selected, setSelected] = useState<string | null>(null);
@@ -81,22 +93,65 @@ export function CampaignTabView({
       (item) =>
         (group === "全部" || item.group === group) &&
         (!needle ||
-          item.name.toLowerCase().includes(needle) ||
+          unitLabel(item).toLowerCase().includes(needle) ||
+          item.maps?.some((m) => m.toLowerCase().includes(needle)) ||
           translateUnitName(item.name).toLowerCase().includes(needle) ||
           item.id.toLowerCase().includes(needle)),
     );
   }, [tab.units, query, group]);
 
-  const unit = filtered.find((item) => item.id === unitId) ?? filtered[0] ?? null;
+  const unit = filtered.find((item) => unitScope(item) === unitId) ?? filtered[0] ?? null;
+  const scope = unit ? unitScope(unit) : "";
+  const grouped = useMemo(() => groupConflicts(conflicts, tab.units), [conflicts, tab.units]);
+  const canReview = useMemo(() => review.length > 0 ||
+    tab.units.some((u) => u.commands.some(needsInspection)), [review, tab.units]);
   const selectedCommand = unit?.commands.find((command) => command.button === selected) ?? null;
-  const markedUnits = useMemo(() => new Set(conflicts.map((c) => c.scope)), [conflicts]);
-  const localConflicts = conflicts.filter((c) => c.scope === unit?.id);
-  const marked = new Set(localConflicts.flatMap((c) => [c.a.id, c.b.id]));
-  const warnings = localConflicts
-    .filter((c) => c.a.id === selected || c.b.id === selected)
-    .map((c) => c.hotkey + " 与「" + (c.a.id === selected ? c.b.name : c.a.name) + "」冲突");
+  const markedUnits = useMemo(() => new Set(conflicts.flatMap((c) =>
+    c.otherScope ? [c.scope, c.otherScope] : [c.scope])), [conflicts]);
+  // 混编冲突只统计一对。在任一单位中查看时，把自己的按钮放在左边。
+  const localConflicts = conflicts.flatMap<Conflict>((c) => {
+    if (c.scope === scope) return [c];
+    if (!c.otherScope || c.otherScope !== scope) return [];
+    return [{ ...c, scope: c.otherScope, otherScope: c.scope, a: c.b, b: c.a }];
+  });
+  const marked = new Set(localConflicts.flatMap((c) =>
+    c.b.global || c.otherScope ? [c.a.id] : [c.a.id, c.b.id]));
+  const slots = useMemo(() => {
+    if (!unit) return Array.from({ length: 15 }, () => null);
+    return Array.from(
+      { length: 15 },
+      (_, slot) => unit.commands.find((command) => command.slot === slot) ?? null,
+    );
+  }, [unit]);
+
+  const selectedIssues = localConflicts.filter((c) =>
+    c.a.id === selected || (!c.b.global && !c.otherScope && c.b.id === selected));
+  const warnings = groupConflicts(selectedIssues)
+    .map(({ first: { hotkey, a, b, otherScope, missing }, members }) => {
+      if (members.length > 2) {
+        const names = members.filter((m) => m.id !== selected || m.global).map((m) => (m.global ? "全局 · " : "") + m.name);
+        return hotkey + " 与「" + names.slice(0, 2).join("」「") + "」" +
+          (names.length > 2 ? "等 " + names.length + " 项" : "") + "冲突";
+      }
+      if (missing) return "主动技能缺少默认快捷键";
+      if (otherScope) {
+        const other = tab.units.find((item) => unitScope(item) === otherScope);
+        return "混编同屏时，" + hotkey + " 与「" + translateUnitName(other?.name ?? otherScope) + " · " + b.name + "」冲突";
+      }
+      if (b.global) return hotkey + " 与「全局 · " + b.name + "」冲突";
+      const other = a.id === selected ? b : a;
+      if (a.name !== b.name) return hotkey + " 与「" + other.name + "」冲突";
+      // 同名变体容易让人误以为按钮与自己冲突。只给实际显示在卡上的按钮标位置。
+      const slot = slots.findIndex((command) => command?.button === other.id);
+      const where = slot >= 0 ? "第 " + (Math.floor(slot / 5) + 1) + " 行第 " + (slot % 5 + 1) + " 列" : other.id;
+      return hotkey + " 与另一项「" + other.name + "」（" + where + "）冲突";
+    });
   const unknownDefault = unit && selectedCommand?.missing_default &&
     overrideValue(unit.id, selectedCommand, overrides, tab.draft) === undefined;
+  const state = unit && selectedCommand && bindingState(unit.id, selectedCommand, overrides, tab.draft);
+  const commandKey = unit && selectedCommand ? commandId(unit.id, selectedCommand) : "";
+  const common = isSharedOrder(commandKey);
+  const editable = ready && !selectedCommand?.uncertain_binding && !common;
   const selectedDisplay = selectedCommand && unit
     ? binding(unit.id, selectedCommand, overrides, tab.draft)
     : "";
@@ -107,7 +162,7 @@ export function CampaignTabView({
   const capture = useKeyCapture(
     (combo) => {
       if (!ready || !editing || !unit || !selectedCommand || editing.profilePath !== profilePath ||
-          editing.unitId !== unit.id || editing.button !== selectedCommand.button) {
+          editing.unitId !== scope || editing.button !== selectedCommand.button) {
         setEditing(null);
         return;
       }
@@ -151,14 +206,6 @@ export function CampaignTabView({
     }
   }, [unit, selected]);
 
-  const slots = useMemo(() => {
-    if (!unit) return Array.from({ length: 15 }, () => null);
-    return Array.from(
-      { length: 15 },
-      (_, slot) => unit.commands.find((command) => command.slot === slot) ?? null,
-    );
-  }, [unit]);
-
   const additional = unit?.commands.filter((command) => slots[command.slot] !== command) ?? [];
   const total = useMemo(
     () => tab.units.reduce((n, item) => n + item.commands.length, 0),
@@ -169,9 +216,10 @@ export function CampaignTabView({
     [tab.units, tab.draft, overrides],
   );
 
-  function edit(mode: "replace" | "append", index?: number): void {
-    if (!ready || !selectedCommand || !unit) return;
-    setEditing({ profilePath, unitId: unit.id, button: selectedCommand.button, mode, index });
+  function edit(mode: "replace" | "append", index?: number, command: CampaignUnitCommand | null = selectedCommand): void {
+    if (!ready || !command || !unit || command.uncertain_binding || isSharedOrder(commandId(unit.id, command))) return;
+    setSelected(command.button);
+    setEditing({ profilePath, unitId: scope, button: command.button, mode, index });
     capture.begin();
   }
 
@@ -183,6 +231,9 @@ export function CampaignTabView({
           <h2 className="ct__title">{tab.label}</h2>
           <span className="ct__sub">
             {tab.loading ? "读取中" : tab.units.length + " 个单位 · " + total + " 条命令"}{!profilePath ? " · 选择可用的热键档后即可改键" : ""}
+            {settings && !tab.loading && (Object.keys(settings.bindings).length
+              ? settings.applied ? " · 专有键已应用至此档" : " · 已独立保存，启用时加载"
+              : " · 按版本独立保存")}
           </span>
         </div>
         <input
@@ -197,27 +248,27 @@ export function CampaignTabView({
           disabled={!ready || !!editing || tab.loading || tab.error !== null || dirty === 0}
           onClick={() => void onSave()}
         >
-          保存{dirty > 0 ? "（" + dirty + "）" : ""}
+          {verifying ? "复检中" : "保存"}{dirty > 0 ? "（" + dirty + "）" : ""}
         </Button>
       </div>
 
       {!tab.loading && !tab.error && tab.units.length > 0 && (
         <div className="ct__tools">
           <Button variant="outline" disabled={!conflicts.length} onClick={() => onTool("conflicts")}>
-            查看冲突{conflicts.length ? "（" + conflicts.length + "）" : ""}
+            查看冲突{grouped.length ? "（" + grouped.length + "）" : ""}
           </Button>
-          <Button variant="tonal" disabled={!ready || !!editing || !conflicts.length} onClick={() => onTool("smart")}>
+          <Button variant="tonal" disabled={!ready || !canPlan || !!editing || !conflicts.length} onClick={() => onTool("smart")}>
             智能解决
           </Button>
-          <Button variant="outline" disabled={!ready || !!editing} onClick={() => onTool("grid")}>
-            网格键位
-          </Button>
+          {!canPlan && <span className="ct__sub">未能确认当前布局和全局键，暂停智能解决</span>}
+          {canReview && <Button variant="text" onClick={() => onTool("review")}>待核对</Button>}
           {tab.priorDraft && (
             <Button disabled={!ready || !!editing} onClick={() => onPlan()}>撤销批量修改</Button>
           )}
           <Button
-            disabled={!ready || !!editing || dirty > 0}
-            title={dirty ? "请先保存或撤销草稿" : "恢复该账号上次在弥音保存前的整份热键档"}
+            disabled={!ready || !!editing || dirty > 0 || !settings?.can_restore}
+            title={dirty ? "请先保存或撤销草稿" : settings?.can_restore
+              ? "仅恢复本战役当前版本上次保存前的专有按键" : "本战役尚无可恢复的记录"}
             onClick={() => void onRestore()}
           >
             恢复上次保存
@@ -261,26 +312,8 @@ export function CampaignTabView({
                 ))}
               </select>
             </div>
-            <div className="ct__units">
-              {filtered.length === 0 ? (
-                <p className="ct__empty">无匹配单位</p>
-              ) : (
-                filtered.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={"ct__unit" + (item.id === unit?.id ? " ct__unit--on" : "")}
-                    onClick={() => { if (editing) cancelEdit(); setUnitId(item.id); }}
-                  >
-                    <span className="ct__unit-name">{translateUnitName(item.name)}</span>
-                    {markedUnits.has(item.id) && (
-                      <span className="ct__unit-warning" title="该单位有按键冲突" aria-label="按键冲突">!</span>
-                    )}
-                    <span className="ct__unit-meta">{item.commands.length}</span>
-                  </button>
-                ))
-              )}
-            </div>
+            <CampaignUnitList units={filtered} scope={scope} marked={markedUnits} visible={!tool}
+              onSelect={(id) => { if (editing) cancelEdit(); setUnitId(id); }} />
           </aside>
 
           <div className="ct__editor-panel">
@@ -288,8 +321,26 @@ export function CampaignTabView({
             {selectedCommand && unit ? (
               <>
                 <div className="ct__editor-head">
+                  <HotkeyArt kind="button" id={selectedCommand.button} group={unit.group} name={selectedCommand.name} />
                   <span className="ct__editor-name">{selectedCommand.name}</span>
                   <span className="ct__editor-id">{selectedCommand.button}</span>
+                  {selectedCommand.positions?.some((p) => p.submenu) && (
+                    <span className="ct__binding-note">所在卡页 {Array.from(new Set(
+                      selectedCommand.positions.map((p) => p.submenu ? p.card : "主卡"))).join("、")}</span>
+                  )}
+                  {selectedCommand.uncertain_binding && <span className="ct__binding-note">无法确认写档条目，仅供核对</span>}
+                  {common && <span className="ct__binding-note">通用指令，沿用共用按键</span>}
+                  {!common && settings && Object.hasOwn(settings.bindings, commandKey) &&
+                    <span className="ct__binding-note">本战役专有设置</span>}
+                  {state === "inherited" && <span className="ct__binding-note">继承默认键</span>}
+                  {state === "cleared" && <span className="ct__binding-note">玩家已清空</span>}
+                  {state === "unbound" && <span className="ct__binding-note">作者未指定按键</span>}
+                  {selectedCommand.declared_key !== undefined && (
+                    <span className="ct__binding-note">原按钮键表为 {selectedCommand.declared_key || "空"}，与别名不同</span>
+                  )}
+                  {selectedCommand.positions?.find((p) => p.review)?.review && (
+                    <span className="ct__binding-note">{selectedCommand.positions.find((p) => p.review)?.review}</span>
+                  )}
                   {selectedCommand.binding_id && (
                     <span className="ct__binding-note">
                       {selectedCommand.binding_id.includes("/") ? "按键别名" : "跨单位共用按键"}
@@ -300,13 +351,13 @@ export function CampaignTabView({
                 {warnings.length > 0 && <div className="ct__conflict-hint" role="status">{warnings.join("，")}</div>}
                 <div className="ct__editor-keys">
                   {selectedCombos.length === 0 ? (
-                    <span className="ct__unbound">{unknownDefault ? "战役未提供默认键" : "未绑定"}</span>
+                    <span className="ct__unbound">{unknownDefault ? "默认键未知" : "未绑定"}</span>
                   ) : (
                     selectedCombos.map((combo, index) => (
                       <span className="ct__combo" key={combo}>
                         <button
                           className="ct__key-hit"
-                          disabled={!ready}
+                          disabled={!editable}
                           type="button"
                           title="重新设定此按键"
                           onClick={() => edit("replace", index)}
@@ -315,7 +366,7 @@ export function CampaignTabView({
                         </button>
                         <button
                           className="ct__key-remove"
-                          disabled={!ready || !!editing}
+                          disabled={!editable || !!editing}
                           type="button"
                           title="删除此按键"
                           aria-label="删除此按键"
@@ -336,22 +387,22 @@ export function CampaignTabView({
                   )}
                 </div>
                 <div className="ct__editor-actions">
-                  <Button variant="outline" disabled={!ready} onClick={() => edit("replace", 0)}>
+                  <Button variant="outline" disabled={!editable} onClick={() => edit("replace", 0)}>
                     修改按键
                   </Button>
-                  <Button variant="outline" disabled={!ready} onClick={() => edit("append")}>
+                  <Button variant="outline" disabled={!editable} onClick={() => edit("append")}>
                     添加按键
                   </Button>
                   <Button
                     variant={inQuickCast ? "text" : "outline"}
-                    disabled={!ready || !!editing || quickKey === "" || quickKey.includes("+")}
+                    disabled={!editable || !!editing || quickKey === "" || quickKey.includes("+")}
                     onClick={() => onQuickCast(quickKey)}
                   >
                     {inQuickCast ? "取消快捷施法" : "设置快捷施法"}
                   </Button>
                   <Button
                     variant="text"
-                    disabled={!ready || !!editing}
+                    disabled={!editable || !!editing}
                     onClick={() => onDraft(commandId(unit.id, selectedCommand), "")}
                   >
                     清除按键
@@ -369,9 +420,9 @@ export function CampaignTabView({
             {unit ? (
               <section className="ct__card">
                 <header className="ct__card-head">
-                  <span className="ct__unit-badge">{glyphFor(unit.name)}</span>
+                  <HotkeyArt kind="unit" id={unit.id} group={unit.group} name={unit.name} />
                   <div className="ct__card-title">
-                    <h3>{translateUnitName(unit.name)}</h3>
+                    <h3 title={unit.maps?.join("、")}>{translateUnitName(unitLabel(unit))}</h3>
                     <span>{unit.id}</span>
                   </div>
                 </header>
@@ -385,25 +436,19 @@ export function CampaignTabView({
                           "ct__cell" +
                           (marked.has(command.button) ? " ct__cell--conflict" : "") +
                           (command.button === selected ? " ct__cell--on" : "") +
-                          (editing?.button === command.button && editing.unitId === unit.id
+                          (editing?.button === command.button && editing.unitId === scope
                             ? " ct__cell--editing"
                             : "")
                         }
+                        aria-pressed={command.button === selected}
                         title={command.name + " · " + command.button}
                         onClick={() => selectCommand(command.button)}
+                        onDoubleClick={() => edit("replace", 0, command)}
                       >
                         <span className="ct__cell-key">
                           {binding(unit.id, command, overrides, tab.draft) || "—"}
                         </span>
-                        {iconForText(command.button + " " + command.name) ? (
-                          <img
-                            className="ct__cell-icon"
-                            src={iconForText(command.button + " " + command.name) ?? undefined}
-                            alt=""
-                          />
-                        ) : (
-                          <span className="ct__cell-glyph">{glyphFor(command.name)}</span>
-                        )}
+                        <HotkeyArt kind="button" id={command.button} group={unit.group} name={command.name} />
                         <span className="ct__cell-name">{command.name}</span>
                         {marked.has(command.button) && <span className="ct__cell-flag" title="按键冲突">!</span>}
                       </button>
@@ -414,16 +459,19 @@ export function CampaignTabView({
                 </div>
                 {additional.length > 0 && (
                   <div className="ct__additional">
-                    <span>同格其他命令</span>
+                    <span>{additional.some((c) => c.positions?.[0]?.inherit) ? "其他命令" : "同格其他命令"}</span>
                     {additional.map((command) => (
                       <button
                         key={command.button}
                         type="button"
                         className={"ct__cards-tab" + (selected === command.button ? " ct__cards-tab--on" : "")
                           + (marked.has(command.button) ? " ct__cards-tab--conflict" : "")}
+                        aria-pressed={command.button === selected}
                         title={command.name + " · " + command.button}
                         onClick={() => selectCommand(command.button)}
+                        onDoubleClick={() => edit("replace", 0, command)}
                       >
+                        <HotkeyArt kind="button" id={command.button} group={unit.group} name={command.name} />
                         {marked.has(command.button) && "! "}
                         {command.name} · {binding(unit.id, command, overrides, tab.draft) ||
                           (command.missing_default && overrideValue(unit.id, command, overrides, tab.draft) === undefined
@@ -440,13 +488,14 @@ export function CampaignTabView({
     </div>
     {tool && !tab.loading && !tab.error && (
       <CampaignTools
-        key={tool + JSON.stringify(campaigns.map((c) => c.value))}
+        key={tool}
         tool={tool}
         tab={tab}
-        campaigns={campaigns}
         conflicts={conflicts}
+        review={review}
+        protection={protection}
         overrides={overrides}
-        ready={ready}
+        ready={ready && canPlan}
         profileLabel={profileLabel}
         onTool={onTool}
         onPlan={onPlan}

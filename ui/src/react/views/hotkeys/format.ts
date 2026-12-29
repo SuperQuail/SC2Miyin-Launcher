@@ -158,7 +158,7 @@ export function toSc2Combo(combo: string): string {
     .map((item) =>
       item
         .split("+")
-        .map((part) => TO_SC2[part] ?? part)
+        .map((part) => part.trim()).map((part) => Object.hasOwn(TO_SC2, part) ? TO_SC2[part] : part)
         .join("+"),
     )
     .join(",");
@@ -170,15 +170,19 @@ export function fromSc2Combo(value: string): string {
     .map((item) =>
       item
         .split("+")
-        .map((part) => FROM_SC2[part] ?? (/^[a-z]$/i.test(part) ? part.toUpperCase() : part))
+        .map((part) => part.trim()).map((part) => Object.hasOwn(FROM_SC2, part) ? FROM_SC2[part] : (/^[a-z]$/i.test(part) ? part.toUpperCase() : part))
         .join("+"),
     )
     .join(",");
 }
 
+const NORMAL_KEYS = new Map(Object.entries(FROM_SC2).map(([key, display]) =>
+  [key.toLowerCase(), display.toLowerCase()]));
+
 /** 用于比较大小写与修饰键顺序：Ctrl+A 与 a+control 视为同一个键。 */
 export function normalizeCombo(combo: string): string {
-  const parts = combo.split("+").map((part) => part.trim()).filter(Boolean);
+  const parts = combo.split("+").map((part) => part.trim().toLowerCase()).filter(Boolean)
+    .map((part) => NORMAL_KEYS.get(part) ?? part);
   const known = new Set(["ctrl", "control", "shift", "alt", "meta", "win"]);
   const mods = parts
     .filter((part) => known.has(part.toLowerCase()))
@@ -238,10 +242,17 @@ export function buildProfile(entries: Array<[string, string]>, extras: Array<[st
 export interface Conflict {
   /** 冲突发生在哪张卡上（单位名 / 全局） */
   scope: string;
+  /** 混编同屏时右侧命令所属的单位。 */
+  otherScope?: string;
+  /** 同组展示时保留卡页和条件边界。 */
+  card?: string;
+  context?: string;
+  missing?: boolean;
+  review?: string;
   /** 显示用的键位 */
   hotkey: string;
   a: { id: string; name: string };
-  b: { id: string; name: string };
+  b: { id: string; name: string; global?: boolean };
 }
 
 /** 同一张命令卡里的重复键；未绑定的跳过。 */
@@ -249,6 +260,7 @@ export function findConflicts(
   scope: string,
   commands: Array<{ id: string; name: string; hotkey: string }>,
   canConflict?: (a: string, b: string) => boolean,
+  globalKeys?: ReadonlyMap<string, Conflict["b"][]>,
 ): Conflict[] {
   const groups = new Map<string, Array<{ id: string; name: string; hotkey: string }>>();
   for (const command of commands) {
@@ -263,7 +275,12 @@ export function findConflicts(
     }
   }
   const conflicts: Conflict[] = [];
-  for (const group of groups.values()) {
+  for (const [key, group] of groups) {
+    for (const b of globalKeys?.get(key) ?? []) {
+      for (const a of group) {
+        conflicts.push({ scope, hotkey: a.hotkey, a: { id: a.id, name: a.name }, b });
+      }
+    }
     for (let index = 1; index < group.length; index += 1) {
       const b = group[index];
       // 战役的首个同键按钮可能在其他卡页，仍需比较其余命令。

@@ -99,6 +99,13 @@ fn launcher_of(
             Some(variant_id),
         )
         .map_err(|e| e.to_string())?;
+        miyin_core::library::activation::prepare_variant_hotkeys(
+            &state.library,
+            installation,
+            campaign_id,
+            Some(variant_id),
+        )
+        .map_err(|e| e.to_string())?;
     }
     Ok((path, title, root, extension))
 }

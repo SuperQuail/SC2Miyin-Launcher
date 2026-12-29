@@ -50,6 +50,7 @@ pub fn deactivate_with(
         switch_saves(library, installation, slot, None)?;
     }
 
+    hotkeys::all_off(library, installation, &mut warnings);
     Ok(warnings)
 }
 
@@ -93,6 +94,8 @@ fn clear_slot(
     Ok(warnings)
 }
 
+mod hotkeys;
+pub use hotkeys::{prepare_launch_hotkeys, prepare_variant_hotkeys};
 mod saves;
 pub use saves::{prepare_launch_saves, switch_saves};
 
@@ -173,6 +176,7 @@ fn activate_inner(
         {
             // 即使战役没变，玩家也可能在存档页手动切过组。
             switch_saves(library, installation, slot_slug, variant_id)?;
+            prepare_variant_hotkeys(library, installation, slot_slug, variant_id)?;
             return Ok(warnings);
         }
         Some((variant.name.clone(), plan))
@@ -211,8 +215,10 @@ fn activate_inner(
             Ok(found) => warnings.extend(found),
             Err(error) => {
                 let rollback = manifest.remove(library.root(), installation, &plan.owner);
-                if let Some(slot) = index.slots.get_mut(slot_slug) {
-                    slot.active = None;
+                if let Some(slot) = index.slots.get_mut(slot_slug)
+                    && let Some(id) = slot.active.take()
+                {
+                    hotkeys::removed(library, installation, slot_slug, &id, &mut warnings);
                 }
                 // 保存索引失败不得覆盖真正的失败原因，忽略此处的写入错误
                 let _ = library.save_index(&index);
@@ -233,7 +239,12 @@ fn activate_inner(
         slot.active = variant_id.map(str::to_owned);
     }
     library.save_index(&index)?;
-
+    let keys = prepare_variant_hotkeys(library, installation, slot_slug, variant_id);
+    if reuse_custom {
+        keys?;
+    } else {
+        hotkeys::notify(&mut warnings, keys);
+    }
     Ok(warnings)
 }
 
@@ -260,13 +271,14 @@ pub fn remove_owner_with(
     decision: &mut dyn BusyDecision,
 ) -> Result<Vec<String>> {
     let mut manifest = Manifest::load_migrating(library.root(), installation);
-    let warnings = manifest.remove_with(library.root(), installation, owner, decision)?;
+    let mut warnings = manifest.remove_with(library.root(), installation, owner, decision)?;
 
     // 独立模组：存档组与槽位的「启用」都不归它管
     let Owner::Campaign { slot, variant } = owner else {
         return Ok(warnings);
     };
 
+    hotkeys::removed(library, installation, slot, variant, &mut warnings);
     let slot_still_installed = manifest
         .files
         .iter()
