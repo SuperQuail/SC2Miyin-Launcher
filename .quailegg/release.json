@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "version": "1.0.3-alpha.1",
-  "created_at": "2026-12-25T13:36:28.517307121Z",
+  "version": "1.0.3-alpha.2",
+  "created_at": "2026-12-29T20:38:38.288560567Z",
   "mode": "pr",
   "channel": "alpha",
-  "fingerprint": "sha256:2731e85a047ce3612883a67f011402f90b2ae0257d614fcf8c8f4e2baf2ccd5c",
+  "fingerprint": "sha256:dcc33eebf0a59678aa896db4c0ea3ec2b711e06d09f0284c8a3979558514bd5a",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -16,55 +16,55 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2026-12-25T13:36:28.517307767Z"
+    "at": "2026-12-29T20:38:38.288561188Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.2",
-      "next": "1.0.3-alpha.1",
+      "current": "1.0.3-alpha.1",
+      "next": "1.0.3-alpha.2",
       "bump": "patch",
-      "tag": "v1.0.3-alpha.1",
+      "tag": "v1.0.3-alpha.2",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.2",
-      "next": "1.0.3-alpha.1",
+      "current": "1.0.3-alpha.1",
+      "next": "1.0.3-alpha.2",
       "bump": "patch",
-      "tag": "v1.0.3-alpha.1",
+      "tag": "v1.0.3-alpha.2",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.2",
-      "next": "1.0.3-alpha.1",
+      "current": "1.0.3-alpha.1",
+      "next": "1.0.3-alpha.2",
       "bump": "patch",
-      "tag": "v1.0.3-alpha.1",
+      "tag": "v1.0.3-alpha.2",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.2",
-      "next": "1.0.3-alpha.1",
+      "current": "1.0.3-alpha.1",
+      "next": "1.0.3-alpha.2",
       "bump": "patch",
-      "tag": "v1.0.3-alpha.1",
+      "tag": "v1.0.3-alpha.2",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.3-alpha.1",
-      "tag": "v1.0.3-alpha.1",
-      "previous_tag": "v1.0.2",
+      "version": "1.0.3-alpha.2",
+      "tag": "v1.0.3-alpha.2",
+      "previous_tag": "v1.0.3-alpha.1",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
@@ -101,6 +101,51 @@
       "commit": "7f0457f9cac934bbbdf5ad8cfac0855f342634b6",
       "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/7f0457f9cac934bbbdf5ad8cfac0855f342634b6",
       "author": "mmsTangTian"
+    },
+    {
+      "file": ".changes/campaign-key-profiles.md",
+      "type": "feat",
+      "scope": "hotkeys",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "战役专有按键按账号热键档、战役和版本独立保存。切换改版或从弥音启动地图时自动加载，切回原版恢复共用设置。全局键和快捷施法继续共用，恢复上次保存只影响当前战役版本。",
+      "commit": "e8aa5e7d80fac71e8b9e1fe68ae64be3ea7d86bb",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/e8aa5e7d80fac71e8b9e1fe68ae64be3ea7d86bb",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/hotkey-contexts.md",
+      "type": "feat",
+      "scope": "hotkeys",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "按关卡、依赖和命令卡的实际条件检查战役快捷键，合并同键冲突，单列需要实机核对的命令。智能解决只检查当前版本各关卡的共用绑定，保护全局键、玩家改键和手动清空的条目。支持预览、撤销草稿和恢复上次保存。根据游戏当前配置定位热键档，同名时提示选择账号或离线档。",
+      "commit": "5ff517037af0d302ba8b8834a0d8f61fdb867d69",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/5ff517037af0d302ba8b8834a0d8f61fdb867d69",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/hotkey-icons.md",
+      "type": "feat",
+      "scope": "hotkeys",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui",
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "快捷键设置增加单位、技能和全局功能图标，以红绿标记区分冲突状态。移除网格键位，智能解决避开全局按键与快捷施法键，并在保存前复查。混编时只检查能在同一页同时显示的技能，按 Tab 切换子组才能使用的技能可继续共用按键。",
+      "commit": "688d4839e97d968260d1da505cab76327fe8c598",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/688d4839e97d968260d1da505cab76327fe8c598",
+      "author": "yinyuhang121-bit"
     },
     {
       "file": ".changes/launcher-browser.md",
@@ -195,6 +240,17 @@
       "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/dea68f9d7d3098f6994dc353eeba2c53a715bf40",
       "author": "mmsTangTian"
     }
+  ],
+  "previous_changes": [
+    ".changes/bilibili-risk-control.md",
+    ".changes/browser-links-inline.md",
+    ".changes/launcher-browser.md",
+    ".changes/player-pause-browser.md",
+    ".changes/player-quality.md",
+    ".changes/release-core-dep.md",
+    ".changes/release-dev-dep.md",
+    ".changes/saves-panel-move.md",
+    ".changes/wheel-library-reuse.md"
   ],
   "qegg": {
     "version": "0.12.0"
