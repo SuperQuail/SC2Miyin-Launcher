@@ -180,6 +180,68 @@ describe("战役快捷键", () => {
     expect(element(".ct__cell img").getAttribute("src")).toBe("data:image/png;base64,Ag==");
   });
 
+  it("混编同屏只算一对，左右都能定位，按 Tab 才显示的第三个技能保持绿色", async () => {
+    const make = (id: string, name: string, button: string, label: string, slot: number, subgroup?: string) => ({
+      id, name, group: "模组", subgroup, commands: [{
+        button, name: label, key: "T", slot, positions: [{ card: "0", slot, action: button + ",Execute" }],
+      }],
+    });
+    api.listCampaignUnits.mockResolvedValueOnce([
+      make("A", "甲兵", "Stim", "兴奋剂", 10), make("B", "乙兵", "Warp", "跳跃", 11, "A"),
+      make("C", "丙兵", "Other", "闪现", 12),
+    ]);
+    await select("已安装战役", "战役");
+    const status = () => Array.from(host.querySelectorAll<HTMLElement>(".ct__unit"), (el) => el.dataset.conflict);
+    expect(status()).toEqual(["true", "true", "false"]);
+    expect(element(".hotkeys__conflict").textContent).toContain("战役冲突 1");
+    for (const [side, id, other] of [["甲兵", "Stim", "乙兵 · 跳跃"], ["乙兵", "Warp", "甲兵 · 兴奋剂"]]) {
+      await click(".ct__tools button", "查看冲突");
+      expect(host.querySelectorAll(".ct-plan__pair")).toHaveLength(1);
+      expect(element(".ct-plan__pair").textContent).toContain("混编同屏");
+      await click(".ct-plan__pair button", side);
+      expect(element(".ct__editor-id").textContent).toBe(id);
+      expect(element(".ct__conflict-hint").textContent).toContain(other);
+      expect(host.querySelectorAll(".ct__cell-flag")).toHaveLength(1);
+    }
+    await click(".ct__tools button", "智能解决");
+    expect(element(".ct-plan__summary").textContent).toContain("混编同屏 1 → 0");
+    await click(".sheet__actions button", "应用到草稿");
+    expect(status()).toEqual(["false", "false", "false"]);
+    await click(".ct__tools button", "撤销批量修改");
+    expect(status()).toEqual(["true", "true", "false"]);
+    expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
+    await click(".ct__tools button", "智能解决");
+    await click(".sheet__actions button", "应用到草稿");
+    await click(".ct__head button", "保存");
+    expect(api.updateHotkeyProfile).toHaveBeenCalledWith("A", [
+      { section: "commands", id: "Warp/B", value: "Q" },
+    ], [entry("Control+J,E")]);
+  });
+
+  it("手动改出混编同键时，保存提示包含两边，快捷施法只标红同屏两项", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    api.readHotkeyProfile.mockResolvedValueOnce([
+      { section: "hotkeys", id: "TargetChoose", value: "LeftMouseButton,T" },
+    ]);
+    await click("button", "刷新");
+    api.listCampaignUnits.mockResolvedValueOnce(["A", "B", "C"].map((id, slot) => ({
+      id, name: "兵种" + id, group: "战役", subgroup: id === "C" ? undefined : "Team",
+      commands: [{ button: id, name: "技能" + id, key: slot ? "T" : "R", slot,
+        positions: [{ card: "0", slot, action: id + ",Execute" }] }],
+    })));
+    await select("已安装战役", "战役");
+    expect(element(".ct__tools button", "智能解决").disabled).toBe(true);
+    await click("button", "修改按键");
+    await key("T");
+    await click(".ct__head button", "保存");
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("混编同屏 · T · 兵种A · 技能A 与 兵种B · 技能B"));
+    expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
+    await click(".hotkeys__race", "快捷施法");
+    expect(element(".qc-entry", "兵种A").dataset.conflict).toBe("true");
+    expect(element(".qc-entry", "兵种B").dataset.conflict).toBe("true");
+    expect(element(".qc-entry", "兵种C").dataset.conflict).toBe("false");
+  });
+
   it("单条战役命令占用编队备用键时，智能解决后标绿，只保存 Commands", async () => {
     const group = { section: "hotkeys", id: "ControlGroupRecall9", value: "9,W" };
     api.readHotkeyProfile.mockResolvedValueOnce([group]);

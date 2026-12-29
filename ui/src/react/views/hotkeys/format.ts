@@ -238,6 +238,8 @@ export function buildProfile(entries: Array<[string, string]>, extras: Array<[st
 export interface Conflict {
   /** 冲突发生在哪张卡上（单位名 / 全局） */
   scope: string;
+  /** 混编同屏时右侧命令所属的单位。 */
+  otherScope?: string;
   /** 显示用的键位 */
   hotkey: string;
   a: { id: string; name: string };

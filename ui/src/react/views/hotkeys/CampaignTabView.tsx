@@ -94,9 +94,16 @@ export function CampaignTabView({
 
   const unit = filtered.find((item) => item.id === unitId) ?? filtered[0] ?? null;
   const selectedCommand = unit?.commands.find((command) => command.button === selected) ?? null;
-  const markedUnits = useMemo(() => new Set(conflicts.map((c) => c.scope)), [conflicts]);
-  const localConflicts = conflicts.filter((c) => c.scope === unit?.id);
-  const marked = new Set(localConflicts.flatMap((c) => c.b.global ? [c.a.id] : [c.a.id, c.b.id]));
+  const markedUnits = useMemo(() => new Set(conflicts.flatMap((c) =>
+    c.otherScope ? [c.scope, c.otherScope] : [c.scope])), [conflicts]);
+  // 混编冲突只统计一对。在任一单位中查看时，把自己的按钮放在左边。
+  const localConflicts = conflicts.flatMap<Conflict>((c) => {
+    if (c.scope === unit?.id) return [c];
+    if (!c.otherScope || c.otherScope !== unit?.id) return [];
+    return [{ ...c, scope: c.otherScope, otherScope: c.scope, a: c.b, b: c.a }];
+  });
+  const marked = new Set(localConflicts.flatMap((c) =>
+    c.b.global || c.otherScope ? [c.a.id] : [c.a.id, c.b.id]));
   const slots = useMemo(() => {
     if (!unit) return Array.from({ length: 15 }, () => null);
     return Array.from(
@@ -106,8 +113,12 @@ export function CampaignTabView({
   }, [unit]);
 
   const warnings = localConflicts
-    .filter((c) => c.a.id === selected || (!c.b.global && c.b.id === selected))
-    .map(({ hotkey, a, b }) => {
+    .filter((c) => c.a.id === selected || (!c.b.global && !c.otherScope && c.b.id === selected))
+    .map(({ hotkey, a, b, otherScope }) => {
+      if (otherScope) {
+        const other = tab.units.find((item) => item.id === otherScope);
+        return "混编同屏时，" + hotkey + " 与「" + translateUnitName(other?.name ?? otherScope) + " · " + b.name + "」冲突";
+      }
       if (b.global) return hotkey + " 与「全局 · " + b.name + "」冲突";
       const other = a.id === selected ? b : a;
       if (a.name !== b.name) return hotkey + " 与「" + other.name + "」冲突";

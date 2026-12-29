@@ -17,6 +17,7 @@ const HOTKEYS: &str = "GameHotkeys.txt";
 const STRINGS: &[&str] = &["GameStrings.txt", "ObjectStrings.txt"];
 const UNIT_DATA: &str = "UnitData.xml";
 const BUTTON_DATA: &str = "ButtonData.xml";
+const ABIL_DATA: &str = "AbilData.xml";
 const MODE_SUFFIXES: [&str; 4] = ["_NRS", "_SC1", "_USD", "_USDL"];
 pub(super) const MAX_TOTAL: usize = 128 << 20;
 
@@ -24,6 +25,7 @@ pub(super) const MAX_TOTAL: usize = 128 << 20;
 pub(super) enum Kind {
     Keys,
     Units,
+    Abilities,
     Buttons,
     Strings,
 }
@@ -65,6 +67,8 @@ fn kind(name: &str, keys_only: bool) -> Option<Kind> {
         Some(Kind::Units)
     } else if !keys_only && name.eq_ignore_ascii_case(BUTTON_DATA) {
         Some(Kind::Buttons)
+    } else if !keys_only && name.eq_ignore_ascii_case(ABIL_DATA) {
+        Some(Kind::Abilities)
     } else if !keys_only && STRINGS.iter().any(|s| name.eq_ignore_ascii_case(s)) {
         Some(Kind::Strings)
     } else {
@@ -166,6 +170,7 @@ pub(super) fn read_file(
     if !keys_only {
         read(r"Base.SC2Data\GameData\UnitData.xml", Kind::Units)?;
         read(r"Base.SC2Data\GameData\ButtonData.xml", Kind::Buttons)?;
+        read(r"Base.SC2Data\GameData\AbilData.xml", Kind::Abilities)?;
     }
     for locale in LOCALES {
         let prefix = format!(r"{locale}.SC2Data\LocalizedData");

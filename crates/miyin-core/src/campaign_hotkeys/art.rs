@@ -143,6 +143,10 @@ impl Assets {
                 if let Some(data) = game.storage.read_file(&path) {
                     let _ = cards.extend(&String::from_utf8_lossy(&data));
                 }
+                let path = format!("mods/{module}.sc2mod/base.sc2data/gamedata/abildata.xml");
+                if let Some(data) = game.storage.read_file(&path) {
+                    cards.extend_abilities(&String::from_utf8_lossy(&data));
+                }
             }
             cards
         });

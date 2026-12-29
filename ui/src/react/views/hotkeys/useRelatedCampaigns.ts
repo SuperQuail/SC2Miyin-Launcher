@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../../api/bridge";
 import type { CampaignTab } from "./CampaignTabView";
-import { bindingIds, commandId } from "./campaignBindings";
+import { commandId, relatedUnits } from "./campaignBindings";
 import type { RelatedCampaign } from "./campaignPlan";
 
 export type CampaignChoice = { value: string; label: string; slot: string; variantId: string };
@@ -26,8 +26,7 @@ export function useRelatedCampaigns(tab: CampaignTab, choices: CampaignChoice[],
         try {
           const data = await api.listCampaignUnits(slot, variantId);
           if (cancelled) return;
-          const units = data.filter((u) => u.commands.some((c) =>
-            bindingIds(u.id, c).some((id) => ids.has(id))));
+          const units = relatedUnits(data, ids);
           if (units.length) peers.push({ label, units });
         } catch {
           failed.push(label);

@@ -121,7 +121,15 @@ export interface CampaignUnitCommand {
   key: string;
   slot: number;
   /** 同一命令可能在当前单位的多个卡页上出现。 */
-  positions?: { card: string; slot: number; inherit?: { index: number; row?: number | null; column?: number | null } }[];
+  positions?: {
+    card: string;
+    slot: number;
+    /** 仅可参与混编同屏判断的主动命令带有 AbilCmd。 */
+    action?: string;
+    /** 地图内定义的按钮仅在该地图出现。 */
+    map?: string;
+    inherit?: { index: number; row?: number | null; column?: number | null };
+  }[];
   /** 存在别名或通用键时，使用实际的 Commands 条目。 */
   binding_id?: string;
   hotkey_set?: string;
@@ -132,6 +140,8 @@ export interface CampaignUnitCommand {
 export interface CampaignUnit {
   id: string;
   name: string;
+  /** 混编后的 Tab 子组，缺省为单位自身，空串表示独立或无法确认。 */
+  subgroup?: string;
   /** 来源模组/地图，用于分组筛选。 */
   group: string;
   commands: CampaignUnitCommand[];

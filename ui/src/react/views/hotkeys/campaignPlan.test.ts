@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CampaignUnit, CampaignUnitCommand } from "../../../api/types";
-import { campaignChanges, campaignConflicts } from "./campaignBindings";
+import { campaignChanges, campaignConflicts, newConflicts, relatedUnits } from "./campaignBindings";
 import { planBindings } from "./campaignPlan";
 import { globalKeys } from "./globalKeys";
 import { normalizeCombo, splitCombos } from "./format";
@@ -91,6 +91,91 @@ describe("战役智能解决", () => {
     expect(plan.changes).toEqual([]);
     expect(plan.after).toHaveLength(1);
     expect(plan.skipped[0].reason).toContain("空闲");
+  });
+});
+
+describe("混编同屏", () => {
+  type Position = NonNullable<CampaignUnitCommand["positions"]>[number];
+  function skill(button: string, slot: number, key = "T", pos: Partial<Position> = {}) {
+    return cmd(button, slot, key, { positions: [{ card: "0", slot, action: button + ",Execute", ...pos }] });
+  }
+  const first = unit("A", skill("Stim", 10));
+  const second = { ...unit("B", skill("Warp", 11)), subgroup: "A" };
+
+  it("同一个模组中需要按 Tab 切换的两种兵可以各用 T，不提示也不改键", () => {
+    for (const subgroup of [undefined, "", "B", "Other"]) {
+      const plan = planBindings([first, { ...second, subgroup }], {}, {}, defaults);
+      expect(plan.before).toEqual([]);
+      expect(plan.changes).toEqual([]);
+    }
+  });
+
+  it("同子组同页不同格的两种技能只报一对，保留已改的一侧并避开编队键和快捷施法", () => {
+    const protection = protect({ ControlGroupRecall9: "W", TargetChoose: "LeftMouseButton,Q" });
+    const plan = planBindings([first, second], { "Stim/A": "T" }, {}, protection);
+    expect(plan.before).toMatchObject([{ scope: "A", otherScope: "B", hotkey: "T", a: { id: "Stim" }, b: { id: "Warp" } }]);
+    expect(plan.draft).toEqual({ "Warp/B": "E" });
+    expect(plan.after).toEqual([]);
+    const locked = planBindings([second, first], { "Stim/A": "T" }, { "Warp/B": "T" }, defaults);
+    expect(locked.skipped).toHaveLength(2);
+    expect(locked.changes).toEqual([]);
+  });
+
+  it("备用键按组合比较，同屏两个位置重复出现仍只报一次，切换右侧单位后重新提示", () => {
+    const two = skill("Warp", 11, "X,Shift+Control+T");
+    two.positions!.push({ card: "more", slot: 1, action: "Warp,Execute" });
+    const one = skill("Stim", 10, "Ctrl+Shift+T");
+    one.positions!.push({ card: "more", slot: 2, action: "Stim,Execute" });
+    const units = [unit("A", one), { ...second, commands: [two] }];
+    const plan = planBindings(units, {}, {}, defaults);
+    expect(plan.before).toHaveLength(1);
+    expect(plan.draft).toEqual({ "Warp/B": "X,Q" });
+    expect(plan.after).toEqual([]);
+    const next = campaignConflicts([units[0], { ...units[1], id: "C" }], {});
+    expect(newConflicts(next, plan.before)).toHaveLength(1);
+  });
+
+  it("同格、不同页、同一命令或切换组、条件未知、格位不明以及有替代按钮时不判为同屏", () => {
+    for (const command of [
+      skill("Warp", 10), skill("Warp", 11, "T", { card: "other" }), skill("Warp", 11, "T", { action: "Stim,Execute" }),
+      skill("Warp", 11, "T", { inherit: { index: 1 } }), skill("Warp", 11, "T", { action: undefined }),
+      cmd("Warp", 11, "T"), skill("Stim", 11), { ...skill("Warp", 11), binding_id: "Stim/A" },
+    ]) {
+      expect(campaignConflicts([first, { ...second, commands: [command] }], {})).toEqual([]);
+    }
+    const toggle = { ...skill("Stim", 10), hotkey_set: "Toggle" };
+    expect(campaignConflicts([unit("A", toggle), { ...second, commands: [
+      { ...skill("Warp", 11), hotkey_set: "Toggle" },
+    ] }], {})).toEqual([]);
+    for (const slot of [10, 11]) {
+      const other = { ...second, commands: [...second.commands, skill("Swap", slot, "Z")] };
+      expect(campaignConflicts([first, other], {})).toEqual([]);
+    }
+  });
+
+  it("只比较同一地图内的技能和全战役技能，未命名的次级卡页不能按顺序推断同屏", () => {
+    const a = unit("A", skill("Stim", 10, "T", { map: "first" }));
+    const b = { ...second, commands: [skill("Warp", 11, "T", { map: "next" })] };
+    expect(campaignConflicts([a, b], {})).toEqual([]);
+    expect(campaignConflicts([first, b], {})).toHaveLength(1);
+    for (const card of ["1", "Abilities"]) {
+      const units = [unit("A", skill("Stim", 10, "T", { card })),
+        { ...second, commands: [skill("Warp", 11, "T", { card })] }];
+      expect(campaignConflicts(units, {})).toHaveLength(card === "1" ? 0 : 1);
+    }
+  });
+
+  it("当前及其他战役同屏的按键都不能借用，需要 Tab 的按键可继续使用", () => {
+    const a = unit("A", skill("Stim", 10), skill("Blink", 12));
+    const b = { ...second, commands: [skill("Warp", 11, "B,Q")] };
+    const c = { ...unit("C", skill("Other", 11, "E")), subgroup: "A" };
+    const tab = unit("Tab", skill("Alt", 11, "R"));
+    const peers = relatedUnits([unit("A", skill("Blink", 12)), c, tab], new Set(["Blink/A"]));
+    expect(peers.map((u) => u.id)).toEqual(["A", "C"]);
+    const plan = planBindings([a, b, tab], { "Stim/A": "T" }, {}, defaults, [{ label: "另一战役", units: peers }]);
+    expect(plan.draft).toEqual({ "Blink/A": "R" });
+    expect(plan.after).toEqual([]);
+    expect(campaignConflicts(peers, {}, plan.draft)).toEqual([]);
   });
 });
 

@@ -1,7 +1,8 @@
 //! 已安装战役的命令索引。命中时只核对文件清单，变化时复用未变文件的解析结果。
 
 use super::{
-    CampaignUnit, Kind, Units, assemble, buttons, group_of, layouts, read_strings, sources,
+    CampaignUnit, Kind, Units, assemble, buttons, group_of, layouts, read_strings, selection,
+    sources,
 };
 use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -22,6 +23,7 @@ pub(super) enum Table {
     Names(HashMap<String, String>, HashMap<String, String>),
     Buttons(Vec<(String, buttons::Button)>),
     Units(Units),
+    Restricted(selection::Restrictions),
     Invalid(String),
 }
 
@@ -112,7 +114,8 @@ fn parse(root: &Path, path: &Path, remaining: &AtomicUsize) -> Result<Part> {
                 Table::Names(units, buttons)
             }
             Kind::Buttons => Table::Buttons(buttons::parse(text).unwrap_or_default()),
-            Kind::Units => match layouts::parse(text, &group_of(&s.path)) {
+            Kind::Abilities => Table::Restricted(selection::Restrictions::parse(text)),
+            Kind::Units => match layouts::parse(text, &group_of(&s.path), &s.path) {
                 Ok(rows) => Table::Units(rows),
                 Err(e) => Table::Invalid(e.to_string()),
             },
@@ -211,7 +214,7 @@ pub(super) fn load(root: &Path, cache: Option<&Path>, force: bool) -> Result<Vec
             .unwrap_or_else(|e| e.into_inner())
     });
     let index = cache.map(|base| {
-        base.join("campaign-hotkeys-v2")
+        base.join("campaign-hotkeys-v3")
             .join(format!("{id:x}.json"))
     });
     let files = inventory(root)?;

@@ -348,9 +348,10 @@ export function HotkeysView() {
     if (scopeConflicts.length) {
       const added = newConflicts(scopeConflicts, campaignConflicts(editor.units, lib.overrides, undefined, lib.protection));
       if (added.length) {
-        const examples = added.slice(0, 3).map(({ scope, hotkey, a, b }) => {
-          const name = editor.units.find((row) => row.id === scope)?.name ?? scope;
-          return name + " · " + hotkey + " · " + a.name + " 与 " + (b.global ? "全局 · " : "") + b.name;
+        const name = (id: string) => editor.units.find((row) => row.id === id)?.name ?? id;
+        const examples = added.slice(0, 3).map(({ scope, otherScope, hotkey, a, b }) => {
+          if (otherScope) return "混编同屏 · " + hotkey + " · " + name(scope) + " · " + a.name + " 与 " + name(otherScope) + " · " + b.name;
+          return name(scope) + " · " + hotkey + " · " + a.name + " 与 " + (b.global ? "全局 · " : "") + b.name;
         });
         if (!window.confirm("本次修改新增 " + added.length + " 处按键冲突\n" +
           examples.join("\n") + "\n仍要保存这些修改吗？")) return false;

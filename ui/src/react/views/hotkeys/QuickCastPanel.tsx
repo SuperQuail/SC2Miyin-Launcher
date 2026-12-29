@@ -61,8 +61,9 @@ export function QuickCastPanel({
                 <span className="qc-row__users">
                   {items.length === 0 && "无对应命令"}
                   {items.map((item) => {
-                    const conflict = clashes.some((c) => c.scope === item.unit &&
-                      (c.a.id === item.id || (!c.b.global && c.b.id === item.id)));
+                    const conflict = clashes.some((c) =>
+                      (c.scope === item.unit && c.a.id === item.id) ||
+                      (!c.b.global && (c.otherScope ?? c.scope) === item.unit && c.b.id === item.id));
                     return <span className="qc-entry" key={JSON.stringify([item.group, item.unit, item.id])}
                       data-conflict={conflict} title={[item.group, item.name, item.command].filter(Boolean).join(" · ")}>
                       <HotkeyArt kind="unit" id={item.unit} group={item.group} />

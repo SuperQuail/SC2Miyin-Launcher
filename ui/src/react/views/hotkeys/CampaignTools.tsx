@@ -59,10 +59,13 @@ export function CampaignTools({
     [tool, tab.units, overrides, tab.draft, protection, peers, checking],
   );
   const names = useMemo(() => new Map(tab.units.map((u) => [u.id, translateUnitName(u.name)])), [tab.units]);
+  const mixedCount = conflicts.filter((c) => c.otherScope).length;
+  const globalCount = conflicts.filter((c) => c.b.global).length;
   const needle = query.trim().toLowerCase();
   const rows = useMemo(() => {
     if (!plan) return conflicts.filter((c) =>
-      [c.scope, names.get(c.scope), c.hotkey, c.a.id, c.b.id, c.a.name, c.b.name].join(" ").toLowerCase().includes(needle));
+      [c.scope, names.get(c.scope), c.otherScope, c.otherScope && names.get(c.otherScope),
+        c.otherScope && "混编同屏", c.hotkey, c.a.id, c.b.id, c.a.name, c.b.name].join(" ").toLowerCase().includes(needle));
     return (skipped ? plan.skipped : plan.changes).filter((row) =>
       [row.id, row.unit.id, names.get(row.unit.id), row.command.name, row.command.button,
         row.before, row.after, row.reason, ...row.campaigns].join(" ").toLowerCase().includes(needle));
@@ -84,17 +87,24 @@ export function CampaignTools({
   }
 
   function conflictRow(c: Conflict) {
-    const group = tab.units.find((u) => u.id === c.scope)?.group;
+    const group = (id: string) => tab.units.find((u) => u.id === id)?.group;
+    const sideButton = (scope: string, side: Conflict["a"]) => {
+      const label = c.otherScope ? names.get(scope) + " · " + side.name : side.name;
+      return (
+        <button type="button" onClick={() => onLocate(scope, side.id)} title={"定位到 " + label + " · " + side.id}>
+          <HotkeyArt kind="button" id={side.id} group={group(scope)} />
+          {c.otherScope && <>{names.get(scope)}<br /></>}{side.name}
+          <small>{c.otherScope ? scope + " · " : ""}{side.id}</small>
+        </button>
+      );
+    };
     return (
-      <div className="ct-plan__pair" key={JSON.stringify([c.scope, c.hotkey, c.a.id, c.b.id, c.b.global])}>
-        <strong><HotkeyArt kind="unit" id={c.scope} group={group} />{names.get(c.scope)}<small>{c.scope}</small></strong>
+      <div className="ct-plan__pair" key={JSON.stringify([c.scope, c.otherScope, c.hotkey, c.a.id, c.b.id, c.b.global])}>
+        {c.otherScope ? <strong>混编同屏<small>无需按 Tab 切换</small></strong>
+          : <strong><HotkeyArt kind="unit" id={c.scope} group={group(c.scope)} />{names.get(c.scope)}<small>{c.scope}</small></strong>}
         <kbd>{c.hotkey}</kbd>
-        {(c.b.global ? [c.a] : [c.a, c.b]).map((side) => (
-          <button type="button" key={side.id} onClick={() => onLocate(c.scope, side.id)}
-            title={"定位到 " + side.name + " · " + side.id}>
-            <HotkeyArt kind="button" id={side.id} group={group} />{side.name}<small>{side.id}</small>
-          </button>
-        ))}
+        {sideButton(c.scope, c.a)}
+        {!c.b.global && sideButton(c.otherScope ?? c.scope, c.b)}
         {c.b.global && <span className="ct-plan__protected"><FunctionIcon id={c.b.id} />全局 · {c.b.name}<small>已保护</small></span>}
       </div>
     );
@@ -150,6 +160,7 @@ export function CampaignTools({
             <div className="ct-plan__summary">
               <div>
                 <strong>已知冲突 {plan.before.length} → {plan.after.length} 对</strong>
+                {mixedCount > 0 && <p>其中混编同屏 {mixedCount} → {plan.after.filter((c) => c.otherScope).length} 对。切换子组后才显示的技能可以同键。</p>}
                 <p>只替换冲突键，避开全局键和快捷施法键。保留自定义按键和手动草稿。</p>
               </div>
             </div>
@@ -164,7 +175,8 @@ export function CampaignTools({
           </>
         ) : (
           <p className="sheet__note">
-            共 {conflicts.length} 对，其中 {conflicts.filter((c) => c.b.global).length} 对涉及全局键。点击战役命令可定位。
+            共 {conflicts.length} 对{mixedCount > 0 && "，混编同屏 " + mixedCount + " 对"}
+            {globalCount > 0 && "，涉及全局键 " + globalCount + " 对"}。点击战役命令可定位。
           </p>
         )}
         <div className="ct-plan__filters">

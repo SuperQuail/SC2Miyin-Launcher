@@ -1,8 +1,12 @@
 //! 读取单位命令卡，同时支持 XML 属性和编辑器导出的嵌套 value 节点。
-use super::{CommandPosition, attr, raw_attr};
+use super::{
+    CommandPosition, attr, raw_attr,
+    selection::{self, Subgroups},
+};
 use crate::error::{Error, Result};
 use quick_xml::{Reader, events::Event};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Layouts {
@@ -50,13 +54,26 @@ impl Layouts {
             self.active.extend(self.inherited);
         }
         let mut seen = std::collections::HashSet::new();
-        self.active
-            .retain(|pos| seen.insert((pos.card.clone(), pos.slot, pos.inherit)));
+        self.active.retain(|pos| {
+            seen.insert((
+                pos.card.clone(),
+                pos.slot,
+                pos.inherit,
+                pos.action.clone(),
+                pos.map.clone(),
+            ))
+        });
         self.active
     }
 }
 
-pub(super) type Units = BTreeMap<String, (String, BTreeMap<String, Layouts>)>;
+type Rows = BTreeMap<String, (String, BTreeMap<String, Layouts>)>;
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub(super) struct Units {
+    pub rows: Rows,
+    pub subgroups: Subgroups,
+}
 
 #[derive(Default)]
 struct Button {
@@ -64,6 +81,7 @@ struct Button {
     face: Option<String>,
     kind: Option<String>,
     ability: Option<String>,
+    gated: bool,
     row: Option<String>,
     column: Option<String>,
 }
@@ -75,6 +93,8 @@ impl Button {
         let column = parse(&self.column).map(|v| v.min(4));
         CommandPosition {
             card: card.to_owned(),
+            action: None,
+            map: None,
             slot: row.unwrap_or_default() * 5 + column.unwrap_or_default(),
             inherit: self
                 .index
@@ -83,8 +103,16 @@ impl Button {
         }
     }
 
-    fn insert(self, units: &mut Units, group: &str, unit: &str, card: &str) {
-        let position = self.position(card);
+    fn insert(self, units: &mut Rows, group: &str, unit: &str, card: &str, map: Option<&str>) {
+        let mut position = self.position(card);
+        position.map = map.map(str::to_owned);
+        if !self.gated && matches!(self.kind.as_deref(), Some("AbilCmd") | None) {
+            position.action = self.ability.clone().filter(|s| {
+                s.split_once(',').is_some_and(|(ability, cmd)| {
+                    !ability.is_empty() && !cmd.is_empty() && cmd != "255" && ability != "255"
+                })
+            });
+        }
         let Some(face) = self.face else { return };
         let buttons = &mut units
             .entry(unit.to_owned())
@@ -110,15 +138,26 @@ impl Button {
     }
 }
 
-pub(super) fn parse(text: &str, group: &str) -> Result<Units> {
-    let mut units = Units::new();
-    visit(text, group, |id, card, b| {
-        b.insert(&mut units, group, id, card)
+pub(super) fn parse(text: &str, group: &str, path: &Path) -> Result<Units> {
+    let map = path
+        .ancestors()
+        .find(|p| {
+            p.extension()
+                .is_some_and(|s| s.eq_ignore_ascii_case("sc2map"))
+        })
+        .map(|p| p.to_string_lossy().replace('\\', "/"));
+    let mut rows = Rows::new();
+    let mut subgroups = visit(text, group, |id, card, b| {
+        b.insert(&mut rows, group, id, card, map.as_deref())
     })?;
-    Ok(units)
+    if map.is_some() {
+        subgroups.mark_map_rules();
+    }
+    Ok(Units { rows, subgroups })
 }
 
-fn visit(text: &str, group: &str, mut push: impl FnMut(&str, &str, Button)) -> Result<()> {
+fn visit(text: &str, group: &str, mut push: impl FnMut(&str, &str, Button)) -> Result<Subgroups> {
+    let mut subgroups = Subgroups::default();
     let mut reader = Reader::from_str(text);
     reader.config_mut().expand_empty_elements = true;
     let mut unit = None;
@@ -135,7 +174,15 @@ fn visit(text: &str, group: &str, mut push: impl FnMut(&str, &str, Button)) -> R
                 b"CUnit" => {
                     unit = attr(&tag, b"id")
                         .filter(|_| attr(&tag, b"removed").as_deref() != Some("1"));
+                    if let Some(id) = &unit {
+                        subgroups.read(id, &tag);
+                    }
                     ordinal = 0;
+                }
+                b"SubgroupAlias" | b"Flags" if button.is_none() => {
+                    if let Some(id) = &unit {
+                        subgroups.read(id, &tag);
+                    }
                 }
                 b"CardLayouts" => {
                     removed = attr(&tag, b"removed").as_deref() == Some("1");
@@ -159,6 +206,7 @@ fn visit(text: &str, group: &str, mut push: impl FnMut(&str, &str, Button)) -> R
                         face: attr(&tag, b"Face"),
                         kind: attr(&tag, b"Type"),
                         ability: raw_attr(&tag, b"AbilCmd"),
+                        gated: selection::gated(&tag),
                         row: attr(&tag, b"Row"),
                         column: attr(&tag, b"Column"),
                     });
@@ -167,6 +215,7 @@ fn visit(text: &str, group: &str, mut push: impl FnMut(&str, &str, Button)) -> R
                     let Some(current) = button.as_mut() else {
                         continue;
                     };
+                    current.gated |= selection::gate_field(&tag);
                     let field = match name {
                         b"Face" => &mut current.face,
                         b"Type" => &mut current.kind,
@@ -201,7 +250,7 @@ fn visit(text: &str, group: &str, mut push: impl FnMut(&str, &str, Button)) -> R
             _ => {}
         }
     }
-    Ok(())
+    Ok(subgroups)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -219,13 +268,17 @@ impl Inherited {
 
 /// index 是父卡上的条目序号，不是屏幕格位。包含取消、被动等不可编辑的条目。
 #[derive(Default)]
-pub(super) struct BaseCards(BTreeMap<String, BTreeMap<String, Vec<Option<u16>>>>);
+pub(super) struct BaseCards {
+    cards: BTreeMap<String, BTreeMap<String, Vec<Option<u16>>>>,
+    subgroups: Subgroups,
+    restricted: selection::Restrictions,
+}
 
 impl BaseCards {
     pub fn extend(&mut self, text: &str) -> Result<()> {
-        visit(text, "游戏", |id, card, button| {
+        let subgroups = visit(text, "游戏", |id, card, button| {
             let positions = self
-                .0
+                .cards
                 .entry(id.to_owned())
                 .or_default()
                 .entry(card.to_owned())
@@ -242,19 +295,27 @@ impl BaseCards {
                 Some(patch) => positions[index].map(|base| patch.resolve(base)),
                 None => Some(pos.slot),
             };
-        })
+        })?;
+        self.subgroups.extend(subgroups);
+        Ok(())
+    }
+
+    pub fn extend_abilities(&mut self, text: &str) {
+        self.restricted.extend(selection::Restrictions::parse(text));
     }
 
     pub fn resolve(&self, units: &mut [super::CampaignUnit]) {
         for unit in units {
-            let Some(cards) = self.0.get(&unit.id) else {
-                continue;
-            };
+            if unit.subgroup.is_none() {
+                unit.subgroup = self.subgroups.resolve(&unit.id);
+            }
+            let cards = self.cards.get(&unit.id);
             for command in &mut unit.commands {
                 for pos in &mut command.positions {
+                    self.restricted.apply(pos);
                     let Some(patch) = pos.inherit else { continue };
                     let base = cards
-                        .get(&pos.card)
+                        .and_then(|c| c.get(&pos.card))
                         .and_then(|row| row.get(usize::from(patch.index)));
                     if let Some(Some(slot)) = base {
                         pos.slot = patch.resolve(*slot);
@@ -293,6 +354,7 @@ mod tests {
           <LayoutButtons index="8" Face="Other" AbilCmd="Train,4"/>
         </CardLayouts></CUnit></Catalog>"#,
             "fixture",
+            Path::new("unitdata.xml"),
         )
         .unwrap();
         let mut units =

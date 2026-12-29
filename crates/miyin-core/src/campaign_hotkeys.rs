@@ -15,6 +15,7 @@ mod buttons;
 mod cache;
 mod layouts;
 pub(crate) mod mpq;
+mod selection;
 pub(crate) mod sources;
 use cache::Table;
 use layouts::Units;
@@ -27,6 +28,9 @@ pub struct CampaignUnit {
     pub name: String,
     /// 来源模组/地图（例如 `XMStetmann`），用于单位分组筛选。
     pub group: String,
+    /// 选中时所在的 Tab 子组。省略时为自身，空串表示禁止推断混编同屏。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subgroup: Option<String>,
     pub commands: Vec<CampaignCommand>,
 }
 
@@ -51,13 +55,19 @@ pub struct CampaignCommand {
     pub missing_default: bool,
 }
 
-/// 作用域为当前单位，同一张命令卡的不同格位才比较快捷键。
+/// 记录命令所属卡页、位置和混编时的可见性依据。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommandPosition {
     /// 卡页标识，未命名时使用页序号。
     pub card: String,
     /// 格位 0–14。
     pub slot: u16,
+    /// 仅当布局给出了明确、可直接操作的技能命令时用于混编比较。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+    /// 地图独有的按钮只在该地图中参与混编比较。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<String>,
     /// 局部覆盖时保留缺少的行列，读取游戏资源后再确认位置。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) inherit: Option<layouts::Inherited>,
@@ -136,7 +146,8 @@ fn assemble(tables: impl Iterator<Item = Table>) -> Result<Vec<CampaignUnit>> {
     let mut unit_names = HashMap::new();
     let mut button_names = HashMap::new();
     let mut definitions = buttons::Buttons::default();
-    let mut grouped = Units::new();
+    let mut grouped = Units::default();
+    let mut restricted = selection::Restrictions::default();
     let mut failure = None;
     for table in tables {
         match table {
@@ -154,9 +165,12 @@ fn assemble(tables: impl Iterator<Item = Table>) -> Result<Vec<CampaignUnit>> {
                 }
             }
             Table::Buttons(rows) => definitions.extend(rows),
+            Table::Restricted(commands) => restricted.extend(commands),
             Table::Units(part) => {
-                for (unit, (group, buttons)) in part {
+                grouped.subgroups.extend(part.subgroups);
+                for (unit, (group, buttons)) in part.rows {
                     let (_, dest) = grouped
+                        .rows
                         .entry(unit)
                         .or_insert_with(|| (group, Default::default()));
                     for (button, layouts) in buttons {
@@ -171,7 +185,7 @@ fn assemble(tables: impl Iterator<Item = Table>) -> Result<Vec<CampaignUnit>> {
     }
 
     let mut units = Vec::new();
-    for (id, (group, buttons)) in grouped {
+    for (id, (group, buttons)) in grouped.rows {
         let mut commands: Vec<CampaignCommand> = buttons
             .into_iter()
             .filter_map(|(button, layouts)| {
@@ -179,7 +193,10 @@ fn assemble(tables: impl Iterator<Item = Table>) -> Result<Vec<CampaignUnit>> {
                 let has_key = binding.key.is_some();
                 let declared =
                     has_key || definitions.contains(&button) || button_names.contains_key(&button);
-                let positions = layouts.positions(has_key, declared, &button);
+                let mut positions = layouts.positions(has_key, declared, &button);
+                for pos in &mut positions {
+                    restricted.apply(pos);
+                }
                 let slot = positions.first()?.slot;
                 Some(CampaignCommand {
                     name: button_names
@@ -205,6 +222,7 @@ fn assemble(tables: impl Iterator<Item = Table>) -> Result<Vec<CampaignUnit>> {
                 .then_with(|| left.button.cmp(&right.button))
         });
         units.push(CampaignUnit {
+            subgroup: grouped.subgroups.resolve(&id),
             name: unit_names.get(&id).cloned().unwrap_or_else(|| id.clone()),
             id,
             group,
