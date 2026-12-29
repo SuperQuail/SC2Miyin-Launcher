@@ -67,3 +67,40 @@ New-Item -ItemType Directory -Force 'D:/补丁输出' | Out-Null
 - 写入项包含 `path`（相对于接收方版本目录）、`size`（字节数）和 `sha256`（64 位小写十六进制）；对应完整文件放在 ZIP 的 `payload/<path>`。补丁替换整个文件，不对单文件内部做字节差分。
 - 删除项只记录路径，不携带文件。同一目标不能同时写入和删除，不接受大小写冲突、绝对路径、`..` 或反斜杠。安装时校验载荷大小与 SHA-256。
 - 工作台可把多段单补丁合为聚合 ZIP。根清单 `miyin-patch-aggregate.json` 的 `patches` 列出子 ZIP 与各自的起止版本，`plans` 为每个支持的起始版本列出按顺序应用的子 ZIP，终点为清单的 `to_version`。CLI 上述三条子命令生成的是单补丁，不生成聚合包。
+
+---
+
+## 附录 · 快捷键资源读取组件
+
+启动器用 [WhiteoutLib](https://github.com/FernandoS27/WhiteoutLib) 的 Rust 绑定 `whiteoutlib 0.3.0` 从本机游戏安装目录读取快捷键、命令卡和图标。
+
+```text
+BSD 3-Clause License
+
+Copyright (c) 2026, Fernando Sahmkow
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
