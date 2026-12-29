@@ -329,6 +329,68 @@ fn overrides(layers: &[&Package], base: &BTreeMap<String, String>) -> BTreeMap<S
     result
 }
 
+fn map_units(ctx: &Context, base: &BTreeMap<String, String>) -> Result<Vec<CampaignUnit>> {
+    let Some(root) = ctx.layers.last() else {
+        return Ok(Vec::new());
+    };
+    let layers: Vec<_> = ctx.layers.iter().map(AsRef::as_ref).collect();
+    let mut owners = BTreeMap::new();
+    let globals = overrides(&layers, base);
+    let mut faces = HashSet::new();
+    let mut abilities = HashSet::new();
+    for p in layers.iter().filter(|p| !p.game) {
+        for id in p.catalog.ids(Kind::Unit) {
+            owners.entry(id).or_insert(&p.group);
+        }
+        faces.extend(p.catalog.ids(Kind::Button).map(String::as_str));
+        abilities.extend(p.catalog.ids(Kind::Ability).map(String::as_str));
+        for (id, value) in &p.keys {
+            let original = layers
+                .iter()
+                .rev()
+                .filter(|l| l.game)
+                .find_map(|l| l.keys.get(id));
+            if original != Some(value) {
+                faces.insert(id.as_str());
+            }
+        }
+    }
+    if !faces.is_empty() || !abilities.is_empty() {
+        for p in layers.iter().filter(|p| p.game) {
+            for id in p.catalog.affected(&faces, &abilities) {
+                owners.entry(id).or_insert(&root.group);
+            }
+        }
+    }
+    let base: Vec<_> = layers.iter().copied().filter(|p| p.game).collect();
+    let view = Layout {
+        stock: Catalogs::new(base.iter().map(|p| &p.catalog).collect()),
+        base,
+        books: Catalogs::new(layers.iter().map(|p| &p.catalog).collect()),
+        layers,
+        globals,
+        incomplete: ctx.incomplete,
+    };
+
+    let mut count = 0;
+    let mut units = Vec::new();
+    for (id, group) in owners {
+        if let Some(unit) = view.build(id, group) {
+            count += unit.commands.len();
+            check_count(count)?;
+            units.push(unit);
+        }
+    }
+    Ok(units)
+}
+
+fn check_count(count: usize) -> Result<()> {
+    if count > 250_000 {
+        return Err(Error::Parse("战役命令卡数量过大，请检查导入内容".into()));
+    }
+    Ok(())
+}
+
 pub(super) fn assemble(
     contexts: Vec<Context>,
     defaults: &[super::art::GlobalKey],
@@ -347,73 +409,55 @@ pub(super) fn assemble(
     }
     let mut variants = BTreeMap::<String, Vec<CampaignUnit>>::new();
     let mut count = 0;
-    for ctx in &contexts {
-        let Some(root) = ctx.layers.last() else {
-            continue;
-        };
-        let layers: Vec<_> = ctx.layers.iter().map(AsRef::as_ref).collect();
-        let mut owners = BTreeMap::new();
-        let globals = overrides(&layers, &base);
-        let mut faces = HashSet::new();
-        let mut abilities = HashSet::new();
-        for p in layers.iter().filter(|p| !p.game) {
-            for id in p.catalog.ids(Kind::Unit) {
-                owners.entry(id).or_insert(&p.group);
+    // 各关卡独立解析，按依赖入口的原顺序合并，保持 scope、首张地图和写档建议稳定。
+    // 每批最多保留少量临时命令卡，不因地图数量增加而复制整份基础数据。
+    let workers = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(6);
+    for batch in contexts.chunks(workers) {
+        let build = |ctx: &Context| map_units(ctx, &base);
+        let cards = std::thread::scope(|scope| -> Result<Vec<_>> {
+            let mut pending = Vec::new();
+            for ctx in &batch[1..] {
+                let handle = std::thread::Builder::new().spawn_scoped(scope, move || build(ctx))?;
+                pending.push(handle);
             }
-            faces.extend(p.catalog.ids(Kind::Button).map(String::as_str));
-            abilities.extend(p.catalog.ids(Kind::Ability).map(String::as_str));
-            for (id, value) in &p.keys {
-                let original = layers
-                    .iter()
-                    .rev()
-                    .filter(|l| l.game)
-                    .find_map(|l| l.keys.get(id));
-                if original != Some(value) {
-                    faces.insert(id.as_str());
-                }
+            let mut cards = vec![build(&batch[0])?];
+            for handle in pending {
+                cards.push(
+                    handle
+                        .join()
+                        .map_err(|_| Error::Parse("装配命令卡的线程中断".into()))??,
+                );
             }
-        }
-        if !faces.is_empty() || !abilities.is_empty() {
-            for p in layers.iter().filter(|p| p.game) {
-                for id in p.catalog.affected(&faces, &abilities) {
-                    owners.entry(id).or_insert(&root.group);
-                }
-            }
-        }
-        let base: Vec<_> = layers.iter().copied().filter(|p| p.game).collect();
-        let view = Layout {
-            stock: Catalogs::new(base.iter().map(|p| &p.catalog).collect()),
-            base,
-            books: Catalogs::new(layers.iter().map(|p| &p.catalog).collect()),
-            layers,
-            globals,
-            incomplete: ctx.incomplete,
-        };
-        for (id, group) in owners {
-            let Some(mut unit) = view.build(id, group) else {
+            Ok(cards)
+        })?;
+        for (ctx, units) in batch.iter().zip(cards) {
+            let Some(root) = ctx.layers.last() else {
                 continue;
             };
-            let set = variants.entry(id.clone()).or_default();
-            let identical = set.iter_mut().find(|u| {
-                u.commands == unit.commands
-                    && u.name == unit.name
-                    && u.subgroup == unit.subgroup
-                    && u.globals == unit.globals
-                    && u.occupied == unit.occupied
-            });
-            if let Some(old) = identical {
-                if !root.path.is_empty() {
-                    old.maps.push(root.path.clone());
+            let map = &root.path;
+            for mut unit in units {
+                let set = variants.entry(unit.id.clone()).or_default();
+                let identical = set.iter_mut().find(|u| {
+                    u.commands == unit.commands
+                        && u.name == unit.name
+                        && u.subgroup == unit.subgroup
+                        && u.globals == unit.globals
+                        && u.occupied == unit.occupied
+                });
+                if let Some(old) = identical {
+                    if !map.is_empty() {
+                        old.maps.push(map.clone());
+                    }
+                } else {
+                    if !map.is_empty() {
+                        unit.maps.push(map.clone());
+                    }
+                    count += unit.commands.len();
+                    check_count(count)?;
+                    set.push(unit);
                 }
-            } else {
-                if !root.path.is_empty() {
-                    unit.maps.push(root.path.clone());
-                }
-                count += unit.commands.len();
-                if count > 250_000 {
-                    return Err(Error::Parse("战役命令卡数量过大，请检查导入内容".into()));
-                }
-                set.push(unit);
             }
         }
     }

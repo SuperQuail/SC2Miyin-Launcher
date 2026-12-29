@@ -10,7 +10,6 @@ import { groupConflicts, type ConflictGroup } from "./conflictGraph";
 import { FunctionIcon } from "./FunctionIcon";
 import { HotkeyArt } from "./HotkeyArt";
 import type { KeyProtection } from "./globalKeys";
-import { type CampaignChoice, useRelatedCampaigns } from "./useRelatedCampaigns";
 import "./campaign-tools.css";
 
 export type CampaignTool = "conflicts" | "review" | "smart";
@@ -24,11 +23,8 @@ function changeRow(row: PlanRow) {
         <HotkeyArt kind="unit" id={row.unit.id} group={row.unit.group} />
         <strong>{translateUnitName(unitLabel(row.unit))} · {row.command.name}</strong>
         {row.uses > 1 && <span> · 共用 {row.uses} 处</span>}
-        <small>{row.id}{row.custom ? " · 已自定义" : ""}</small>
+        <small>{row.id}{!row.id.includes("/") && " · 档内共用"}{row.custom ? " · 已自定义" : ""}</small>
         {row.before !== row.after && row.reason && <small>{row.reason}</small>}
-        {row.campaigns.length > 0 && <small title={row.campaigns.join("、")}>
-          另有 {row.campaigns.length} 个版本共用 · {row.campaigns[0]}{row.campaigns.length > 1 ? " 等" : ""}
-        </small>}
       </div>
       <span>{row.before || (row.command.missing_default && !row.custom ? "默认键未知" : "未绑定")}</span>
       {row.before === row.after ? <span>{row.reason}</span> : <strong>→ {row.after}</strong>}
@@ -37,11 +33,10 @@ function changeRow(row: PlanRow) {
 }
 
 export function CampaignTools({
-  tool, tab, campaigns, conflicts, review, overrides, protection, ready, profileLabel, onTool, onPlan, onLocate,
+  tool, tab, conflicts, review, overrides, protection, ready, profileLabel, onTool, onPlan, onLocate,
 }: {
   tool: CampaignTool;
   tab: CampaignTab;
-  campaigns: CampaignChoice[];
   conflicts: Conflict[];
   review: Conflict[];
   overrides: Record<string, string>;
@@ -56,11 +51,10 @@ export function CampaignTools({
   const [page, setPage] = useState(0);
   const [query, setQuery] = useState("");
   const dialog = useRef<HTMLDivElement>(null);
-  const { peers, failed, count, total, checking } = useRelatedCampaigns(tab, campaigns, tool === "smart");
   const plan = useMemo(
-    () => tool !== "smart" || checking ? null
-      : planBindings(tab.units, overrides, tab.draft, protection, peers),
-    [tool, tab.units, overrides, tab.draft, protection, peers, checking],
+    () => tool !== "smart" ? null
+      : planBindings(tab.units, overrides, tab.draft, protection),
+    [tool, tab.units, overrides, tab.draft, protection],
   );
   const byScope = useMemo(() => new Map(tab.units.map((u) => [unitScope(u), u])), [tab.units]);
   const names = useMemo(() => new Map(tab.units.map((u) => [unitScope(u), translateUnitName(unitLabel(u))])), [tab.units]);
@@ -81,17 +75,17 @@ export function CampaignTools({
         .join(" ").toLowerCase().includes(needle));
     return (skipped ? plan.skipped : plan.changes).filter((row) =>
       [row.id, row.unit.id, names.get(unitScope(row.unit)), row.command.name, row.command.button,
-        row.before, row.after, row.reason, ...row.campaigns].join(" ").toLowerCase().includes(needle));
+        row.before, row.after, row.reason].join(" ").toLowerCase().includes(needle));
   }, [plan, skipped, groups, needle, names, byScope]);
   const last = Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1);
   const current = Math.min(page, last);
 
   useEffect(() => {
     const active = document.activeElement;
-    const focus = dialog.current?.querySelector<HTMLElement>(checking ? "button" : "input[type=search]");
+    const focus = dialog.current?.querySelector<HTMLElement>("input[type=search]");
     focus?.focus({ preventScroll: true });
     return () => { if (active instanceof HTMLElement) active.focus({ preventScroll: true }); };
-  }, [checking]);
+  }, []);
 
   function selectList(other: boolean) {
     setSkipped(other);
@@ -134,21 +128,6 @@ export function CampaignTools({
     );
   }
 
-  if (checking) {
-    return (
-      <div ref={dialog} role="dialog" aria-modal="true" aria-label={TITLES[tool]}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onTool(null);
-          if (e.key === "Tab") e.preventDefault();
-        }}>
-        <Sheet title={TITLES[tool]} onClose={() => onTool(null)}
-          actions={<Button onClick={() => onTool(null)}>取消</Button>}>
-          <p className="sheet__note" role="status">正在检查其他战役的共用按键（{count} / {total}）</p>
-        </Sheet>
-      </div>
-    );
-  }
-
   return (
     <div ref={dialog} role="dialog" aria-modal="true" aria-label={TITLES[tool]} onKeyDown={(event) => {
       if (event.key === "Escape") {
@@ -168,7 +147,7 @@ export function CampaignTools({
         <>
           <Button onClick={() => onTool(null)}>{plan ? "取消" : "关闭"}</Button>
           {plan ? (
-            <Button variant="primary" disabled={!ready || !plan.changes.length || !!failed.length} onClick={() => onPlan(plan.draft)}>
+            <Button variant="primary" disabled={!ready || !plan.changes.length} onClick={() => onPlan(plan.draft)}>
               应用到草稿（{plan.changes.length}）
             </Button>
           ) : tool === "review" ? null : (
@@ -189,13 +168,9 @@ export function CampaignTools({
               </div>
             </div>
             <p className="sheet__note">
-              {total > 0 && "已检查其他 " + (total - failed.length) + " 个战役版本。"}
-              应用到草稿后，点击「保存」才备份并写入热键档。共用同一条目的其他战役也会生效。
+              仅检查当前战役及其关卡。点击「保存」后才备份并写入热键档。同一档案中使用相同绑定 ID 的命令会共用改键。
               {plan.after.length > 0 && "剩余冲突可在主界面逐项定位。"}
             </p>
-            {failed.length > 0 && <p className="ct-plan__warning" role="alert">
-              未能读取 {failed.join("、")}，无法核对共用绑定。已禁止应用，请重试。
-            </p>}
           </>
         ) : tool === "review" ? (
           <p className="sheet__note">{skipped

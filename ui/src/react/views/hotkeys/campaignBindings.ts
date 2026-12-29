@@ -207,13 +207,6 @@ export function canConflict(unit: string, a: CampaignUnitCommand, b: CampaignUni
 
 const subgroupOf = (unit: CampaignUnit) => unit.subgroup ?? unit.id;
 
-export function relatedUnits(units: CampaignUnit[], ids: ReadonlySet<string>) {
-  const shared = units.filter((u) => u.commands.some((c) => bindingIds(u.id, c).some((id) => ids.has(id))));
-  const groups = new Set(shared.map(subgroupOf).filter(Boolean));
-  const matched = new Set(shared);
-  return units.filter((u) => matched.has(u) || groups.has(subgroupOf(u)));
-}
-
 /** 不跨关卡、版本或 Tab。调用方可把待核对同屏关系作为选键约束。 */
 export function* mixedPairs(units: CampaignUnit[], possible = false, relevant?: (a: Owner, b: Owner) => boolean):
 Generator<[Owner, Owner, Encounter]> {

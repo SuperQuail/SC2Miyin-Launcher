@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CampaignUnit, CampaignUnitCommand } from "../../../api/types";
-import { campaignChanges, campaignConflicts, newConflicts, relatedUnits } from "./campaignBindings";
+import { campaignChanges, campaignConflicts, newConflicts } from "./campaignBindings";
 import { planBindings } from "./campaignPlan";
 import { globalKeys } from "./globalKeys";
 import { normalizeCombo, splitCombos } from "./format";
@@ -20,27 +20,24 @@ function unit(id: string, ...commands: CampaignUnitCommand[]): CampaignUnit {
 }
 
 describe("战役智能解决", () => {
-  it("其他战役的同名条目不与那里的相邻技能抢键，且不写其他战役的独有条目", () => {
+  it("写入只涉及本战役实际使用的绑定，档案内不相干的技能不占当前命令卡的键", () => {
     const units = [unit("U", cmd("A", 0), cmd("B", 1))];
-    const peers = [{ label: "战役二", units: [
-      unit("U", cmd("B", 1, "K"), cmd("C", 3, "B,E"), cmd("D", 4, "W")),
-    ] }];
-    const overrides = { "A/U": "Q" };
-    const result = planBindings(units, overrides, {}, defaults, peers);
+    const overrides = { "A/U": "Q", "Other/Elsewhere": "B,E" };
+    const result = planBindings(units, overrides, {}, defaults);
     expect(result.after).toEqual([]);
-    expect(result.draft).toEqual({ "B/U": "R" });
-    expect(result.changes[0].campaigns).toEqual(["战役二"]);
-    expect(campaignConflicts(peers[0].units, overrides, result.draft)).toEqual(campaignConflicts(peers[0].units, overrides));
+    expect(result.draft).toEqual({ "B/U": "B" });
+    expect(campaignChanges(units, result.draft, overrides)).toEqual([
+      { section: "commands", id: "B/U", value: "B" },
+    ]);
   });
 
-  it("共享同名键时保留另一战役独有的旧档别名和备用键", () => {
-    const units = [unit("U", cmd("A", 0), cmd("B", 1))];
-    const peers = [{ label: "战役二", units: [
-      unit("U", cmd("A", 0, "K,Y"), cmd("Alt", 3, "W", { binding_id: "B/U" })),
-    ] }];
-    const result = planBindings(units, { "Alt/U": "G" }, {}, defaults, peers);
+  it("同一版本跨关卡共用的旧档别名和备用键不同，保留原设置", () => {
+    const first = { ...unit("U", cmd("A", 0), cmd("B", 1)), scope: "U@1", maps: ["1"] };
+    const second = { ...unit("U", cmd("A", 0, "K,Y"), cmd("Alt", 3, "W", { binding_id: "B/U" })),
+      scope: "U@2", maps: ["2"] };
+    const result = planBindings([first, second], { "Alt/U": "G" }, {}, defaults);
     expect(result.changes).toEqual([]);
-    expect(result.skipped.map((s) => s.reason)).toEqual(["其他战役的备用键不同", "保留其他战役的已有改键"]);
+    expect(result.skipped.map((s) => s.reason)).toEqual(["共用条目的原键不同", "保留已有改键"]);
   });
 
   it("仅改冲突的那一个按键，避开同卡主键和备用键，保留其他组合", () => {
@@ -165,17 +162,14 @@ describe("混编同屏", () => {
     }
   });
 
-  it("当前及其他战役同屏的按键都不能借用，需要 Tab 的按键可继续使用", () => {
+  it("当前版本混编同屏的按键不能借用，需要 Tab 的按键可继续使用", () => {
     const a = unit("A", skill("Stim", 10), skill("Blink", 12));
     const b = { ...second, commands: [skill("Warp", 11, "B,Q")] };
     const c = { ...unit("C", skill("Other", 11, "E")), subgroup: "A" };
     const tab = unit("Tab", skill("Alt", 11, "R"));
-    const peers = relatedUnits([unit("A", skill("Blink", 12)), c, tab], new Set(["Blink/A"]));
-    expect(peers.map((u) => u.id)).toEqual(["A", "C"]);
-    const plan = planBindings([a, b, tab], { "Stim/A": "T" }, {}, defaults, [{ label: "另一战役", units: peers }]);
+    const plan = planBindings([a, b, c, tab], { "Stim/A": "T" }, {}, defaults);
     expect(plan.draft).toEqual({ "Blink/A": "R" });
     expect(plan.after).toEqual([]);
-    expect(campaignConflicts(peers, {}, plan.draft)).toEqual([]);
   });
 });
 
@@ -254,10 +248,9 @@ describe("全局键保护", () => {
     expect(campaignConflicts(units, {}, {}, defaults)).toEqual([]);
   });
 
-  it("不把只在其他战役生效的既有冲突带到当前草稿", () => {
+  it("无当前冲突时不更改其他单位的已存设置", () => {
     const protection = protect({ ControlGroupRecall9: "X" });
-    const related = [{ label: "版本二", units: [unit("U", cmd("A", 2, "X"))] }];
-    const result = planBindings([unit("U", cmd("A", 0, "T"))], {}, {}, protection, related);
+    const result = planBindings([unit("U", cmd("A", 0, "T"))], { "A/V": "X" }, {}, protection);
     expect(result.changes).toEqual([]);
     expect(result.after).toEqual([]);
   });

@@ -69,11 +69,6 @@
   margin: 2px 0;
 }
 
-.ct-plan__warning {
-  color: var(--danger);
-  margin: 0 0 10px;
-}
-
 .ct-plan__protected {
   color: var(--on-surface-variant);
   padding: 6px 8px;

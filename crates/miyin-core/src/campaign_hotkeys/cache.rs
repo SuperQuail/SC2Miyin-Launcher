@@ -108,11 +108,14 @@ fn inventory(root: &Path) -> Result<Files> {
 /// 使用合成清单里的逻辑目标名。不能把磁盘目录名当作地图依赖名。
 pub(super) fn composed(data: &Path, items: Vec<ComposedFile>) -> Result<Files> {
     let mut files = Files::new();
-    let mut add = |path: PathBuf, file: PathBuf| -> Result<()> {
+    let mut add = |path: PathBuf, file: PathBuf, metadata: Option<fs::Metadata>| -> Result<()> {
         if !sources::relevant(&path) {
             return Ok(());
         }
-        let info = file.symlink_metadata()?;
+        let info = match metadata {
+            Some(info) => info,
+            None => file.symlink_metadata()?,
+        };
         if !info.is_file() || crate::safety::is_link(&info) || !file.starts_with(data) {
             return Err(Error::UnresolvablePath(file));
         }
@@ -143,14 +146,35 @@ pub(super) fn composed(data: &Path, items: Vec<ComposedFile>) -> Result<Files> {
         }
         if let Some(tree) = item.tree {
             for member in tree.entries.into_values().filter(|m| !m.dir) {
-                add(target.join(member.relative), member.source)?;
+                add(target.join(member.relative), member.source, None)?;
             }
         } else if item.expanded {
-            for (relative, stamp) in inventory(&item.source)? {
-                add(target.join(relative), stamp.source)?;
+            // 散装战役可能有数十张小地图。逐个遍历，复用 Windows 目录条目已有的元数据，
+            // 避免每张地图单独启动并等待一组遍历线程、再为同一文件查询两次属性。
+            for entry in walkdir::WalkDir::new(&item.source)
+                .follow_root_links(false)
+                .max_depth(13)
+            {
+                let error = |e: walkdir::Error| Error::Parse(format!("读取战役目录失败：{e}"));
+                let entry = entry.map_err(error)?;
+                if entry.file_type().is_dir() {
+                    if crate::safety::is_link(&entry.metadata().map_err(error)?) {
+                        return Err(Error::UnresolvablePath(entry.into_path()));
+                    }
+                    continue;
+                }
+                if !entry.file_type().is_file() || !sources::relevant(entry.path()) {
+                    continue;
+                }
+                let relative = entry
+                    .path()
+                    .strip_prefix(&item.source)
+                    .map_err(|_| Error::UnresolvablePath(entry.path().to_owned()))?;
+                let info = entry.metadata().map_err(error)?;
+                add(target.join(relative), entry.into_path(), Some(info))?;
             }
         } else {
-            add(target.to_owned(), item.source)?
+            add(target.to_owned(), item.source, None)?
         }
     }
     Ok(files)
@@ -341,4 +365,67 @@ pub(super) fn load(
         let _ = write(&file, &files, &units);
     }
     Ok(units)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::compose::Layer;
+
+    #[test]
+    fn expanded_maps_reuse_cache_without_losing_logical_paths_or_map_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        let root = dir.path().join("source");
+        let mut maps = Vec::new();
+        for n in (0..16).rev() {
+            let source = root.join(format!("folder{n}"));
+            fs::create_dir_all(source.join("Base.SC2Data/GameData")).unwrap();
+            fs::write(
+                source.join("Base.SC2Data/GameData/UnitData.xml"),
+                r#"<CUnit id="Test"><LayoutButtons Face="Face" Type="AbilCmd" Row="1" Column="2"/></CUnit>"#,
+            ).unwrap();
+            let key = if n % 2 == 0 { "E" } else { "F" };
+            fs::write(
+                source.join("GameHotkeys.txt"),
+                format!("Button/Hotkey/Face={key}"),
+            )
+            .unwrap();
+            fs::write(source.join("model.m3"), "ignored").unwrap();
+            maps.push(ComposedFile {
+                target: format!("Maps/Stage{n:02}.SC2Map"),
+                source,
+                expanded: true,
+                layer: Layer::Campaign,
+                tree: None,
+            });
+        }
+        let read_maps = |refresh| {
+            let files = composed(dir.path(), maps.clone()).unwrap();
+            assert_eq!(files.len(), 32);
+            load(&root, Some(&cache), refresh, None, Some(files)).unwrap()
+        };
+        let original = read_maps(false);
+        assert_eq!(original.len(), 2);
+        assert_eq!(original[0].maps.len(), 8);
+        assert_eq!(original[0].commands[0].key, "E");
+        assert_eq!(original[1].commands[0].key, "F");
+        assert!(
+            original[0].maps[0]
+                .to_lowercase()
+                .ends_with("stage00.sc2map")
+        );
+        assert_eq!(original, read_maps(true));
+        assert_eq!(original, read_maps(false));
+        fs::write(
+            root.join("folder0/GameHotkeys.txt"),
+            "Button/Hotkey/Face=Shift+R",
+        )
+        .unwrap();
+        let changed = read_maps(false);
+        assert_eq!(changed.len(), 3);
+        assert_eq!(changed[0].commands[0].key, "Shift+R");
+        assert_eq!(changed[0].maps.len(), 1);
+        assert_eq!(changed, read_maps(true));
+    }
 }

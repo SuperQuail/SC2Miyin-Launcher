@@ -10,8 +10,8 @@ import { groupConflicts } from "./conflictGraph";
 import { type Conflict, joinCombos, primaryCombo, replaceCombo, splitCombos } from "./format";
 import { useKeyCapture } from "./useKeyCapture";
 import type { KeyProtection } from "./globalKeys";
-import type { CampaignChoice } from "./useRelatedCampaigns";
-import { HotkeyArt, UnitLabel } from "./HotkeyArt";
+import { HotkeyArt } from "./HotkeyArt";
+import { CampaignUnitList } from "./CampaignUnitList";
 import { translateUnitName } from "./data";
 import "./campaign-tab.css";
 
@@ -35,7 +35,6 @@ type EditTarget = { profilePath?: string; unitId: string; button: string; mode: 
 /** 一个战役选项卡：单位列表 / 中间命令编辑器 / 右侧命令卡。 */
 export function CampaignTabView({
   tab,
-  campaigns,
   conflicts,
   review,
   protection,
@@ -56,7 +55,6 @@ export function CampaignTabView({
   onRestore,
 }: {
   tab: CampaignTab;
-  campaigns: CampaignChoice[];
   conflicts: Conflict[];
   review: Conflict[];
   protection: KeyProtection;
@@ -306,26 +304,8 @@ export function CampaignTabView({
                 ))}
               </select>
             </div>
-            <div className="ct__units">
-              {filtered.length === 0 ? (
-                <p className="ct__empty">无匹配单位</p>
-              ) : (
-                filtered.map((item) => (
-                  <button
-                    key={unitScope(item)}
-                    title={item.maps?.join("、") || item.name}
-                    type="button"
-                    className={"ct__unit" + (unitScope(item) === scope ? " ct__unit--on" : "")}
-                    aria-pressed={unitScope(item) === scope}
-                    data-conflict={markedUnits.has(unitScope(item))}
-                    onClick={() => { if (editing) cancelEdit(); setUnitId(unitScope(item)); }}
-                  >
-                    <UnitLabel name={translateUnitName(unitLabel(item))} id={item.id} group={item.group}
-                      count={item.commands.length} conflict={markedUnits.has(unitScope(item))} />
-                  </button>
-                ))
-              )}
-            </div>
+            <CampaignUnitList units={filtered} scope={scope} marked={markedUnits} visible={!tool}
+              onSelect={(id) => { if (editing) cancelEdit(); setUnitId(id); }} />
           </aside>
 
           <div className="ct__editor-panel">
@@ -497,10 +477,9 @@ export function CampaignTabView({
     </div>
     {tool && !tab.loading && !tab.error && (
       <CampaignTools
-        key={tool + JSON.stringify(campaigns.map((c) => c.value))}
+        key={tool}
         tool={tool}
         tab={tab}
-        campaigns={campaigns}
         conflicts={conflicts}
         review={review}
         protection={protection}

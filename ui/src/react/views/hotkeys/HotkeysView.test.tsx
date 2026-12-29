@@ -373,26 +373,71 @@ describe("战役快捷键", () => {
     expect(element(".ct__head button").disabled).toBe(true);
   });
 
-  it("打开预览才检查同档的其他战役，取消后迟到的响应不能修改或重开草稿", async () => {
+  it("超过千张卡只挂载可见行，保留滚动和定位到末尾冲突的能力", async () => {
+    const cards = Array.from({ length: 1200 }, (_, i) => ({
+      id: "Ship" + i, name: "飞船" + i, group: "舰队",
+      commands: [{ button: "Burst", name: "轰击", key: "G", slot: 0 }],
+    }));
+    cards[1199].commands.push({ button: "Last", name: "终点", key: "G", slot: 1 });
+    api.listCampaignUnits.mockResolvedValueOnce(cards);
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(340);
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(50400);
+    const native = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTo");
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+      configurable: true, value(this: HTMLElement, { top }: { top: number }) { this.scrollTop = top; },
+    });
+    try {
+      await select("已安装战役", "战役");
+      const rail = element(".ct__units");
+      expect(rail.querySelectorAll(".ct__unit").length).toBeLessThan(30);
+      expect(rail.textContent).toContain("飞船0");
+      expect(rail.textContent).not.toContain("飞船1199");
+      await click(".ct__tools button", "查看冲突");
+      await click(".ct-plan__pair button", "终点");
+      expect(rail.scrollTop).toBeGreaterThan(49000);
+      await act(async () => { rail.dispatchEvent(new Event("scroll")); });
+      expect(element(".ct__unit--on").textContent).toContain("飞船1199");
+      expect(element(".ct__editor-id").textContent).toBe("Last");
+      expect(rail.querySelectorAll(".ct__unit").length).toBeLessThan(30);
+      expect(api.listCampaignUnits).toHaveBeenCalledTimes(1);
+    } finally {
+      height.mockRestore();
+      scrollHeight.mockRestore();
+      if (native) Object.defineProperty(HTMLElement.prototype, "scrollTo", native);
+      else Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
+    }
+  });
+
+  it("无单位后缀的通用绑定在预览中明确标记", async () => {
+    api.listCampaignUnits.mockResolvedValueOnce([{
+      id: "Gate", name: "传送门", group: "战役", commands: [
+        { button: "Call", name: "召唤", key: "4", slot: 0, binding_id: "Shared" },
+      ],
+    }]);
+    await select("已安装战役", "战役");
+    await click(".ct__tools button", "智能解决");
+    expect(element(".ct-plan__row").textContent).toContain("Shared · 档内共用");
+    expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
+  });
+
+  it("预览、取消、应用和保存只读取选中的战役版本，不等待其他模组", async () => {
     loadConflict();
     slots.push({ slug: "other", display_name: "其他", variants: [{ id: "v2", name: "示例" }] });
     await click("button", "刷新");
     await select("已安装战役", "战役");
     expect(api.listCampaignUnits).toHaveBeenCalledTimes(1);
-    const late = pending<unknown[]>();
-    api.listCampaignUnits.mockReturnValueOnce(late.promise);
     await click(".ct__tools button", "智能解决");
-    expect(api.listCampaignUnits).toHaveBeenLastCalledWith("other", "v2");
-    expect(element(".sheet__note").textContent).toContain("正在检查");
+    expect(element(".sheet__note").textContent).toContain("仅检查当前战役");
     await click(".sheet__actions button", "取消");
-    await act(async () => late.resolve([]));
     expect(host.querySelector(".sheet")).toBeNull();
     expect(element(".ct__head button").disabled).toBe(true);
-    api.listCampaignUnits.mockRejectedValueOnce(new Error("无法读取"));
     await click(".ct__tools button", "智能解决");
-    expect(element(".ct-plan__warning").textContent).toContain("其他 · 示例");
-    expect(element(".sheet__actions button", "应用到草稿").disabled).toBe(true);
+    await click(".sheet__actions button", "应用到草稿");
+    expect(api.listCampaignUnits).toHaveBeenCalledTimes(1);
     expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
+    await click(".ct__head button", "保存");
+    expect(api.listCampaignUnits.mock.calls).toEqual([["test", "v", undefined], ["test", "v"]]);
+    expect(api.updateHotkeyProfile).toHaveBeenCalledOnce();
   });
 
   it("从冲突清单定位到另一个分组的同格命令，预览、取消和撤销都不写入", async () => {

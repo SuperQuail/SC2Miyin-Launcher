@@ -187,14 +187,14 @@ describe("全局保护与跨版本共享", () => {
     const other = { ...actor("A", skill("Burst", 2, "T"), skill("Unknown", 4, "Q", { review: "任务条件" })),
       globals: { CameraSave0: "B,E" } };
     const overrides = { "Keep/A": "T" };
-    const related = [{ label: "第二关", units: [other] }];
-    const plan = planBindings([a], overrides, {}, guard, related);
+    const first = { ...a, scope: "A@1", maps: ["1"] };
+    const second = { ...other, scope: "A@2", maps: ["2"] };
+    const plan = planBindings([first, second], overrides, {}, guard);
     expect(plan.changes).toHaveLength(1);
     expect(["B", "E", "Q"]).not.toContain(plan.draft["Burst/A"]);
     expect(addedIssues([other], overrides, {}, plan.draft, guard)).toEqual([]);
-    expect(planBindings([a], overrides, {}, guard, [
-      { label: "第三关", units: [actor("A", skill("Burst", 2, "K"))] },
-    ]).changes).toEqual([]);
+    const third = { ...actor("A", skill("Burst", 2, "K")), scope: "A@3", maps: ["3"] };
+    expect(planBindings([first, third], overrides, {}, guard).changes).toEqual([]);
   });
 
   it("共享条目是冲突图中心时改一项即可，复检新键避开所有邻接命令", () => {

@@ -173,8 +173,6 @@ export function HotkeysView() {
       app.library.slots.flatMap((slot) =>
         slot.variants.map((variant) => ({
           value: slot.slug + "/" + variant.id,
-          slot: slot.slug,
-          variantId: variant.id,
           label: slot.display_name + " · " + variant.name,
         })),
       ),
@@ -374,7 +372,7 @@ export function HotkeysView() {
     if (editor.planned?.length) {
       setVerifying(true);
       try {
-        await verifyDraft(editor, campaigns, lib.overrides, lib.protection);
+        await verifyDraft(editor, lib.overrides, lib.protection);
       } catch (error) {
         app.notify("error", "保存前复检未通过。" + errorText(error));
         return false;
@@ -571,7 +569,6 @@ export function HotkeysView() {
               key={view.key}
               tab={view}
               review={review}
-              campaigns={campaigns}
               conflicts={scopeConflicts}
               protection={lib.protection}
               ready={ready}

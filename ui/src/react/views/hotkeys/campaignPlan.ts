@@ -8,14 +8,12 @@ import { cover, type Edge } from "./conflictGraph";
 import { isSharedOrder, type KeyProtection } from "./globalKeys";
 
 type Values = Record<string, string>;
-const alternate = (value: string) => splitCombos(value).slice(1).map(normalizeCombo).join(",");
-export type RelatedCampaign = { label: string; units: CampaignUnit[] };
 type Group = {
-  id: string; owners: Owner[]; peers: Owner[]; mixed: Owner[]; campaigns: Set<string>;
+  id: string; owners: Owner[]; mixed: Owner[];
   value: string; locked?: string; custom: boolean; order: number;
 };
 export type PlanRow = { id: string; unit: CampaignUnit; command: CampaignUnitCommand; before: string;
-  after: string; uses: number; campaigns: string[]; custom: boolean; reason?: string };
+  after: string; uses: number; custom: boolean; reason?: string };
 
 function indexBindings(units: CampaignUnit[], overrides: Values, draft: Values) {
   const groups = new Map<string, Group>();
@@ -25,7 +23,7 @@ function indexBindings(units: CampaignUnit[], overrides: Values, draft: Values) 
       const [id, ...fallbacks] = bindingIds(unit.id, command);
       for (const fallback of fallbacks) if (fallback !== id) aliases.add(fallback);
       const value = binding(unit.id, command, overrides, draft);
-      const group: Group = groups.get(id) ?? { id, owners: [], peers: [], mixed: [], campaigns: new Set(), value, custom: false, order: groups.size };
+      const group: Group = groups.get(id) ?? { id, owners: [], mixed: [], value, custom: false, order: groups.size };
       group.owners.push({ unit, command });
       group.custom ||= overrideValue(unit.id, command, overrides) !== undefined;
       if (command.positions?.every((p) => p.stock) && command.positions.length) group.locked = "保留游戏继承键";
@@ -43,30 +41,6 @@ function indexBindings(units: CampaignUnit[], overrides: Values, draft: Values) 
     if (group) group.locked = "其他命令也按此名称读取";
   }
   return groups;
-}
-
-// 同一份 .SC2Hotkeys 跨战役共用。其他战役只限制候选键，不能在这里改它们独有的条目。
-function protectRelated(groups: Map<string, Group>, related: RelatedCampaign[], overrides: Values, draft: Values) {
-  for (const { label, units } of related) {
-    for (const unit of units) for (const command of unit.commands) {
-      const [id, ...fallbacks] = bindingIds(unit.id, command);
-      for (const fallback of fallbacks) {
-        const alias = groups.get(fallback);
-        if (alias && id !== fallback) alias.locked = "其他战役也按此名称读取";
-      }
-      const group = groups.get(id);
-      if (!group) continue;
-      group.peers.push({ unit, command });
-      group.campaigns.add(label);
-      if (!Object.hasOwn(overrides, id) && overrideValue(unit.id, command, overrides) !== undefined) {
-        group.locked = "保留其他战役的已有改键";
-      }
-      const other = binding(unit.id, command, overrides, draft);
-      if (command.source && other !== group.value) group.locked = "其他战役的默认键不同";
-      if (unresolved(command) || command.source === "unknown") group.locked = "其他战役的绑定待核对";
-      if (alternate(other) !== alternate(group.value)) group.locked = "其他战役的备用键不同";
-    }
-  }
 }
 
 function participants(pair: Conflict, byId: Map<string, CampaignUnit>): Owner[] {
@@ -95,7 +69,7 @@ function replacement(
     for (const key of splitCombos(command.declared_key ?? "")) used.add(normalizeCombo(key));
   };
   let preferred = "";
-  for (const { unit, command } of group.owners.concat(group.peers)) {
+  for (const { unit, command } of group.owners) {
     const context = protection.context?.(unit.globals, draft);
     if (context) for (const key of context.reserved) reserved.add(key);
     for (const other of unit.commands) {
@@ -145,7 +119,6 @@ export function addedIssues(
 /** 顶点对应实际 Commands 条目，边对应同屏冲突。全局键、缺键都是单端边。 */
 export function planBindings(
   units: CampaignUnit[], overrides: Values, draft: Values, protection: KeyProtection,
-  related: RelatedCampaign[] = [],
 ) {
   units = layoutUnits(units, protection.suffix);
   const byId = indexScopes(units);
@@ -153,21 +126,16 @@ export function planBindings(
   const before = original.conflicts;
   const groups = indexBindings(units, overrides, draft);
   const attempted = new Set(before.flatMap((pair) => participants(pair, byId).map(idOf)));
-  related = related.map((r) => ({ ...r, units: layoutUnits(r.units, protection.suffix) }));
-  protectRelated(groups, related, overrides, draft);
-  const scopes = [units, ...related.map((r) => r.units).filter((u) => u.length)];
-  for (const scope of scopes) {
-    const relevant = (a: Owner, b: Owner) => attempted.has(idOf(a)) || attempted.has(idOf(b));
-    for (const [a, b] of mixedPairs(scope, true, relevant)) {
-      groups.get(idOf(a))?.mixed.push(b);
-      groups.get(idOf(b))?.mixed.push(a);
-    }
+  const relevant = (a: Owner, b: Owner) => attempted.has(idOf(a)) || attempted.has(idOf(b));
+  for (const [a, b] of mixedPairs(units, true, relevant)) {
+    groups.get(idOf(a))?.mixed.push(b);
+    groups.get(idOf(b))?.mixed.push(a);
   }
   const reasons = new Map<string, string>();
   const proposed: Values = Object.assign(Object.create(null), draft);
   const priority = (a: string, b: string) => {
     const x = groups.get(a)!, y = groups.get(b)!;
-    return x.campaigns.size - y.campaigns.size || x.owners.length - y.owners.length || y.order - x.order;
+    return x.owners.length - y.owners.length || y.order - x.order;
   };
   const ids = (pair: Conflict) => participants(pair, byId).map(idOf);
   const edges: Edge[] = before.map((pair) => ({ pair, ids: ids(pair).filter((id) => !groups.get(id)!.locked) }));
@@ -208,22 +176,16 @@ export function planBindings(
   }
 
   // 新键出现明确冲突或新增待核对关系，都撤回对应改动。撤回会释放新键并恢复原键，需要循环复检。
-  const checks = scopes.map((scope) => ({
-    units: scope, byId: scope === units ? byId : indexScopes(scope),
-    base: scope === units ? original : campaignIssues(scope, overrides, draft, protection),
-  }));
   let after = before;
   while (reasons.size) {
     const unsafe = new Set<string>();
-    for (const check of checks) {
-      const result = campaignIssues(check.units, overrides, proposed, protection);
-      if (check.units === units) after = result.conflicts;
-      const added = [...newConflicts(result.conflicts, check.base.conflicts),
-        ...newConflicts(result.review, check.base.review)];
-      for (const pair of added) {
-        const changes = participants(pair, check.byId).map(idOf).filter((id) => reasons.has(id));
-        for (const id of changes.length ? changes : reasons.keys()) unsafe.add(id);
-      }
+    const result = campaignIssues(units, overrides, proposed, protection);
+    after = result.conflicts;
+    const added = [...newConflicts(result.conflicts, original.conflicts),
+      ...newConflicts(result.review, original.review)];
+    for (const pair of added) {
+      const changes = participants(pair, byId).map(idOf).filter((id) => reasons.has(id));
+      for (const id of changes.length ? changes : reasons.keys()) unsafe.add(id);
     }
     if (!unsafe.size) break;
     for (const id of unsafe) {
@@ -239,7 +201,7 @@ export function planBindings(
     const { id, owners, custom, value } = group;
     if (!reasons.has(id) && !remaining.has(id)) continue;
     const next = proposed[id] ?? value;
-    const row = { ...owners[0], id, uses: owners.length, campaigns: [...group.campaigns], before: value, after: next, custom };
+    const row = { ...owners[0], id, uses: owners.length, before: value, after: next, custom };
     if (reasons.has(id)) changes.push({ ...row, reason: reasons.get(id) });
     if (remaining.has(id)) skipped.push({ ...row, reason: group.locked ?? "没有安全的空闲键" });
   }
