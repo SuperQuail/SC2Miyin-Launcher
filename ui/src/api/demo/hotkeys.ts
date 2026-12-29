@@ -32,6 +32,19 @@ let campaignUnits: CampaignUnit[] = [
     ],
   },
   {
+    id: "TrainingHall", name: "训练中心", group: "命令卡示例",
+    commands: [
+      ...["侦察兵", "突击兵", "医疗兵", "工程兵"].map((name, i) => ({
+        button: "Train" + i, name: "训练" + name, key: "E", source: "local" as const, slot: i,
+        positions: [{ card: "0", slot: i, action: "Train,Train" + i, selection: false }],
+      })),
+      { button: "Signal", name: "发出信号", key: "", source: "unbound", slot: 5,
+        positions: [{ card: "0", slot: 5, action: "Signal,Execute", selection: false }] },
+      { button: "Reinforce", name: "请求增援", key: "E", source: "local", slot: 9,
+        positions: [{ card: "0", slot: 9, action: "Reinforce,Execute", review: "剧情脚本控制技能开放", selection: false }] },
+    ],
+  },
+  {
     id: "AlarakCoop",
     name: "阿拉纳克",
     group: "XMAlarak",
@@ -50,7 +63,11 @@ let campaignEntries: CampaignHotkeyEntry[] = [
 ];
 
 export const hotkeysDemo = {
-  hotkeyDefaults: async () => [],
+  hotkeyDefaults: async () => [
+    { id: "ControlGroupRecall0", value: "0", name: "选择编队 0", variants: {} },
+    { id: "TargetChoose", value: "LeftMouseButton", name: "选择目标", variants: {} },
+    { id: "IdleWorker", value: "F1", name: "空闲农民", variants: {} },
+  ],
   hotkeyIcons: async (items: unknown[]) => items.map(() => null),
   releaseHotkeyAssets: async () => {},
   listHotkeyProfiles: async (): Promise<HotkeyProfileInfo[]> => {

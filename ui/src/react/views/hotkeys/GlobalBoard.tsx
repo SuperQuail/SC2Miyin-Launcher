@@ -9,12 +9,14 @@ export function GlobalBoard({
   selectedId,
   conflictIds,
   onSelect,
+  onEdit,
 }: {
   commands: GlobalCommand[];
   group: string;
   selectedId: string | null;
   conflictIds: Set<string>;
   onSelect: (id: string) => void;
+  onEdit: (id: string) => void;
 }) {
   const cells = Array.from({ length: Math.max(15, commands.length) }, (_, index) => commands[index] ?? null);
   return (
@@ -40,6 +42,7 @@ export function GlobalBoard({
               title={command.name + " · " + command.id + " · " + (command.hotkey || "未绑定")}
               aria-pressed={command.id === selectedId}
               onClick={() => onSelect(command.id)}
+              onDoubleClick={() => onEdit(command.id)}
             >
               <span className="ct__cell-key">{primaryCombo(command.hotkey) || "—"}</span>
               <span className="hk-art"><FunctionIcon id={command.id} /></span>

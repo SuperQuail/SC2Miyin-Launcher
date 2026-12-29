@@ -7,6 +7,9 @@ export interface KeyProtection {
   owners: ReadonlyMap<string, Conflict["b"][]>;
   /** 包含只在特定状态生效的组合。智能分配也不借用这些键。 */
   reserved: ReadonlySet<string>;
+  suffix?: string;
+  /** 地图覆盖默认键后仍要再应用玩家档和草稿。 */
+  context?: (globals?: Values, draft?: Values) => KeyProtection;
 }
 
 // 没找到游戏、离线演示或资源不完整时，仍保护常用键。游戏表和账号改动逐层覆盖。
@@ -38,21 +41,65 @@ const COMMAND_KEYS: Record<string, string> = {
 export const isSharedOrder = (id: string) => Object.hasOwn(COMMAND_KEYS, id);
 
 const otherMode = /^(?:Observe|Leader|Replay|UIEditor|StatPanel|ToggleVersusModeSides)/i;
-const conditional = /^(?:Target|CameraLock|WarpIn|AI|Dialog|Conversation|Cinematic|Inventory|Chat(?!Default)|Minimap.*View|Selection|Ping$|SmartCommand|GameTooltips)/i;
+const conditional = /^(?:Target|CameraLock|WarpIn|Story|ArmyCancel|Back_Control|Ok_Control|AI|Dialog|Conversation|Cinematic|Inventory|Chat(?!Default)|Minimap.*View|Selection|Ping$|SmartCommand|GameTooltips)/i;
 const canonical = (id: string) => id.replace(/^Global\//i, "").toLowerCase();
 
-export function globalKeys(entries: HotkeyEntry[], defaults: GameGlobalKey[], overrides: Record<string, string>) {
-  const suffix = entries.find((entry) => entry.section === "settings" && /^suffix$/i.test(entry.id))
+type Values = Record<string, string>;
+
+export function globalKeys(
+  entries: HotkeyEntry[], defaults: GameGlobalKey[], overrides: Values, pending: HotkeyEntry[] = [],
+) {
+  const effective = [...entries, ...pending];
+  const commands = { ...overrides };
+  for (const entry of pending) {
+    if (entry.section === "commands") commands[entry.id] = fromSc2Combo(entry.value);
+  }
+  const cache = new Map<string, KeyProtection>();
+  const byMap = new WeakMap<Values, string>();
+  const result = resolve(effective, defaults, commands);
+  result.protection.context = (globals, draft) => {
+    const local = Object.keys(COMMAND_KEYS).filter((id) => draft && Object.hasOwn(draft, id));
+    if (!globals && !local.length) return result.protection;
+    const orders = Object.fromEntries(local.map((id) => [id, draft?.[id] ?? ""]));
+    const mapId = globals ? byMap.get(globals) ?? JSON.stringify(globals) : "";
+    if (globals) byMap.set(globals, mapId);
+    const key = mapId + JSON.stringify(orders);
+    let protection = cache.get(key);
+    if (!protection) {
+      protection = resolve(effective, defaults, { ...commands, ...orders }, globals).protection;
+      cache.set(key, protection);
+    }
+    return protection;
+  };
+  return result;
+}
+
+function resolve(entries: HotkeyEntry[], defaults: GameGlobalKey[], overrides: Values, globalsByMap?: Values) {
+  const suffix = [...entries].reverse().find((entry) => entry.section === "settings" && /^suffix$/i.test(entry.id))
     ?.value.trim().toUpperCase().replace(/^_/, "");
   const all = new Map<string, GlobalCommand>();
   for (const [id, name, hotkey] of FALLBACK) all.set(canonical(id), { id, name, hotkey: fromSc2Combo(hotkey) });
   const names = new Map<string, string>();
   let targetChoose = "";
-  for (const { id, name, value, variants } of defaults) {
+  const orders = { ...COMMAND_KEYS };
+  const rows = new Map(defaults.map((row) => [(row.command ? "Commands/" : "") + row.id, row]));
+  for (const [path, value] of Object.entries(globalsByMap ?? {})) {
+    const id = path.replace(/^Commands\//, "").replace(/_(NRS|SC1|USD|USDL)$/i, "");
+    const command = path.startsWith("Commands/");
+    const base = (command ? "Commands/" : "") + id;
+    const row = rows.get(base) ?? { id, name: "", value: "", command, variants: {} };
+    rows.set(base, path === base ? { ...row, value }
+      : { ...row, variants: { ...row.variants, [path.slice(base.length + 1).toUpperCase()]: value } });
+  }
+  for (const { id, name, value, variants, command } of rows.values()) {
     const key = canonical(id);
     if (name) names.set(key, name);
     if (otherMode.test(id)) continue;
     const hotkey = fromSc2Combo((suffix && variants[suffix] !== undefined) ? variants[suffix] : value);
+    if (command) {
+      if (isSharedOrder(id)) orders[id] = hotkey;
+      continue;
+    }
     if (key === "targetchoose") {
       targetChoose = hotkey;
       continue;
@@ -90,10 +137,11 @@ export function globalKeys(entries: HotkeyEntry[], defaults: GameGlobalKey[], ov
     }
     return overlaps;
   });
-  for (const [id, fallback] of Object.entries(COMMAND_KEYS)) {
+  for (const [id, fallback] of Object.entries(orders)) {
     for (const combo of splitCombos(overrides[id] ?? fallback)) reserved.add(normalizeCombo(combo));
   }
   // 英雄选择与镜头等默认键本来就在不同模式复用。只报告玩家改动造成的全局重复。
   const userBinding = (id: string) => custom.has(canonical(id));
-  return { globals, active, userBinding, protection: { owners, reserved } satisfies KeyProtection };
+  const protection: KeyProtection = { owners, reserved, suffix };
+  return { globals, active, userBinding, protection };
 }

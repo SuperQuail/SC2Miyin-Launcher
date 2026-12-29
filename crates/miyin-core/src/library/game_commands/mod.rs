@@ -9,7 +9,7 @@ use super::incremental_patch::{self, paths};
 use super::{Library, binding_key, compose, require_slot};
 use crate::error::{Error, Result};
 
-mod galaxy;
+pub(crate) mod galaxy;
 mod hints;
 mod sources;
 #[cfg(test)]

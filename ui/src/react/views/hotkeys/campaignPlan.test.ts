@@ -97,7 +97,7 @@ describe("战役智能解决", () => {
 describe("混编同屏", () => {
   type Position = NonNullable<CampaignUnitCommand["positions"]>[number];
   function skill(button: string, slot: number, key = "T", pos: Partial<Position> = {}) {
-    return cmd(button, slot, key, { positions: [{ card: "0", slot, action: button + ",Execute", ...pos }] });
+    return cmd(button, slot, key, { positions: [{ card: "0", slot, action: button + ",Execute", selection: true, ...pos }] });
   }
   const first = unit("A", skill("Stim", 10));
   const second = { ...unit("B", skill("Warp", 11)), subgroup: "A" };

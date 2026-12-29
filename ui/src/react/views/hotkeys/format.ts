@@ -158,7 +158,7 @@ export function toSc2Combo(combo: string): string {
     .map((item) =>
       item
         .split("+")
-        .map((part) => TO_SC2[part] ?? part)
+        .map((part) => part.trim()).map((part) => Object.hasOwn(TO_SC2, part) ? TO_SC2[part] : part)
         .join("+"),
     )
     .join(",");
@@ -170,15 +170,19 @@ export function fromSc2Combo(value: string): string {
     .map((item) =>
       item
         .split("+")
-        .map((part) => FROM_SC2[part] ?? (/^[a-z]$/i.test(part) ? part.toUpperCase() : part))
+        .map((part) => part.trim()).map((part) => Object.hasOwn(FROM_SC2, part) ? FROM_SC2[part] : (/^[a-z]$/i.test(part) ? part.toUpperCase() : part))
         .join("+"),
     )
     .join(",");
 }
 
+const NORMAL_KEYS = new Map(Object.entries(FROM_SC2).map(([key, display]) =>
+  [key.toLowerCase(), display.toLowerCase()]));
+
 /** 用于比较大小写与修饰键顺序：Ctrl+A 与 a+control 视为同一个键。 */
 export function normalizeCombo(combo: string): string {
-  const parts = combo.split("+").map((part) => part.trim()).filter(Boolean);
+  const parts = combo.split("+").map((part) => part.trim().toLowerCase()).filter(Boolean)
+    .map((part) => NORMAL_KEYS.get(part) ?? part);
   const known = new Set(["ctrl", "control", "shift", "alt", "meta", "win"]);
   const mods = parts
     .filter((part) => known.has(part.toLowerCase()))
@@ -240,6 +244,11 @@ export interface Conflict {
   scope: string;
   /** 混编同屏时右侧命令所属的单位。 */
   otherScope?: string;
+  /** 同组展示时保留卡页和条件边界。 */
+  card?: string;
+  context?: string;
+  missing?: boolean;
+  review?: string;
   /** 显示用的键位 */
   hotkey: string;
   a: { id: string; name: string };

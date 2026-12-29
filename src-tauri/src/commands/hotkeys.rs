@@ -28,6 +28,10 @@ impl HotkeyAssets {
             .map(|game| game.root);
         let mut assets = self.0.lock().map_err(crate::lock_error)?;
         assets.set_installation(root.as_deref());
+        let locale = documents(state)
+            .ok()
+            .and_then(|dir| hotkeys::settings(&dir).locale);
+        assets.set_locale(locale.as_deref().unwrap_or("zhcn"));
         Ok(assets)
     }
 }
@@ -141,23 +145,17 @@ pub(crate) fn list_campaign_units(
     state: State<'_, AppState>,
     resources: State<'_, HotkeyAssets>,
 ) -> Result<Vec<campaign_hotkeys::CampaignUnit>, String> {
-    let root = campaign_root(&state, &slot, &variant_id)?;
-    let cache = state.library.root().join("cache");
-    let mut units = if mode.as_deref() == Some("refresh") {
-        resources
-            .0
-            .lock()
-            .map_err(crate::lock_error)?
-            .clear_campaign();
-        campaign_hotkeys::rebuild_campaign_units(&root, &cache)
-    } else {
-        campaign_hotkeys::campaign_units_cached(&root, &cache)
+    let mut assets = resources.load(&state)?;
+    let refresh = mode.as_deref() == Some("refresh");
+    if refresh {
+        assets.clear_campaign();
     }
-    .map_err(|error| error.to_string())?;
+    let units = assets
+        .variant_units(&state.library, &slot, &variant_id, refresh)
+        .map_err(|error| error.to_string())?;
     Ok(if mode.as_deref() == Some("preload") {
         Vec::new()
     } else {
-        resources.load(&state)?.resolve_positions(&mut units);
         units
     })
 }

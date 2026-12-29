@@ -8,6 +8,7 @@ use serde::Deserialize;
 use whiteout::casc::Storage;
 
 use catalog::Catalog;
+pub(super) use catalog::{includes, relative};
 pub use globals::GlobalKey;
 use packages::Package;
 
@@ -53,7 +54,7 @@ const MODULES: &[&str] = &[
 
 struct Game {
     storage: Storage,
-    cards: OnceCell<super::layouts::BaseCards>,
+    layers: super::dependencies::GameLayers,
     catalog: OnceCell<Catalog>,
     defaults: OnceCell<Vec<GlobalKey>>,
 }
@@ -100,22 +101,30 @@ fn texture_path(path: &str) -> bool {
 #[derive(Default)]
 pub struct Assets {
     installation: Option<PathBuf>,
+    locale: String,
+    build: String,
     game: Option<Game>,
     campaign: Option<(PathBuf, Vec<Package>)>,
 }
 
 impl Assets {
     pub fn set_installation(&mut self, root: Option<&Path>) {
-        if self.installation.as_deref() == root {
+        let build = root
+            .and_then(|p| std::fs::metadata(p.join(".build.info")).ok())
+            .and_then(|m| m.modified().ok())
+            .map(|t| format!("{t:?}"))
+            .unwrap_or_default();
+        if self.installation.as_deref() == root && self.build == build {
             return;
         }
         self.installation = root.map(Path::to_owned);
+        self.build = build;
         self.game = root
             .and_then(Path::to_str)
             .and_then(|path| Storage::open(path, None))
             .map(|storage| Game {
                 storage,
-                cards: OnceCell::new(),
+                layers: Default::default(),
                 catalog: OnceCell::new(),
                 defaults: OnceCell::new(),
             });
@@ -124,7 +133,7 @@ impl Assets {
     pub fn defaults(&self) -> &[GlobalKey] {
         self.game.as_ref().map_or(&[], |game| {
             game.defaults
-                .get_or_init(|| globals::read(&game.storage))
+                .get_or_init(|| globals::read(&game.storage, self.locale()))
                 .as_slice()
         })
     }
@@ -133,24 +142,78 @@ impl Assets {
         self.campaign = None;
     }
 
-    /// 只解析通用依赖，不把某个特定战役的按钮序号套到其他 Mod。
-    pub fn resolve_positions(&self, units: &mut [super::CampaignUnit]) {
-        let Some(game) = &self.game else { return };
-        let cards = game.cards.get_or_init(|| {
-            let mut cards = super::layouts::BaseCards::default();
-            for module in ["liberty", "swarm", "void"] {
-                let path = format!("mods/{module}.sc2mod/base.sc2data/gamedata/unitdata.xml");
-                if let Some(data) = game.storage.read_file(&path) {
-                    let _ = cards.extend(&String::from_utf8_lossy(&data));
-                }
-                let path = format!("mods/{module}.sc2mod/base.sc2data/gamedata/abildata.xml");
-                if let Some(data) = game.storage.read_file(&path) {
-                    cards.extend_abilities(&String::from_utf8_lossy(&data));
-                }
+    /// 数据语言决定同一层使用哪份默认键，切换语言时丢弃旧表。
+    pub fn set_locale(&mut self, locale: &str) {
+        let locale = locale.to_ascii_lowercase();
+        if self.locale != locale
+            && locale.len() == 4
+            && locale.bytes().all(|b| b.is_ascii_alphabetic())
+        {
+            self.locale = locale;
+            if let Some(game) = &mut self.game {
+                game.layers = Default::default();
+                game.defaults.take();
             }
-            cards
-        });
-        cards.resolve(units);
+        }
+    }
+
+    pub(super) fn locale(&self) -> &str {
+        if self.locale.is_empty() {
+            "zhcn"
+        } else {
+            &self.locale
+        }
+    }
+
+    pub(super) fn package(
+        &self,
+        path: &str,
+    ) -> Option<std::sync::Arc<super::dependencies::Package>> {
+        let game = self.game.as_ref()?;
+        game.layers.get(&game.storage, path, self.locale())
+    }
+
+    pub(super) fn fingerprint(&self) -> String {
+        format!(
+            "{:?}:{}:{}:{}",
+            self.installation,
+            self.build,
+            self.locale(),
+            self.game.is_some()
+        )
+    }
+
+    /// 读取独立副本的实际生效命令卡，不写入战役或游戏资源。
+    pub fn campaign_units(&self, root: &Path) -> crate::error::Result<Vec<super::CampaignUnit>> {
+        super::cache::load(root, None, false, Some(self), None)
+    }
+
+    /// 按当前版本的挂载选择和补丁优先级读取，缓存不含玩家热键档。
+    pub fn variant_units(
+        &self,
+        lib: &crate::library::Library,
+        slot: &str,
+        id: &str,
+        refresh: bool,
+    ) -> crate::error::Result<Vec<super::CampaignUnit>> {
+        use crate::library::{compose, require_slot};
+        let variant = lib
+            .variant(slot, id)
+            .ok_or_else(|| crate::error::Error::CampaignNotFound(id.into()))?;
+        let sub = variant
+            .target_sub
+            .as_deref()
+            .or_else(|| require_slot(slot).ok()?.sub_directory());
+        let root = lib.slot_dir(slot).join(&variant.id);
+        let plan = compose::compose(lib, slot, &variant, sub)?;
+        let files = super::cache::composed(lib.root(), plan.files)?;
+        super::cache::load(
+            &root,
+            Some(&lib.root().join("cache")),
+            refresh,
+            Some(self),
+            Some(files),
+        )
     }
 
     pub fn icons(&mut self, root: Option<&Path>, requests: &[IconRequest]) -> Vec<Option<Vec<u8>>> {

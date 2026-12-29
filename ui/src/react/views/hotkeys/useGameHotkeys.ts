@@ -15,7 +15,10 @@ export interface QuickCast {
 const QUICK_CAST_ID = "TargetChoose";
 const QUICK_CAST_BASE = "LeftMouseButton";
 
-function withOverrides(overrides: Record<string, string>): HotkeyUnit[] {
+function withOverrides(overrides: Record<string, string>, defaults: GameGlobalKey[] | null, suffix?: string): HotkeyUnit[] {
+  const orders = Object.fromEntries((defaults ?? []).filter((item) => item.command)
+    .map((item) => [item.id, fromSc2Combo((suffix ? item.variants[suffix] : undefined) ?? item.value)]));
+  overrides = { ...orders, ...overrides };
   const apply = (command: HotkeyCommand): HotkeyCommand =>
     command.id in overrides ? { ...command, hotkey: overrides[command.id] } : command;
   return UNITS.map((unit) => ({
@@ -40,7 +43,8 @@ function quickCastFrom(entries: HotkeyEntry[]): QuickCast {
 }
 
 /** 以账号里实际生效的 .SC2Hotkeys 为准；所有修改写回该文件。 */
-export function useGameHotkeys(notify: (kind: "info" | "success" | "error", text: string) => void) {
+export function useGameHotkeys(notify: (kind: "info" | "success" | "error", text: string) => void,
+  pending?: { path: string; changes: HotkeyEntry[] }) {
   const profile = useHotkeyProfile(notify, true);
   const { entries, writeChanges } = profile;
   const [defaults, setDefaults] = useState<GameGlobalKey[] | null>(null);
@@ -63,10 +67,12 @@ export function useGameHotkeys(notify: (kind: "info" | "success" | "error", text
     return map;
   }, [entries]);
 
-  const units = useMemo(() => withOverrides(overrides), [overrides]);
   const { globals, active, protection, userBinding } = useMemo(
-    () => globalKeys(entries, defaults ?? [], overrides), [entries, defaults, overrides],
+    () => globalKeys(entries, defaults ?? [], overrides, pending?.path === profile.active?.path ? pending?.changes : undefined),
+    [entries, defaults, overrides, pending, profile.active],
   );
+  const units = useMemo(() => withOverrides(overrides, defaults, protection.suffix),
+    [overrides, defaults, protection.suffix]);
   const quickCast = useMemo(() => quickCastFrom(entries), [entries]);
   const conflicts = useMemo((): Conflict[] => {
     const clashes = units.flatMap((unit) => {
@@ -98,6 +104,9 @@ export function useGameHotkeys(notify: (kind: "info" | "success" | "error", text
     globals,
     protection,
     defaultsReady: defaults !== null,
+    canPlan: !!defaults && ["ControlGroupRecall0", "TargetChoose", "IdleWorker"]
+      .every((id) => defaults.some((item) => item.id === id)) &&
+      !["GLS", "GRS"].includes(protection.suffix ?? ""),
     quickCast,
     conflicts,
     overrides,

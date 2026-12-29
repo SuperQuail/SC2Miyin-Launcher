@@ -8,18 +8,18 @@ use std::path::Path;
 use quick_xml::events::BytesStart;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, Result};
+use crate::error::Result;
 
 pub mod art;
 mod buttons;
 mod cache;
+mod catalog;
+mod dependencies;
 mod layouts;
 pub(crate) mod mpq;
+mod requirements;
 mod selection;
 pub(crate) mod sources;
-use cache::Table;
-use layouts::Units;
-use sources::{Kind, Source};
 
 /// 一个战役单位及其命令卡上的按键。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,7 +31,34 @@ pub struct CampaignUnit {
     /// 选中时所在的 Tab 子组。省略时为自身，空串表示禁止推断混编同屏。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subgroup: Option<String>,
+    /// 同名单位的有效命令卡因地图而异时使用；写档和图标仍使用原始 ID。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    /// 共享这份完整命令卡的关卡，空列表代表包内的独立模组。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub maps: Vec<String>,
+    /// 本关对 UI/Hotkey 的覆盖。玩家档覆盖它们。
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub globals: std::collections::BTreeMap<String, String>,
+    /// 各页中由被动、菜单等占据的格位，不能据此推断其他单位的技能会显示。
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub occupied: std::collections::BTreeMap<String, Vec<u16>>,
     pub commands: Vec<CampaignCommand>,
+}
+
+/// 尚未叠加玩家档案和草稿的默认键状态。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DefaultSource {
+    /// 当前定义直接指定。
+    Local,
+    /// 来自上游表、别名或引用。
+    Inherited,
+    /// 游戏数据显式留空。
+    Unbound,
+    /// 没有足够证据判定默认值。
+    #[default]
+    Unknown,
 }
 
 /// 命令卡上的一格：按钮、按钮名、默认键、行列（行 0-2，列 0-4）。
@@ -53,6 +80,18 @@ pub struct CampaignCommand {
     /// 包内没有提供可解析的默认键，与显式留空区分。
     #[serde(default)]
     pub missing_default: bool,
+    /// 未解析与确认留空不能混用。
+    #[serde(default)]
+    pub source: DefaultSource,
+    /// 作者显式提供且与别名不同的原按钮默认键，仅用于核对。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared_key: Option<String>,
+    /// 当前资料片和关卡提供的字母布局变体。
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub variants: std::collections::BTreeMap<String, String>,
+    /// 编辑器未给出唯一可写别名时只能核对。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub uncertain_binding: bool,
 }
 
 /// 记录命令所属卡页、位置和混编时的可见性依据。
@@ -60,11 +99,29 @@ pub struct CampaignCommand {
 pub struct CommandPosition {
     /// 卡页标识，未命名时使用页序号。
     pub card: String,
+    /// 页名由作者决定，不能用数字或字符串形式推断其是否为主卡。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub submenu: bool,
     /// 格位 0–14。
     pub slot: u16,
-    /// 仅当布局给出了明确、可直接操作的技能命令时用于混编比较。
+    /// 展开后的技能 ID 和命令索引。是否可用另看 review。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
+    /// 条件不能静态确认时只展示，不自动改键。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<String>,
+    /// 使按钮可见、可用的必要条件，! 表示反向判断。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<String>,
+    /// 该技能具有明确的群选指令，且已挂在单位上。
+    #[serde(default)]
+    pub selection: bool,
+    /// 该格与游戏基础命令卡相同，没有局部技能、格位或键表改动。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stock: bool,
+    /// 变形能力的目标单位。相互变形的一对命令是同一操作的两个方向。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub morph: Option<String>,
     /// 地图独有的按钮只在该地图中参与混编比较。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map: Option<String>,
@@ -100,27 +157,21 @@ fn group_of(path: &Path) -> String {
     "其他".to_string()
 }
 
-fn read_strings(sources: &[Source]) -> (HashMap<String, String>, HashMap<String, String>) {
+fn names(text: &str) -> (HashMap<String, String>, HashMap<String, String>) {
     let mut units = HashMap::new();
     let mut buttons = HashMap::new();
-    for source in sources.iter().filter(|s| s.kind == Kind::Strings) {
-        for line in source.body().lines() {
-            let Some((key, value)) = line.split_once('=') else {
-                continue;
-            };
-            let value = value.trim();
-            if value.is_empty() {
-                continue;
-            }
-            if let Some(id) = key.strip_prefix("Unit/Name/") {
-                units
-                    .entry(id.trim().to_string())
-                    .or_insert_with(|| value.to_string());
-            } else if let Some(id) = key.strip_prefix("Button/Name/") {
-                buttons
-                    .entry(id.trim().to_string())
-                    .or_insert_with(|| value.to_string());
-            }
+    for line in text.trim_start_matches('\u{feff}').lines() {
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let value = value.split("///").next().unwrap_or_default().trim();
+        if value.is_empty() {
+            continue;
+        }
+        if let Some(id) = key.strip_prefix("Unit/Name/") {
+            units.insert(id.trim().into(), value.into());
+        } else if let Some(id) = key.strip_prefix("Button/Name/") {
+            buttons.insert(id.trim().into(), value.into());
         }
     }
     (units, buttons)
@@ -128,119 +179,17 @@ fn read_strings(sources: &[Source]) -> (HashMap<String, String>, HashMap<String,
 
 /// 解析战役中的可编辑命令，不产生缓存文件。
 pub fn campaign_units(root: &Path) -> Result<Vec<CampaignUnit>> {
-    cache::load(root, None, false)
+    cache::load(root, None, false, None, None)
 }
 
 /// 缓存战役的命令卡及默认键。cache_dir 为启动器的数据缓存目录。
 pub fn campaign_units_cached(root: &Path, cache_dir: &Path) -> Result<Vec<CampaignUnit>> {
-    cache::load(root, Some(cache_dir), false)
+    cache::load(root, Some(cache_dir), false, None, None)
 }
 
 /// 手动重新读取所有命令卡，用于替换包后文件大小和时间戳均未改变的情况。
 pub fn rebuild_campaign_units(root: &Path, cache_dir: &Path) -> Result<Vec<CampaignUnit>> {
-    cache::load(root, Some(cache_dir), true)
-}
-
-fn assemble(tables: impl Iterator<Item = Table>) -> Result<Vec<CampaignUnit>> {
-    let mut keys = HashMap::new();
-    let mut unit_names = HashMap::new();
-    let mut button_names = HashMap::new();
-    let mut definitions = buttons::Buttons::default();
-    let mut grouped = Units::default();
-    let mut restricted = selection::Restrictions::default();
-    let mut failure = None;
-    for table in tables {
-        match table {
-            Table::Keys(rows) => {
-                for (id, key) in rows {
-                    keys.entry(id).or_insert(key);
-                }
-            }
-            Table::Names(units, buttons) => {
-                for (id, name) in units {
-                    unit_names.entry(id).or_insert(name);
-                }
-                for (id, name) in buttons {
-                    button_names.entry(id).or_insert(name);
-                }
-            }
-            Table::Buttons(rows) => definitions.extend(rows),
-            Table::Restricted(commands) => restricted.extend(commands),
-            Table::Units(part) => {
-                grouped.subgroups.extend(part.subgroups);
-                for (unit, (group, buttons)) in part.rows {
-                    let (_, dest) = grouped
-                        .rows
-                        .entry(unit)
-                        .or_insert_with(|| (group, Default::default()));
-                    for (button, layouts) in buttons {
-                        dest.entry(button).or_default().merge(layouts);
-                    }
-                }
-            }
-            Table::Invalid(message) => {
-                failure.get_or_insert(Error::Parse(message));
-            }
-        }
-    }
-
-    let mut units = Vec::new();
-    for (id, (group, buttons)) in grouped.rows {
-        let mut commands: Vec<CampaignCommand> = buttons
-            .into_iter()
-            .filter_map(|(button, layouts)| {
-                let binding = definitions.resolve(&keys, &id, &button);
-                let has_key = binding.key.is_some();
-                let declared =
-                    has_key || definitions.contains(&button) || button_names.contains_key(&button);
-                let mut positions = layouts.positions(has_key, declared, &button);
-                for pos in &mut positions {
-                    restricted.apply(pos);
-                }
-                let slot = positions.first()?.slot;
-                Some(CampaignCommand {
-                    name: button_names
-                        .get(&button)
-                        .cloned()
-                        .unwrap_or_else(|| button.clone()),
-                    button,
-                    key: binding.key.unwrap_or_default(),
-                    slot,
-                    positions,
-                    binding_id: binding.binding_id,
-                    hotkey_set: binding.hotkey_set,
-                    missing_default: !has_key,
-                })
-            })
-            .collect();
-        if commands.is_empty() {
-            continue;
-        }
-        commands.sort_by(|left, right| {
-            left.slot
-                .cmp(&right.slot)
-                .then_with(|| left.button.cmp(&right.button))
-        });
-        units.push(CampaignUnit {
-            subgroup: grouped.subgroups.resolve(&id),
-            name: unit_names.get(&id).cloned().unwrap_or_else(|| id.clone()),
-            id,
-            group,
-            commands,
-        });
-    }
-    if let Some(error) = failure
-        && units.is_empty()
-    {
-        return Err(error);
-    }
-    units.sort_by(|left, right| {
-        left.group
-            .cmp(&right.group)
-            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
-            .then_with(|| left.id.cmp(&right.id))
-    });
-    Ok(units)
+    cache::load(root, Some(cache_dir), true, None, None)
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useHotkeyProfile } from "./useHotkeyProfile";
 import type { HotkeyEntry, HotkeyProfileInfo } from "../../../api/types";
@@ -49,10 +49,12 @@ function displays(entries: HotkeyEntry[]): Record<string, string> {
 /** 读取游戏目录里的 `.SC2Hotkeys`，逐行改键后按行写回。 */
 export function GameHotkeySheet({
   notify,
+  onPending,
   onClose,
 }: {
   notify: (kind: "info" | "success" | "error", text: string) => void;
   onClose: () => void;
+  onPending: (pending?: { path: string; changes: HotkeyEntry[] }) => void;
 }) {
   const { profiles, target, active, entries, ready, loading, saving, selectProfile, writeChanges } =
     useHotkeyProfile(notify, false);
@@ -79,10 +81,16 @@ export function GameHotkeySheet({
     () => setEditing(null),
   );
 
-  const changed = entries.filter((entry) => {
+  const changed = useMemo(() => entries.filter((entry) => {
     const key = entryKey(entry);
     return draft[key] !== undefined && draft[key] !== original[key];
-  });
+  }).map((entry) => ({
+    section: entry.section, id: entry.id,
+    value: toSc2Combo(draft[entryKey(entry)]) + alternates(entry.value),
+  })), [entries, draft, original]);
+  useEffect(() => {
+    onPending(active && changed.length ? { path: active.path, changes: changed } : undefined);
+  }, [active, changed, onPending]);
 
   function open(profile: HotkeyProfileInfo): void {
     if (saving || active?.path === profile.path) return;
@@ -95,19 +103,15 @@ export function GameHotkeySheet({
 
   async function save(): Promise<void> {
     if (!active || !ready || editing || !changed.length) return;
-    const changes = changed.map((entry) => ({
-      section: entry.section,
-      id: entry.id,
-      value: toSc2Combo(draft[entryKey(entry)]) + alternates(entry.value),
-    }));
-    if (await writeChanges(changes)) {
+    if (await writeChanges(changed)) {
       setDraft({});
       notify("success", "已写回 " + active.name);
     }
   }
 
   function close() {
-    if (!saving) onClose();
+    if (saving || (changed.length && !window.confirm("取消未保存的热键档修改并关闭？"))) return;
+    onClose();
   }
 
   return (
@@ -155,7 +159,9 @@ export function GameHotkeySheet({
                 onClick={() => open(profile)}
               >
                 <span className="gh__name">{profile.name}</span>
-                <span className="gh__account">{profile.account ?? "离线"}</span>
+                <span className="gh__account">{profile.account ?? "离线"}
+                  {profile.current && (profiles.filter((p) => p.current).length === 1 ? " · 游戏当前" : " · 同名档")}
+                </span>
               </button>
               ))
             )}

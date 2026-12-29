@@ -1,5 +1,5 @@
 import type { CampaignTab } from "./CampaignTabView";
-import { binding } from "./campaignBindings";
+import { binding, unitLabel, unitScope } from "./campaignBindings";
 import { type HotkeyUnit, translateUnitName } from "./data";
 import { type Conflict, normalizeCombo, splitCombos } from "./format";
 import { FunctionIcon } from "./FunctionIcon";
@@ -27,11 +27,11 @@ export function QuickCastPanel({
 }) {
   const commands = [
     ...(tab?.units.flatMap((u) => u.commands.map((c) => ({
-      unit: u.id, name: translateUnitName(u.name), group: u.group, command: c.name,
+      unit: unitScope(u), icon: u.id, name: translateUnitName(unitLabel(u)), group: u.group, command: c.name,
       id: c.button, hotkey: binding(u.id, c, overrides, tab.draft),
     }))) ?? []),
     ...units.flatMap((u) => u.commands.map((c) => ({
-      unit: u.id, name: u.name, group: undefined, command: c.name, id: c.id, hotkey: c.hotkey,
+      unit: u.id, icon: u.id, name: u.name, group: undefined, command: c.name, id: c.id, hotkey: c.hotkey,
     }))),
   ];
   const line = quickCastLine({ enabled: keys.length > 0, keys });
@@ -66,7 +66,7 @@ export function QuickCastPanel({
                       (!c.b.global && (c.otherScope ?? c.scope) === item.unit && c.b.id === item.id));
                     return <span className="qc-entry" key={JSON.stringify([item.group, item.unit, item.id])}
                       data-conflict={conflict} title={[item.group, item.name, item.command].filter(Boolean).join(" · ")}>
-                      <HotkeyArt kind="unit" id={item.unit} group={item.group} />
+                      <HotkeyArt kind="unit" id={item.icon} group={item.group} />
                       <span>{item.name}</span>
                       <HotkeyArt kind="button" id={item.id} group={item.group} />
                       <span>{item.command}</span>

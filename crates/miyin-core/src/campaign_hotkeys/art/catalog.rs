@@ -214,7 +214,7 @@ pub(super) fn appearance(id: &str) -> &str {
 }
 
 /// 只接受包内相对资源名。拒绝盘符、UNC、父目录、空路径和 ADS。
-pub(super) fn relative(path: &str) -> bool {
+pub(in crate::campaign_hotkeys) fn relative(path: &str) -> bool {
     !path.is_empty()
         && path.len() < 512
         && !path.contains([':', '\0', '\\'])
@@ -223,7 +223,7 @@ pub(super) fn relative(path: &str) -> bool {
             .all(|s| !s.is_empty() && !s.ends_with(['.', ' ']))
 }
 
-pub(super) fn includes(data: &[u8]) -> Vec<String> {
+pub(in crate::campaign_hotkeys) fn includes(data: &[u8]) -> Vec<String> {
     let mut result = Vec::new();
     let mut reader = Reader::from_reader(data);
     while result.len() < 96 {

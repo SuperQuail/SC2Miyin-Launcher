@@ -87,6 +87,8 @@ export interface ActivationConflict {
 
 /** 一个 `.SC2Hotkeys` 文件。 */
 export interface HotkeyProfileInfo {
+  /** 客户端选用的名称可能在多个账号下重复。 */
+  current?: boolean;
   account: string | null;
   name: string;
   path: string;
@@ -102,6 +104,7 @@ export interface HotkeyEntry {
 }
 
 export interface GameGlobalKey {
+  command?: boolean;
   id: string;
   name: string;
   value: string;
@@ -123,9 +126,15 @@ export interface CampaignUnitCommand {
   /** 同一命令可能在当前单位的多个卡页上出现。 */
   positions?: {
     card: string;
+    submenu?: boolean;
     slot: number;
-    /** 仅可参与混编同屏判断的主动命令带有 AbilCmd。 */
+    /** 实际执行的 AbilCmd。review 非空时仅供核对。 */
     action?: string;
+    review?: string;
+    requires?: string[];
+    selection?: boolean;
+    stock?: boolean;
+    morph?: string;
     /** 地图内定义的按钮仅在该地图出现。 */
     map?: string;
     inherit?: { index: number; row?: number | null; column?: number | null };
@@ -134,11 +143,20 @@ export interface CampaignUnitCommand {
   binding_id?: string;
   hotkey_set?: string;
   missing_default?: boolean;
+  source?: "local" | "inherited" | "unbound" | "unknown";
+  variants?: Record<string, string>;
+  declared_key?: string;
+  uncertain_binding?: boolean;
 }
 
 /** 战役里的一个单位及其命令卡按键。 */
 export interface CampaignUnit {
   id: string;
+  /** 同一单位有多种关卡命令卡时，scope 仅供界面定位，不能写入热键档。 */
+  scope?: string;
+  maps?: string[];
+  occupied?: Record<string, number[]>;
+  globals?: Record<string, string>;
   name: string;
   /** 混编后的 Tab 子组，缺省为单位自身，空串表示独立或无法确认。 */
   subgroup?: string;

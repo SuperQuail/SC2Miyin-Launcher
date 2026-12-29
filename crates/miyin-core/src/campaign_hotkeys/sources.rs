@@ -15,18 +15,31 @@ const LOCALES: &[&str] = &[
 ];
 const HOTKEYS: &str = "GameHotkeys.txt";
 const STRINGS: &[&str] = &["GameStrings.txt", "ObjectStrings.txt"];
-const UNIT_DATA: &str = "UnitData.xml";
-const BUTTON_DATA: &str = "ButtonData.xml";
-const ABIL_DATA: &str = "AbilData.xml";
-const MODE_SUFFIXES: [&str; 4] = ["_NRS", "_SC1", "_USD", "_USDL"];
+pub(super) const CATALOGS: &[&str] = &[
+    "UnitData.xml",
+    "ButtonData.xml",
+    "AbilData.xml",
+    "RequirementData.xml",
+    "RequirementNodeData.xml",
+    "ValidatorData.xml",
+];
+pub(super) const MODE_SUFFIXES: [&str; 4] = ["_NRS", "_SC1", "_USD", "_USDL"];
+
+// 命令卡位置布局里的键只属于该布局，不属于当前可编辑的命令键表。
+pub(super) fn other_layout(id: &str) -> bool {
+    id.ends_with("_GLS") || id.ends_with("_GRS")
+}
 pub(super) const MAX_TOTAL: usize = 128 << 20;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
     Keys,
-    Units,
-    Abilities,
-    Buttons,
+    Catalog,
+    Extra,
+    Includes,
+    Document,
+    Header,
+    Script,
     Strings,
 }
 
@@ -62,18 +75,22 @@ pub(crate) fn loose_hotkeys(root: &Path) -> Vec<PathBuf> {
 
 fn kind(name: &str, keys_only: bool) -> Option<Kind> {
     if name.eq_ignore_ascii_case(HOTKEYS) {
-        Some(Kind::Keys)
-    } else if !keys_only && name.eq_ignore_ascii_case(UNIT_DATA) {
-        Some(Kind::Units)
-    } else if !keys_only && name.eq_ignore_ascii_case(BUTTON_DATA) {
-        Some(Kind::Buttons)
-    } else if !keys_only && name.eq_ignore_ascii_case(ABIL_DATA) {
-        Some(Kind::Abilities)
-    } else if !keys_only && STRINGS.iter().any(|s| name.eq_ignore_ascii_case(s)) {
-        Some(Kind::Strings)
-    } else {
-        None
+        return Some(Kind::Keys);
     }
+    if keys_only {
+        return None;
+    }
+    let lower = name.to_ascii_lowercase();
+    Some(match lower.as_str() {
+        "documentinfo" => Kind::Document,
+        "documentheader" => Kind::Header,
+        "gamedata.xml" => Kind::Includes,
+        _ if CATALOGS.iter().any(|s| name.eq_ignore_ascii_case(s)) => Kind::Catalog,
+        _ if STRINGS.iter().any(|s| name.eq_ignore_ascii_case(s)) => Kind::Strings,
+        _ if lower.ends_with(".galaxy") && !lower.ends_with("_h.galaxy") => Kind::Script,
+        _ if lower.ends_with(".xml") => Kind::Extra,
+        _ => return None,
+    })
 }
 
 pub(super) fn priority(path: &Path) -> (u8, u8, String) {
@@ -119,7 +136,7 @@ pub(super) fn reserve(remaining: &AtomicUsize, len: usize) -> Result<()> {
 }
 
 pub(super) fn read_file(
-    root: &Path,
+    file: &Path,
     relative: &Path,
     keys_only: bool,
     remaining: &AtomicUsize,
@@ -131,57 +148,101 @@ pub(super) fn read_file(
         let text = match String::from_utf8(bytes) {
             Ok(text) => text,
             // 单位表可独立提供主动命令。缺少可选表时仍可用 ID 和玩家档案。
-            Err(_) if !keys_only && kind != Kind::Units => return Ok(()),
+            Err(e) if kind == Kind::Header => String::from_utf8_lossy(e.as_bytes()).into_owned(),
+            Err(_) if !keys_only && kind == Kind::Strings => return Ok(()),
             Err(_) => return Err(Error::Parse(format!("{} 不是 UTF-8 编码", path.display()))),
         };
         result.push(Source { path, kind, text });
         Ok(())
     };
-    let file = root.join(relative);
-    let name = filename(&file);
+    let name = filename(relative);
     if let Some(kind) = kind(name, keys_only) {
-        if std::fs::metadata(&file)?.len() > MAX_MEMBER as u64 {
+        if std::fs::metadata(file)?.len() > MAX_MEMBER as u64 {
             return Err(Error::Parse(format!("{} 文件过大", relative.display())));
         }
-        add(relative.to_path_buf(), kind, std::fs::read(&file)?)?;
+        add(relative.to_path_buf(), kind, std::fs::read(file)?)?;
         return Ok((result, failure));
     }
-    if !is_archive(&file) {
+    if !is_archive(file) {
         return Ok((result, failure));
     }
-    let mut archive = match Archive::open(&file) {
+    let mut archive = match Archive::open(file) {
         Ok(archive) => archive,
         Err(error) => {
             failure.get_or_insert_with(|| format!("{}：{error}", relative.display()));
             return Ok((result, failure));
         }
     };
-    let mut read = |member: &str, kind| -> Result<()> {
-        let path = relative.join(member.replace('\\', "/"));
-        match archive.read(member) {
-            Ok(Some(data)) => add(path, kind, data)?,
-            Ok(None) => {}
-            Err(error) => {
-                failure.get_or_insert_with(|| format!("{}：{error}", path.display()));
+    let mut members = Vec::new();
+    if !keys_only {
+        let mut early = |name: &str, kind| -> Result<Option<Vec<u8>>> {
+            match archive.read(name) {
+                Ok(bytes) => Ok(bytes),
+                Err(e) => {
+                    if kind != Kind::Header {
+                        failure.get_or_insert_with(|| format!("{}：{e}", relative.display()));
+                    }
+                    Ok(None)
+                }
+            }
+        };
+        if let Some(bytes) = early("DocumentInfo", Kind::Document)? {
+            add(relative.join("DocumentInfo"), Kind::Document, bytes)?;
+        } else if let Some(bytes) = early("DocumentHeader", Kind::Header)? {
+            add(relative.join("DocumentHeader"), Kind::Header, bytes)?;
+        }
+        for name in CATALOGS {
+            members.push((format!(r"Base.SC2Data\GameData\{name}"), Kind::Catalog));
+        }
+        if let Some(xml) = early(r"Base.SC2Data\GameData.xml", Kind::Includes)? {
+            for extra in super::art::includes(&xml) {
+                let path = format!(r"Base.SC2Data\{}", extra.replace('/', "\\"));
+                if !members.iter().any(|(p, _)| p.eq_ignore_ascii_case(&path)) {
+                    members.push((path, Kind::Extra));
+                }
+            }
+            add(
+                relative.join("Base.SC2Data/GameData.xml"),
+                Kind::Includes,
+                xml,
+            )?;
+        }
+        members.push(("MapScript.galaxy".into(), Kind::Script));
+        if let Some(bytes) = early("(listfile)", Kind::Header)? {
+            for path in String::from_utf8_lossy(&bytes)
+                .lines()
+                .map(str::trim)
+                .filter(|p| {
+                    kind(p, false) == Some(Kind::Script)
+                        && !p.eq_ignore_ascii_case("MapScript.galaxy")
+                        && super::art::relative(&p.replace('\\', "/"))
+                })
+                .take(96)
+            {
+                members.push((path.replace('/', "\\"), Kind::Script));
             }
         }
-        Ok(())
-    };
-    if !keys_only {
-        read(r"Base.SC2Data\GameData\UnitData.xml", Kind::Units)?;
-        read(r"Base.SC2Data\GameData\ButtonData.xml", Kind::Buttons)?;
-        read(r"Base.SC2Data\GameData\AbilData.xml", Kind::Abilities)?;
     }
     for locale in LOCALES {
         let prefix = format!(r"{locale}.SC2Data\LocalizedData");
-        read(&format!(r"{prefix}\{HOTKEYS}"), Kind::Keys)?;
+        members.push((format!(r"{prefix}\{HOTKEYS}"), Kind::Keys));
         if !keys_only {
             for name in STRINGS {
-                read(&format!(r"{prefix}\{name}"), Kind::Strings)?;
+                members.push((format!(r"{prefix}\{name}"), Kind::Strings));
             }
         }
     }
 
+    for (member, kind) in members {
+        let path = relative.join(member.replace('\\', "/"));
+        match archive.read(&member) {
+            Ok(Some(data)) => add(path, kind, data)?,
+            Ok(None) => {}
+            Err(e) => {
+                failure.get_or_insert_with(|| format!("{}：{e}", path.display()));
+            }
+        }
+    }
     Ok((result, failure))
 }
 
@@ -191,7 +252,7 @@ fn scan_keys(root: &Path) -> Result<Vec<Source>> {
     let remaining = AtomicUsize::new(MAX_TOTAL);
     for file in files(root) {
         let relative = file.strip_prefix(root).unwrap_or(&file);
-        let (tables, issue) = read_file(root, relative, true, &remaining)?;
+        let (tables, issue) = read_file(&file, relative, true, &remaining)?;
         result.extend(tables);
         failure = failure.or(issue);
     }
@@ -231,6 +292,7 @@ pub(super) fn entries(sources: &[Source]) -> Vec<CampaignEntry> {
             };
             let button = button.trim();
             if button.is_empty()
+                || other_layout(button)
                 || MODE_SUFFIXES.iter().any(|suffix| button.ends_with(suffix))
                 || !seen.insert(button)
             {
@@ -239,7 +301,7 @@ pub(super) fn entries(sources: &[Source]) -> Vec<CampaignEntry> {
             entries.push(CampaignEntry {
                 file: file.clone(),
                 button: button.to_string(),
-                key: key.trim().to_string(),
+                key: key.split("///").next().unwrap_or_default().trim().into(),
             });
         }
     }

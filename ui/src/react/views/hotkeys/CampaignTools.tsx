@@ -5,14 +5,16 @@ import type { CampaignTab } from "./CampaignTabView";
 import { planBindings, type PlanRow } from "./campaignPlan";
 import { translateUnitName } from "./data";
 import type { Conflict } from "./format";
+import { inspectionNotes, unitLabel, unitScope } from "./campaignBindings";
+import { groupConflicts, type ConflictGroup } from "./conflictGraph";
 import { FunctionIcon } from "./FunctionIcon";
 import { HotkeyArt } from "./HotkeyArt";
 import type { KeyProtection } from "./globalKeys";
 import { type CampaignChoice, useRelatedCampaigns } from "./useRelatedCampaigns";
 import "./campaign-tools.css";
 
-export type CampaignTool = "conflicts" | "smart";
-const TITLES = { conflicts: "战役按键冲突", smart: "智能解决" };
+export type CampaignTool = "conflicts" | "review" | "smart";
+const TITLES = { conflicts: "战役按键冲突", review: "待核对", smart: "智能解决" };
 const PAGE_SIZE = 30;
 
 function changeRow(row: PlanRow) {
@@ -20,26 +22,28 @@ function changeRow(row: PlanRow) {
     <div className="ct-plan__row" key={row.id}>
       <div>
         <HotkeyArt kind="unit" id={row.unit.id} group={row.unit.group} />
-        <strong>{translateUnitName(row.unit.name)} · {row.command.name}</strong>
+        <strong>{translateUnitName(unitLabel(row.unit))} · {row.command.name}</strong>
         {row.uses > 1 && <span> · 共用 {row.uses} 处</span>}
         <small>{row.id}{row.custom ? " · 已自定义" : ""}</small>
+        {row.before !== row.after && row.reason && <small>{row.reason}</small>}
         {row.campaigns.length > 0 && <small title={row.campaigns.join("、")}>
-          另有 {row.campaigns.length} 个战役共用 · {row.campaigns[0]}{row.campaigns.length > 1 ? " 等" : ""}
+          另有 {row.campaigns.length} 个版本共用 · {row.campaigns[0]}{row.campaigns.length > 1 ? " 等" : ""}
         </small>}
       </div>
       <span>{row.before || (row.command.missing_default && !row.custom ? "默认键未知" : "未绑定")}</span>
-      {row.reason ? <span>{row.reason}</span> : <strong>→ {row.after}</strong>}
+      {row.before === row.after ? <span>{row.reason}</span> : <strong>→ {row.after}</strong>}
     </div>
   );
 }
 
 export function CampaignTools({
-  tool, tab, campaigns, conflicts, overrides, protection, ready, profileLabel, onTool, onPlan, onLocate,
+  tool, tab, campaigns, conflicts, review, overrides, protection, ready, profileLabel, onTool, onPlan, onLocate,
 }: {
   tool: CampaignTool;
   tab: CampaignTab;
   campaigns: CampaignChoice[];
   conflicts: Conflict[];
+  review: Conflict[];
   overrides: Record<string, string>;
   protection: KeyProtection;
   ready: boolean;
@@ -48,28 +52,37 @@ export function CampaignTools({
   onPlan: (draft: CampaignTab["draft"]) => void;
   onLocate: (unit: string, button: string) => void;
 }) {
-  const [skipped, setSkipped] = useState(false);
+  const [skipped, setSkipped] = useState(tool === "review" && !review.length);
   const [page, setPage] = useState(0);
   const [query, setQuery] = useState("");
   const dialog = useRef<HTMLDivElement>(null);
-  const { peers, failed, count, total, checking } = useRelatedCampaigns(tab, campaigns, tool !== "conflicts");
+  const { peers, failed, count, total, checking } = useRelatedCampaigns(tab, campaigns, tool === "smart");
   const plan = useMemo(
-    () => tool === "conflicts" || checking ? null
+    () => tool !== "smart" || checking ? null
       : planBindings(tab.units, overrides, tab.draft, protection, peers),
     [tool, tab.units, overrides, tab.draft, protection, peers, checking],
   );
-  const names = useMemo(() => new Map(tab.units.map((u) => [u.id, translateUnitName(u.name)])), [tab.units]);
-  const mixedCount = conflicts.filter((c) => c.otherScope).length;
-  const globalCount = conflicts.filter((c) => c.b.global).length;
+  const byScope = useMemo(() => new Map(tab.units.map((u) => [unitScope(u), u])), [tab.units]);
+  const names = useMemo(() => new Map(tab.units.map((u) => [unitScope(u), translateUnitName(unitLabel(u))])), [tab.units]);
+  const groups = useMemo(() => {
+    const rows = tool !== "review" ? conflicts
+      : skipped ? inspectionNotes(tab.units, overrides, tab.draft) : review;
+    return groupConflicts(rows, tab.units);
+  }, [tool, skipped, review, conflicts, tab.units, overrides, tab.draft]);
+  const after = useMemo(() => groupConflicts(plan?.after ?? [], tab.units), [plan, tab.units]);
+  const mixedCount = groups.filter((g) => g.first.otherScope).length;
+  const globalCount = groups.filter((g) => g.members.some((m) => m.global)).length;
   const needle = query.trim().toLowerCase();
   const rows = useMemo(() => {
-    if (!plan) return conflicts.filter((c) =>
-      [c.scope, names.get(c.scope), c.otherScope, c.otherScope && names.get(c.otherScope),
-        c.otherScope && "混编同屏", c.hotkey, c.a.id, c.b.id, c.a.name, c.b.name].join(" ").toLowerCase().includes(needle));
+    if (!plan) return groups.filter(({ first: c, members, pairs }) =>
+      [c.otherScope && "混编同屏", c.hotkey, c.review, c.missing && "缺键",
+        ...members.flatMap((m) => [names.get(m.scope), m.name, m.id]),
+        ...pairs.flatMap((p) => [p.scope, p.otherScope, ...(byScope.get(p.scope)?.maps ?? [])])]
+        .join(" ").toLowerCase().includes(needle));
     return (skipped ? plan.skipped : plan.changes).filter((row) =>
-      [row.id, row.unit.id, names.get(row.unit.id), row.command.name, row.command.button,
+      [row.id, row.unit.id, names.get(unitScope(row.unit)), row.command.name, row.command.button,
         row.before, row.after, row.reason, ...row.campaigns].join(" ").toLowerCase().includes(needle));
-  }, [plan, skipped, conflicts, needle, names]);
+  }, [plan, skipped, groups, needle, names, byScope]);
   const last = Math.max(0, Math.ceil(rows.length / PAGE_SIZE) - 1);
   const current = Math.min(page, last);
 
@@ -86,26 +99,37 @@ export function CampaignTools({
     setQuery("");
   }
 
-  function conflictRow(c: Conflict) {
-    const group = (id: string) => tab.units.find((u) => u.id === id)?.group;
-    const sideButton = (scope: string, side: Conflict["a"]) => {
-      const label = c.otherScope ? names.get(scope) + " · " + side.name : side.name;
-      return (
-        <button type="button" onClick={() => onLocate(scope, side.id)} title={"定位到 " + label + " · " + side.id}>
-          <HotkeyArt kind="button" id={side.id} group={group(scope)} />
-          {c.otherScope && <>{names.get(scope)}<br /></>}{side.name}
-          <small>{c.otherScope ? scope + " · " : ""}{side.id}</small>
-        </button>
-      );
-    };
+  function conflictRow({ first: c, members, pairs }: ConflictGroup) {
+    const unit = byScope.get(c.scope);
+    const scopes = new Set(pairs.map((pair) => pair.scope));
+    const maps = new Set([...scopes].flatMap((scope) => byScope.get(scope)?.maps ?? []));
     return (
-      <div className="ct-plan__pair" key={JSON.stringify([c.scope, c.otherScope, c.hotkey, c.a.id, c.b.id, c.b.global])}>
-        {c.otherScope ? <strong>混编同屏<small>无需按 Tab 切换</small></strong>
-          : <strong><HotkeyArt kind="unit" id={c.scope} group={group(c.scope)} />{names.get(c.scope)}<small>{c.scope}</small></strong>}
-        <kbd>{c.hotkey}</kbd>
-        {sideButton(c.scope, c.a)}
-        {!c.b.global && sideButton(c.otherScope ?? c.scope, c.b)}
-        {c.b.global && <span className="ct-plan__protected"><FunctionIcon id={c.b.id} />全局 · {c.b.name}<small>已保护</small></span>}
+      <div className="ct-plan__pair" key={JSON.stringify([c.scope, c.otherScope, c.card, c.context, c.hotkey, c.review, members])}>
+        {c.otherScope ? <strong>{c.review ? "混编待核对" : "混编同屏"}<small>{c.review ? "需实测 Tab 切换" : "同页不同格"}</small></strong>
+          : <strong title={[...maps].join("、")}>
+            <HotkeyArt kind="unit" id={unit?.id ?? c.scope} group={unit?.group} />
+            {scopes.size > 1 && unit ? translateUnitName(unit.name) : names.get(c.scope)}
+            <small>{unit?.id ?? c.scope}{scopes.size > 1 && " · " + maps.size + " 关"}</small>
+          </strong>}
+        <kbd>{c.missing ? "缺键" : c.hotkey}</kbd>
+        <div className="ct-plan__members">
+          {members.map(({ id, scope, name, global }) => {
+            const label = c.otherScope ? names.get(scope) + " · " + name : name;
+            return global ? (
+              <span key={"global/" + id} className="ct-plan__protected">
+                <FunctionIcon id={id} />全局 · {name}<small>已保护</small>
+              </span>
+            ) : (
+              <button type="button" key={scope + "/" + id} onClick={() => onLocate(scope, id)}
+                title={"定位到 " + label + " · " + id}>
+                <HotkeyArt kind="button" id={id} group={byScope.get(scope)?.group} />
+                {c.otherScope && <>{names.get(scope)}<br /></>}{name}
+                <small>{id}</small>
+              </button>
+            );
+          })}
+          {c.review && <small>{c.review}</small>}
+        </div>
       </div>
     );
   }
@@ -144,10 +168,10 @@ export function CampaignTools({
         <>
           <Button onClick={() => onTool(null)}>{plan ? "取消" : "关闭"}</Button>
           {plan ? (
-            <Button variant="primary" disabled={!ready || !plan.changes.length} onClick={() => onPlan(plan.draft)}>
+            <Button variant="primary" disabled={!ready || !plan.changes.length || !!failed.length} onClick={() => onPlan(plan.draft)}>
               应用到草稿（{plan.changes.length}）
             </Button>
-          ) : (
+          ) : tool === "review" ? null : (
             <Button variant="primary" disabled={!ready || !conflicts.length} onClick={() => onTool("smart")}>
               智能解决
             </Button>
@@ -159,9 +183,9 @@ export function CampaignTools({
           <>
             <div className="ct-plan__summary">
               <div>
-                <strong>已知冲突 {plan.before.length} → {plan.after.length} 对</strong>
-                {mixedCount > 0 && <p>其中混编同屏 {mixedCount} → {plan.after.filter((c) => c.otherScope).length} 对。切换子组后才显示的技能可以同键。</p>}
-                <p>只替换冲突键，避开全局键和快捷施法键。保留自定义按键和手动草稿。</p>
+                <strong>已知冲突 {groups.length} → {after.length} 组</strong>
+                {mixedCount > 0 && <p>其中混编同屏 {mixedCount} → {after.filter((g) => g.first.otherScope).length} 组。切换子组后才显示的技能可以同键。</p>}
+                <p>只处理明确冲突和确认缺键。保留手动设置，避开全局键和快捷施法键。</p>
               </div>
             </div>
             <p className="sheet__note">
@@ -170,16 +194,24 @@ export function CampaignTools({
               {plan.after.length > 0 && "剩余冲突可在主界面逐项定位。"}
             </p>
             {failed.length > 0 && <p className="ct-plan__warning" role="alert">
-              未能读取 {failed.join("、")}，无法排除这些战役的按键冲突。
+              未能读取 {failed.join("、")}，无法核对共用绑定。已禁止应用，请重试。
             </p>}
           </>
+        ) : tool === "review" ? (
+          <p className="sheet__note">{skipped
+            ? "这里列出显示条件、默认键或绑定来源不明的命令。未知不代表缺键。"
+            : "以下同键或缺键情况尚不能确认。"}智能解决保留原键，点击命令可定位。</p>
         ) : (
           <p className="sheet__note">
-            共 {conflicts.length} 对{mixedCount > 0 && "，混编同屏 " + mixedCount + " 对"}
-            {globalCount > 0 && "，涉及全局键 " + globalCount + " 对"}。点击战役命令可定位。
+            共 {groups.length} 组{mixedCount > 0 && "，混编同屏 " + mixedCount + " 组"}
+            {globalCount > 0 && "，涉及全局键 " + globalCount + " 组"}。点击战役命令可定位。
           </p>
         )}
         <div className="ct-plan__filters">
+          {tool === "review" && <>
+            <Button variant={skipped ? "text" : "tonal"} onClick={() => selectList(false)}>同键与缺键</Button>
+            <Button variant={skipped ? "tonal" : "text"} onClick={() => selectList(true)}>条件与默认键</Button>
+          </>}
           {plan && (
             <>
               <Button variant={skipped ? "text" : "tonal"} onClick={() => selectList(false)}>
@@ -195,8 +227,8 @@ export function CampaignTools({
         </div>
         <div className="ct-plan__rows" key={JSON.stringify([skipped, current, needle])}>
           {rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE)
-            .map((row) => "scope" in row ? conflictRow(row) : changeRow(row))}
-          {!rows.length && <p>{needle ? "没有匹配项" : skipped ? "没有跳过的条目" : "没有可自动修改的条目"}</p>}
+            .map((row) => "first" in row ? conflictRow(row) : changeRow(row))}
+          {!rows.length && <p>{needle ? "没有匹配项" : tool === "review" ? "暂无待核对项" : skipped ? "没有跳过的条目" : "没有可自动修改的条目"}</p>}
         </div>
         {last > 0 && (
           <div className="ct-plan__pages">

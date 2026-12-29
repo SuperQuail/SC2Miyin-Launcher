@@ -42,6 +42,9 @@ pub struct Profile {
     pub path: String,
     pub modified: u64,
     pub size: u64,
+    /// Variables.txt 中的名称是否匹配。多个账号可以有同名档，不能据此猜登录账号。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current: Option<bool>,
 }
 
 /// 热键档里的一行。`section` 为小写的段名（`hotkeys` / `commands` / `settings`）。
@@ -74,8 +77,12 @@ pub fn roots(documents: &Path) -> Vec<PathBuf> {
     roots
 }
 
+mod settings;
+pub use settings::{Settings, settings};
+
 /// 扫出所有 `.SC2Hotkeys`，按账号、文件名排序。
 pub fn scan(documents: &Path) -> Result<Vec<Profile>> {
+    let selected = settings(documents).profile;
     let mut profiles = Vec::new();
     for root in roots(documents) {
         let account = account_of(&root);
@@ -94,6 +101,12 @@ pub fn scan(documents: &Path) -> Result<Vec<Profile>> {
             }
             let metadata = file.metadata().ok();
             profiles.push(Profile {
+                current: selected.as_ref().map(|name| {
+                    [path.file_stem(), path.file_name()]
+                        .into_iter()
+                        .flatten()
+                        .any(|s| s.to_string_lossy().to_lowercase() == name.to_lowercase())
+                }),
                 account: account.clone(),
                 name: path
                     .file_name()
@@ -360,6 +373,11 @@ fn replace(path: &Path, text: &str, backup_root: &Path, before: &[u8]) -> Result
     temporary
         .persist(path)
         .map_err(|err| Error::Io(err.error))?;
+    if std::fs::read(path)? != text.as_bytes() {
+        return Err(Error::Parse(
+            "写入后热键档已变化，请重新读取。原档已备份".into(),
+        ));
+    }
     Ok(backup)
 }
 
@@ -386,8 +404,8 @@ pub fn update(
         if !matches!(entry.section.as_str(), "commands" | "hotkeys")
             || entry.id.trim().is_empty()
             || entry.id.starts_with(['[', ';', '#'])
-            || entry.id.contains(['=', '\r', '\n'])
-            || entry.value.contains(['\r', '\n'])
+            || entry.id.contains(['=', '\r', '\n', '\0'])
+            || entry.value.contains(['\r', '\n', '\0'])
         {
             return Err(Error::Parse("非法的热键条目".into()));
         }

@@ -125,7 +125,17 @@
 }
 
 .ct-plan__pair {
-  grid-template-columns: 1fr .5fr 1.3fr 1.3fr;
+  grid-template-columns: minmax(0, 1fr) minmax(54px, .5fr) minmax(0, 2.6fr);
+}
+
+.ct-plan__members {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
+  gap: 6px;
+}
+
+.ct-plan__members > small {
+  grid-column: 1 / -1;
 }
 
 .ct-plan__pair button {

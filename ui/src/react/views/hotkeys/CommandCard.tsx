@@ -9,11 +9,13 @@ export function CommandCard({
   selectedId,
   conflictIds,
   onSelect,
+  onEdit,
 }: {
   unit: HotkeyUnit;
   selectedId: string | null;
   conflictIds: Set<string>;
   onSelect: (id: string) => void;
+  onEdit: (id: string) => void;
 }) {
   const cards: HotkeyCard[] =
     unit.cards && unit.cards.length > 0
@@ -72,6 +74,7 @@ export function CommandCard({
               title={command.name + " · " + (command.hotkey || "未绑定")}
               aria-pressed={command.id === selectedId}
               onClick={() => onSelect(command.id)}
+              onDoubleClick={() => onEdit(command.id)}
             >
               <span className="ct__cell-key">{primaryCombo(command.hotkey) || "—"}</span>
               <HotkeyArt kind="button" id={command.id} name={command.name} />

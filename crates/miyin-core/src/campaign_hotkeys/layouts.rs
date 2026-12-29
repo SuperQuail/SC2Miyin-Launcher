@@ -1,370 +1,485 @@
-//! 读取单位命令卡，同时支持 XML 属性和编辑器导出的嵌套 value 节点。
+//! 按地图装配有效命令卡。索引覆盖由 catalog 完成，到这里才丢弃被动和不可操作的格位。
 use super::{
-    CommandPosition, attr, raw_attr,
-    selection::{self, Subgroups},
+    CampaignCommand, CampaignUnit, CommandPosition, DefaultSource, buttons,
+    catalog::{Catalogs, Kind, Node},
+    dependencies::{Context, Package},
+    selection,
 };
 use crate::error::{Error, Result};
-use quick_xml::{Reader, events::Event};
-use std::collections::BTreeMap;
-use std::path::Path;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
-pub(super) struct Layouts {
-    active: Vec<CommandPosition>,
-    menus: Vec<CommandPosition>,
-    inherited: Vec<CommandPosition>,
-    passive: bool,
-}
-
-impl Layouts {
-    pub fn merge(&mut self, other: Self) {
-        self.passive |= other.passive;
-        self.active.extend(other.active);
-        self.menus.extend(other.menus);
-        self.inherited.extend(other.inherited);
-    }
-
-    pub fn positions(mut self, has_key: bool, declared: bool, face: &str) -> Vec<CommandPosition> {
-        // 战役未自定义的通用操作由基础页管理。不要给每个单位添加一套空的移动、攻击和取消。
-        if !declared
-            && matches!(
-                face,
-                "Move"
-                    | "Stop"
-                    | "MoveHoldPosition"
-                    | "MovePatrol"
-                    | "Attack"
-                    | "AcquireMove"
-                    | "AttackBuilding"
-                    | "AttackWorker"
-                    | "Cancel"
-                    | "CancelBuilding"
-                    | "Rally"
-                    | "Halt"
-                    | "ReturnCargo"
-            )
-        {
-            return Vec::new();
-        }
-        if declared {
-            self.active.extend(self.menus);
-        }
-        // 局部地图常只覆盖 Face 或格位，不可用这种记录把显式被动重新变成主动。
-        if has_key && !self.passive {
-            self.active.extend(self.inherited);
-        }
-        let mut seen = std::collections::HashSet::new();
-        self.active.retain(|pos| {
-            seen.insert((
-                pos.card.clone(),
-                pos.slot,
-                pos.inherit,
-                pos.action.clone(),
-                pos.map.clone(),
-            ))
-        });
-        self.active
-    }
-}
-
-type Rows = BTreeMap<String, (String, BTreeMap<String, Layouts>)>;
-
-#[derive(Default, serde::Serialize, serde::Deserialize)]
-pub(super) struct Units {
-    pub rows: Rows,
-    pub subgroups: Subgroups,
-}
-
-#[derive(Default)]
-struct Button {
-    index: Option<u16>,
-    face: Option<String>,
-    kind: Option<String>,
-    ability: Option<String>,
-    gated: bool,
-    row: Option<String>,
-    column: Option<String>,
-}
-
-impl Button {
-    fn position(&self, card: &str) -> CommandPosition {
-        let parse = |s: &Option<String>| s.as_deref().and_then(|s| s.parse::<u16>().ok());
-        let row = parse(&self.row).map(|v| v.min(2));
-        let column = parse(&self.column).map(|v| v.min(4));
-        CommandPosition {
-            card: card.to_owned(),
-            action: None,
-            map: None,
-            slot: row.unwrap_or_default() * 5 + column.unwrap_or_default(),
-            inherit: self
-                .index
-                .filter(|_| row.is_none() || column.is_none())
-                .map(|index| Inherited { index, row, column }),
-        }
-    }
-
-    fn insert(self, units: &mut Rows, group: &str, unit: &str, card: &str, map: Option<&str>) {
-        let mut position = self.position(card);
-        position.map = map.map(str::to_owned);
-        if !self.gated && matches!(self.kind.as_deref(), Some("AbilCmd") | None) {
-            position.action = self.ability.clone().filter(|s| {
-                s.split_once(',').is_some_and(|(ability, cmd)| {
-                    !ability.is_empty() && !cmd.is_empty() && cmd != "255" && ability != "255"
-                })
-            });
-        }
-        let Some(face) = self.face else { return };
-        let buttons = &mut units
-            .entry(unit.to_owned())
-            .or_insert_with(|| (group.to_owned(), BTreeMap::new()))
-            .1;
-        let layouts = buttons.entry(face).or_default();
-        let positions = match self.kind.as_deref() {
-            Some("Passive") => {
-                layouts.passive = true;
-                return;
-            }
-            Some("Submenu" | "CancelSubmenu" | "SelectBuilder" | "SelectLarva") => {
-                &mut layouts.menus
-            }
-            // 未写 AbilCmd 时可能来自父级。显式清空或占位值则没有可执行命令。
-            _ if matches!(self.ability.as_deref(), Some("" | "255,255" | "255")) => return,
-            Some("AbilCmd") => &mut layouts.active,
-            None if self.ability.is_some() => &mut layouts.active,
-            None => &mut layouts.inherited,
-            _ => return,
-        };
-        positions.push(position);
-    }
-}
-
-pub(super) fn parse(text: &str, group: &str, path: &Path) -> Result<Units> {
-    let map = path
-        .ancestors()
-        .find(|p| {
-            p.extension()
-                .is_some_and(|s| s.eq_ignore_ascii_case("sc2map"))
-        })
-        .map(|p| p.to_string_lossy().replace('\\', "/"));
-    let mut rows = Rows::new();
-    let mut subgroups = visit(text, group, |id, card, b| {
-        b.insert(&mut rows, group, id, card, map.as_deref())
-    })?;
-    if map.is_some() {
-        subgroups.mark_map_rules();
-    }
-    Ok(Units { rows, subgroups })
-}
-
-fn visit(text: &str, group: &str, mut push: impl FnMut(&str, &str, Button)) -> Result<Subgroups> {
-    let mut subgroups = Subgroups::default();
-    let mut reader = Reader::from_str(text);
-    reader.config_mut().expand_empty_elements = true;
-    let mut unit = None;
-    let mut card = String::from("0");
-    let mut ordinal = 0;
-    let mut removed = false;
-    let mut button = None;
-    loop {
-        match reader
-            .read_event()
-            .map_err(|error| Error::Parse(format!("{group} 的单位表格式错误：{error}")))?
-        {
-            Event::Start(tag) => match tag.name().as_ref() {
-                b"CUnit" => {
-                    unit = attr(&tag, b"id")
-                        .filter(|_| attr(&tag, b"removed").as_deref() != Some("1"));
-                    if let Some(id) = &unit {
-                        subgroups.read(id, &tag);
-                    }
-                    ordinal = 0;
-                }
-                b"SubgroupAlias" | b"Flags" if button.is_none() => {
-                    if let Some(id) = &unit {
-                        subgroups.read(id, &tag);
-                    }
-                }
-                b"CardLayouts" => {
-                    removed = attr(&tag, b"removed").as_deref() == Some("1");
-                    card = attr(&tag, b"CardId")
-                        .or_else(|| attr(&tag, b"index"))
-                        .unwrap_or_else(|| ordinal.to_string());
-                    ordinal += 1;
-                }
-                b"CardId" => {
-                    if let Some(id) = attr(&tag, b"value") {
-                        card = id;
-                    }
-                }
-                b"LayoutButtons"
-                    if unit.is_some()
-                        && !removed
-                        && attr(&tag, b"removed").as_deref() != Some("1") =>
-                {
-                    button = Some(Button {
-                        index: attr(&tag, b"index").and_then(|s| s.parse().ok()),
-                        face: attr(&tag, b"Face"),
-                        kind: attr(&tag, b"Type"),
-                        ability: raw_attr(&tag, b"AbilCmd"),
-                        gated: selection::gated(&tag),
-                        row: attr(&tag, b"Row"),
-                        column: attr(&tag, b"Column"),
-                    });
-                }
-                name => {
-                    let Some(current) = button.as_mut() else {
-                        continue;
-                    };
-                    current.gated |= selection::gate_field(&tag);
-                    let field = match name {
-                        b"Face" => &mut current.face,
-                        b"Type" => &mut current.kind,
-                        b"AbilCmd" => {
-                            current.ability = Some(attr(&tag, b"value").unwrap_or_default());
-                            continue;
-                        }
-                        b"Row" => &mut current.row,
-                        b"Column" => &mut current.column,
-                        _ => continue,
-                    };
-                    *field = attr(&tag, b"value");
-                }
-            },
-            Event::End(tag) => match tag.name().as_ref() {
-                b"LayoutButtons" => {
-                    if let (Some(b), Some(id)) = (button.take(), unit.as_deref()) {
-                        push(id, &card, b);
-                    }
-                }
-                b"CardLayouts" => {
-                    removed = false;
-                    card = String::from("0");
-                }
-                b"CUnit" => unit = None,
-                _ => {}
-            },
-            Event::Eof if unit.is_some() => {
-                return Err(Error::Parse(format!("{group} 的单位表不完整")));
-            }
-            Event::Eof => break,
-            _ => {}
-        }
-    }
-    Ok(subgroups)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Inherited {
     index: u16,
     row: Option<u16>,
     column: Option<u16>,
 }
 
-impl Inherited {
-    fn resolve(&self, slot: u16) -> u16 {
-        self.row.unwrap_or(slot / 5) * 5 + self.column.unwrap_or(slot % 5)
-    }
+fn common(face: &str) -> bool {
+    matches!(
+        face,
+        "Move"
+            | "Stop"
+            | "MoveHoldPosition"
+            | "MovePatrol"
+            | "Attack"
+            | "AcquireMove"
+            | "AttackBuilding"
+            | "AttackWorker"
+            | "Cancel"
+            | "CancelBuilding"
+            | "Rally"
+            | "Halt"
+            | "ReturnCargo"
+    )
 }
 
-/// index 是父卡上的条目序号，不是屏幕格位。包含取消、被动等不可编辑的条目。
-#[derive(Default)]
-pub(super) struct BaseCards {
-    cards: BTreeMap<String, BTreeMap<String, Vec<Option<u16>>>>,
-    subgroups: Subgroups,
-    restricted: selection::Restrictions,
+fn coordinates(button: &Node) -> (u16, Option<Inherited>) {
+    let row = button.get("Row").parse::<u16>().ok().filter(|v| *v < 3);
+    let column = button.get("Column").parse::<u16>().ok().filter(|v| *v < 5);
+    let incomplete = button.incomplete
+        || (button.field("Row").is_some() && row.is_none())
+        || (button.field("Column").is_some() && column.is_none());
+    let slot = row.unwrap_or_default() * 5 + column.unwrap_or_default();
+    (
+        slot,
+        incomplete.then(|| Inherited {
+            index: button.index().unwrap_or_default(),
+            row,
+            column,
+        }),
+    )
 }
 
-impl BaseCards {
-    pub fn extend(&mut self, text: &str) -> Result<()> {
-        let subgroups = visit(text, "游戏", |id, card, button| {
-            let positions = self
-                .cards
-                .entry(id.to_owned())
-                .or_default()
-                .entry(card.to_owned())
-                .or_default();
-            let index = button.index.map_or(positions.len(), usize::from);
-            if index >= 256 {
-                return;
-            }
-            if positions.len() <= index {
-                positions.resize(index + 1, None);
-            }
-            let pos = button.position(card);
-            positions[index] = match pos.inherit {
-                Some(patch) => positions[index].map(|base| patch.resolve(base)),
-                None => Some(pos.slot),
+struct Layout<'a> {
+    books: Catalogs<'a>,
+    stock: Catalogs<'a>,
+    base: Vec<&'a Package>,
+    layers: Vec<&'a Package>,
+    globals: BTreeMap<String, String>,
+    incomplete: bool,
+}
+
+impl Layout<'_> {
+    fn unchanged(
+        &self,
+        stock: &Node,
+        caster: &str,
+        card: &Node,
+        button: &Node,
+        binding: &buttons::Binding,
+    ) -> bool {
+        let Some(old_card) = stock.child("CardLayouts", card.get("index")) else {
+            return false;
+        };
+        if old_card.get("CardId") != card.get("CardId")
+            || old_card.child("LayoutButtons", button.get("index")) != Some(button)
+        {
+            return false;
+        }
+        let id = stock.get("id");
+        let face = button.get("Face");
+        let original = buttons::resolve(&self.base, &self.stock, caster, id, face);
+        if original.binding_id != binding.binding_id
+            || original.key != binding.key
+            || original.variants != binding.variants
+            || original.hotkey_set != binding.hotkey_set
+        {
+            return false;
+        }
+        let Some((ability, index)) = button.get("AbilCmd").split_once(',') else {
+            return true;
+        };
+        if !stock
+            .children("AbilArray")
+            .any(|a| super::requirements::link(a) == ability)
+        {
+            return false;
+        }
+        if self
+            .layers
+            .iter()
+            .any(|p| !p.game && p.catalog.contains(Kind::Ability, ability))
+        {
+            let old = self.stock.resolve(Kind::Ability, ability);
+            let new = self.books.resolve(Kind::Ability, ability);
+            let (Some(old), Some(new)) = (old, new) else {
+                return false;
             };
-        })?;
-        self.subgroups.extend(subgroups);
-        Ok(())
-    }
-
-    pub fn extend_abilities(&mut self, text: &str) {
-        self.restricted.extend(selection::Restrictions::parse(text));
-    }
-
-    pub fn resolve(&self, units: &mut [super::CampaignUnit]) {
-        for unit in units {
-            if unit.subgroup.is_none() {
-                unit.subgroup = self.subgroups.resolve(&unit.id);
+            for name in ["InfoArray", "CmdButtonArray"] {
+                if old.child(name, index) != new.child(name, index) {
+                    return false;
+                }
             }
-            let cards = self.cards.get(&unit.id);
-            for command in &mut unit.commands {
-                for pos in &mut command.positions {
-                    self.restricted.apply(pos);
-                    let Some(patch) = pos.inherit else { continue };
-                    let base = cards
-                        .and_then(|c| c.get(&pos.card))
-                        .and_then(|row| row.get(usize::from(patch.index)));
-                    if let Some(Some(slot)) = base {
-                        pos.slot = patch.resolve(*slot);
-                        pos.inherit = None;
+            for field in ["Requirements", "State", "Hidden", "IgnoreUser"] {
+                if old.get(field) != new.get(field) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    // 从主卡到目标页必须存在可用的入口。无入口、入口有歧义或循环时保留编辑能力。
+    fn menu<'a>(&self, unit: &'a Node, card: &'a Node) -> Option<Vec<&'a Node>> {
+        let mut path = Vec::new();
+        let mut current = card;
+        while current.index() != Some(0) {
+            let page = current.get("CardId");
+            let mut links = unit.children("CardLayouts").flat_map(|parent| {
+                parent
+                    .children("LayoutButtons")
+                    .filter(move |n| n.get("Type") == "Submenu" && n.get("SubmenuCardId") == page)
+                    .map(move |button| (parent, button))
+            });
+            let (parent, entry) = links.next()?;
+            if page.is_empty() || path.len() >= 16 || links.next().is_some() {
+                return None;
+            }
+            path.push(entry);
+            path.push(parent);
+            current = parent;
+        }
+        Some(path)
+    }
+
+    fn build(&self, id: &str, group: &str) -> Option<CampaignUnit> {
+        let unit = self.books.resolve(Kind::Unit, id)?;
+        if unit.flag("default") || unit.flag("Uncommandable") || unit.flag("Unselectable") {
+            return None;
+        }
+        let caster = buttons::caster(&self.books, &unit, id);
+        let stock = self.stock.resolve(Kind::Unit, id).map(|u| {
+            let caster = buttons::caster(&self.stock, &u, id);
+            (u, caster)
+        });
+        // 仅修改一张通用键表也会命中大量从未在本关授予玩家的基础单位。
+        // 仍保留这些卡以约束共用绑定，但不能从改键本身推出单位在本关可操作。
+        let local_card = self
+            .layers
+            .iter()
+            .any(|p| !p.game && p.catalog.has_card(id));
+        let inherited_card = stock.is_some() && !local_card;
+        let name = buttons::expand(unit.field("Name").unwrap_or("Unit/Name/##id##"), id);
+        let label = name.strip_prefix("Unit/Name/").unwrap_or(id);
+        let name = self
+            .layers
+            .iter()
+            .rev()
+            .find_map(|p| p.units.get(label))
+            .cloned()
+            .unwrap_or_else(|| id.into());
+        let mut commands = BTreeMap::<String, CampaignCommand>::new();
+        let mut occupied = BTreeMap::<String, Vec<u16>>::new();
+        let passive: HashSet<_> = unit
+            .children("CardLayouts")
+            .flat_map(|c| c.children("LayoutButtons"))
+            .filter(|b| b.get("Type") == "Passive")
+            .map(|b| b.get("Face"))
+            .collect();
+        for card in unit.children("CardLayouts") {
+            let route = self.menu(&unit, card);
+            let page = card
+                .field("CardId")
+                .filter(|s| !s.is_empty())
+                .unwrap_or(card.get("index"));
+            for b in card.children("LayoutButtons") {
+                let (slot, inherit) = coordinates(b);
+                let face = b.get("Face");
+                let kind = b.get("Type");
+                let cmd = b.get("AbilCmd");
+                let menu = matches!(
+                    kind,
+                    "Submenu" | "CancelSubmenu" | "SelectBuilder" | "SelectLarva"
+                );
+                let cleared = b.field("AbilCmd").is_some()
+                    && cmd.split(',').any(|s| matches!(s.trim(), "" | "255"));
+                if face.is_empty() || (!menu && (cleared || !matches!(kind, "" | "AbilCmd"))) {
+                    occupied.entry(page.into()).or_default().push(slot);
+                    continue;
+                }
+                let binding = buttons::resolve(&self.layers, &self.books, &caster, id, face);
+                let unknown = binding.source == DefaultSource::Unknown;
+                if (menu || common(face))
+                    && unknown
+                    && !self.layers.iter().any(|p| {
+                        p.catalog.contains(Kind::Button, face) || p.buttons.contains_key(face)
+                    })
+                {
+                    continue;
+                }
+                if kind.is_empty() && cmd.is_empty() && (unknown || passive.contains(face)) {
+                    continue;
+                }
+                let cmd = cmd.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+                let mut action = selection::inspect(&self.books, &self.layers, &unit, b, &cmd);
+                let gate = &mut action.gate;
+                gate.read(&self.books, &self.layers, card);
+                match &route {
+                    Some(route) => {
+                        for row in route {
+                            gate.read(&self.books, &self.layers, row)
+                        }
                     }
+                    None => gate.review("未确认子菜单入口"),
                 }
-                if let Some(first) = command.positions.first() {
-                    command.slot = first.slot;
+                if gate.hidden {
+                    continue;
+                }
+                if inherit.is_some() {
+                    gate.review("命令卡格位未解析");
+                }
+                if binding.uncertain {
+                    gate.review("热键别名或继承不完整");
+                }
+                if self.incomplete || unit.incomplete {
+                    gate.review("依赖或单位继承不完整");
+                }
+                if inherited_card {
+                    gate.review("仅继承基础命令卡，未确认本关能操作该单位");
+                }
+                if menu {
+                    gate.review("菜单入口需要核对");
+                }
+                let pos = CommandPosition {
+                    card: page.into(),
+                    submenu: card.index() != Some(0),
+                    slot,
+                    inherit,
+                    map: None,
+                    morph: action.morph,
+                    stock: stock
+                        .as_ref()
+                        .is_some_and(|old| self.unchanged(&old.0, &old.1, card, b, &binding)),
+                    action: (!cmd.is_empty() && !menu).then_some(cmd),
+                    selection: action.mounted && action.selection && gate.reason.is_none() && !menu,
+                    review: gate.reason.take(),
+                    requires: std::mem::take(&mut gate.terms).into_iter().collect(),
+                };
+                let entry = commands
+                    .entry(face.to_string())
+                    .or_insert_with(|| CampaignCommand {
+                        button: face.into(),
+                        name: binding.name,
+                        key: binding.key,
+                        slot,
+                        positions: Vec::new(),
+                        binding_id: binding.binding_id,
+                        hotkey_set: binding.hotkey_set,
+                        missing_default: unknown,
+                        declared_key: binding.declared_key,
+                        source: binding.source,
+                        variants: binding.variants,
+                        uncertain_binding: binding.uncertain,
+                    });
+                if !entry.positions.contains(&pos) {
+                    entry.positions.push(pos)
                 }
             }
-            unit.commands.sort_by_key(|command| command.slot);
+        }
+        if commands.is_empty() {
+            return None;
+        }
+        // 仅改生命值、模型等字段不会使基础战役中的其他命令成为这个 Mod 的改键对象。
+        if commands
+            .values()
+            .flat_map(|c| &c.positions)
+            .all(|pos| pos.stock)
+            && !local_card
+            && !self.layers.iter().any(|p| !p.game && !p.globals.is_empty())
+        {
+            return None;
+        }
+        let mut commands: Vec<_> = commands.into_values().collect();
+        commands.sort_by_key(|c| c.slot);
+        Some(CampaignUnit {
+            id: id.into(),
+            name,
+            group: group.into(),
+            subgroup: selection::subgroup(&unit, id),
+            scope: None,
+            maps: Vec::new(),
+            globals: self.globals.clone(),
+            commands,
+            occupied,
+        })
+    }
+}
+
+fn overrides(layers: &[&Package], base: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut result = BTreeMap::new();
+    let mut apply = |name: String, value: &String| {
+        if base.get(&name) == Some(value) {
+            result.remove(&name);
+        } else {
+            result.insert(name, value.clone());
+        }
+    };
+    for layer in layers {
+        for (id, value) in &layer.globals {
+            apply(id.clone(), value)
+        }
+        for (id, value) in &layer.keys {
+            if buttons::order(id) {
+                apply(format!("Commands/{id}"), value);
+            }
         }
     }
+    result
+}
+
+pub(super) fn assemble(
+    contexts: Vec<Context>,
+    defaults: &[super::art::GlobalKey],
+) -> Result<Vec<CampaignUnit>> {
+    let mut base = BTreeMap::new();
+    for key in defaults {
+        let id = if key.command {
+            format!("Commands/{}", key.id)
+        } else {
+            key.id.clone()
+        };
+        for (suffix, value) in &key.variants {
+            base.insert(format!("{id}_{suffix}"), value.clone());
+        }
+        base.insert(id, key.value.clone());
+    }
+    let mut variants = BTreeMap::<String, Vec<CampaignUnit>>::new();
+    let mut count = 0;
+    for ctx in &contexts {
+        let Some(root) = ctx.layers.last() else {
+            continue;
+        };
+        let layers: Vec<_> = ctx.layers.iter().map(AsRef::as_ref).collect();
+        let mut owners = BTreeMap::new();
+        let globals = overrides(&layers, &base);
+        let mut faces = HashSet::new();
+        let mut abilities = HashSet::new();
+        for p in layers.iter().filter(|p| !p.game) {
+            for id in p.catalog.ids(Kind::Unit) {
+                owners.entry(id).or_insert(&p.group);
+            }
+            faces.extend(p.catalog.ids(Kind::Button).map(String::as_str));
+            abilities.extend(p.catalog.ids(Kind::Ability).map(String::as_str));
+            for (id, value) in &p.keys {
+                let original = layers
+                    .iter()
+                    .rev()
+                    .filter(|l| l.game)
+                    .find_map(|l| l.keys.get(id));
+                if original != Some(value) {
+                    faces.insert(id.as_str());
+                }
+            }
+        }
+        if !faces.is_empty() || !abilities.is_empty() {
+            for p in layers.iter().filter(|p| p.game) {
+                for id in p.catalog.affected(&faces, &abilities) {
+                    owners.entry(id).or_insert(&root.group);
+                }
+            }
+        }
+        let base: Vec<_> = layers.iter().copied().filter(|p| p.game).collect();
+        let view = Layout {
+            stock: Catalogs::new(base.iter().map(|p| &p.catalog).collect()),
+            base,
+            books: Catalogs::new(layers.iter().map(|p| &p.catalog).collect()),
+            layers,
+            globals,
+            incomplete: ctx.incomplete,
+        };
+        for (id, group) in owners {
+            let Some(mut unit) = view.build(id, group) else {
+                continue;
+            };
+            let set = variants.entry(id.clone()).or_default();
+            let identical = set.iter_mut().find(|u| {
+                u.commands == unit.commands
+                    && u.name == unit.name
+                    && u.subgroup == unit.subgroup
+                    && u.globals == unit.globals
+                    && u.occupied == unit.occupied
+            });
+            if let Some(old) = identical {
+                if !root.path.is_empty() {
+                    old.maps.push(root.path.clone());
+                }
+            } else {
+                if !root.path.is_empty() {
+                    unit.maps.push(root.path.clone());
+                }
+                count += unit.commands.len();
+                if count > 250_000 {
+                    return Err(Error::Parse("战役命令卡数量过大，请检查导入内容".into()));
+                }
+                set.push(unit);
+            }
+        }
+    }
+    let mut result = Vec::new();
+    for (id, mut set) in variants {
+        let multiple = set.len() > 1;
+        for unit in &mut set {
+            if multiple {
+                unit.scope = Some(format!(
+                    "{id}@{}",
+                    unit.maps.first().map_or("", String::as_str)
+                ))
+            }
+            if let [map] = unit.maps.as_slice()
+                && map.to_ascii_lowercase().ends_with(".sc2map")
+            {
+                for pos in unit.commands.iter_mut().flat_map(|c| &mut c.positions) {
+                    pos.map = Some(map.clone())
+                }
+            }
+        }
+        result.extend(set);
+    }
+    result.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::campaign_hotkeys::campaign_units;
+    use std::fs;
 
     #[test]
-    fn inherits_by_button_index_including_passives_and_keeps_explicit_coordinates() {
-        let mut cards = BaseCards::default();
-        cards
-            .extend(
-                r#"<Catalog><CUnit id="Building"><CardLayouts>
-          <LayoutButtons Face="Passive" Type="Passive" Row="0" Column="0"/>
-          <LayoutButtons Face="Ship" Type="AbilCmd" Row="1" Column="3"/>
-        </CardLayouts></CUnit></Catalog>"#,
-            )
-            .unwrap();
-        let local = parse(
-            r#"<Catalog><CUnit id="Building"><CardLayouts index="0">
-          <LayoutButtons index="1" Face="NewShip" AbilCmd="Train,1"/>
-          <LayoutButtons index="1" Face="MovedShip" AbilCmd="Train,2" Row="2"/>
-          <LayoutButtons index="1" Face="Explicit" AbilCmd="Train,3" Row="0" Column="0"/>
-          <LayoutButtons index="8" Face="Other" AbilCmd="Train,4"/>
-        </CardLayouts></CUnit></Catalog>"#,
-            "fixture",
-            Path::new("unitdata.xml"),
+    fn resolves_index_before_filtering_and_later_patches_replace_only_that_index() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(
+            tmp.path().join("UnitData.xml"),
+            r#"<Catalog>
+          <CUnit id="Building"><CardLayouts>
+            <LayoutButtons Face="Passive" Type="Passive" Row="0" Column="0"/>
+            <LayoutButtons Face="Ship" Type="AbilCmd" Row="1" Column="3"/>
+          </CardLayouts></CUnit>
+          <CUnit id="Building"><CardLayouts index="0">
+            <LayoutButtons index="1" Face="NewShip" AbilCmd="Train,1"/>
+            <LayoutButtons index="8" Face="Other" AbilCmd="Train,4"/>
+          </CardLayouts></CUnit>
+        </Catalog>"#,
         )
         .unwrap();
-        let mut units =
-            super::super::assemble([super::super::Table::Units(local)].into_iter()).unwrap();
-        cards.resolve(&mut units);
+        let units = campaign_units(tmp.path()).unwrap();
         let by_id = |id| units[0].commands.iter().find(|c| c.button == id).unwrap();
         assert_eq!(by_id("NewShip").slot, 8);
-        assert_eq!(by_id("MovedShip").slot, 13);
-        assert_eq!(by_id("Explicit").slot, 0);
         assert!(by_id("NewShip").positions[0].inherit.is_none());
         assert!(by_id("Other").positions[0].inherit.is_some());
+        let map = tmp.path().join("M.SC2Map");
+        fs::create_dir(&map).unwrap();
+        for (extra, slot) in [("Row='2'", 13), ("Row='0' Column='0'", 0)] {
+            fs::write(map.join("UnitData.xml"),format!("<CUnit id='Building'><CardLayouts index='0'>
+                <LayoutButtons index='1' Face='Moved' {extra}/><LayoutButtons index='8' removed='1'/>
+            </CardLayouts></CUnit>")).unwrap();
+            let units = campaign_units(tmp.path()).unwrap();
+            assert_eq!(units[0].commands.len(), 1);
+            let cmd = &units[0].commands[0];
+            assert_eq!(cmd.button, "Moved");
+            assert_eq!(cmd.slot, slot);
+            assert_eq!(cmd.positions[0].action.as_deref(), Some("Train,1"));
+        }
     }
 }
