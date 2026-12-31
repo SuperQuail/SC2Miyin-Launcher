@@ -117,12 +117,23 @@ pub(crate) fn list_hotkey_profiles(
 
 fn enabled(state: &State<'_, AppState>, target: &Target) -> Result<bool, String> {
     let index = state.library.index();
-    let slot = index
+    index
         .slots
         .get(&target.slot)
         .filter(|s| s.variants.iter().any(|v| v.id == target.variant_id))
         .ok_or_else(|| "所选战役版本已变化，请刷新后重试".to_string())?;
-    Ok(slot.active.as_ref() == Some(&target.variant_id))
+    // 按安装清单算：自制战役可同时启用多部，`slot.active` 只记最后选中的那个
+    let installation = state
+        .installation
+        .lock()
+        .map(|guard| guard.clone())
+        .unwrap_or_default();
+    Ok(miyin_core::library::activation::variant_enabled(
+        &state.library,
+        installation.as_ref(),
+        &target.slot,
+        &target.variant_id,
+    ))
 }
 
 /// 按账号读取共用键，可同时读取指定版本的独立按键。浏览不会写入游戏档。

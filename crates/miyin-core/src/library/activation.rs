@@ -316,6 +316,24 @@ pub fn enabled_variants(library: &Library, installation: &Installation) -> Vec<(
     installed_variants(&Manifest::load_migrating(library.root(), installation))
 }
 
+/// 某个版本此刻是否真的启用着（按安装清单算）。
+///
+/// **别拿 `slot.active` 当答案**：它只记最后选中的那个；自制战役可以同时启用多部，
+/// 其余已启用的会被误判成「未启用」。没找到游戏安装目录（没有清单可看）时退回索引选中项。
+pub fn variant_enabled(
+    library: &Library,
+    installation: Option<&Installation>,
+    slot_slug: &str,
+    variant_id: &str,
+) -> bool {
+    match installation {
+        Some(installation) => enabled_variants(library, installation)
+            .into_iter()
+            .any(|(slot, variant)| slot == slot_slug && variant == variant_id),
+        None => index_active(library, slot_slug).as_deref() == Some(variant_id),
+    }
+}
+
 fn installed_variants(manifest: &Manifest) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -772,6 +790,87 @@ mod tests {
             enabled_variants(&library, &installation),
             vec![("custom".to_string(), "乙".to_string())]
         );
+    }
+
+    /// 自制战役同时启用两部：槽位 `active` 只记最后选中的「乙」，「甲」同样算已启用。
+    #[test]
+    fn variant_enabled_accepts_every_enabled_custom_campaign() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let library = Library::new(tmp.path().join("data"));
+        let installation = fake_game(tmp.path());
+        let source = tmp.path().join("pkg.SC2Map");
+        std::fs::write(&source, b"x").expect("写源文件");
+
+        let mut manifest = Manifest::default();
+        for variant in ["甲", "乙"] {
+            let mut plan = Plan::new(Owner::Campaign {
+                slot: "custom".to_string(),
+                variant: variant.to_string(),
+            });
+            plan.push(
+                source.clone(),
+                format!("Maps/CustomCampaigns/{variant}/{variant}.SC2Map"),
+            );
+            manifest
+                .apply(library.root(), &installation, &plan)
+                .expect("装");
+        }
+        let mut index = LibraryIndex::default();
+        index.slots.insert(
+            "custom".to_string(),
+            crate::library::CampaignSlot {
+                active: Some("乙".to_string()),
+                ..Default::default()
+            },
+        );
+        library.save_index(&index).expect("写索引");
+
+        assert!(variant_enabled(
+            &library,
+            Some(&installation),
+            "custom",
+            "甲"
+        ));
+        assert!(variant_enabled(
+            &library,
+            Some(&installation),
+            "custom",
+            "乙"
+        ));
+        assert!(!variant_enabled(
+            &library,
+            Some(&installation),
+            "custom",
+            "丙"
+        ));
+        assert!(!variant_enabled(&library, Some(&installation), "wol", "甲"));
+        // 没找到安装目录（没有清单可看）时退回索引选中项
+        assert!(variant_enabled(&library, None, "custom", "乙"));
+        assert!(!variant_enabled(&library, None, "custom", "甲"));
+
+        // 停掉「乙」之后「甲」仍算启用 —— 不需要把它重新启用一遍
+        manifest
+            .remove(
+                library.root(),
+                &installation,
+                &Owner::Campaign {
+                    slot: "custom".to_string(),
+                    variant: "乙".to_string(),
+                },
+            )
+            .expect("撤");
+        assert!(variant_enabled(
+            &library,
+            Some(&installation),
+            "custom",
+            "甲"
+        ));
+        assert!(!variant_enabled(
+            &library,
+            Some(&installation),
+            "custom",
+            "乙"
+        ));
     }
 
     #[test]

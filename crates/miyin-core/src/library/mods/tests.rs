@@ -153,3 +153,83 @@ fn campaign_mods_follow_their_campaign() {
         report.warnings
     );
 }
+
+/// 自制战役同时启用两部：跟着**不是最后选中那部**的模组也要照铺，不能被误撤。
+#[test]
+fn campaign_mods_follow_every_enabled_custom_campaign() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let game = tmp.path().join("游戏");
+    std::fs::create_dir_all(&game).expect("建目录");
+    crate::sc2::test_support::write_install_markers(&game);
+    let installation = Installation::from_root(&game, DiscoverySource::Manual).expect("安装");
+
+    let data = tmp.path().join("data");
+    let library = crate::library::Library::new(data.clone());
+    let payload = tmp.path().join("payload.SC2Map");
+    std::fs::write(&payload, b"x").expect("写源文件");
+
+    // 游戏目录里装了两部自制战役，槽位 active 只记最后启用的「乙」
+    let mut manifest = crate::library::install::Manifest::default();
+    for (variant, id, mod_name) in [
+        ("甲", "campaign-custom-jia", "甲模组"),
+        ("乙", "campaign-custom-yi", "乙模组"),
+    ] {
+        // 独立模组库里的内容：单文件 .SC2Mod
+        let lib_dir = data.join("mods").join(id);
+        std::fs::create_dir_all(&lib_dir).expect("建模组库目录");
+        std::fs::write(lib_dir.join(format!("{mod_name}.SC2Mod")), b"m").expect("写模组");
+        let mut plan = crate::library::install::Plan::new(crate::library::Owner::Campaign {
+            slot: "custom".to_string(),
+            variant: variant.to_string(),
+        });
+        plan.push(
+            payload.clone(),
+            format!("Maps/CustomCampaigns/{variant}/{variant}.SC2Map"),
+        );
+        manifest
+            .apply(library.root(), &installation, &plan)
+            .expect("装");
+    }
+    let mut index = crate::library::LibraryIndex::default();
+    index.slots.insert(
+        "custom".to_string(),
+        crate::library::CampaignSlot {
+            active: Some("乙".to_string()),
+            ..Default::default()
+        },
+    );
+    library.save_index(&index).expect("写索引");
+
+    let index = serde_json::json!({
+        "mods": [
+            mod_record(
+                "campaign-custom-jia",
+                "甲模组",
+                ModSource::Campaign {
+                    slot: "custom".to_string(),
+                    variant: "甲".to_string(),
+                    path: "甲模组".to_string(),
+                },
+            ),
+            mod_record(
+                "campaign-custom-yi",
+                "乙模组",
+                ModSource::Campaign {
+                    slot: "custom".to_string(),
+                    variant: "乙".to_string(),
+                    path: "乙模组".to_string(),
+                },
+            ),
+        ]
+    });
+    std::fs::write(data.join("mods.json"), index.to_string()).expect("写索引");
+
+    let report = sync(&data, &installation).expect("同步");
+    assert!(
+        report.placed.iter().any(|name| name.contains("甲模组")),
+        "已启用的另一部自制战役带来的模组也要铺：{:?} / {:?}",
+        report.placed,
+        report.warnings
+    );
+    assert!(report.placed.iter().any(|name| name.contains("乙模组")));
+}
