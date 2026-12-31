@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "version": "1.0.4",
-  "created_at": "2026-12-31T10:13:53.784547763Z",
+  "version": "1.0.5",
+  "created_at": "2026-12-31T14:26:59.42549759Z",
   "mode": "pr",
-  "fingerprint": "sha256:e012086c935f011bbe295d146365c78a71b58ecd33ff6afb4ef09f4ce1eb81cd",
+  "fingerprint": "sha256:1d121fe9318459765142c91dabec8905eb3af9a446187206aba1d8fbc3c85f02",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -15,55 +15,55 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2026-12-31T10:13:53.784548434Z"
+    "at": "2026-12-31T14:26:59.425498321Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.3",
-      "next": "1.0.4",
+      "current": "1.0.4",
+      "next": "1.0.5",
       "bump": "patch",
-      "tag": "v1.0.4",
+      "tag": "v1.0.5",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.3",
-      "next": "1.0.4",
+      "current": "1.0.4",
+      "next": "1.0.5",
       "bump": "patch",
-      "tag": "v1.0.4",
+      "tag": "v1.0.5",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.3",
-      "next": "1.0.4",
+      "current": "1.0.4",
+      "next": "1.0.5",
       "bump": "patch",
-      "tag": "v1.0.4",
+      "tag": "v1.0.5",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.3",
-      "next": "1.0.4",
+      "current": "1.0.4",
+      "next": "1.0.5",
       "bump": "patch",
-      "tag": "v1.0.4",
+      "tag": "v1.0.5",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.4",
-      "tag": "v1.0.4",
-      "previous_tag": "v1.0.3",
+      "version": "1.0.5",
+      "tag": "v1.0.5",
+      "previous_tag": "v1.0.4",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
@@ -74,17 +74,17 @@
   ],
   "changes": [
     {
-      "file": ".changes/custom-multi-enabled.md",
-      "type": "fix",
+      "file": ".changes/history-diff-storage.md",
+      "type": "feat",
       "scope": "library",
       "bump": "patch",
       "packages": [
         "rust@miyin-core",
         "rust@miyin-launcher"
       ],
-      "body": "恶性BUG修复:多部自制战役同时启用导致无法启动自定义启动器,游玩星际尖塔等自定义启动器mod请尽快更新。修正方式：启用状态改按安装清单判定，非最后启用的自制战役不再被误判为「未启用」——自定义启动器与控制面板不再提示「请先启用该版本」，按键档按实际启用判定，其携带的模组也不会在同步时被误撤。",
-      "commit": "8448afb4f1c38df3e28f022d1b5ec2bda0a4d611",
-      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/8448afb4f1c38df3e28f022d1b5ec2bda0a4d611",
+      "body": "版本历史改为相对当前版本的差异存储：只保存被改动或删除的旧文件（按 SHA-256 去重）与待移除路径，未变化的文件不保存也不复制；切换时由当前版本目录加差异清单还原，旧的全量历史目录仍可读取与切换。",
+      "commit": "ceab0935fc7f6f2cd89db9e0cc5ba012afd46505",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/ceab0935fc7f6f2cd89db9e0cc5ba012afd46505",
       "author": "mmsTangTian"
     }
   ],
