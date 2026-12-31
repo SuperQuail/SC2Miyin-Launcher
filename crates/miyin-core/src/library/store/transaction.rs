@@ -15,12 +15,12 @@ pub(super) fn publish(
     mut work: tempfile::TempDir,
     target: &Path,
     staged: &Path,
-    archive: Option<tempfile::TempDir>,
+    archive: Option<super::versions::storage::Archive>,
     commit: impl FnOnce() -> Result<Vec<String>>,
 ) -> Result<Vec<String>> {
     let old = archive.as_ref().map_or_else(
         || work.path().join("old"),
-        |entry| entry.path().join("files"),
+        |entry| entry.files_dir(work.path()),
     );
     let panel = staged.join(PANEL_DATA_DIR);
     if panel.try_exists()? {
@@ -35,7 +35,7 @@ pub(super) fn publish(
         if !target.try_exists()? {
             return Err(Error::CampaignNotFound(target.display().to_string()));
         }
-        entry.disable_cleanup(true);
+        entry.disable_cleanup();
     }
     work.disable_cleanup(true);
     let mut parked = false;
@@ -70,6 +70,14 @@ pub(super) fn publish(
     })();
     let error = match result {
         Ok(mut warnings) => {
+            if let Some(entry) = &archive {
+                match super::versions::storage::finish(entry, &old, target) {
+                    Ok(extra) => warnings.extend(extra),
+                    Err(error) => {
+                        warnings.push(format!("历史版本内容更新失败（旧版本已保留）：{error}"))
+                    }
+                }
+            }
             let path = work.path().to_path_buf();
             work.disable_cleanup(false);
             if let Err(error) = work.close() {
@@ -105,7 +113,7 @@ pub(super) fn publish(
         )));
     }
     if let Some(entry) = &mut archive {
-        entry.disable_cleanup(false);
+        entry.restore_cleanup();
     }
     work.disable_cleanup(false);
     Err(error)
