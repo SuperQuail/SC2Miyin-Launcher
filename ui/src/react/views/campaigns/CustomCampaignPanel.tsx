@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from
 import { formatBytes } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
-import { canHostNativeLauncher, useCapabilities } from "../../state/useCapabilities";
 import type { DocInfo, MainMapChoice, MapEntry, ModEntry, Variant } from "../../../api/types";
 import { CompanionLauncher } from "../../components/CompanionLauncher";
 import { copyText } from "../../lib/clipboard";
@@ -47,7 +46,6 @@ export function CustomCampaignPanel({
    */
   activate?: (slot: string, variantId: string | null) => Promise<boolean>;
 }) {
-  const capabilities = useCapabilities();
   /** 提权闸门：没接线 host.activate 时的直连路径也要过它。 */
   const permission = usePermissionGate();
   const [maps, setMaps] = useState<MapEntry[]>([]);
@@ -192,13 +190,12 @@ export function CustomCampaignPanel({
     // 包把主按钮声明成「打开自定义启动器」时，先走它 —— 它才是这个战役的入口。
     if (
       !map &&
-      canHostNativeLauncher(capabilities) &&
       variant.companion?.launch === "custom-launcher" &&
       variant.companion.exe
     ) {
       setBusy(true);
       try {
-        await api.openNativeLauncher(slot, variant.id);
+        await api.spawnNativeLauncher(slot, variant.id);
       } catch (error) {
         notify("error", errorText(error));
       } finally {

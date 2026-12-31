@@ -25,14 +25,8 @@ mod commands;
 mod platform;
 // 内嵌 7-Zip（导入解压 + 「解压工具」窗口）
 mod sevenzip;
-// 托管战役自带的原生启动器：独立窗口，顶栏是我们的，下面是它原本的界面
-#[cfg(windows)]
-mod native_panel;
-// 托管依赖 Win32 句柄（SetParent），macOS 无对等机制：该平台改用占位模块，
-// 三个面板命令在建窗之前即拒绝（见 native_panel_unsupported.rs）；Windows 实现不参与编译。
-#[cfg(not(windows))]
-#[path = "native_panel_unsupported.rs"]
-mod native_panel;
+// 战役自带的 exe 式自定义启动器：独立进程启动，只注入启动参数，不托管窗口
+mod native_launcher;
 #[cfg(test)]
 mod startup_tests;
 // 提权助手（同一 exe 的 --privileged-worker 模式）
@@ -728,9 +722,7 @@ pub fn run() {
             ui::variant_cover,
             worker::request_privileged_worker,
             worker::privileged_op,
-            native_panel::native_launcher_open,
-            native_panel::native_launcher_spawn,
-            native_panel::native_launcher_stop,
+            native_launcher::native_launcher_spawn,
             sevenzip::diagnose_sevenzip,
             sevenzip::repair_sevenzip,
             scnexus::list_scnexus_campaigns,

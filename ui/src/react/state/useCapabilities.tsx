@@ -37,14 +37,6 @@ export function useCapabilities(): PlatformCapabilities | null {
   return useContext(CapabilitiesContext);
 }
 
-/**
- * 是否可以把战役自带的启动器托管到本程序窗口。
- * `caps == null`（尚未读取）按可用处理：Windows 上能力表会立即到达，避免入口闪现后消失。
- */
-export function canHostNativeLauncher(caps: PlatformCapabilities | null): boolean {
-  return caps?.native_launcher !== false;
-}
-
 /** 是否可以启动管理员助手（提权重放）。 */
 export function canElevate(caps: PlatformCapabilities | null): boolean {
   return caps?.privileged_worker !== false;

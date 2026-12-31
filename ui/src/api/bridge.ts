@@ -205,14 +205,9 @@ const desktop: LauncherApi = {
   stopCompanion: (campaignId, variantId) =>
     invoke<void>("companion_stop", { campaignId, variantId }),
   runningCompanions: () => invoke<CompanionRunning[]>("companion_running"),
-  /** exe 式自定义启动器：托管到本程序窗口内。 */
-  openNativeLauncher: (campaignId, variantId) =>
-    invoke<void>("native_launcher_open", { campaignId, variantId }),
-  /** exe 式自定义启动器：只启动其自身进程，不做托管。 */
+  /** exe 式自定义启动器：独立进程启动，只注入启动参数，不托管进程。 */
   spawnNativeLauncher: (campaignId, variantId) =>
     invoke<void>("native_launcher_spawn", { campaignId, variantId }),
-  /** 结束启动器子进程（同时结束托管与独立启动的进程）。 */
-  stopNativeLauncher: () => invoke<void>("native_launcher_stop"),
   quitLauncher: () => invoke<void>("quit_launcher"),
   hideLauncher: () => invoke<void>("hide_launcher"),
   resolveSiteUrl: (https, http) => invoke<string>("resolve_site_url", { https, http }),

@@ -517,12 +517,8 @@ export interface LauncherApi {
   stopCompanion(campaignId: string, variantId: string): Promise<void>;
   /** 当前运行中的面板后端；界面据此渲染每个版本的状态。 */
   runningCompanions(): Promise<CompanionRunning[]>;
-  /** exe 式自定义启动器：托管到本程序窗口内。 */
-  openNativeLauncher(campaignId: string, variantId: string): Promise<void>;
-  /** exe 式自定义启动器：只启动其自身进程，不做托管。 */
+  /** exe 式自定义启动器：独立进程启动，只注入启动参数，不托管进程。 */
   spawnNativeLauncher(campaignId: string, variantId: string): Promise<void>;
-  /** 结束启动器子进程（同时结束托管与独立启动的进程）。 */
-  stopNativeLauncher(): Promise<void>;
   /** 退出启动器（对应确认框中的「退出并结束面板」）：先结束所有面板。 */
   quitLauncher(): Promise<void>;
   /** 最小化到托盘（对应确认框中的「最小化到托盘」）：面板继续在后台运行。 */

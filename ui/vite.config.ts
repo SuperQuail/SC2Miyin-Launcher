@@ -42,8 +42,6 @@ export default defineConfig({
         main: "index.html",
         // 控制面板窗口的外壳（顶栏 + 内嵌面板页），由 Tauri 以 panel.html 加载
         panel: "panel.html",
-        // 托管窗口外壳：顶栏是我们的，顶栏以下是托管进来的第三方原生窗口
-        native: "native.html",
         // 弹幕小窗播放器：独立无边框窗口，内嵌 B 站播放器 iframe
         player: "player.html",
       },
