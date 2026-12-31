@@ -11,6 +11,31 @@
 
 ---
 
+<!-- qegg:release 1.0.3 -->
+## v1.0.3 - 2026-12-31
+
+### Features
+
+- [`e8aa5e7`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/e8aa5e7d80fac71e8b9e1fe68ae64be3ea7d86bb): 战役专有按键按账号热键档、战役和版本独立保存。切换改版或从弥音启动地图时自动加载，切回原版恢复共用设置。全局键和快捷施法继续共用，恢复上次保存只影响当前战役版本。
+- [`5ff5170`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/5ff517037af0d302ba8b8834a0d8f61fdb867d69): 按关卡、依赖和命令卡的实际条件检查战役快捷键，合并同键冲突，单列需要实机核对的命令。智能解决只检查当前版本各关卡的共用绑定，保护全局键、玩家改键和手动清空的条目。支持预览、撤销草稿和恢复上次保存。根据游戏当前配置定位热键档，同名时提示选择账号或离线档。
+- [`688d483`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/688d4839e97d968260d1da505cab76327fe8c598): 快捷键设置增加单位、技能和全局功能图标，以红绿标记区分冲突状态。移除网格键位，智能解决避开全局按键与快捷施法键，并在保存前复查。混编时只检查能在同一页同时显示的技能，按 Tab 切换子组才能使用的技能可继续共用按键。
+- [`3cb5424`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/3cb542483ffa4f4f8313926573ed73c8e3631ac3): 新增启动器内哔哩哔哩页（内嵌 WebView、持久化并显示 B 站登录状态）；绝迹视频与实况入口改为内嵌浏览器播放，并支持带弹幕、可置顶与窗口化全屏的小窗播放器。
+- [`3056f8a`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/3056f8a710fe32b4a879bfed276046edb7cc57a9): 将设置页的存档隔离、存档组与备份管理迁移到存档页，设置页不再占用存档区块。
+- [`dea68f9`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/dea68f9d7d3098f6994dc353eeba2c53a715bf40): 转盘改为使用完整战役库，抽取结果直接复用战役库资料卡；移除内置的旧战役数据库数据。
+
+### Bug Fixes
+
+- [`796428b`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/796428b0ac873f6b0e50067e30138c8ddf3fb9e1): 缓解启动器内嵌哔哩哔哩页的 412 风控：绕过系统代理直连、使用标准浏览器 UA 与浏览器环境参数、先访问首页预热 Cookie、自动重试并在仍被拦截时提供登录 / 刷新 / 搜索页恢复入口。
+- [`7f0457f`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/7f0457f9cac934bbbdf5ad8cfac0855f342634b6): 修复启动器内嵌哔哩哔哩页点击新窗口链接时跳到外部浏览器的问题，改为在当前内嵌浏览器内跳转。
+- [`daea9f1`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/daea9f1f90f5e3e74d164edf8bc541530b556da9): 《星际尖塔》mod 适配：游玩星际尖塔前请更新弥音启动器。exe 式自定义启动器改为以独立进程直接启动：弥音只提供清单声明的启动参数（环境变量与配置文件），不再把启动器窗口收进自己的托管窗口，也不再接管它的进程；修复托管时启动器界面音效缺失与无法正常全屏的问题。
+- [`e583e3e`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/e583e3ef0501e23533b7c9075a9149bcfb6fba10): 打开或切换小窗播放时自动暂停内嵌浏览器里的视频，避免两处同时播放产生重音。
+- [`e583e3e`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/e583e3ef0501e23533b7c9075a9149bcfb6fba10): 修复小窗播放切换清晰度无效：小窗改为在子 WebView 中加载完整 B 站视频页并自动进入网页全屏，恢复完整清晰度切换与弹幕；小窗默认尺寸与最小尺寸同步放大，保证清晰度等控制条可见。
+- [`b42395a`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/b42395a055ee84a99bfe3c972bc5b063ee611a75): 修复内部开发依赖残留旧预发布版本导致预发布版本号同步失败的问题。
+- [`b287208`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/b287208c663941285a301fd74f6e292326f71723): 修复 `miyin-core` 开发依赖固定版本在预发布时无法匹配新版本号的问题，改为仅使用路径依赖。
+
+**Full Changelog**: https://github.com/SuperQuail/SC2Miyin-Launcher/compare/v1.0.2...v1.0.3
+<!-- qegg:release:end -->
+
 <!-- qegg:release 1.0.2 -->
 ## v1.0.2 - 2026-12-24
 

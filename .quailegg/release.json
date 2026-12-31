@@ -1,10 +1,9 @@
 {
   "schema_version": 1,
-  "version": "1.0.3-alpha.2",
-  "created_at": "2026-12-29T20:38:38.288560567Z",
+  "version": "1.0.3",
+  "created_at": "2026-12-31T03:49:39.847236238Z",
   "mode": "pr",
-  "channel": "alpha",
-  "fingerprint": "sha256:dcc33eebf0a59678aa896db4c0ea3ec2b711e06d09f0284c8a3979558514bd5a",
+  "fingerprint": "sha256:a700909c5e55f49e72f93b455c178e08194f7ad4329ac58f11714837e4d8ddb4",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -16,62 +15,61 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2026-12-29T20:38:38.288561188Z"
+    "at": "2026-12-31T03:49:39.847236753Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.3-alpha.1",
-      "next": "1.0.3-alpha.2",
+      "current": "1.0.3-alpha.2",
+      "next": "1.0.3",
       "bump": "patch",
-      "tag": "v1.0.3-alpha.2",
+      "tag": "v1.0.3",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.3-alpha.1",
-      "next": "1.0.3-alpha.2",
+      "current": "1.0.3-alpha.2",
+      "next": "1.0.3",
       "bump": "patch",
-      "tag": "v1.0.3-alpha.2",
+      "tag": "v1.0.3",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.3-alpha.1",
-      "next": "1.0.3-alpha.2",
+      "current": "1.0.3-alpha.2",
+      "next": "1.0.3",
       "bump": "patch",
-      "tag": "v1.0.3-alpha.2",
+      "tag": "v1.0.3",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.3-alpha.1",
-      "next": "1.0.3-alpha.2",
+      "current": "1.0.3-alpha.2",
+      "next": "1.0.3",
       "bump": "patch",
-      "tag": "v1.0.3-alpha.2",
+      "tag": "v1.0.3",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.3-alpha.2",
-      "tag": "v1.0.3-alpha.2",
-      "previous_tag": "v1.0.3-alpha.1",
+      "version": "1.0.3",
+      "tag": "v1.0.3",
+      "previous_tag": "v1.0.2",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
         "rust@miyin-core",
         "rust@miyin-launcher"
-      ],
-      "prerelease": "alpha"
+      ]
     }
   ],
   "changes": [
@@ -116,6 +114,19 @@
       "commit": "e8aa5e7d80fac71e8b9e1fe68ae64be3ea7d86bb",
       "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/e8aa5e7d80fac71e8b9e1fe68ae64be3ea7d86bb",
       "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/exe-launcher-independent.md",
+      "type": "fix",
+      "scope": "companion",
+      "bump": "patch",
+      "packages": [
+        "rust@miyin-launcher"
+      ],
+      "body": "《星际尖塔》mod 适配：游玩星际尖塔前请更新弥音启动器。exe 式自定义启动器改为以独立进程直接启动：弥音只提供清单声明的启动参数（环境变量与配置文件），不再把启动器窗口收进自己的托管窗口，也不再接管它的进程；修复托管时启动器界面音效缺失与无法正常全屏的问题。",
+      "commit": "daea9f1f90f5e3e74d164edf8bc541530b556da9",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/daea9f1f90f5e3e74d164edf8bc541530b556da9",
+      "author": "mmsTangTian"
     },
     {
       "file": ".changes/hotkey-contexts.md",
@@ -240,17 +251,6 @@
       "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/dea68f9d7d3098f6994dc353eeba2c53a715bf40",
       "author": "mmsTangTian"
     }
-  ],
-  "previous_changes": [
-    ".changes/bilibili-risk-control.md",
-    ".changes/browser-links-inline.md",
-    ".changes/launcher-browser.md",
-    ".changes/player-pause-browser.md",
-    ".changes/player-quality.md",
-    ".changes/release-core-dep.md",
-    ".changes/release-dev-dep.md",
-    ".changes/saves-panel-move.md",
-    ".changes/wheel-library-reuse.md"
   ],
   "qegg": {
     "version": "0.12.0"
