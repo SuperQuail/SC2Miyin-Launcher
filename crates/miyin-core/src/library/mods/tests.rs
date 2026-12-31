@@ -154,7 +154,7 @@ fn campaign_mods_follow_their_campaign() {
     );
 }
 
-/// 自制战役同时启用两部：跟着**不是最后选中那部**的模组也要照铺，不能被误撤。
+/// 自制战役同时启用两个版本：归属于非最后选中版本的模组同样应写入，不得被误撤。
 #[test]
 fn campaign_mods_follow_every_enabled_custom_campaign() {
     let tmp = tempfile::tempdir().expect("tempdir");
@@ -168,13 +168,13 @@ fn campaign_mods_follow_every_enabled_custom_campaign() {
     let payload = tmp.path().join("payload.SC2Map");
     std::fs::write(&payload, b"x").expect("写源文件");
 
-    // 游戏目录里装了两部自制战役，槽位 active 只记最后启用的「乙」
+    // 游戏目录中装有两个自制战役，槽位 active 仅记录最后启用的「乙」
     let mut manifest = crate::library::install::Manifest::default();
     for (variant, id, mod_name) in [
         ("甲", "campaign-custom-jia", "甲模组"),
         ("乙", "campaign-custom-yi", "乙模组"),
     ] {
-        // 独立模组库里的内容：单文件 .SC2Mod
+        // 独立模组库中的内容：单文件 .SC2Mod
         let lib_dir = data.join("mods").join(id);
         std::fs::create_dir_all(&lib_dir).expect("建模组库目录");
         std::fs::write(lib_dir.join(format!("{mod_name}.SC2Mod")), b"m").expect("写模组");
@@ -227,7 +227,7 @@ fn campaign_mods_follow_every_enabled_custom_campaign() {
     let report = sync(&data, &installation).expect("同步");
     assert!(
         report.placed.iter().any(|name| name.contains("甲模组")),
-        "已启用的另一部自制战役带来的模组也要铺：{:?} / {:?}",
+        "已启用的另一自制战役所携带的模组同样应写入：{:?} / {:?}",
         report.placed,
         report.warnings
     );

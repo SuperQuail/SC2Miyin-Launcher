@@ -122,7 +122,7 @@ fn enabled(state: &State<'_, AppState>, target: &Target) -> Result<bool, String>
         .get(&target.slot)
         .filter(|s| s.variants.iter().any(|v| v.id == target.variant_id))
         .ok_or_else(|| "所选战役版本已变化，请刷新后重试".to_string())?;
-    // 按安装清单算：自制战役可同时启用多部，`slot.active` 只记最后选中的那个
+    // 按安装清单判定：自制战役可同时启用多个版本，`slot.active` 仅记录最后选中的版本。
     let installation = state
         .installation
         .lock()

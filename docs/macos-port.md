@@ -53,7 +53,7 @@
 | 提权助手 | 无。`privileged_worker = false`，UI 显示文件权限指引；`worker` 模块只编 Windows |
 | WebView2 安装器 | 无对应物（WKWebView 系统自带），`webview2_install` 只编 Windows |
 | 7-Zip 文件管理器 | 无。`sevenzip_file_manager = false`，只内嵌 `7zz` 命令行 |
-| exe 式自定义启动器 | `native_launcher.rs`：独立进程启动（不托管窗口），跨平台可用 |
+| exe 式自定义启动器 | `native_launcher.rs`：以独立进程启动（不托管窗口），全平台可用 |
 
 ### 内嵌 7-Zip（`src-tauri/src/sevenzip.rs`）
 

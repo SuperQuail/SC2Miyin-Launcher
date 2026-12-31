@@ -316,10 +316,11 @@ pub fn enabled_variants(library: &Library, installation: &Installation) -> Vec<(
     installed_variants(&Manifest::load_migrating(library.root(), installation))
 }
 
-/// 某个版本此刻是否真的启用着（按安装清单算）。
+/// 判断指定版本当前是否已启用（按安装清单判定）。
 ///
-/// **别拿 `slot.active` 当答案**：它只记最后选中的那个；自制战役可以同时启用多部，
-/// 其余已启用的会被误判成「未启用」。没找到游戏安装目录（没有清单可看）时退回索引选中项。
+/// 不以 `slot.active` 作为依据：该字段仅记录最后选中的版本，自制战役可同时启用多个
+/// 版本，其余已启用版本会被误判为未启用。未找到游戏安装目录（无清单可读）时回退为
+/// 索引中的选中项。
 pub fn variant_enabled(
     library: &Library,
     installation: Option<&Installation>,
@@ -792,7 +793,7 @@ mod tests {
         );
     }
 
-    /// 自制战役同时启用两部：槽位 `active` 只记最后选中的「乙」，「甲」同样算已启用。
+    /// 自制战役同时启用两个版本：槽位 `active` 仅记录最后选中的「乙」，「甲」同样应视为已启用。
     #[test]
     fn variant_enabled_accepts_every_enabled_custom_campaign() {
         let tmp = tempfile::tempdir().expect("tempdir");
@@ -844,11 +845,11 @@ mod tests {
             "丙"
         ));
         assert!(!variant_enabled(&library, Some(&installation), "wol", "甲"));
-        // 没找到安装目录（没有清单可看）时退回索引选中项
+        // 未找到安装目录（无清单可读）时回退为索引选中项
         assert!(variant_enabled(&library, None, "custom", "乙"));
         assert!(!variant_enabled(&library, None, "custom", "甲"));
 
-        // 停掉「乙」之后「甲」仍算启用 —— 不需要把它重新启用一遍
+        // 停用「乙」后「甲」仍为已启用，无需重新启用
         manifest
             .remove(
                 library.root(),
