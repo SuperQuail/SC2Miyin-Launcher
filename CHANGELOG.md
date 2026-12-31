@@ -11,6 +11,16 @@
 
 ---
 
+<!-- qegg:release 1.0.5 -->
+## v1.0.5 - 2026-12-31
+
+### Features
+
+- [`ceab093`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/ceab0935fc7f6f2cd89db9e0cc5ba012afd46505): 版本历史改为相对当前版本的差异存储：只保存被改动或删除的旧文件（按 SHA-256 去重）与待移除路径，未变化的文件不保存也不复制；切换时由当前版本目录加差异清单还原，旧的全量历史目录仍可读取与切换。
+
+**Full Changelog**: https://github.com/SuperQuail/SC2Miyin-Launcher/compare/v1.0.4...v1.0.5
+<!-- qegg:release:end -->
+
 <!-- qegg:release 1.0.4 -->
 ## v1.0.4 - 2026-12-31
 
