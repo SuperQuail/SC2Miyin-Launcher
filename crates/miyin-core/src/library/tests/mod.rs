@@ -9,6 +9,7 @@ mod data_root;
 mod export;
 mod file_overlay;
 mod fixture;
+mod history_delta;
 mod import;
 mod locked;
 mod main_map;

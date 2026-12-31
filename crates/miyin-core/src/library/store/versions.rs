@@ -1,7 +1,7 @@
 //! 同一卡片的可切换版本。索引只登记当前版本，历史内容和元数据按槽位、目录标识隔离。
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -13,7 +13,7 @@ use crate::library::{LibraryIndex, incremental_patch as patch, now_seconds, requ
 use crate::sc2::Installation;
 use patch::paths;
 
-mod storage;
+pub(in crate::library::store) mod storage;
 pub(super) use storage::{archive, remove_all};
 
 /// 当前版本与历史版本的显示信息。历史标识由本地生成，与包内路径无关。
@@ -314,6 +314,7 @@ pub fn manage_with_password(
     let changed = || invalid("更新包或当前版本已变化，请重新预览。");
     let discard = matches!(action, Action::DeleteCurrent { .. });
     let mut consumed = None;
+    let mut affected: Option<Vec<String>> = None;
     let (mut next, staged) = match action {
         Action::Import { preview } => {
             let path = path.ok_or_else(|| invalid("请选择更新包。"))?;
@@ -353,6 +354,12 @@ pub fn manage_with_password(
             if delta_preview(&index, slot, &old, &info)? != preview {
                 return Err(changed());
             }
+            affected = Some(
+                info.entries
+                    .iter()
+                    .map(|entry| entry.path.clone())
+                    .collect(),
+            );
             next.source = path.file_name().map(|s| s.to_string_lossy().into_owned());
             next.imported_at = now_seconds();
             next.note_files = crate::library::author_notes::collect(&staged);
@@ -362,8 +369,23 @@ pub fn manage_with_password(
         }
         Action::Switch { id } | Action::DeleteCurrent { replacement: id } => {
             let (next, entry) = storage::load(library, slot, variant_id, &id)?;
-            let staged = entry.join("files");
-            storage::validate_tree(&staged)?;
+            let staged = match storage::kind(&entry)? {
+                storage::Kind::Delta => {
+                    let staged = work.path().join("history");
+                    affected = storage::materialize_delta(&target, &entry, &staged)?;
+                    staged
+                }
+                storage::Kind::Snapshot => {
+                    let staged = work.path().join("snapshot");
+                    storage::materialize_snapshot(&entry, &staged)?;
+                    staged
+                }
+                storage::Kind::Legacy => {
+                    let files = entry.join("files");
+                    storage::validate_tree(&files)?;
+                    files
+                }
+            };
             for payload in &next.payloads {
                 let path = staged.join(&payload.source);
                 if paths::metadata(&path)?.is_none_or(|m| m.is_dir() != payload.expanded) {
@@ -384,11 +406,11 @@ pub fn manage_with_password(
     }
     *patch::find(&mut index, slot, variant_id)? = next.clone();
     let archive = if discard {
-        None
+        storage::discard(library, slot, &old, affected)?
     } else {
-        Some(archive(library, slot, &old)?)
+        archive(library, slot, &old, affected)?
     };
-    let mut warnings = transaction::publish(work, &target, &staged, archive, || {
+    let mut warnings = transaction::publish(work, &target, &staged, Some(archive), || {
         transaction::reinstall(
             library,
             &index,
@@ -401,10 +423,15 @@ pub fn manage_with_password(
             },
         )
     })?;
-    if let Some(entry) = consumed
-        && let Err(error) = storage::clean_record(&entry)
-    {
-        warnings.push(format!("版本已切换，旧记录清理失败：{error}"));
+    if let Some(entry) = consumed {
+        match storage::clean_record(&entry) {
+            Ok(()) => {
+                if let Err(error) = storage::collect_garbage(library, slot, variant_id) {
+                    warnings.push(format!("共享历史内容清理失败：{error}"));
+                }
+            }
+            Err(error) => warnings.push(format!("版本已切换，旧记录清理失败：{error}")),
+        }
     }
     Ok(warnings)
 }

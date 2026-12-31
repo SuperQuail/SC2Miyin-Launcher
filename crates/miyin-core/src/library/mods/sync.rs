@@ -64,8 +64,8 @@ pub fn sync_with(
     // 而且那些模组本来就是跟着那一版战役来的，战役不在，它们也没有意义。
     // 用户的独立模组不受影响（它们自己那面 enabled 说了算）。
     //
-    // **「启用没」看安装清单，不看 `index.slots[..].active`**：后者只记最后选中的那个，
-    // 自制战役可同时启用多部，其余已启用的会被误判成未启用而把模组撤掉。
+    // 启用状态按安装清单判定，不以 `index.slots[..].active` 为依据：该字段仅记录最后
+    // 选中的版本，自制战役可同时启用多个版本，其余已启用版本会被误判为未启用而撤下模组。
     let enabled: std::collections::BTreeSet<(String, String)> = manifest
         .files
         .iter()

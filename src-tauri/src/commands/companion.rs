@@ -323,7 +323,7 @@ impl CompanionPanel {
     }
 }
 
-/// 版本是否启用着：按安装清单算（自制战役可同时启用多部，`slot.active` 只记最后选中的那个）。
+/// 判断版本是否已启用：按安装清单判定（自制战役可同时启用多个版本，`slot.active` 仅记录最后选中的版本）。
 fn variant_is_active(state: &AppState, campaign_id: &str, variant_id: &str) -> bool {
     let installation = state
         .installation

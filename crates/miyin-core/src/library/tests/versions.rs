@@ -36,7 +36,7 @@ fn setup() -> (Fixture, String) {
     (f, v.id)
 }
 
-fn manage(
+pub(super) fn manage(
     f: &Fixture,
     id: &str,
     action: Action,
@@ -61,7 +61,7 @@ fn update(f: &Fixture, id: &str, version: &str) {
     manage(f, id, Action::Import { preview }, Some(&path)).unwrap();
 }
 
-fn history_id(f: &Fixture, id: &str, version: &str) -> String {
+pub(super) fn history_id(f: &Fixture, id: &str, version: &str) -> String {
     versions::list(&f.library, "wol", id)
         .unwrap()
         .history
@@ -320,14 +320,30 @@ fn incomplete_replacement_cannot_discard_the_current_version() {
     let (f, id) = setup();
     update(&f, &id, "2.0");
     let old = history_id(&f, &id, "1.0");
-    let map = f
+    let entry = f
         .library
         .root()
         .join("version-history/wol")
         .join(&id)
-        .join(&old)
-        .join("files/maps/mission.SC2Map");
-    fs::rename(&map, map.with_extension("missing")).unwrap();
+        .join(&old);
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(entry.join("files.json")).unwrap()).unwrap();
+    let hash = manifest["restore"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|file| file["path"] == "maps/mission.SC2Map")
+        .unwrap()["sha256"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let blob = entry
+        .parent()
+        .unwrap()
+        .join("blobs")
+        .join(&hash[..2])
+        .join(&hash[2..]);
+    fs::remove_file(blob).unwrap();
     assert!(
         manage(
             &f,
@@ -341,6 +357,41 @@ fn incomplete_replacement_cannot_discard_the_current_version() {
     );
     assert_eq!(f.library.doc_bytes("wol", &id).unwrap(), b"2.0");
     assert_eq!(history_id(&f, &id, "1.0"), old);
+}
+
+#[test]
+fn legacy_full_history_directories_remain_switchable() {
+    let (f, id) = setup();
+    update(&f, &id, "2.0");
+    let entry = f
+        .library
+        .root()
+        .join("version-history/wol")
+        .join(&id)
+        .join(history_id(&f, &id, "1.0"));
+    let variant_json = fs::read(entry.join("variant.json")).unwrap();
+    let legacy = entry.parent().unwrap().join("v-legacy");
+    fs::create_dir_all(legacy.join("files/maps")).unwrap();
+    fs::write(legacy.join("variant.json"), &variant_json).unwrap();
+    fs::write(legacy.join("files/maps/mission.SC2Map"), "1.0").unwrap();
+    fs::write(legacy.join("files/manual-1.0.pdf"), "1.0").unwrap();
+    let list = versions::list(&f.library, "wol", &id).unwrap();
+    assert!(list.history.iter().any(|row| row.id == "v-legacy"));
+    manage(
+        &f,
+        &id,
+        Action::Switch {
+            id: "v-legacy".into(),
+        },
+        None,
+    )
+    .unwrap();
+    let root = f.library.slot_dir("wol").join(&id);
+    assert_eq!(
+        fs::read_to_string(root.join("maps/mission.SC2Map")).unwrap(),
+        "1.0"
+    );
+    assert!(!legacy.exists());
 }
 
 #[test]

@@ -1,13 +1,10 @@
-//! exe 式自定义启动器：直接以独立进程启动，弥音只提供启动参数（清单声明的环境变量
-//! 与配置文件），不托管它的窗口，也不接管它的进程生命周期。
+//! exe 式自定义启动器：以独立进程启动，弥音仅提供启动参数（清单声明的环境变量与
+//! 配置文件），不托管窗口，也不管理进程生命周期。启动器进程保持独立的顶层窗口
+//! （不改父窗口，不设为子窗口），窗口层级、焦点、全屏与退出均由启动器自行处理。
 //!
-//! 以前这里把启动器窗口收进弥音的托管窗口（`SetParent` + 顶栏外壳）。托管会打断顶层
-//! 窗口的激活语义 —— 按焦点开关音频的启动器会一直静音 —— 也让启动器没法自己改几何进
-//! 全屏；所以不要再走那条路。窗口、焦点、全屏、退出都归它自己。
-//!
-//! 启动参数是通用机制：包在清单里声明 `launcher.env` / `launcher.config`，值里用
-//! `{sc2}` 表示识别到的游戏安装目录。启动器自己怎么找游戏（ini 键名、注册表、命令行）
-//! 不进入我们的代码 —— 作者自己写。
+//! 启动参数为通用机制：包在清单中声明 `launcher.env` / `launcher.config`，值中的
+//! `{sc2}` 表示识别到的游戏安装目录。启动器定位游戏的方式（ini 键名、注册表、命令行）
+//! 不属于本应用职责，由包作者自行实现。
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -16,7 +13,7 @@ use tauri::State;
 
 use crate::AppState;
 
-/// 从索引里找出这个版本声明的 exe 式启动器（路径已按版本目录解析过）。
+/// 从索引中读取该版本声明的 exe 式启动器（路径已按版本目录解析）。
 fn launcher_of(
     state: &AppState,
     campaign_id: &str,
@@ -37,7 +34,7 @@ fn launcher_of(
         .lock()
         .map_err(crate::lock_error)?
         .clone();
-    // 「启用没」按安装清单算：自制战役可同时启用多部，slot.active 只记最后选中的那个
+    // 启用状态按安装清单判定：自制战役可同时启用多个版本，`slot.active` 仅记录最后选中的版本。
     if !miyin_core::library::activation::variant_enabled(
         &state.library,
         installation.as_ref(),
@@ -47,8 +44,8 @@ fn launcher_of(
         return Err("请先启用该版本后再启动自定义启动器".to_string());
     }
     let root = state.library.slot_dir(campaign_id).join(variant_id);
-    // 版本目录里的 metadata.json 只有指针（version / manifest），exe 是**导入时**
-    // 从 package.json 回填进索引的 —— 两处都要看，缺一个就会「按钮在、点了说没有」。
+    // 版本目录中的 metadata.json 仅保存指针（version / manifest），exe 字段在导入时
+    // 由 package.json 回填至索引，两处均需读取，缺少任一来源都会导致启动器无法定位。
     let mut extension = miyin_core::companion::read_extension(&root)
         .map_err(|error| error.to_string())?
         .or_else(|| variant.companion.clone())
@@ -92,7 +89,7 @@ fn launcher_of(
     Ok((path, root, extension))
 }
 
-/// 独立进程启动：注入清单声明的环境变量与配置文件，启动后不再管理这个进程。
+/// 以独立进程启动：注入清单声明的环境变量与配置文件，启动后不管理该进程。
 #[tauri::command(async)]
 pub(crate) fn native_launcher_spawn(
     state: State<'_, AppState>,
@@ -161,13 +158,13 @@ fn prepare_launch(
     envs
 }
 
-/// 把声明的键写进 INI 风格的文件：只改这几行，其它行原样保留；文件不在就新建。
+/// 将声明的键写入 INI 风格文件：仅修改对应键值行，其余内容原样保留；文件不存在时新建。
 fn write_ini_keys(path: &Path, set: &[(String, String)]) {
     let existing = match std::fs::read(path) {
         Ok(bytes) => match String::from_utf8(bytes.clone()) {
             Ok(text) => text,
             Err(_) => {
-                // 不认识的编码（可能是 UTF-16）：先备份再重写，不吞用户配置
+                // 无法识别的编码（例如 UTF-16）：先备份原文件再重写，保留用户配置。
                 let _ = std::fs::write(path.with_extension("bak"), &bytes);
                 String::new()
             }
@@ -206,7 +203,7 @@ fn write_ini_keys(path: &Path, set: &[(String, String)]) {
 mod tests {
     use super::*;
 
-    /// 只改声明的键，其余行（模式 / 速度 / 语言）原样保留。
+    /// 仅修改声明的键，其余行（模式 / 速度 / 语言）原样保留。
     #[test]
     fn writes_declared_keys_and_keeps_the_rest() {
         let dir = tempfile::tempdir().expect("临时目录");
@@ -229,7 +226,7 @@ mod tests {
         assert!(text.contains("GameSpeed=2"));
     }
 
-    /// 文件不存在：新建，只带声明的键。
+    /// 文件不存在时新建，仅包含声明的键。
     #[test]
     fn creates_the_config_when_missing() {
         let dir = tempfile::tempdir().expect("临时目录");
@@ -244,7 +241,7 @@ mod tests {
         );
     }
 
-    /// {sc2} 换成游戏目录；没有安装目录时，带 {sc2} 的项整条跳过。
+    /// `{sc2}` 替换为游戏目录；未识别到安装目录时，含 `{sc2}` 的配置项整体跳过。
     #[test]
     fn contract_renders_the_game_root_placeholder() {
         let dir = tempfile::tempdir().expect("临时目录");

@@ -288,7 +288,7 @@ fn import_inspected(
 
     let archive = previous
         .as_ref()
-        .map(|old| versions::archive(library, slot_slug, old))
+        .map(|old| versions::archive(library, slot_slug, old, None))
         .transpose()?;
     let warnings = transaction::publish(work, &target, &staged, archive, || {
         if previous.is_some()
@@ -355,7 +355,7 @@ pub(super) fn publish_restored(
     staged: &Path,
     save: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
-    let archive = versions::archive(library, slot, old)?;
+    let archive = versions::archive(library, slot, old, None)?;
     transaction::publish(work, target, staged, Some(archive), || {
         save()?;
         Ok(Vec::new())
