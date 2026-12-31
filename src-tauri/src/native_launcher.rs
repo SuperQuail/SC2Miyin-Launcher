@@ -32,7 +32,18 @@ fn launcher_of(
         .iter()
         .find(|variant| variant.id == variant_id)
         .ok_or_else(|| "未找到此版本".to_string())?;
-    if slot.active.as_deref() != Some(variant_id) {
+    let installation = state
+        .installation
+        .lock()
+        .map_err(crate::lock_error)?
+        .clone();
+    // 「启用没」按安装清单算：自制战役可同时启用多部，slot.active 只记最后选中的那个
+    if !miyin_core::library::activation::variant_enabled(
+        &state.library,
+        installation.as_ref(),
+        campaign_id,
+        variant_id,
+    ) {
         return Err("请先启用该版本后再启动自定义启动器".to_string());
     }
     let root = state.library.slot_dir(campaign_id).join(variant_id);
@@ -62,12 +73,7 @@ fn launcher_of(
     if !path.is_file() {
         return Err(format!("未找到启动器：{}", path.display()));
     }
-    if let Some(installation) = state
-        .installation
-        .lock()
-        .map_err(crate::lock_error)?
-        .as_ref()
-    {
+    if let Some(installation) = installation.as_ref() {
         miyin_core::library::activation::switch_saves(
             &state.library,
             installation,

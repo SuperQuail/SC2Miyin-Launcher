@@ -323,13 +323,19 @@ impl CompanionPanel {
     }
 }
 
+/// 版本是否启用着：按安装清单算（自制战役可同时启用多部，`slot.active` 只记最后选中的那个）。
 fn variant_is_active(state: &AppState, campaign_id: &str, variant_id: &str) -> bool {
-    state
-        .library
-        .index()
-        .slots
-        .get(campaign_id)
-        .is_some_and(|slot| slot.active.as_deref() == Some(variant_id))
+    let installation = state
+        .installation
+        .lock()
+        .map(|guard| guard.clone())
+        .unwrap_or_default();
+    miyin_core::library::activation::variant_enabled(
+        &state.library,
+        installation.as_ref(),
+        campaign_id,
+        variant_id,
+    )
 }
 
 /// 启动某个战役版本自带的控制面板；已经在跑就复用，返回窗口应加载的地址与进程号。
@@ -350,7 +356,7 @@ pub(crate) fn companion_open(
         .iter()
         .find(|variant| variant.id == variant_id)
         .ok_or_else(|| "未找到此版本".to_string())?;
-    if slot.active.as_deref() != Some(variant_id.as_str()) {
+    if !variant_is_active(&state, &campaign_id, &variant_id) {
         return Err("请先启用该版本后再打开控制面板".to_string());
     }
 

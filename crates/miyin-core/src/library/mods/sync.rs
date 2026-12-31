@@ -63,23 +63,30 @@ pub fn sync_with(
     // 战役停用了、它带的模组却还躺在游戏目录里，那叫"停了个寂寞" ——
     // 而且那些模组本来就是跟着那一版战役来的，战役不在，它们也没有意义。
     // 用户的独立模组不受影响（它们自己那面 enabled 说了算）。
-    let index = crate::library::Library::new(data.to_path_buf()).index();
-    let active: std::collections::BTreeMap<String, String> = index
-        .slots
+    //
+    // **「启用没」看安装清单，不看 `index.slots[..].active`**：后者只记最后选中的那个，
+    // 自制战役可同时启用多部，其余已启用的会被误判成未启用而把模组撤掉。
+    let enabled: std::collections::BTreeSet<(String, String)> = manifest
+        .files
         .iter()
-        .filter_map(|(slot, entry)| entry.active.clone().map(|variant| (slot.clone(), variant)))
+        .filter_map(|file| match &file.owner {
+            crate::library::Owner::Campaign { slot, variant } => {
+                Some((slot.clone(), variant.clone()))
+            }
+            _ => None,
+        })
         .collect();
 
     /// 这条记录该不该铺；返回 Some(原因) 表示不该。
     fn why_not(
         record: &StandaloneMod,
-        active: &std::collections::BTreeMap<String, String>,
+        enabled: &std::collections::BTreeSet<(String, String)>,
     ) -> Option<String> {
         if !record.enabled {
             return Some("停用".to_string());
         }
         if let ModSource::Campaign { slot, variant, .. } = &record.source
-            && active.get(slot) != Some(variant)
+            && !enabled.contains(&(slot.clone(), variant.clone()))
         {
             return Some(format!("其所属战役「{slot}」的该版本未启用"));
         }
@@ -93,7 +100,7 @@ pub fn sync_with(
     let mut stale: Vec<crate::library::install::Owner> = Vec::new();
 
     for record in &all {
-        if why_not(record, &active).is_some() {
+        if why_not(record, &enabled).is_some() {
             stale.push(crate::library::install::Owner::Mod {
                 id: record.id.clone(),
             });
@@ -121,7 +128,7 @@ pub fn sync_with(
     // "重复的 mod"最常见的形态就是这个 —— 同一个模组导了两份、或者两个包带了同名模组。
     let mut taken: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
 
-    for record in all.iter().filter(|item| why_not(item, &active).is_none()) {
+    for record in all.iter().filter(|item| why_not(item, &enabled).is_none()) {
         let source = safety::ensure_within(&mods_root, &mods_root.join(&record.id))?;
         let name = placed_name(record);
 
@@ -164,7 +171,7 @@ pub fn sync_with(
 
     // 因为"战役没启用"而没铺的，明确说一句 —— 默默不铺会让人以为模组丢了
     for record in &all {
-        if let Some(reason) = why_not(record, &active)
+        if let Some(reason) = why_not(record, &enabled)
             && record.enabled
             && reason != "停用"
         {
