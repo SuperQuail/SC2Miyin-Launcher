@@ -646,9 +646,7 @@ export const campaignDemo = {
     return delay(undefined);
   },
   runningCompanions: () => delay([...demoCompanions.values()].map((item) => ({ ...item }))),
-  openNativeLauncher: () => delay(undefined),
   spawnNativeLauncher: () => delay(undefined),
-  stopNativeLauncher: () => delay(undefined),
   quitLauncher: () => delay(undefined),
   hideLauncher: () => delay(undefined),
   openMapInEditor: (_slot, _variantId, map) =>

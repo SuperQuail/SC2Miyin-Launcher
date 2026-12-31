@@ -11,10 +11,11 @@ export function usesNativeLauncherOverride(companion?: CompanionInfo | null): bo
   return Boolean(companion?.exe && companion.launch === "custom-launcher");
 }
 
-export function defaultCompanionLauncher(companion: CompanionInfo): "native" | "web" | null {
-  if (usesNativeLauncherOverride(companion)) return "native";
+/** 版本卡片的主入口：web 控制面板，或独立进程启动的 exe 启动器。 */
+export function defaultCompanionLauncher(companion: CompanionInfo): "exe" | "web" | null {
+  if (usesNativeLauncherOverride(companion)) return "exe";
   if (hasCompanionPanel(companion)) return "web";
-  return companion.exe ? "native" : null;
+  return companion.exe ? "exe" : null;
 }
 
 export function companionPanelIssue(companion: CompanionInfo): string | undefined {

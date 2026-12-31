@@ -1,18 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlatformCapabilities, ToolStatus } from "../../api/types";
-import { canElevate, canHostNativeLauncher, canSelfUpdate, toolUnsupportedLabel } from "./useCapabilities";
+import { canElevate, canSelfUpdate, toolUnsupportedLabel } from "./useCapabilities";
 
 const windowsCaps: PlatformCapabilities = {
   os: "windows",
   privileged_worker: true,
-  native_launcher: true,
   sevenzip_file_manager: true,
   self_update: true,
   battle_net: true,
 };
 
-const macCaps: PlatformCapabilities = { ...windowsCaps, os: "macos", privileged_worker: false, native_launcher: false, sevenzip_file_manager: false };
+const macCaps: PlatformCapabilities = { ...windowsCaps, os: "macos", privileged_worker: false, sevenzip_file_manager: false };
 // 应用内更新在两个平台均支持（macOS 替换 .app 包，见 docs/macos-port.md §2.5）
 const otherCaps: PlatformCapabilities = { ...windowsCaps, os: "other", self_update: false };
 
@@ -36,17 +35,14 @@ function tool(partial: Partial<ToolStatus>): ToolStatus {
 
 describe("useCapabilities helpers", () => {
   it("能力表尚未读取时按可用处理（避免入口闪现后消失）", () => {
-    expect(canHostNativeLauncher(null)).toBe(true);
     expect(canElevate(null)).toBe(true);
     expect(canSelfUpdate(null)).toBe(true);
   });
 
   it("macOS 能力表关闭 Windows 专属入口", () => {
-    expect(canHostNativeLauncher(macCaps)).toBe(false);
     expect(canElevate(macCaps)).toBe(false);
     // 应用内更新在 macOS 上同样可用（下载 zip → 替换 .app → 重启）
     expect(canSelfUpdate(macCaps)).toBe(true);
-    expect(canHostNativeLauncher(windowsCaps)).toBe(true);
     expect(canElevate(windowsCaps)).toBe(true);
     expect(canSelfUpdate(windowsCaps)).toBe(true);
   });

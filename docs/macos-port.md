@@ -53,7 +53,7 @@
 | 提权助手 | 无。`privileged_worker = false`，UI 显示文件权限指引；`worker` 模块只编 Windows |
 | WebView2 安装器 | 无对应物（WKWebView 系统自带），`webview2_install` 只编 Windows |
 | 7-Zip 文件管理器 | 无。`sevenzip_file_manager = false`，只内嵌 `7zz` 命令行 |
-| 原生启动器托管 | 无。`lib.rs` 用 `#[path = "native_panel_unsupported.rs"]` 顶上同名模块，三个 `native_launcher_*` 命令在建窗前返回错误 |
+| exe 式自定义启动器 | `native_launcher.rs`：独立进程启动（不托管窗口），跨平台可用 |
 
 ### 内嵌 7-Zip（`src-tauri/src/sevenzip.rs`）
 
@@ -86,9 +86,9 @@
 
 ### 平台能力表（IPC 契约）
 
-`get_platform_capabilities()` 返回 `{ os, privileged_worker, native_launcher, sevenzip_file_manager,
+`get_platform_capabilities()` 返回 `{ os, privileged_worker, sevenzip_file_manager,
 self_update, battle_net }`。`os` 为 `"windows"` / `"macos"` / `"other"`；
-macOS 上前三项（`privileged_worker`、`native_launcher`、`sevenzip_file_manager`）为 `false`，
+macOS 上前两项（`privileged_worker`、`sevenzip_file_manager`）为 `false`，
 `self_update` 为 `true`。前端只在 `ui/src/api/types/platform.ts` 与 `useCapabilities` 消费它，
 不在 `navigator.userAgent` 里自行判断平台。
 
@@ -130,8 +130,8 @@ macOS 上前三项（`privileged_worker`、`native_launcher`、`sevenzip_file_ma
 - **不签名、不公证**：首次启动需要用户放行；更新替换 `.app` 后也可能再被拦截一次。
 - 区分大小写（case-sensitive）的 APFS 卷：core 写 `Maps/…`，而游戏目录中的目录名是小写 `maps/`，
   这类卷上会造出第二个目录，不受支持。
-- 提权助手、7-Zip 图形文件管理器、原生启动器托管、WebView2 安装器都为 Windows 专属，
-  前端按能力表隐藏入口。
+- 提权助手、7-Zip 图形文件管理器、WebView2 安装器都为 Windows 专属，
+  前端按能力表隐藏入口。exe 式自定义启动器以独立进程启动，不受此限。
 - companion 面板在 macOS 不可用（便携运行时被拒），带面板的包仍可安装并正常铺盘。
 - 星际枢纽（scnexus）在 macOS 上的存储路径未核实；读不到即该入口为空，不影响其它功能。
 - SC2Diff 只发 Windows 构建，macOS 上该工具标记为不支持。
