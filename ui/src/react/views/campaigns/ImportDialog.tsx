@@ -4,8 +4,10 @@ import { formatBytes } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
 import type { ImportMode, ImportPreview, PackageInspection } from "../../../api/types";
+import { useImportProgress } from "../../state/useImportProgress";
 import { usePermissionGate } from "../../state/usePermission";
 import { Button } from "../../ui";
+import { ImportProgressBar } from "../install/ImportProgressBar";
 import { importOverlay, patchTarget, PatchTargetSelect, reapplyHint, type PatchSlot } from "./PatchTarget";
 import { PasswordSheet } from "./PasswordSheet";
 import "./import-dialog.css";
@@ -65,6 +67,8 @@ export function ImportDialog({
   /** 正在处理的导入：选好文件、预检完、等用户确认。 */
   const [pending, setPending] = useState<{ preview: ImportPreview; slot: string; mode: ImportMode } | null>(null);
   const [importing, setImporting] = useState(false);
+  const [progressLabel, setProgressLabel] = useState<string | null>(null);
+  const importProgress = useImportProgress();
   // 忙碌状态要通知外壳（用于禁用「导入战役包」按钮）；放在副作用里上报，
   // 避免在渲染过程中通知父组件。
   useEffect(() => {
@@ -230,15 +234,19 @@ export function ImportDialog({
   async function confirmPatchImport(): Promise<void> {
     if (!pending || !targetMod) return;
     setImporting(true);
+    setProgressLabel("正在安装补丁");
+    importProgress.reset();
     try {
       await verifyGroup(group);
       await importOverlay(permission, pending.preview.path, password, targetMod.slot, targetMod.variant);
+      importProgress.settle("done");
       setPending(null);
       setGroup(undefined);
       notify("success", "补丁已导入。" + (targetMod.active ? "已同步应用到此 Mod。" : ""));
       refresh();
       onImported(targetMod.slot);
     } catch (error) {
+      importProgress.settle("failed");
       notify("error", errorText(error));
     } finally {
       setImporting(false);
@@ -252,6 +260,8 @@ export function ImportDialog({
     const target = current.slot;
 
     setImporting(true);
+    setProgressLabel(isPatch ? "正在安装补丁" : "正在导入包");
+    importProgress.reset();
     try {
       await verifyGroup(group);
       // 更新：删除旧版本并安装新版本，相关记录由后端迁移
@@ -278,6 +288,7 @@ export function ImportDialog({
         setGroup(undefined);
         refresh();
         // 走助手重放时可能拿不到结果，此时改用不带名称的提示。
+        importProgress.settle("done");
         notify("success", result ? "已更新「" + result.variant.name + "」" : "已更新");
 
         // 模组由启动器自动管理，这里只提示新包新增的模组
@@ -304,6 +315,7 @@ export function ImportDialog({
         },
       );
 
+      importProgress.settle("done");
       setPending(null);
       setGroup(undefined);
       refresh();
@@ -311,6 +323,7 @@ export function ImportDialog({
       if (created?.warnings.length) notify("info", created.warnings[0]);
       onImported(target);
     } catch (error) {
+      importProgress.settle("failed");
       notify("error", errorText(error));
     } finally {
       setImporting(false);
@@ -330,6 +343,21 @@ export function ImportDialog({
 
   return (
     <div className="campaigns-import">
+      {progressLabel && (importing || importProgress.outcome !== null) && (
+        <div className="global-progress-rail">
+          <ImportProgressBar
+            stage={importProgress.stage}
+            percent={importProgress.percent}
+            files={importProgress.files}
+            totalFiles={importProgress.totalFiles}
+            bytes={importProgress.bytes}
+            outcome={importProgress.outcome}
+            label={progressLabel}
+            titleDone={isPatch ? "补丁安装完成" : "导入完成"}
+            titleFailed={isPatch ? "补丁安装失败" : "导入失败"}
+          />
+        </div>
+      )}
       {group && <VolumeInfo group={group} busy={importing} retry={() => { setPassword(null); void prepare(group.path, null); }}
         status={pending?.preview.inspection.needs_password ? "等待密码" : pending?.preview.inspection.installable ? "已预检" : undefined} />}
       {/* 导入预览 */}

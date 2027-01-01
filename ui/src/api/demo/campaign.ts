@@ -1,8 +1,10 @@
 // 演示后端：安装、战役库、启用 / 导入 / 导出与启动。
+import { simulateDeployProgress } from "./progress";
 import type {
   ActivationConflict,
   CompanionRunning,
   ConvertedScnexus,
+  DeployConflict,
   ExportFormat,
   ExportLoss,
   ExportPreview,
@@ -440,8 +442,9 @@ export const campaignDemo = {
       delete: [],
       bytes: 961_100,
     } satisfies Preview),
-  activateVariant: (slot, variantId) =>
-    delay(
+  activateVariant: async (slot, variantId) => {
+    await simulateDeployProgress();
+    return delay(
       (() => {
         const target = demoslots.find((item) => item.slug === slot);
         if (target) {
@@ -473,7 +476,9 @@ export const campaignDemo = {
         }
         return [] as string[];
       })(),
-    ),
+      80,
+    );
+  },
 
   // 演示：清空所有战役的「启用」状态
   deactivateAll: () =>
@@ -697,3 +702,29 @@ export const campaignDemo = {
     ),
   pickExportPath: (defaultName) => delay("D:\\\\Downloads\\\\" + defaultName + ".zip"),
 } satisfies Partial<LauncherApi>;
+
+
+let demoConflictsResolved = false;
+
+/** 演示模式：把旧的启用冲突映射成部署冲突，供红色清空对话框在浏览器中展示。 */
+export function demoDeploymentConflicts(slot: string, variantId: string): DeployConflict[] {
+  if (demoConflictsResolved) return [];
+  return demoActivationConflicts(slot, variantId).map((conflict) => ({
+    target: conflict.target,
+    kind: "other_mod" as const,
+    owner: conflict.slot_name + " · " + conflict.variant_name,
+  }));
+}
+
+/** 演示模式：停用冲突 Mod 后清掉演示冲突，后续流程可继续。 */
+export function demoDisableDeployConflicts(_slot: string, _variantId: string): string[] {
+  demoConflictsResolved = true;
+  return ["已停用冲突的 Mod。"];
+}
+
+/** 演示模式：清空 Maps / Mods 不接触真实目录。 */
+export function demoClearMapsAndMods(_mode: "recycle" | "delete"): string[] {
+  demoConflictsResolved = true;
+  return ["已清空游戏目录的 Maps 与 Mods 文件夹。"];
+}
+

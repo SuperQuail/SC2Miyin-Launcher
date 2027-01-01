@@ -31,6 +31,8 @@ mod overlay;
 pub(crate) const OPS: &[&str] = &[
     "activate",
     "deactivate_all",
+    "clear_maps_and_mods",
+    "disable_deploy_conflicts",
     "import_package",
     "update_variant",
     "update_variant_from_package",
@@ -86,6 +88,27 @@ pub(crate) fn run(op: &str, args: &Value) -> Result<Value, String> {
                 &mut crate::platform::AskOnBusy,
             )
             .map_err(crate::decision_error)?;
+            Ok(serde_json::json!(warnings))
+        }
+        "disable_deploy_conflicts" => {
+            let slot = text(args, "slot")?;
+            let variant_id = text(args, "variantId")?;
+            let warnings = library::disable_conflicting_mods(
+                &context.library,
+                &context.installation,
+                &slot,
+                &variant_id,
+                &mut crate::platform::AskOnBusy,
+            )
+            .map_err(crate::decision_error)?;
+            Ok(serde_json::json!(warnings))
+        }
+        "clear_maps_and_mods" => {
+            let mode = library::ClearMode::parse(&text(args, "mode")?)
+                .map_err(|error| error.to_string())?;
+            let warnings =
+                library::clear_maps_and_mods(&context.library, &context.installation, mode)
+                    .map_err(|error| error.to_string())?;
             Ok(serde_json::json!(warnings))
         }
         "import_package" => {

@@ -99,16 +99,25 @@ pub(crate) fn import_patch(
     slot: String,
     variant: String,
     name: Option<String>,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Patch, String> {
-    Target::new(
-        &state.library,
-        &require_installation(&state)?,
-        &slot,
-        &variant,
-    )
-    .import(Path::new(&path), password.as_deref(), name.as_deref())
-    .map_err(|e| e.to_string())
+    let installation = require_installation(&state)?;
+    let report = crate::commands::progress::emitter(app.clone());
+    let result = miyin_core::progress::with_reporter(report, || {
+        Target::new(&state.library, &installation, &slot, &variant).import(
+            Path::new(&path),
+            password.as_deref(),
+            name.as_deref(),
+        )
+    });
+    match result {
+        Ok(patch) => {
+            crate::commands::progress::finish(&app);
+            Ok(patch)
+        }
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 /// 把库里所有**声明了依赖且匹配得上**的补丁自动挂到对应战役上。

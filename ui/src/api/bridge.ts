@@ -8,7 +8,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { delay, demo, demoActivationConflicts } from "./demo";
+import {
+  delay,
+  demo,
+  demoActivationConflicts,
+  demoClearMapsAndMods,
+  demoDeploymentConflicts,
+  demoDisableDeployConflicts,
+} from "./demo";
 import type {
   AuthorNote,
   BilibiliBrowserState,
@@ -69,9 +76,10 @@ import type {
   UpdateResult,
   Variant,
   ActivationConflict,
+  DeployConflict,
 } from "./types";
 
-export type { ActivationConflict } from "./types";
+export type { ActivationConflict, DeployConflict } from "./types";
 
 /** 是否运行在 Tauri 桌面壳里。 */
 export const isDesktop =
@@ -331,4 +339,35 @@ export async function activationConflicts(
     return invoke<ActivationConflict[]>("activation_conflicts", { slot, variantId });
   }
   return delay(demoActivationConflicts(slot, variantId));
+}
+
+/**
+ * 部署前快速冲突检查：目标被其他已启用 Mod 占用，或已有未托管文件。
+ *
+ * **只读**，只比较目标路径与文件是否存在，不读取包内容。
+ */
+export async function deploymentConflicts(
+  slot: string,
+  variantId: string,
+): Promise<DeployConflict[]> {
+  if (isDesktop) {
+    return invoke<DeployConflict[]>("deployment_conflicts", { slot, variantId });
+  }
+  return delay(demoDeploymentConflicts(slot, variantId));
+}
+
+/** 停用与部署目标冲突的已启用 Mod：只撤下其文件并停用，保留 Mod 内容。 */
+export async function disableDeployConflicts(slot: string, variantId: string): Promise<string[]> {
+  if (isDesktop) {
+    return invoke<string[]>("disable_deploy_conflicts", { slot, variantId });
+  }
+  return delay(demoDisableDeployConflicts(slot, variantId));
+}
+
+/** 清空游戏目录的 Maps 与 Mods 文件夹：`recycle` 移入回收站，`delete` 直接删除。 */
+export async function clearMapsAndMods(mode: "recycle" | "delete"): Promise<string[]> {
+  if (isDesktop) {
+    return invoke<string[]>("clear_maps_and_mods", { mode });
+  }
+  return delay(demoClearMapsAndMods(mode));
 }
