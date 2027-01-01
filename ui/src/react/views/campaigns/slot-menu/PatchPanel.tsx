@@ -6,9 +6,11 @@ import { api } from "../../../../api/bridge";
 import { errorText } from "../../../../api/errors";
 import type { BoundPatch, Composition } from "../../../../api/types";
 import { useModDrop } from "../../../lib/packageDrop";
+import { useImportProgress } from "../../../state/useImportProgress";
 import { usePermissionGate } from "../../../state/usePermission";
 import { Button, Sheet } from "../../../ui";
 import { fileName } from "../../install/installRow";
+import { ImportProgressBar } from "../../install/ImportProgressBar";
 import type { CampaignsHost } from "../host";
 import { importOverlay, reapplyHint } from "../PatchTarget";
 import { PasswordSheet } from "../PasswordSheet";
@@ -40,6 +42,8 @@ function VariantPatches({ slot, variant, host, notify }: Props) {
   const [group, setGroup] = useState<PackageGroup>();
   const [locked, setLocked] = useState<{ path: string; wrong: boolean } | null>(null);
   const [busy, setBusy] = useState(true);
+  const [installing, setInstalling] = useState(false);
+  const importProgress = useImportProgress();
   const current = host?.slots.find((item) => item.slug === slot);
   const active = current?.enabled_variants?.includes(variant) ?? (current ? current.active === variant : undefined);
   const name = current?.variants.find((item) => item.id === variant)?.name ?? variant;
@@ -111,7 +115,17 @@ function VariantPatches({ slot, variant, host, notify }: Props) {
       }
       setLocked(null);
       await verifyGroup(pack);
-      await importOverlay(permission, source, password, slot, variant);
+      setInstalling(true);
+      importProgress.reset();
+      try {
+        await importOverlay(permission, source, password, slot, variant);
+        importProgress.settle("done");
+      } catch (error) {
+        importProgress.settle("failed");
+        throw error;
+      } finally {
+        setInstalling(false);
+      }
       setGroup(undefined);
     }, "补丁已导入并为当前 Mod 启用");
   }
@@ -193,6 +207,22 @@ function VariantPatches({ slot, variant, host, notify }: Props) {
         {editing && <PatchEditSheet patch={editing} notify={notify} onSaved={loadPatches} onClose={() => setEditing(null)} />}
         {removing && <DeletePatchSheet patch={removing} onClose={() => setRemoving(null)} onConfirm={() => attach(removing, false)} />}
       </>, document.body) as unknown as ReactNode}
+
+      {(installing || importProgress.outcome !== null) && (
+        <div className="global-progress-rail">
+          <ImportProgressBar
+            stage={importProgress.stage}
+            percent={importProgress.percent}
+            files={importProgress.files}
+            totalFiles={importProgress.totalFiles}
+            bytes={importProgress.bytes}
+            outcome={importProgress.outcome}
+            label="正在安装补丁"
+            titleDone="补丁安装完成"
+            titleFailed="补丁安装失败"
+          />
+        </div>
+      )}
     </section>
   );
 }

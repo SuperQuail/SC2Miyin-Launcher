@@ -85,6 +85,16 @@ export interface ActivationConflict {
   variant_name: string;
 }
 
+/** 部署前检查到的一条冲突：部署目标已被其他 Mod 占用，或已有未托管文件。 */
+export interface DeployConflict {
+  /** 相对游戏根目录，`/` 分隔。 */
+  target: string;
+  /** `other_mod`：已被其他已启用的 Mod 占用；`unmanaged`：未托管的现有文件。 */
+  kind: "other_mod" | "unmanaged";
+  /** 占用该位置的 Mod 或战役名称（仅 `other_mod`）。 */
+  owner: string | null;
+}
+
 /** 一个 `.SC2Hotkeys` 文件。 */
 export interface HotkeyProfileInfo {
   /** 客户端选用的名称可能在多个账号下重复。 */

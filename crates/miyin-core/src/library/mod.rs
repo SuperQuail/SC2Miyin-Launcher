@@ -31,6 +31,7 @@ use crate::sc2::Installation;
 pub mod activation;
 pub mod compat;
 pub mod compose;
+pub mod deploy;
 pub mod install;
 pub mod known;
 pub mod mods;
@@ -66,6 +67,10 @@ pub use conflict::{
 pub use data_root::{
     DATA_DIR_NAME, DataPaths, DataRootPlan, MAC_DATA_DIR_NAME, data_paths, data_root,
     default_data_root, resolve_data_root,
+};
+pub use deploy::{
+    ClearMode, DeployConflict, DeployConflictKind, clear_maps_and_mods, deployment_conflicts,
+    disable_conflicting_mods,
 };
 pub use game_commands::{GameCommand, GameCommands};
 pub use import_installed::{

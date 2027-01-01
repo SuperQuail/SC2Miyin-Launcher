@@ -114,9 +114,21 @@ impl ConfirmedPatch {
 pub(crate) fn apply_incremental_patch(
     path: String,
     confirmed: ConfirmedPatch,
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    confirmed.apply(&state.library, Path::new(&path))
+    crate::commands::progress::begin_indeterminate(&app);
+    let report = crate::commands::progress::emitter(app.clone());
+    let result = miyin_core::progress::with_reporter(report, || {
+        confirmed.apply(&state.library, Path::new(&path))
+    });
+    match result {
+        Ok(()) => {
+            crate::commands::progress::finish(&app);
+            Ok(())
+        }
+        Err(error) => Err(error),
+    }
 }
 
 #[derive(Serialize)]

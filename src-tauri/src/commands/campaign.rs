@@ -10,7 +10,7 @@ use miyin_core::library::{
     self, Conflict, DocInfo, ImportMode, ImportedVariant, MainMapChoice, MapEntry, ModEntry,
     SlotView, Variant, VariantChanges,
 };
-use tauri::{Emitter, State};
+use tauri::State;
 
 use crate::{
     AppState, decision_error, installed_target, lock_error, platform::AskOnBusy,
@@ -195,28 +195,7 @@ pub(crate) fn import_package(
     }
     let installation = require_installation(&state)?;
 
-    // 进度事件只服务于界面进度条：发送失败不算导入失败。
-    // 7-Zip 与逐文件搬运的刷新都远快于界面，按 80ms 节流（100% 直接放行，避免收尾事件被丢弃）。
-    let mut last_sent: Option<std::time::Instant> = None;
-    let progress_app = app.clone();
-    let report = move |snapshot: miyin_core::progress::Snapshot| {
-        if snapshot.percent != Some(100)
-            && last_sent.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(80))
-        {
-            return;
-        }
-        last_sent = Some(std::time::Instant::now());
-        let _ = progress_app.emit(
-            "import://progress",
-            serde_json::json!({
-                "stage": snapshot.stage.as_str(),
-                "percent": snapshot.percent,
-                "files": snapshot.files,
-                "totalFiles": snapshot.total_files,
-                "bytes": snapshot.bytes,
-            }),
-        );
-    };
+    let report = crate::commands::progress::emitter(app.clone());
 
     miyin_core::progress::with_reporter(report, || {
         library::import_for_installation_with(
@@ -246,14 +225,25 @@ pub(crate) fn activate_variant(
     state.companion.stop_slot(&app, &slot);
     // 存档组由 core 的 activate 统一跟着切（所有会 activate 的路径都走它），
     // 命令层不要再切一次 —— 否则每次启用都多切一轮、多一份「还原前」备份。
-    library::activation::activate_with(
-        &state.library,
-        &installation,
-        &slot,
-        variant_id.as_deref(),
-        &mut AskOnBusy,
-    )
-    .map_err(decision_error)
+    // 启用会先撤下旧文件再向游戏目录铺放地图/模组；先给一条不确定态，之后由核心库逐项报告进度。
+    crate::commands::progress::begin_indeterminate(&app);
+    let report = crate::commands::progress::emitter(app.clone());
+    let result = miyin_core::progress::with_reporter(report, || {
+        library::activation::activate_with(
+            &state.library,
+            &installation,
+            &slot,
+            variant_id.as_deref(),
+            &mut AskOnBusy,
+        )
+    });
+    match result {
+        Ok(warnings) => {
+            crate::commands::progress::finish(&app);
+            Ok(warnings)
+        }
+        Err(error) => Err(decision_error(error)),
+    }
 }
 
 /// 停用**全部**战役：撤掉启动器写进游戏目录的所有战役文件，索引与存档组回原版。

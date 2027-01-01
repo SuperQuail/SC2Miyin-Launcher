@@ -126,6 +126,10 @@ python scripts/check-file-size.py
 python scripts/check-file-size.py 300   # 指定其它阈值
 python scripts/check-ipc.py             # 前端 invoke / listen 与 Rust 命令 / 事件不一致时报错
 
+# 本地发布构建（前端 + release exe，并自动更新 dist/SC2Miyin-Launcher.exe）
+pwsh scripts/build.ps1
+pwsh scripts/build.ps1 -SkipUi        # 前端未改动时复用 ui/dist
+
 # 桌面版
 #
 # ⚠️ release 构建**必须**带 `--features custom-protocol`，否则不会把 ui/dist 内嵌进二进制，

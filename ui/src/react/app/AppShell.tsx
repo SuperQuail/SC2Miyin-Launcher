@@ -9,6 +9,7 @@ import { useLayoutMode } from "../state/useLayout";
 import { useWallpaper } from "../state/useWallpaper";
 import { Toast } from "../ui";
 import { ActivationConflictDialog } from "../views/campaigns/ActivationConflictDialog";
+import { ImportProgressBar } from "../views/install/ImportProgressBar";
 import { CampaignsView } from "../views/campaigns/CampaignsView";
 import type { CampaignsHost } from "../views/campaigns/host";
 import { CheatsView } from "../views/cheats/CheatsView";
@@ -264,6 +265,37 @@ export function AppShell() {
 
       {/* 提示：挂载在 .view **之外**。view-in 动画会使 .view 成为 position: fixed 的
           包含块，导致提示移出屏幕；切页时也不应丢失 */}
+      {/* 启用 Mod / 停用冲突 Mod / 清空 Maps 与 Mods 的进度条：挂在全局，切页也不丢 */}
+      {app.library.progressLabel &&
+        (app.busy || app.library.progress.outcome !== null) && (
+          <div className="global-progress-rail">
+            <ImportProgressBar
+              deploy
+              stage={app.library.progress.stage}
+              percent={app.library.progress.percent}
+              files={app.library.progress.files}
+              totalFiles={app.library.progress.totalFiles}
+              bytes={app.library.progress.bytes}
+              outcome={app.library.progress.outcome}
+              label={app.library.progressLabel}
+              titleDone={
+                app.library.progressLabel.startsWith("正在清空")
+                  ? "清空完成"
+                  : app.library.progressLabel.startsWith("正在停用")
+                    ? "已停用冲突 Mod"
+                    : "启用完成"
+              }
+              titleFailed={
+                app.library.progressLabel.startsWith("正在清空")
+                  ? "清空失败"
+                  : app.library.progressLabel.startsWith("正在停用")
+                    ? "停用失败"
+                    : "启用失败"
+              }
+            />
+          </div>
+        )}
+
       <Toast
         toasts={app.toasts}
         onClose={app.dismiss}
@@ -283,21 +315,22 @@ export function AppShell() {
         />
       )}
 
-      {/* 启用时会覆盖另一个已启用战役，需先确认。**该对话框出现时尚未写入任何文件** */}
+      {/* 部署冲突（其他 Mod 占用或未托管文件）：需先取消或清空 Maps / Mods。
+          **该对话框出现时尚未写入任何文件** */}
       {app.library.pendingConflict &&
         (() => {
           const pending = app.library.pendingConflict;
           const slot = app.library.slots.find((item) => item.slug === pending.slot);
           const variant = slot?.variants.find((item) => item.id === pending.variantId);
-          const other = pending.conflicts[0];
           return (
             <ActivationConflictDialog
               conflicts={pending.conflicts}
               newCampaign={variant?.name ?? slot?.display_name ?? pending.slot}
-              otherCampaign={other ? other.slot_name + " · " + other.variant_name : ""}
               busy={app.busy}
-              onUseNew={() => void app.library.confirmConflict()}
-              onKeepOther={app.library.cancelConflict}
+              onCancel={app.library.cancelConflict}
+              onDisableMods={() => void app.library.disableConflict()}
+              onClearRecycle={() => void app.library.clearConflict("recycle")}
+              onClearDelete={() => void app.library.clearConflict("delete")}
             />
           );
         })()}

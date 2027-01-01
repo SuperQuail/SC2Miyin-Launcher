@@ -243,6 +243,57 @@ pub(crate) fn same_file_contents(left: &Path, right: &Path) -> std::io::Result<b
     }
 }
 
+/// 把文件或目录移入系统回收站。
+#[cfg(windows)]
+pub fn recycle_path(path: &Path) -> Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::UI::Shell::{
+        FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW,
+        SHFileOperationW,
+    };
+    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    wide.push(0);
+    wide.push(0);
+    let flags = (FOF_ALLOWUNDO.0 | FOF_NOCONFIRMATION.0 | FOF_NOERRORUI.0 | FOF_SILENT.0) as u16;
+    let mut operation = SHFILEOPSTRUCTW {
+        wFunc: FO_DELETE,
+        pFrom: windows::core::PCWSTR(wide.as_ptr()),
+        fFlags: flags,
+        ..Default::default()
+    };
+    // SAFETY: pFrom 指向以双 NUL 结尾的 UTF-16 路径，调用期间保持有效。
+    let code = unsafe { SHFileOperationW(&mut operation) };
+    if code != 0 || operation.fAnyOperationsAborted.as_bool() {
+        return Err(Error::PackageRejected(format!(
+            "无法将「{}」移入回收站（错误码 {code}）。",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+/// 把文件或目录移入回收站（macOS 为 ~/.Trash）。
+#[cfg(not(windows))]
+pub fn recycle_path(path: &Path) -> Result<()> {
+    let name = path
+        .file_name()
+        .map(|name| name.to_os_string())
+        .ok_or_else(|| Error::PackageRejected("待移入回收站的路径无效。".into()))?;
+    let home = std::env::var_os("HOME")
+        .ok_or_else(|| Error::PackageRejected("无法定位用户主目录。".into()))?;
+    let trash = PathBuf::from(home).join(".Trash");
+    std::fs::create_dir_all(&trash)?;
+    let mut target = trash.join(&name);
+    let mut suffix = 1u32;
+    while target.try_exists()? {
+        let mut renamed = name.clone();
+        renamed.push(format!(" {suffix}"));
+        target = trash.join(renamed);
+        suffix += 1;
+    }
+    move_path(path, &target)
+}
+
 /// 删除一个文件或一棵目录树；不存在、删不掉都视为无事发生。
 ///
 /// 只用来清理**本次复制出来的残缺产物**：它要么是新建的，要么调用方已经确认过

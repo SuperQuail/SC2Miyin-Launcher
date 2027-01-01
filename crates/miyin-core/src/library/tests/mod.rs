@@ -6,6 +6,7 @@ mod activate;
 mod author_notes;
 mod cleanup;
 mod data_root;
+mod deploy;
 mod export;
 mod file_overlay;
 mod fixture;

@@ -1,12 +1,18 @@
 import { useCallback, useState } from "react";
 
-import { activationConflicts, api } from "../../api/bridge";
-import type { ActivationConflict } from "../../api/bridge";
+import {
+  api,
+  clearMapsAndMods,
+  deploymentConflicts,
+  disableDeployConflicts,
+} from "../../api/bridge";
+import type { DeployConflict } from "../../api/bridge";
 import { errorText } from "../../api/errors";
 import type { Preview, SlotView } from "../../api/types";
 import type { Notify } from "./useNotify";
 import { usePermissionGate } from "./usePermission";
 import { campaignPreloader } from "./campaignPreloader";
+import { useImportProgress, type ImportProgressState } from "./useImportProgress";
 
 /** 待确认的启用：预演结果已生成，等待用户确认。 */
 export interface PendingActivation {
@@ -24,7 +30,7 @@ export interface PendingActivation {
 export interface PendingConflict {
   slot: string;
   variantId: string;
-  conflicts: ActivationConflict[];
+  conflicts: DeployConflict[];
   playAfter?: boolean;
 }
 
@@ -52,9 +58,11 @@ export interface LibraryApi {
   /** 用户在预演中确认继续。 */
   confirmActivation: () => Promise<boolean>;
   cancelActivation: () => void;
-  /** 用户在冲突框中选择「用新战役的」：照常启用并覆盖对方。 */
-  confirmConflict: () => Promise<boolean>;
-  /** 用户在冲突框中选择「保持另一个」：不执行任何操作，状态保持不变。 */
+  /** 用户选择停用托管冲突 Mod 后继续启用（不删除 Mod 内容）。 */
+  disableConflict: () => Promise<boolean>;
+  /** 用户选择清空 Maps / Mods 文件夹后继续启用（仅未托管文件冲突）。 */
+  clearConflict: (mode: "recycle" | "delete") => Promise<boolean>;
+  /** 用户在冲突框中选择取消：不执行任何操作，状态保持不变。 */
   cancelConflict: () => void;
   /** 启用某个版本（variantId 为 null 表示切回原版战役）。 */
   activate: (slot: string, variantId: string | null) => Promise<boolean>;
@@ -62,6 +70,10 @@ export interface LibraryApi {
   removeVariant: (slot: string, variantId: string) => Promise<boolean>;
   /** 启动暴雪战网（登录后从战网进入游戏）。 */
   launch: (slot?: string) => Promise<void>;
+  /** 启用 / 停用冲突 Mod / 清空 Maps 与 Mods 的操作进度。 */
+  progress: ImportProgressState;
+  /** 正在进行的部署操作说明；没有操作时为 null。 */
+  progressLabel: string | null;
 }
 
 /** 已向用户确认过「会改动哪些文件」的战役（每个战役只提示一次）。 */
@@ -100,6 +112,8 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
   const [droppedPackages, setDroppedPackages] = useState<string[]>([]);
   const [pendingActivation, setPendingActivation] = useState<PendingActivation | null>(null);
   const [pendingConflict, setPendingConflict] = useState<PendingConflict | null>(null);
+  const progress = useImportProgress();
+  const [progressLabel, setProgressLabel] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -124,12 +138,21 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
   const activate = useCallback(
     (slot: string, variantId: string | null, playAfter = false) =>
       busy(async () => {
+        const name =
+          variantId === null
+            ? "原版战役"
+            : slots
+                .find((item) => item.slug === slot)
+                ?.variants.find((item) => item.id === variantId)?.name ?? variantId;
+        setProgressLabel("正在启用「" + name + "」");
+        progress.reset();
         try {
           const warnings = await permission.run(
             () => api.activateVariant(slot, variantId),
             // 助手侧的 op 名与参数见设计文档 §5（参数与 activate_variant 命令一致）。
             { op: "activate", args: { slot, variantId } },
           );
+          progress.settle("done");
           await refresh();
           if (warnings?.length) {
             notify("info", warnings[0]);
@@ -141,11 +164,12 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
           if (playAfter) await launch(slot);
           return true;
         } catch (error) {
+          progress.settle("failed");
           notify("error", errorText(error));
           return false;
         }
       }),
-    [busy, launch, notify, permission, refresh],
+    [busy, launch, notify, permission, progress, refresh, slots],
   );
 
   /**
@@ -189,10 +213,10 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
       if (variantId === null) return activate(slot, null, playAfter);
       return busy(async () => {
         try {
-          // **先查冲突**：该步骤只读，用户选择「保持另一个」时不会写入任何文件。
-          // 每次都查（预演则只提示一次）：是否冲突取决于**其他**战役当前启用的内容，
+          // **先查冲突**：只比较目标路径与磁盘是否存在，不读包内容，大包也能立刻返回。
+          // 每次都查（预演则只提示一次）：是否冲突取决于**其他** Mod 当前启用的内容，
           // 该前提随时可能变化。
-          const conflicts = await activationConflicts(slot, variantId);
+          const conflicts = await deploymentConflicts(slot, variantId);
           if (conflicts.length > 0) {
             setPendingConflict({ slot, variantId, conflicts, playAfter });
             return false;
@@ -207,22 +231,61 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
     [activate, busy, notify, proceedActivation],
   );
 
-  /** 「用新战役的」：继续走正常流程（预演 → 写盘），对方的文件将被接管。 */
-  const confirmConflict = useCallback(async () => {
+  /** 停用与目标冲突的托管 Mod，然后继续启用；仍有未托管冲突时刷新弹窗。 */
+  const disableConflict = useCallback(() => {
     const pending = pendingConflict;
-    if (!pending) return false;
-    setPendingConflict(null);
+    if (!pending) return Promise.resolve(false);
     return busy(async () => {
+      setProgressLabel("正在停用冲突的 Mod…");
+      progress.reset();
       try {
+        await permission.run(() => disableDeployConflicts(pending.slot, pending.variantId), {
+          op: "disable_deploy_conflicts",
+          args: { slot: pending.slot, variantId: pending.variantId },
+        });
+        progress.settle("done");
+        const remaining = await deploymentConflicts(pending.slot, pending.variantId);
+        if (remaining.length > 0) {
+          setPendingConflict({ ...pending, conflicts: remaining });
+          return false;
+        }
+        setPendingConflict(null);
         return await proceedActivation(pending.slot, pending.variantId, pending.playAfter);
       } catch (error) {
+        progress.settle("failed");
         notify("error", errorText(error));
         return false;
       }
     });
-  }, [busy, notify, pendingConflict, proceedActivation]);
+  }, [busy, notify, pendingConflict, permission, proceedActivation, progress]);
 
-  /** 「保持另一个」：不执行任何操作，当前生效的仍是另一个战役。 */
+  /** 清空游戏目录的 Maps 与 Mods 文件夹（回收站或直接删除），然后继续启用。 */
+  const clearConflict = useCallback(
+    (mode: "recycle" | "delete") => {
+      const pending = pendingConflict;
+      if (!pending) return Promise.resolve(false);
+      setPendingConflict(null);
+      return busy(async () => {
+        setProgressLabel("正在清空 Maps 与 Mods 文件夹…");
+        progress.reset();
+        try {
+          await permission.run(() => clearMapsAndMods(mode), {
+            op: "clear_maps_and_mods",
+            args: { mode },
+          });
+          progress.settle("done");
+          return await proceedActivation(pending.slot, pending.variantId, pending.playAfter);
+        } catch (error) {
+          progress.settle("failed");
+          notify("error", errorText(error));
+          return false;
+        }
+      });
+    },
+    [busy, notify, pendingConflict, permission, proceedActivation, progress],
+  );
+
+  /** 取消：不执行任何操作，状态保持不变。 */
   const cancelConflict = useCallback(() => setPendingConflict(null), []);
 
   const confirmActivation = useCallback(async () => {
@@ -268,10 +331,13 @@ export function useLibrary(options: LibraryOptions): LibraryApi {
     requestActivation,
     confirmActivation,
     cancelActivation,
-    confirmConflict,
+    disableConflict,
+    clearConflict,
     cancelConflict,
     activate,
     removeVariant,
     launch,
+    progress,
+    progressLabel,
   };
 }

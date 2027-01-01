@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
 
 use commands::{
-    campaign, companion, dev, hotkeys, mods, patch, platform_caps, saves, scnexus, settings, ui,
-    versions, window,
+    campaign, companion, deploy, dev, hotkeys, mods, patch, platform_caps, saves, scnexus,
+    settings, ui, versions, window,
 };
 use platform::{install_crash_hook, panic_text};
 
@@ -605,6 +605,9 @@ pub fn run() {
             hotkeys::update_campaign_hotkeys,
             campaign::preview_activation,
             campaign::activation_conflicts,
+            deploy::deployment_conflicts,
+            deploy::disable_deploy_conflicts,
+            deploy::clear_maps_and_mods,
             campaign::deactivate_all_campaigns,
             dev::dev_pick_directory,
             dev::dev_read_file,

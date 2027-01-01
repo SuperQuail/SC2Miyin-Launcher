@@ -681,8 +681,9 @@ pub fn conflicts(
             else {
                 continue;
             };
-            // 自己这个槽位上次留下的东西：重铺一遍而已
-            if slot == slot_slug {
+            // 自己这个版本上次留下的东西：重铺一遍而已。非自制战役换版本会清掉整个槽位，
+            // 同槽位的记录也不算冲突；自制战役可多部共存，只有同一版本自己的记录才跳过。
+            if slot == slot_slug && (!kind.is_custom() || owner_variant == variant_id) {
                 continue;
             }
             if !same_path(&installed.target, &item.target) {

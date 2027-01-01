@@ -87,6 +87,11 @@ impl Package {
 
     /// Verify every selected edge, including intermediate writes superseded by later edges.
     pub(super) fn stage(&self, route: &[usize], destination: &Path) -> Result<()> {
+        let total: u64 = route
+            .iter()
+            .map(|&i| self.edges[i].manifest.writes.len() as u64)
+            .sum();
+        let mut copied = 0u64;
         for (step, &i) in route.iter().enumerate() {
             let edge = &self.edges[i];
             let staging = self._temp.path().join(format!("step-{step}"));
@@ -113,6 +118,14 @@ impl Package {
                 }
                 paths::create_parents(destination, &write.path, &mut Vec::new())?;
                 fs::copy(&path, destination.join(&write.path))?;
+                copied += 1;
+                crate::progress::report(crate::progress::Snapshot {
+                    percent: None,
+                    files: copied,
+                    total_files: total,
+                    bytes: 0,
+                    stage: crate::progress::Stage::Install,
+                });
             }
         }
         Ok(())
