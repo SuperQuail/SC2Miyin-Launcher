@@ -5,6 +5,9 @@
 //! 那条路会让同一台机器的几个启动器实例各持一份库。
 
 use std::path::{Path, PathBuf};
+use std::{fs, io};
+
+use crate::safety::is_link;
 
 /// Windows 的数据目录名 —— 放在**星际争霸安装目录的同级**。
 ///
@@ -67,28 +70,101 @@ fn legacy_root(executable: &Path) -> PathBuf {
 /// 只有骨架的根等于"还没导入过内容"：不算不完整数据，也不值得留证。
 const SKELETON_DIRS: [&str; 5] = ["temp", "tools", "logs", "updates", "webview2"];
 
-enum RootKind {
-    Current,
-    Historical,
+enum RootContents {
+    Skeleton,
+    WithEmptySaveLock,
+    Other,
 }
 
-/// Windows 初始化存档时会在当前根留下空锁文件。历史目录可能被递归删除，不能沿用此例外。
-fn has_user_content(root: &Path, kind: RootKind) -> bool {
-    let Ok(entries) = std::fs::read_dir(root) else {
+fn is_plain_directory(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|meta| meta.is_dir() && !is_link(&meta))
+}
+
+/// 改名不能改变链接指向，或随目标目录的留存操作把链接所指的库一起移走。
+fn can_move_legacy_link(link: &Path, root: &Path, partial: &Path) -> bool {
+    let Ok(path) = link.read_link() else {
         return false;
     };
-    entries
-        .flatten()
-        .any(|entry| match entry.file_name().to_str() {
-            Some("saves.lock") if matches!(kind, RootKind::Current) => {
-                // DirEntry::metadata 不跟随符号链接，无法确认文件状态时保留现场。
-                !entry.metadata().is_ok_and(|meta| {
-                    meta.is_file() && meta.len() == 0 && !crate::safety::is_link(&meta)
-                })
+    let Some(parent) = root.parent() else {
+        return false;
+    };
+    if path.is_relative() && link.parent() != Some(parent) {
+        return false;
+    }
+    let raw = parent.join(path);
+    let Ok(target) = crate::safety::resolve(link) else {
+        return false;
+    };
+    // 根外的链接也可能经过即将移开的目录。只信任与目标父目录共享的祖先，
+    // 从路径分叉处到旧库之间不允许再经由链接或 Windows 重解析点。
+    is_complete(link)
+        && raw
+            .ancestors()
+            .take_while(|part| !parent.starts_with(part))
+            .all(is_plain_directory)
+        && [root, partial].into_iter().all(|path| {
+            if path == link {
+                return true;
             }
-            Some(name) => !SKELETON_DIRS.contains(&name),
-            None => true,
+            crate::safety::resolve(path).is_ok_and(|dir| {
+                !target.starts_with(&dir)
+                    && !dir.starts_with(&target)
+                    && !raw
+                        .ancestors()
+                        .any(|ancestor| crate::safety::resolve(ancestor).is_ok_and(|p| p == dir))
+            })
         })
+}
+
+fn root_entry(name: &std::ffi::OsStr, meta: &fs::Metadata) -> RootContents {
+    if is_link(meta) {
+        return RootContents::Other;
+    }
+    match name.to_str() {
+        Some("saves.lock") if meta.is_file() && meta.len() == 0 => RootContents::WithEmptySaveLock,
+        Some(name) if meta.is_dir() && SKELETON_DIRS.contains(&name) => RootContents::Skeleton,
+        _ => RootContents::Other,
+    }
+}
+
+/// 仅普通启动可复用带空锁的骨架。历史目录只有明确不含锁和其他条目时才允许清理。
+fn root_contents(root: &Path) -> io::Result<RootContents> {
+    let meta = root.symlink_metadata()?;
+    if !meta.is_dir() || is_link(&meta) {
+        return Ok(RootContents::Other);
+    }
+    let mut contents = RootContents::Skeleton;
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        // DirEntry::metadata 不跟随链接，枚举或读取属性失败时不能把目录判为空壳。
+        match root_entry(&entry.file_name(), &entry.metadata()?) {
+            RootContents::Skeleton => {}
+            RootContents::WithEmptySaveLock => contents = RootContents::WithEmptySaveLock,
+            RootContents::Other => return Ok(RootContents::Other),
+        }
+    }
+    Ok(contents)
+}
+
+/// 迁移时移开的骨架里也可能有工具和日志。逐级只删空目录，绝不递归删除文件。
+fn remove_empty_skeleton(root: &Path) -> bool {
+    if !matches!(root_contents(root), Ok(RootContents::Skeleton)) {
+        return false;
+    }
+    let paths = DataPaths::new(root);
+    if paths.check_temp_dirs().is_err() {
+        return false;
+    }
+    let remove_empty = |dir: &Path| match fs::remove_dir(dir) {
+        Ok(()) => true,
+        Err(error) => error.kind() == io::ErrorKind::NotFound,
+    };
+    paths.temp_subdirs().into_iter().all(remove_empty)
+        && SKELETON_DIRS
+            .iter()
+            .all(|name| remove_empty(&root.join(name)))
+        && fs::remove_dir(root).is_ok()
 }
 
 /// 清掉 `<root>.incomplete`、`-N`、`-old` 中**只有骨架**的那些（历史版本每次启动留下的空壳）；返回删除的个数。
@@ -102,9 +178,7 @@ fn sweep_skeleton_parked_roots(root: &Path) -> usize {
             let mut name = root.as_os_str().to_os_string();
             name.push(suffix);
             let parked = PathBuf::from(name);
-            parked.is_dir()
-                && !has_user_content(&parked, RootKind::Historical)
-                && std::fs::remove_dir_all(&parked).is_ok()
+            parked.is_dir() && remove_empty_skeleton(&parked)
         })
         .count()
 }
@@ -147,8 +221,31 @@ impl DataPaths {
         }
     }
 
+    fn temp_subdirs(&self) -> [&Path; 3] {
+        [&self.updates, &self.tool_downloads, &self.webview2_download]
+    }
+
+    /// 父目录先于子目录检查。即使创建目录失败，桌面端仍会调用清理，两个入口都需校验。
+    fn check_temp_dirs(&self) -> io::Result<()> {
+        for dir in std::iter::once(self.temp.as_path()).chain(self.temp_subdirs()) {
+            match dir.symlink_metadata() {
+                Ok(meta) if meta.is_dir() && !is_link(&meta) => {}
+                Ok(_) => {
+                    return Err(io::Error::other(format!(
+                        "临时目录不是普通目录，请检查路径：{}",
+                        dir.display()
+                    )));
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
     /// 建好整套目录。
     pub fn ensure(&self) -> std::io::Result<()> {
+        self.check_temp_dirs()?;
         for dir in [
             &self.root,
             &self.temp,
@@ -168,18 +265,19 @@ impl DataPaths {
     /// 三个固定子目录保留、只清内容，解包用的 `unpack-*` 整项删除。
     /// 这些内容要么已经装完，要么只在本次进程内有效，重启后都不再需要。
     pub fn sweep_temp(&self) -> std::io::Result<usize> {
+        self.check_temp_dirs()?;
         let mut removed = 0;
-        for dir in [&self.updates, &self.tool_downloads, &self.webview2_download] {
+        let reserved = self.temp_subdirs();
+        for dir in reserved {
             removed += clear_contents(dir)?;
         }
 
         let Ok(entries) = std::fs::read_dir(&self.temp) else {
             return Ok(removed);
         };
-        let reserved = [&self.updates, &self.tool_downloads, &self.webview2_download];
         for entry in entries.flatten() {
             let path = entry.path();
-            if reserved.contains(&&path) {
+            if reserved.contains(&path.as_path()) {
                 continue;
             }
             let result = if path.is_dir() {
@@ -246,23 +344,163 @@ pub(super) fn partial_root(root: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// 给未完成的数据找一个不重名的落脚目录（`<root>.incomplete`、`-2`…）。
-fn parked_root(root: &Path) -> PathBuf {
-    for n in 0..1000 {
+/// 同级目录只做改名。失败时保留原件，禁止退回到向既有目录复制并覆盖。
+fn park_root(root: &Path, source: &Path, note: &mut String) -> io::Result<()> {
+    for n in 0..=1000 {
         let mut name = root.as_os_str().to_os_string();
-        name.push(if n == 0 {
-            ".incomplete".to_string()
-        } else {
-            format!(".incomplete-{n}")
+        name.push(match n {
+            0 => ".incomplete".to_string(),
+            1000 => ".incomplete-old".to_string(),
+            _ => format!(".incomplete-{n}"),
         });
         let candidate = PathBuf::from(name);
-        if !candidate.exists() {
-            return candidate;
+        match candidate.symlink_metadata() {
+            Ok(_) => continue,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        fs::rename(source, &candidate)?;
+        note.push_str(&format!(
+            "未完成初始化的数据目录已保留在 {}；",
+            candidate.display()
+        ));
+        return Ok(());
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "没有可用的数据留存目录，请检查历史迁移记录",
+    ))
+}
+
+/// 普通启动可复用初始化目录。迁移或恢复必须先腾出目标，避免覆盖其中的工具和日志。
+fn prepare_root(root: &Path, incoming: bool, note: &mut String) -> io::Result<()> {
+    let meta = match root.symlink_metadata() {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if meta.is_dir() && !is_link(&meta) {
+        if incoming {
+            // macOS 探测文稿目录时可能已经建好空根，只移除确实为空的目录。
+            if fs::read_dir(root)?.next().transpose()?.is_none() {
+                return fs::remove_dir(root);
+            }
+        } else if !matches!(root_contents(root)?, RootContents::Other)
+            && DataPaths::new(root).check_temp_dirs().is_ok()
+        {
+            return Ok(());
         }
     }
-    let mut name = root.as_os_str().to_os_string();
-    name.push(".incomplete-old");
-    PathBuf::from(name)
+    park_root(root, root, note)
+}
+
+/// 只在跨卷迁移中断、两边都有库时核对。工具和日志可独立变化，不能据此判断战役或存档是否完整。
+fn covers_library(candidate: &Path, source: &Path) -> io::Result<bool> {
+    let mut pending = vec![(source.to_owned(), candidate.to_owned())];
+    while let Some((from, to)) = pending.pop() {
+        for entry in fs::read_dir(&from)? {
+            let entry = entry?;
+            let original = entry.metadata()?;
+            if from == source
+                && !matches!(
+                    root_entry(&entry.file_name(), &original),
+                    RootContents::Other
+                )
+            {
+                continue;
+            }
+            let path = to.join(entry.file_name());
+            let copy = match path.symlink_metadata() {
+                Ok(meta) => meta,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+                Err(error) => return Err(error),
+            };
+            if is_link(&original) || is_link(&copy) {
+                return Ok(false);
+            }
+            if original.is_dir() && copy.is_dir() {
+                pending.push((entry.path(), path));
+            } else if !original.is_file()
+                || !copy.is_file()
+                || original.len() != copy.len()
+                || !crate::platform::same_file_contents(&entry.path(), &path)?
+            {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// 复制时中断通常是旧源更全，清理源目录时中断则可能是中转副本更全。
+fn should_recover(partial: &Path, legacy: Option<&Path>) -> io::Result<bool> {
+    let Some(old) = legacy else {
+        return Ok(is_complete(partial) || !matches!(root_contents(partial)?, RootContents::Other));
+    };
+    if !is_complete(partial) {
+        return Ok(false);
+    }
+    if !is_complete(old) || covers_library(partial, old)? {
+        return Ok(true);
+    }
+    if covers_library(old, partial)? {
+        return Ok(false);
+    }
+    Err(io::Error::other(format!(
+        "旧库 {} 与中转目录 {} 的内容冲突，已保留两份原件，请核对后选择数据目录",
+        old.display(),
+        partial.display()
+    )))
+}
+
+/// 先把迁移源放到目标同级，再腾出当前根。跨卷移动失败时当前根仍在原位。
+fn prepare_migration(
+    root: &Path,
+    partial: &Path,
+    legacy: Option<&Path>,
+    note: &mut String,
+) -> crate::error::Result<bool> {
+    let linked_source = legacy.is_some_and(|old| !is_plain_directory(old));
+    if let Some(old) = legacy.filter(|_| linked_source)
+        && !can_move_legacy_link(old, root, partial)
+    {
+        return Err(io::Error::other(format!(
+            "旧库链接 {} 的目标与迁移路径重叠、经过其他链接或不可用，请核对链接指向",
+            old.display()
+        ))
+        .into());
+    }
+    let mut recover = false;
+    match partial.symlink_metadata() {
+        Ok(meta) => {
+            if is_link(&meta) && !can_move_legacy_link(partial, root, partial) {
+                return Err(io::Error::other(format!(
+                    "中转链接 {} 无法安全恢复，请核对链接指向",
+                    partial.display()
+                ))
+                .into());
+            }
+            recover = partial.is_dir() && should_recover(partial, legacy)?;
+            if !recover {
+                park_root(root, partial, note)?;
+            }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    if let Some(old) = legacy.filter(|_| !recover) {
+        if linked_source {
+            // 只移动目录项，不能跨卷复制或删除链接指向的库。
+            fs::rename(old, partial)?;
+        } else {
+            crate::platform::move_path(old, partial)?;
+        }
+    }
+    prepare_root(root, recover || legacy.is_some(), note)?;
+    if recover || legacy.is_some() {
+        fs::rename(partial, root)?;
+    }
+    Ok(!recover && legacy.is_some())
 }
 
 /// 清掉一个目录里的所有条目，目录本身保留；目录不存在就当作已经干净。
@@ -326,6 +564,46 @@ pub fn resolve_data_root(
     executable: &Path,
     configured: Option<&Path>,
 ) -> DataRootPlan {
+    resolve_for_platform(installation_root, executable, configured).into_plan()
+}
+
+/// 保留旧解析接口提供的诊断信息，桌面启动还需区分是否能安全地创建与清理目录。
+pub(crate) enum RootResolution {
+    Ready(DataRootPlan),
+    Blocked(DataRootPlan),
+}
+
+impl RootResolution {
+    pub(crate) fn into_plan(self) -> DataRootPlan {
+        match self {
+            Self::Ready(plan) | Self::Blocked(plan) => plan,
+        }
+    }
+
+    pub(crate) fn for_startup(self) -> Result<DataRootPlan, String> {
+        match self {
+            Self::Ready(plan) => Ok(plan),
+            Self::Blocked(plan) => Err(plan.note),
+        }
+    }
+}
+
+impl DataRootPlan {
+    /// 桌面启动入口。迁移冲突或目录重叠时，在任何启动清理之前返回错误。
+    pub fn for_startup(
+        installation_root: &Path,
+        executable: &Path,
+        configured: Option<&Path>,
+    ) -> Result<Self, String> {
+        resolve_for_platform(installation_root, executable, configured).for_startup()
+    }
+}
+
+fn resolve_for_platform(
+    installation_root: &Path,
+    executable: &Path,
+    configured: Option<&Path>,
+) -> RootResolution {
     #[cfg(target_os = "macos")]
     let plan = resolve_data_root_with(
         dirs::document_dir().as_deref(),
@@ -346,15 +624,15 @@ pub(crate) fn resolve_data_root_with(
     installation_root: &Path,
     executable: &Path,
     configured: Option<&Path>,
-) -> DataRootPlan {
+) -> RootResolution {
     // 用户指定了数据目录：直接使用，不做任何迁移；该目录属于用户，启动器不应改动其他位置。
     if let Some(root) = configured.filter(|path| !path.as_os_str().is_empty()) {
-        return DataRootPlan {
+        return RootResolution::Ready(DataRootPlan {
             root: root.to_path_buf(),
             legacy: None,
             migrated: false,
             note: format!("使用自定义数据目录 {}", root.display()),
-        };
+        });
     }
 
     #[cfg(target_os = "macos")]
@@ -389,11 +667,15 @@ pub(crate) fn resolve_data_root_with(
     #[cfg(target_os = "macos")]
     if legacy.is_none() {
         let old = data_root(installation_root);
-        if old != root && old.is_dir() {
-            if has_user_content(&old, RootKind::Historical) {
-                legacy = Some(old);
-            } else {
-                let _ = std::fs::remove_dir_all(&old);
+        if old != root && is_plain_directory(&old) {
+            match root_contents(&old) {
+                Ok(RootContents::Skeleton) => {
+                    remove_empty_skeleton(&old);
+                }
+                Ok(_) => legacy = Some(old),
+                Err(error) => {
+                    note_prefix.push_str(&format!("旧数据目录读取失败，已保留原件（{error}）；"))
+                }
             }
         }
     }
@@ -401,7 +683,7 @@ pub(crate) fn resolve_data_root_with(
     // 新根已是完整库：直接使用，源数据不做任何改动。
     // **这一步必须排在触碰 .partial 之前**：多实例同时运行时，其他实例正在写的中转目录不应被移走。
     if is_complete(&root) {
-        return DataRootPlan {
+        return RootResolution::Ready(DataRootPlan {
             note: if legacy.is_some() {
                 let old = legacy
                     .as_deref()
@@ -416,80 +698,39 @@ pub(crate) fn resolve_data_root_with(
             root,
             legacy,
             migrated: false,
-        };
+        });
     }
 
-    // 迁移中断留下的中转目录、或不完整的目录，先移开（**保留**）再重试。
-    // 只把「有用户内容的目录」和「挡路的文件」算不完整 —— **空目录和只有骨架的不算**（那只是还没导入过内容），
-    // 否则每次启动都会多出一个 .incomplete。
     let partial = partial_root(&root);
-    let mut leftover: Option<PathBuf> = None;
-
-    // 迁移中断留下的中转目录要**先改名到位** —— 里面装的可能是真数据
-    // （legacy -> .partial 成功后、.partial -> root 这一步失败时，旧目录已经不存在，
-    // 数据全在中转目录里；按「不完整」停掉会让用户的库留在原地）。
-    if partial.is_dir() && crate::platform::move_path(&partial, &root).is_err() {
-        let parked = parked_root(&root);
-        if crate::platform::move_path(&partial, &parked).is_ok() {
-            leftover = Some(parked);
-        }
-    }
-
-    // 不完整目录（有用户内容但没有 library.json）也移开 —— 空目录 / 只有骨架的不算。
-    if root.exists()
-        && (!root.is_dir() || (has_user_content(&root, RootKind::Current) && !is_complete(&root)))
-    {
-        let parked = parked_root(&root);
-        if crate::platform::move_path(&root, &parked).is_ok() {
-            leftover = Some(parked);
-        }
-    }
-
-    let note_prefix = format!(
-        "{note_prefix}{}",
-        leftover
-            .as_ref()
-            .map(|parked| {
-                format!(
-                    "上次的数据目录迁移未完成，残留内容位于 {}；",
-                    parked.display()
-                )
+    match prepare_migration(&root, &partial, legacy.as_deref(), &mut note_prefix) {
+        Ok(migrated) => {
+            let note = match &legacy {
+                Some(old) if migrated => format!(
+                    "{note_prefix}已把 {} 迁到 {}",
+                    old.display(),
+                    root.display()
+                ),
+                _ => format!("{note_prefix}数据目录 {}", root.display()),
+            };
+            RootResolution::Ready(DataRootPlan {
+                root,
+                legacy,
+                migrated,
+                note,
             })
-            .unwrap_or_default()
-    );
-
-    let Some(legacy_path) = legacy else {
-        return DataRootPlan {
-            note: format!("{note_prefix}数据目录 {}", root.display()),
-            root,
-            legacy: None,
-            migrated: false,
-        };
-    };
-
-    // 先移动到 .partial，成功后再改名到位
-    let partial = partial_root(&root);
-    let moved = crate::platform::move_path(&legacy_path, &partial)
-        .and_then(|()| crate::platform::move_path(&partial, &root));
-    match moved {
-        Ok(()) => DataRootPlan {
-            note: format!(
-                "{note_prefix}已把 {} 迁到 {}",
-                legacy_path.display(),
-                root.display()
-            ),
-            root,
-            legacy: Some(legacy_path),
-            migrated: true,
-        },
-        Err(error) => DataRootPlan {
-            note: format!(
-                "{note_prefix}迁移数据目录失败（{error}），请稍后重试；数据仍位于 {}",
-                legacy_path.display()
-            ),
-            root,
-            legacy: Some(legacy_path),
-            migrated: false,
-        },
+        }
+        Err(error) => {
+            let note = format!(
+                "{note_prefix}数据目录准备失败（{error}）。请核对 {} 和 {} 后重试。",
+                root.display(),
+                partial.display()
+            );
+            RootResolution::Blocked(DataRootPlan {
+                root,
+                legacy,
+                migrated: false,
+                note,
+            })
+        }
     }
 }

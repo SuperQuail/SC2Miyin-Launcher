@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 use crate::library::DataRootPlan;
 
+mod recovery;
+
 /// 建一个像样的游戏安装目录，返回它。
 fn installation(base: &Path) -> PathBuf {
     let path = base.join("BLZ").join("StarCraft II");
@@ -66,6 +68,7 @@ fn resolve(
         executable,
         configured,
     )
+    .into_plan()
 }
 
 /// 绿色版的数据目录：exe 同级的 `data/`。
@@ -224,6 +227,10 @@ fn remove_legacy_dirs_clears_old_hosting_folders() {
     assert!(!paths.root.join("updates").exists());
     assert!(!paths.root.join("webview2").exists());
     assert!(paths.tools.is_dir(), "工具目录不是旧的 hosting 目录");
+}
+
+fn resolve_default(base: &Path) -> DataRootPlan {
+    resolve(base, None, None, &installation(base), &exe(base), None)
 }
 
 /// 全新机器：没有既有数据，直接使用默认根。
@@ -453,19 +460,11 @@ fn a_file_blocking_the_new_root_is_parked() {
 #[test]
 fn an_empty_root_is_not_half_baked() {
     let base = tempfile::tempdir().expect("临时目录");
-    let installation = installation(base.path());
     let root = expected_root(base.path());
     std::fs::create_dir_all(&root).expect("空的新根");
 
     for _ in 0..3 {
-        let plan = resolve(
-            base.path(),
-            None,
-            None,
-            &installation,
-            &exe(base.path()),
-            None,
-        );
+        let plan = resolve_default(base.path());
         assert_eq!(plan.root, root, "空目录就该直接用");
     }
     assert!(!sibling(&root, ".incomplete").exists());
@@ -478,21 +477,13 @@ fn an_empty_root_is_not_half_baked() {
 #[test]
 fn a_skeleton_root_is_not_half_baked() {
     let base = tempfile::tempdir().expect("临时目录");
-    let installation = installation(base.path());
     let root = expected_root(base.path());
 
     for _ in 0..3 {
         crate::library::DataPaths::new(&root)
             .ensure()
             .expect("启动器自己建的骨架");
-        let plan = resolve(
-            base.path(),
-            None,
-            None,
-            &installation,
-            &exe(base.path()),
-            None,
-        );
+        let plan = resolve_default(base.path());
         assert_eq!(plan.root, root, "只有骨架的根就该直接用：{}", plan.note);
     }
     assert!(
@@ -506,14 +497,13 @@ fn a_skeleton_root_is_not_half_baked() {
 #[test]
 fn empty_save_lock_keeps_the_current_root_across_restarts() {
     let base = tempfile::tempdir().unwrap();
-    let game = installation(base.path());
     let root = expected_root(base.path());
     let docs = base.path().join("docs");
     let paths = crate::library::DataPaths::new(&root);
     let tool = paths.tools.join("keep.bin");
 
     for run in 0..3 {
-        let plan = resolve(base.path(), None, None, &game, &exe(base.path()), None);
+        let plan = resolve_default(base.path());
         assert!(!sibling(&root, ".incomplete").exists(), "{}", plan.note);
         paths.ensure().unwrap();
         if run == 0 {
@@ -529,45 +519,36 @@ fn empty_save_lock_keeps_the_current_root_across_restarts() {
 }
 
 #[test]
-fn empty_save_lock_does_not_block_legacy_migration() {
-    let base = tempfile::tempdir().unwrap();
-    let game = installation(base.path());
-    let root = expected_root(base.path());
-    std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("saves.lock"), b"").unwrap();
-    let legacy = legacy_dir(base.path());
-    std::fs::create_dir_all(&legacy).unwrap();
-    std::fs::write(legacy.join("library.json"), b"{}").unwrap();
-
-    let plan = resolve(base.path(), None, None, &game, &exe(base.path()), None);
-    assert!(plan.migrated, "{}", plan.note);
-    assert_eq!(std::fs::read(root.join("library.json")).unwrap(), b"{}");
-    assert!(!sibling(&root, ".incomplete").exists());
-}
-
-#[test]
 fn unexpected_save_lock_or_other_content_is_parked_intact() {
-    for file in ["saves.lock", "saves.lock/keep.txt", "unknown.txt"] {
+    for (file, bytes) in [
+        ("saves.lock", "keep"),
+        ("saves.lock/keep.txt", "keep"),
+        ("Saves.lock", ""),
+        ("unknown.txt", "keep"),
+        ("tools", "keep"),
+    ] {
         let base = tempfile::tempdir().unwrap();
-        let game = installation(base.path());
         let root = expected_root(base.path());
         let data = root.join(file);
         std::fs::create_dir_all(data.parent().unwrap()).unwrap();
-        if file == "unknown.txt" {
+        if matches!(file, "unknown.txt" | "tools") {
             std::fs::write(root.join("saves.lock"), b"").unwrap();
         }
-        std::fs::write(&data, b"keep").unwrap();
+        std::fs::write(&data, bytes).unwrap();
 
-        resolve(base.path(), None, None, &game, &exe(base.path()), None);
+        resolve_default(base.path());
         let parked = sibling(&root, ".incomplete");
-        assert_eq!(std::fs::read(parked.join(file)).unwrap(), b"keep", "{file}");
+        assert_eq!(
+            std::fs::read_to_string(parked.join(file)).unwrap(),
+            bytes,
+            "{file}"
+        );
     }
 }
 
 #[test]
 fn save_lock_link_to_an_empty_file_is_parked() {
     let base = tempfile::tempdir().unwrap();
-    let game = installation(base.path());
     let root = expected_root(base.path());
     std::fs::create_dir_all(&root).unwrap();
     let target = base.path().join("empty");
@@ -582,20 +563,48 @@ fn save_lock_link_to_an_empty_file_is_parked() {
         eprintln!("缺少创建符号链接的权限，跳过链接检查");
         return;
     }
-    resolve(base.path(), None, None, &game, &exe(base.path()), None);
-    assert!(
-        sibling(&root, ".incomplete")
-            .join("saves.lock")
-            .is_symlink()
-    );
+    resolve_default(base.path());
+    let parked = sibling(&root, ".incomplete");
+    assert!(parked.join("saves.lock").is_symlink());
     assert!(target.is_file());
+}
+
+#[test]
+fn empty_save_lock_does_not_expose_link_targets_to_temp_cleanup() {
+    for name in ["temp", "temp/updates", "temp/tools", "temp/webview2"] {
+        let base = tempfile::tempdir().unwrap();
+        let root = expected_root(base.path());
+        let link = root.join(name);
+        let outside = base.path().join("outside");
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::fs::write(root.join("saves.lock"), b"").unwrap();
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join("keep"), b"keep").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        #[cfg(windows)]
+        if let Err(error) = std::os::windows::fs::symlink_dir(&outside, &link) {
+            assert_eq!(error.raw_os_error(), Some(1314));
+            eprintln!("缺少创建目录链接的权限，跳过链接检查");
+            return;
+        }
+
+        let unsafe_paths = crate::library::DataPaths::new(&root);
+        assert!(unsafe_paths.ensure().is_err());
+        assert!(unsafe_paths.sweep_temp().is_err());
+        let plan = resolve_default(base.path());
+        let paths = crate::library::DataPaths::new(plan.root);
+        paths.ensure().unwrap();
+        paths.sweep_temp().unwrap();
+        assert!(outside.join("keep").is_file(), "{name} 的链接目标被清空");
+        assert!(sibling(&root, ".incomplete").join(name).is_symlink());
+    }
 }
 
 /// 历史版本遗留的 `.incomplete`：只剩骨架的清除，含用户数据的保留（作为留证）。
 #[test]
 fn skeleton_only_incomplete_dirs_are_swept_but_user_data_is_kept() {
     let base = tempfile::tempdir().expect("临时目录");
-    let installation = installation(base.path());
     let root = expected_root(base.path());
     crate::library::DataPaths::new(sibling(&root, ".incomplete"))
         .ensure()
@@ -607,14 +616,7 @@ fn skeleton_only_incomplete_dirs_are_swept_but_user_data_is_kept() {
     crate::library::DataPaths::new(&with_lock).ensure().unwrap();
     std::fs::write(with_lock.join("saves.lock"), b"").unwrap();
 
-    let plan = resolve(
-        base.path(),
-        None,
-        None,
-        &installation,
-        &exe(base.path()),
-        None,
-    );
+    let plan = resolve_default(base.path());
 
     assert!(!sibling(&root, ".incomplete").exists(), "只剩骨架的该清掉");
     assert!(with_lock.join("saves.lock").is_file(), "历史目录仍须保留");
@@ -742,23 +744,27 @@ mod mac {
     #[test]
     fn a_skeleton_only_old_root_is_removed_instead_of_migrated() {
         let base = tempfile::tempdir().expect("临时目录");
-        let installation = installation(base.path());
         let old = new_root(base.path());
         crate::library::DataPaths::new(&old)
             .ensure()
             .expect("只剩骨架的旧根");
 
-        let plan = resolve(
-            base.path(),
-            None,
-            None,
-            &installation,
-            &exe(base.path()),
-            None,
-        );
+        let plan = resolve_default(base.path());
 
         assert!(!old.exists(), "空壳该清掉");
         assert!(!plan.migrated);
         assert!(plan.legacy.is_none(), "空壳不是迁移源");
+    }
+
+    #[test]
+    fn linked_old_root_is_left_in_place() {
+        let base = tempfile::tempdir().unwrap();
+        let old = new_root(base.path());
+        std::fs::create_dir_all(old.with_file_name("outside").join("tools")).unwrap();
+        std::os::unix::fs::symlink("outside", &old).unwrap();
+        let plan = resolve_default(base.path());
+        assert!(old.is_symlink());
+        assert!(plan.legacy.is_none() && !plan.migrated);
+        assert!(plan.root.is_dir() && !plan.root.is_symlink());
     }
 }

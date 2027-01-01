@@ -39,7 +39,8 @@
 
 规则见 AGENTS.md §14.1「macOS」。要点：默认 `~/Documents/Miyin Launcher/`（纯 ASCII 名，路径会传给
 7-Zip 与游戏）；「文稿」不可写时退到 `~/Library/Application Support/Miyin Launcher/`；
-`/Applications/miyin_launcher_data/` 这类旧根装着用户数据就整个迁入，只剩骨架（`temp/ tools/ logs/`）则删除；
+`/Applications/miyin_launcher_data/` 这类旧根是普通目录且含用户数据时整体迁入。
+旧根若是链接则留在原处。历史清理仅移除空的初始化目录，保留已有文件。
 启动器配置仍在 `~/Library/Application Support/net.miyin.launcher/`。
 
 ### 进程与窗口（`src-tauri/src/`）
