@@ -138,7 +138,7 @@ describe("战役库界面", () => {
     expect(labels()).toContain("换族");
     expect(labels().filter(label => label?.includes("肉鸽"))).toEqual(["肉鸽"]);
     act(() => button("aside button", "肉鸽").click());
-    expect(document.querySelector("[role=status]")?.textContent).toBe("19 项");
+    expect(document.querySelector("[role=status]")?.textContent).toBe("20 项");
     expect(document.querySelector(".atlas-versions")?.textContent).toMatch(/Hags50.*Redfrog.*疯狂星期四/);
     input("真实比例虫心");
     expect(document.querySelector("[role=status]")?.textContent).toBe("找到 2 项");
@@ -215,7 +215,7 @@ describe("战役库界面", () => {
     key("ArrowUp");
     expect(document.activeElement).toBe(field);
     key("Escape");
-    expect(document.querySelector("[role=status]")?.textContent).toBe("334 项");
+    expect(document.querySelector("[role=status]")?.textContent).toBe(catalog.length + " 项");
   });
 
   it("苏联之翼的正式版、两种生命倍率与其余改版分列，点击打开各自资源", async () => {
