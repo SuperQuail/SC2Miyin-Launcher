@@ -67,19 +67,28 @@ fn legacy_root(executable: &Path) -> PathBuf {
 /// 只有骨架的根等于"还没导入过内容"：不算不完整数据，也不值得留证。
 const SKELETON_DIRS: [&str; 5] = ["temp", "tools", "logs", "updates", "webview2"];
 
-/// 根里除骨架目录之外还有没有东西（`library.json`、`campaigns/`、`installed.json`、`backup/`…）。
-/// 只有骨架 = 空的，读不出来也当空的。
-fn has_user_content(root: &Path) -> bool {
-    std::fs::read_dir(root)
-        .map(|entries| {
-            entries.flatten().any(|entry| {
-                entry
-                    .file_name()
-                    .to_str()
-                    .is_none_or(|name| !SKELETON_DIRS.contains(&name))
-            })
+enum RootKind {
+    Current,
+    Historical,
+}
+
+/// Windows 初始化存档时会在当前根留下空锁文件。历史目录可能被递归删除，不能沿用此例外。
+fn has_user_content(root: &Path, kind: RootKind) -> bool {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return false;
+    };
+    entries
+        .flatten()
+        .any(|entry| match entry.file_name().to_str() {
+            Some("saves.lock") if matches!(kind, RootKind::Current) => {
+                // DirEntry::metadata 不跟随符号链接，无法确认文件状态时保留现场。
+                !entry.metadata().is_ok_and(|meta| {
+                    meta.is_file() && meta.len() == 0 && !crate::safety::is_link(&meta)
+                })
+            }
+            Some(name) => !SKELETON_DIRS.contains(&name),
+            None => true,
         })
-        .unwrap_or(false)
 }
 
 /// 清掉 `<root>.incomplete`、`-N`、`-old` 中**只有骨架**的那些（历史版本每次启动留下的空壳）；返回删除的个数。
@@ -94,7 +103,7 @@ fn sweep_skeleton_parked_roots(root: &Path) -> usize {
             name.push(suffix);
             let parked = PathBuf::from(name);
             parked.is_dir()
-                && !has_user_content(&parked)
+                && !has_user_content(&parked, RootKind::Historical)
                 && std::fs::remove_dir_all(&parked).is_ok()
         })
         .count()
@@ -307,7 +316,7 @@ fn mac_root_choice(
 /// 启动器与数据可放在任意位置。未指定时使用 [`default_data_root`]。
 /// 新根是不完整目录（有用户内容但没有 `library.json`）时先移到 `<root>.incomplete` 留证再重试迁移 ——
 /// 跨盘迁移中途留下的不完整目录不能当完整库用，否则界面上整个库会消失。
-/// 空目录和**只有骨架**（`ensure()` 建的那几个）的根不算不完整：那只是尚未导入过内容，
+/// 空目录和仅含骨架目录、空存档锁文件的根不算不完整：那只是尚未导入过内容，
 /// 若把它们也移开，每次启动都会多出一个 `.incomplete`。
 ///
 /// 迁移先落到 `<root>.partial`，完成后再**改名**到位 —— 改名是原子的，
@@ -381,7 +390,7 @@ pub(crate) fn resolve_data_root_with(
     if legacy.is_none() {
         let old = data_root(installation_root);
         if old != root && old.is_dir() {
-            if has_user_content(&old) {
+            if has_user_content(&old, RootKind::Historical) {
                 legacy = Some(old);
             } else {
                 let _ = std::fs::remove_dir_all(&old);
@@ -427,7 +436,9 @@ pub(crate) fn resolve_data_root_with(
     }
 
     // 不完整目录（有用户内容但没有 library.json）也移开 —— 空目录 / 只有骨架的不算。
-    if root.exists() && (!root.is_dir() || (has_user_content(&root) && !is_complete(&root))) {
+    if root.exists()
+        && (!root.is_dir() || (has_user_content(&root, RootKind::Current) && !is_complete(&root)))
+    {
         let parked = parked_root(&root);
         if crate::platform::move_path(&root, &parked).is_ok() {
             leftover = Some(parked);

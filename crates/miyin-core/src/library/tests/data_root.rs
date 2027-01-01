@@ -502,6 +502,95 @@ fn a_skeleton_root_is_not_half_baked() {
     assert!(!sibling(&root, ".incomplete-1").exists());
 }
 
+/// 首次导入前，存档初始化留下的空锁文件不应导致下一次启动移走整个数据根。
+#[test]
+fn empty_save_lock_keeps_the_current_root_across_restarts() {
+    let base = tempfile::tempdir().unwrap();
+    let game = installation(base.path());
+    let root = expected_root(base.path());
+    let docs = base.path().join("docs");
+    let paths = crate::library::DataPaths::new(&root);
+    let tool = paths.tools.join("keep.bin");
+
+    for run in 0..3 {
+        let plan = resolve(base.path(), None, None, &game, &exe(base.path()), None);
+        assert!(!sibling(&root, ".incomplete").exists(), "{}", plan.note);
+        paths.ensure().unwrap();
+        if run == 0 {
+            std::fs::write(&tool, b"tool").unwrap();
+        }
+        crate::saves::initialize_isolation(&plan.root, Some(&docs)).unwrap();
+        // 非 Windows 平台使用进程内锁，在此模拟 Windows 留下的文件。
+        #[cfg(not(windows))]
+        std::fs::write(root.join("saves.lock"), b"").unwrap();
+        assert_eq!(std::fs::metadata(root.join("saves.lock")).unwrap().len(), 0);
+        assert_eq!(std::fs::read(&tool).unwrap(), b"tool");
+    }
+}
+
+#[test]
+fn empty_save_lock_does_not_block_legacy_migration() {
+    let base = tempfile::tempdir().unwrap();
+    let game = installation(base.path());
+    let root = expected_root(base.path());
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("saves.lock"), b"").unwrap();
+    let legacy = legacy_dir(base.path());
+    std::fs::create_dir_all(&legacy).unwrap();
+    std::fs::write(legacy.join("library.json"), b"{}").unwrap();
+
+    let plan = resolve(base.path(), None, None, &game, &exe(base.path()), None);
+    assert!(plan.migrated, "{}", plan.note);
+    assert_eq!(std::fs::read(root.join("library.json")).unwrap(), b"{}");
+    assert!(!sibling(&root, ".incomplete").exists());
+}
+
+#[test]
+fn unexpected_save_lock_or_other_content_is_parked_intact() {
+    for file in ["saves.lock", "saves.lock/keep.txt", "unknown.txt"] {
+        let base = tempfile::tempdir().unwrap();
+        let game = installation(base.path());
+        let root = expected_root(base.path());
+        let data = root.join(file);
+        std::fs::create_dir_all(data.parent().unwrap()).unwrap();
+        if file == "unknown.txt" {
+            std::fs::write(root.join("saves.lock"), b"").unwrap();
+        }
+        std::fs::write(&data, b"keep").unwrap();
+
+        resolve(base.path(), None, None, &game, &exe(base.path()), None);
+        let parked = sibling(&root, ".incomplete");
+        assert_eq!(std::fs::read(parked.join(file)).unwrap(), b"keep", "{file}");
+    }
+}
+
+#[test]
+fn save_lock_link_to_an_empty_file_is_parked() {
+    let base = tempfile::tempdir().unwrap();
+    let game = installation(base.path());
+    let root = expected_root(base.path());
+    std::fs::create_dir_all(&root).unwrap();
+    let target = base.path().join("empty");
+    std::fs::write(&target, b"").unwrap();
+    let lock = root.join("saves.lock");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&target, &lock).unwrap();
+    #[cfg(windows)]
+    if let Err(error) = std::os::windows::fs::symlink_file(&target, &lock) {
+        // 未启用开发者模式的 Windows 可能没有创建符号链接的权限。
+        assert_eq!(error.raw_os_error(), Some(1314));
+        eprintln!("缺少创建符号链接的权限，跳过链接检查");
+        return;
+    }
+    resolve(base.path(), None, None, &game, &exe(base.path()), None);
+    assert!(
+        sibling(&root, ".incomplete")
+            .join("saves.lock")
+            .is_symlink()
+    );
+    assert!(target.is_file());
+}
+
 /// 历史版本遗留的 `.incomplete`：只剩骨架的清除，含用户数据的保留（作为留证）。
 #[test]
 fn skeleton_only_incomplete_dirs_are_swept_but_user_data_is_kept() {
@@ -514,6 +603,9 @@ fn skeleton_only_incomplete_dirs_are_swept_but_user_data_is_kept() {
     let keep = sibling(&root, ".incomplete-1");
     std::fs::create_dir_all(keep.join("campaigns").join("wol")).expect("装着用户数据的留证");
     std::fs::write(keep.join("campaigns").join("wol").join("a.txt"), b"a").expect("版本内容");
+    let with_lock = sibling(&root, ".incomplete-2");
+    crate::library::DataPaths::new(&with_lock).ensure().unwrap();
+    std::fs::write(with_lock.join("saves.lock"), b"").unwrap();
 
     let plan = resolve(
         base.path(),
@@ -525,6 +617,7 @@ fn skeleton_only_incomplete_dirs_are_swept_but_user_data_is_kept() {
     );
 
     assert!(!sibling(&root, ".incomplete").exists(), "只剩骨架的该清掉");
+    assert!(with_lock.join("saves.lock").is_file(), "历史目录仍须保留");
     assert!(
         keep.join("campaigns").join("wol").join("a.txt").is_file(),
         "用户数据不能碰"
