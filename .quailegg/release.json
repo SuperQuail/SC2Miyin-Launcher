@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "version": "1.0.5",
-  "created_at": "2026-12-31T14:26:59.42549759Z",
+  "version": "1.0.6",
+  "created_at": "2027-01-01T13:28:11.558981802Z",
   "mode": "pr",
-  "fingerprint": "sha256:1d121fe9318459765142c91dabec8905eb3af9a446187206aba1d8fbc3c85f02",
+  "fingerprint": "sha256:f37d1d45001d5151004e378987b964b79791d31b369a1a708eea5bfe865488e7",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -15,55 +15,55 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2026-12-31T14:26:59.425498321Z"
+    "at": "2027-01-01T13:28:11.55898243Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.4",
-      "next": "1.0.5",
+      "current": "1.0.5",
+      "next": "1.0.6",
       "bump": "patch",
-      "tag": "v1.0.5",
+      "tag": "v1.0.6",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.4",
-      "next": "1.0.5",
+      "current": "1.0.5",
+      "next": "1.0.6",
       "bump": "patch",
-      "tag": "v1.0.5",
+      "tag": "v1.0.6",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.4",
-      "next": "1.0.5",
+      "current": "1.0.5",
+      "next": "1.0.6",
       "bump": "patch",
-      "tag": "v1.0.5",
+      "tag": "v1.0.6",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.4",
-      "next": "1.0.5",
+      "current": "1.0.5",
+      "next": "1.0.6",
       "bump": "patch",
-      "tag": "v1.0.5",
+      "tag": "v1.0.6",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.5",
-      "tag": "v1.0.5",
-      "previous_tag": "v1.0.4",
+      "version": "1.0.6",
+      "tag": "v1.0.6",
+      "previous_tag": "v1.0.5",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
@@ -74,17 +74,17 @@
   ],
   "changes": [
     {
-      "file": ".changes/history-diff-storage.md",
-      "type": "feat",
-      "scope": "library",
+      "file": ".changes/deploy-conflict-clear.md",
+      "type": "fix",
+      "scope": "deploy",
       "bump": "patch",
       "packages": [
         "rust@miyin-core",
         "rust@miyin-launcher"
       ],
-      "body": "版本历史改为相对当前版本的差异存储：只保存被改动或删除的旧文件（按 SHA-256 去重）与待移除路径，未变化的文件不保存也不复制；切换时由当前版本目录加差异清单还原，旧的全量历史目录仍可读取与切换。",
-      "commit": "ceab0935fc7f6f2cd89db9e0cc5ba012afd46505",
-      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/ceab0935fc7f6f2cd89db9e0cc5ba012afd46505",
+      "body": "启用 Mod 前快速检查部署目标冲突：冲突来自启动器托管的 Mod 时只提示停用冲突的 Mod（保留 Mod 内容，可重新启用）；存在未托管文件时提示清空游戏目录的 Maps 与 Mods 文件夹（移入回收站或直接删除）。所有 Mod 共用同一弹窗，不再静默接管导致部分失效。\n启用 Mod 与安装补丁新增底部进度条：启用按写入游戏目录的文件数显示 0–99%，补丁导入/增量补丁显示解压与写入进度，完成或失败后短暂收起。",
+      "commit": "da49e2951b978a994f7d524511c64a45979faa42",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/da49e2951b978a994f7d524511c64a45979faa42",
       "author": "mmsTangTian"
     }
   ],
