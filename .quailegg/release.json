@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "version": "1.0.6",
-  "created_at": "2027-01-01T13:28:11.558981802Z",
+  "version": "1.0.7",
+  "created_at": "2027-01-02T10:06:38.959671371Z",
   "mode": "pr",
-  "fingerprint": "sha256:f37d1d45001d5151004e378987b964b79791d31b369a1a708eea5bfe865488e7",
+  "fingerprint": "sha256:a0a4c008261aa417d943089754c32cac24f576adc1ca03bbf68fe13327b324d3",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -15,55 +15,55 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2027-01-01T13:28:11.55898243Z"
+    "at": "2027-01-02T10:06:38.959672082Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.5",
-      "next": "1.0.6",
+      "current": "1.0.6",
+      "next": "1.0.7",
       "bump": "patch",
-      "tag": "v1.0.6",
+      "tag": "v1.0.7",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.5",
-      "next": "1.0.6",
+      "current": "1.0.6",
+      "next": "1.0.7",
       "bump": "patch",
-      "tag": "v1.0.6",
+      "tag": "v1.0.7",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.5",
-      "next": "1.0.6",
+      "current": "1.0.6",
+      "next": "1.0.7",
       "bump": "patch",
-      "tag": "v1.0.6",
+      "tag": "v1.0.7",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.5",
-      "next": "1.0.6",
+      "current": "1.0.6",
+      "next": "1.0.7",
       "bump": "patch",
-      "tag": "v1.0.6",
+      "tag": "v1.0.7",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.6",
-      "tag": "v1.0.6",
-      "previous_tag": "v1.0.5",
+      "version": "1.0.7",
+      "tag": "v1.0.7",
+      "previous_tag": "v1.0.6",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
@@ -74,18 +74,111 @@
   ],
   "changes": [
     {
-      "file": ".changes/deploy-conflict-clear.md",
+      "file": ".changes/campaign-christmas.md",
+      "type": "feat",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "战役库新增《圣诞快乐》三部曲、火蝠爷爷版、《帝国之翼战斗爽版》和《UED计划》，共收录 341 条作品及版本。可按“圣诞快乐”系列筛选四个圣诞改版。“猫灯”的作品统一归入“银河猫灯”，仍可用简称搜索。",
+      "commit": "209071aa276c8d0ffcc936ef11015d4ecb608a22",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/209071aa276c8d0ffcc936ef11015d4ecb608a22",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/catalog-star-spire.md",
+      "type": "feat",
+      "scope": "library",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "战役库收录王枫的《星际尖塔》v2.2 正式版，提供分卷本体和聚合补丁的安装说明、下载入口与 SC2绝迹实况。",
+      "commit": "7be6c84814fb46de54c1c3b86110e8bcfb606135",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/7be6c84814fb46de54c1c3b86110e8bcfb606135",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/custom-launcher-actions.md",
       "type": "fix",
-      "scope": "deploy",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "自带启动器或 Web 控制面板的自制战役在详情页只显示自带启动入口，隐藏重复的「启动」按钮和「尚未设置主地图」提示。",
+      "commit": "35f5b37ce5c897d2a7d901fde3aa78c11fa92995",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/35f5b37ce5c897d2a7d901fde3aa78c11fa92995",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/empty-saves-lock.md",
+      "type": "fix",
+      "scope": "library",
       "bump": "patch",
       "packages": [
         "rust@miyin-core",
         "rust@miyin-launcher"
       ],
-      "body": "启用 Mod 前快速检查部署目标冲突：冲突来自启动器托管的 Mod 时只提示停用冲突的 Mod（保留 Mod 内容，可重新启用）；存在未托管文件时提示清空游戏目录的 Maps 与 Mods 文件夹（移入回收站或直接删除）。所有 Mod 共用同一弹窗，不再静默接管导致部分失效。\n启用 Mod 与安装补丁新增底部进度条：启用按写入游戏目录的文件数显示 0–99%，补丁导入/增量补丁显示解压与写入进度，完成或失败后短暂收起。",
-      "commit": "da49e2951b978a994f7d524511c64a45979faa42",
-      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/da49e2951b978a994f7d524511c64a45979faa42",
-      "author": "mmsTangTian"
+      "body": "修复 Windows 上首次导入战役前，空存档锁文件导致每次重启都生成 `.incomplete` 目录的问题。迁移时保留已有文件，历史清理只移除空目录，启动清理不再跟随临时目录链接。",
+      "commit": "4f808acc5909afc83915b033c0aa723b7ea43f27",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/4f808acc5909afc83915b033c0aa723b7ea43f27",
+      "author": "StandCN"
+    },
+    {
+      "file": ".changes/hotkey-editor-limits.md",
+      "type": "fix",
+      "scope": "hotkeys",
+      "bump": "patch",
+      "packages": [
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "放宽快捷键表读取上限（单文件 64 MB、总量 512 MB），大型战役（如星际尖塔）可在快捷键编辑器中正常读取；录制快捷键时不再用 Esc 取消，Esc 可作为快捷键录制并提交，取消请点击「取消」按钮。",
+      "commit": "dc827cb02c60c05f2b8718d11906fb720f869822",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/dc827cb02c60c05f2b8718d11906fb720f869822",
+      "author": "Tang-Tian-dev"
+    },
+    {
+      "file": ".changes/quickcast-add-key.md",
+      "type": "feat",
+      "scope": "hotkeys",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "快捷施法页可在 TargetChoose 行直接添加单键，重复录入会保留原有按键。每个按键可单独展开查看对应单位和技能，长列表支持搜索和翻页。",
+      "commit": "49753cba62fb414cb67afed19317555f2382f590",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/49753cba62fb414cb67afed19317555f2382f590",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/spire-hotkeys.md",
+      "type": "fix",
+      "scope": "hotkeys",
+      "bump": "patch",
+      "packages": [
+        "rust@miyin-core",
+        "rust@miyin-launcher"
+      ],
+      "body": "修复《星际尖塔》等大型战役读取快捷键时报「战役快捷键相关表过大」的问题，并补全长清单中第 96 项之后的单位与技能定义。",
+      "commit": "7ad6eabe5be4fc640a399a00941149afaead3102",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/7ad6eabe5be4fc640a399a00941149afaead3102",
+      "author": "yinyuhang121-bit"
+    },
+    {
+      "file": ".changes/webkit-confirm.md",
+      "type": "fix",
+      "scope": "ui",
+      "bump": "patch",
+      "packages": [
+        "npm@miyin-launcher-ui"
+      ],
+      "body": "Fix the inline delete confirmation and the version dropdown closing before a click registers in WebKit (macOS).",
+      "commit": "ad83883f36bbe5efefa06808214b7925776885a4",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/ad83883f36bbe5efefa06808214b7925776885a4",
+      "author": "icbyhero"
     }
   ],
   "qegg": {
