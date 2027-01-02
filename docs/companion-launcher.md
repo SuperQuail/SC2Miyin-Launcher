@@ -190,15 +190,17 @@
 }
 ```
 
-**主按钮**由元数据的 `miyin.launch` 决定：
+**默认启动入口**可通过元数据的 `miyin.launch` 指定。
 
 ```json
 "miyin": { "launch": "custom-launcher", "companion": { "version": 1, "manifest": "package.json" } }
 ```
 
-设置 `launch: "custom-launcher"` 时，自制战役页的「启动」按钮以独立进程启动该 exe 式启动器，
-不进入主地图；未设置时「启动」按钮按主地图直接进入游戏。仅声明 `launcher.exe` 而未设置
-`launch` 时，主按钮按主地图进入游戏，启动器入口位于该版本卡片的「⋯」菜单中。
+同时提供 Web 面板和 exe 时，默认打开 Web 面板。设置 `launch: "custom-launcher"` 可优先打开 exe。
+只提供其中一种时，直接使用该入口。
+
+自制战役详情页有上述入口时，隐藏普通「启动」按钮和「尚未设置主地图」提示。
+没有自带入口的战役仍通过「启动」载入主地图。地图列表中的「启动此地图」始终可用。
 
 
 ## 3. 安装与静态预检
