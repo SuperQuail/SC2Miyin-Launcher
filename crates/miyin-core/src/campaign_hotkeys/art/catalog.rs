@@ -224,9 +224,11 @@ pub(in crate::campaign_hotkeys) fn relative(path: &str) -> bool {
 }
 
 pub(in crate::campaign_hotkeys) fn includes(data: &[u8]) -> Vec<String> {
+    // 《星际尖塔》的一个模组就声明了 300 余张表，仍需限制单份清单的查找次数。
+    const MAX_INCLUDES: usize = 512;
     let mut result = Vec::new();
     let mut reader = Reader::from_reader(data);
-    while result.len() < 96 {
+    while result.len() < MAX_INCLUDES {
         match reader.read_event() {
             Ok(Event::Empty(tag) | Event::Start(tag)) if tag.name().as_ref() == b"Catalog" => {
                 if let Some(path) = attr(&tag, b"path") {

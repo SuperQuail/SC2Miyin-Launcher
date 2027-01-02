@@ -180,12 +180,11 @@ pub(super) fn composed(data: &Path, items: Vec<ComposedFile>) -> Result<Files> {
     Ok(files)
 }
 
-fn parse(file: &Path, path: &Path, remaining: &AtomicUsize) -> Result<Part> {
-    let (sources, issue) = sources::read_file(file, path, false, remaining)?;
+fn parse(file: &Path, path: &Path, scan: &AtomicUsize) -> Result<Part> {
+    let (sources, issue) = sources::read_file(file, path, false, scan)?;
     let mut size = 0;
     let mut tables = Vec::new();
     for s in sources {
-        size += s.len();
         let text = s.body();
         let invalid = || Table::Invalid(format!("{} 的数据表格式错误", s.path.display()));
         let table = match s.kind {
@@ -210,8 +209,22 @@ fn parse(file: &Path, path: &Path, remaining: &AtomicUsize) -> Result<Part> {
                 if !text.contains("<Catalog") {
                     continue;
                 }
-                Table::Extra(catalog::parse(text).unwrap_or_default())
+                let nodes = catalog::parse(text).unwrap_or_default();
+                if nodes.is_empty() {
+                    continue;
+                }
+                Table::Extra(nodes)
             }
+        };
+        // 剧情文本和脚本只留下名称、触发条件。含命令的 XML 仍按整表计入。
+        size += match &table {
+            Table::Names(units, buttons) => units
+                .iter()
+                .chain(buttons)
+                .map(|(id, name)| id.len() + name.len())
+                .sum(),
+            Table::Script(triggers) => triggers.text_len(),
+            _ => s.len(),
         };
         tables.push((s.path, table));
     }
@@ -224,6 +237,8 @@ fn parse(file: &Path, path: &Path, remaining: &AtomicUsize) -> Result<Part> {
 
 // 只分发实际变更的文件。解析并发，合并仍按原有的语言、模组和相对路径顺序。
 fn collect(files: &Files, previous: Option<Snapshot<Parts>>) -> Result<Parts> {
+    // 限制本次实际读取的解压字节数，新建和复用的索引均按有效数据计算大小。
+    let scan = AtomicUsize::new(512 << 20);
     let remaining = AtomicUsize::new(sources::MAX_TOTAL);
     let mut parts = Parts::new();
     if let Some(snapshot) = previous {
@@ -242,7 +257,9 @@ fn collect(files: &Files, previous: Option<Snapshot<Parts>>) -> Result<Parts> {
     let worker = || -> Result<Vec<_>> {
         let mut result = Vec::new();
         while let Some(&path) = pending.get(next.fetch_add(1, Ordering::Relaxed)) {
-            result.push((path.clone(), parse(&files[path].source, path, &remaining)?));
+            let part = parse(&files[path].source, path, &scan)?;
+            sources::reserve(&remaining, part.size)?;
+            result.push((path.clone(), part));
         }
         Ok(result)
     };
@@ -318,7 +335,7 @@ pub(super) fn load(
             .unwrap_or_else(|e| e.into_inner())
     });
     let index = cache.map(|base| {
-        base.join("campaign-hotkeys-v5")
+        base.join("campaign-hotkeys-v6")
             .join(format!("{id:x}.json"))
     });
     let files = match composed {
@@ -371,6 +388,40 @@ pub(super) fn load(
 mod tests {
     use super::*;
     use crate::library::compose::Layer;
+
+    #[test]
+    fn large_campaign_keeps_late_catalogs_and_charges_only_relevant_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("Mods/Spire.SC2Mod/Base.SC2Data");
+        fs::create_dir_all(root.join("GameData")).unwrap();
+        let includes = (0..300)
+            .map(|i| format!(r#"<Catalog path="GameData/Part{i}.xml"/>"#))
+            .collect::<String>();
+        fs::write(
+            root.join("GameData.xml"),
+            format!("<Includes>{includes}</Includes>"),
+        )
+        .unwrap();
+        fs::write(root.join("GameData/Part299.xml"),
+            r#"<Catalog><CUnit id="Tower"><LayoutButtons Face="Cast" Type="AbilCmd"/></CUnit></Catalog>"#).unwrap();
+        fs::write(root.join("GameHotkeys.txt"), "Button/Hotkey/Cast=Z").unwrap();
+        for (file, noise) in [
+            ("Terrain.xml", "<Terrain/>"),
+            (
+                "GameData/Part0.xml",
+                "<Catalog><CActorUnit id='Tower'/></Catalog>",
+            ),
+            ("MapScript.galaxy", "// TechTree\n"),
+            ("GameStrings.txt", "Other/Name/Scene=Stage\n"),
+        ] {
+            fs::write(root.join(file), noise.repeat(2048)).unwrap();
+        }
+        let parts = collect(&inventory(dir.path()).unwrap(), None).unwrap();
+        assert!(parts.values().map(|p| p.size).sum::<usize>() < includes.len() + 1024);
+        let units = super::super::campaign_units(dir.path()).unwrap();
+        assert_eq!(units[0].id, "Tower");
+        assert_eq!(units[0].commands[0].key, "Z");
+    }
 
     #[test]
     fn expanded_maps_reuse_cache_without_losing_logical_paths_or_map_order() {

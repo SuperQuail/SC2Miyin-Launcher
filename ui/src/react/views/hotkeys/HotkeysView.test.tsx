@@ -57,11 +57,11 @@ async function select(label: string, option: string) {
   await click('[role="option"]', option);
 }
 
-async function key(letter: string) {
+async function key(...letters: string[]) {
   for (const type of ["keydown", "keyup"]) {
-    await act(async () => {
+    for (const letter of letters) await act(async () => {
       document.body.dispatchEvent(new KeyboardEvent(type, {
-        key: letter, code: "Key" + letter, bubbles: true, cancelable: true,
+        key: letter, code: letter === "Shift" ? "ShiftLeft" : "Key" + letter, bubbles: true, cancelable: true,
       }));
     });
   }
@@ -141,6 +141,32 @@ function loadConflict() {
 }
 
 describe("战役快捷键", () => {
+  it("从快捷施法底行直接添加单键，保留左键和已有按键，重复录入不移除", async () => {
+    await click(".hotkeys__race", "快捷施法");
+    for (const letter of ["Z", "Q", "Z"]) {
+      await click(".quickcast__line button", "添加按键");
+      await key(letter);
+    }
+    expect(api.updateHotkeyProfile).toHaveBeenCalledTimes(2);
+    expect(records.A).toEqual([{ section: "hotkeys", id: "TargetChoose", value: "LeftMouseButton,Z,Q" }]);
+    await click("button", "刷新");
+    expect(element(".quickcast__line code").textContent).toBe("TargetChoose=LeftMouseButton,Z,Q");
+  });
+
+  it("取消录制、切换档案和录入组合键均不修改快捷施法", async () => {
+    await click(".hotkeys__race", "快捷施法");
+    await click(".quickcast__line button");
+    await click(".hk-recorder__cancel");
+    await key("E");
+    await click(".quickcast__line button");
+    await select("游戏热键档", "B");
+    await key("W");
+    await click(".quickcast__line button");
+    await key("Shift", "T");
+    expect(notify).toHaveBeenCalledWith("info", expect.stringContaining("仅支持单键"));
+    expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
+  });
+
   it("三族列表与全局分组都有图标，冲突只标对应单位，快捷施法也显示使用者和技能", async () => {
     api.readHotkeyProfile.mockResolvedValueOnce([
       { section: "hotkeys", id: "ControlGroupRecall9", value: "W" },
@@ -163,6 +189,7 @@ describe("战役快捷键", () => {
     await click(".ct__unit", "编队");
     expect(host.querySelector(".ct__cell--conflict svg")).toBeTruthy();
     await click(".hotkeys__race", "快捷施法");
+    await click(".qc-row summary", "W");
     const item = element(".qc-entry", "兵营");
     expect(item.dataset.conflict).toBe("true");
     expect(item.querySelectorAll(".hk-art img")).toHaveLength(2);
@@ -351,6 +378,7 @@ describe("战役快捷键", () => {
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("混编同屏 · T · 兵种A · 技能A 与 兵种B · 技能B"));
     expect(api.updateHotkeyProfile).not.toHaveBeenCalled();
     await click(".hotkeys__race", "快捷施法");
+    await click(".qc-row summary", "T");
     expect(element(".qc-entry", "兵种A").dataset.conflict).toBe("true");
     expect(element(".qc-entry", "兵种B").dataset.conflict).toBe("true");
     expect(element(".qc-entry", "兵种C").dataset.conflict).toBe("false");
