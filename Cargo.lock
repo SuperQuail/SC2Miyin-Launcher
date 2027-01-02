@@ -2076,7 +2076,7 @@ dependencies = [
 
 [[package]]
 name = "miyin-cli"
-version = "1.0.8"
+version = "1.0.9-alpha.1"
 dependencies = [
  "miyin-core",
  "serde",
@@ -2087,7 +2087,7 @@ dependencies = [
 
 [[package]]
 name = "miyin-core"
-version = "1.0.8"
+version = "1.0.9-alpha.1"
 dependencies = [
  "bzip2",
  "dirs",
@@ -2112,7 +2112,7 @@ dependencies = [
 
 [[package]]
 name = "miyin-launcher"
-version = "1.0.8"
+version = "1.0.9-alpha.1"
 dependencies = [
  "base64 0.22.1",
  "miyin-core",

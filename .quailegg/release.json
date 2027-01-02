@@ -1,9 +1,10 @@
 {
   "schema_version": 1,
-  "version": "1.0.8",
-  "created_at": "2027-01-02T13:50:38.068497342Z",
+  "version": "1.0.9-alpha.1",
+  "created_at": "2027-01-02T15:07:20.833163919Z",
   "mode": "pr",
-  "fingerprint": "sha256:0104aa25445323b3ca35af5b6397c050d66eb932f01707195c425c9581c2b0a6",
+  "channel": "alpha",
+  "fingerprint": "sha256:e71204020266d51a5d5a41e75260ba2fa0bc7965428b27ca52f52117ff8a0099",
   "repo": {
     "host": "github.com",
     "owner": "SuperQuail",
@@ -15,89 +16,77 @@
       "cargo test -p miyin-core"
     ],
     "skipped": false,
-    "at": "2027-01-02T13:50:38.068498113Z"
+    "at": "2027-01-02T15:07:20.833164731Z"
   },
   "packages": [
     {
       "name": "npm@miyin-launcher-ui",
       "path": "ui",
       "resolver": "npm",
-      "current": "1.0.7",
-      "next": "1.0.8",
+      "current": "1.0.8",
+      "next": "1.0.9-alpha.1",
       "bump": "patch",
-      "tag": "v1.0.8",
+      "tag": "v1.0.9-alpha.1",
       "publish": false
     },
     {
       "name": "rust@miyin-core",
       "path": "crates/miyin-core",
       "resolver": "rust",
-      "current": "1.0.7",
-      "next": "1.0.8",
+      "current": "1.0.8",
+      "next": "1.0.9-alpha.1",
       "bump": "patch",
-      "tag": "v1.0.8",
+      "tag": "v1.0.9-alpha.1",
       "publish": false
     },
     {
       "name": "rust@miyin-cli",
       "path": "crates/miyin-cli",
       "resolver": "rust",
-      "current": "1.0.7",
-      "next": "1.0.8",
+      "current": "1.0.8",
+      "next": "1.0.9-alpha.1",
       "bump": "patch",
-      "tag": "v1.0.8",
+      "tag": "v1.0.9-alpha.1",
       "publish": false
     },
     {
       "name": "rust@miyin-launcher",
       "path": "src-tauri",
       "resolver": "rust",
-      "current": "1.0.7",
-      "next": "1.0.8",
+      "current": "1.0.8",
+      "next": "1.0.9-alpha.1",
       "bump": "patch",
-      "tag": "v1.0.8",
+      "tag": "v1.0.9-alpha.1",
       "publish": false
     }
   ],
   "releases": [
     {
-      "version": "1.0.8",
-      "tag": "v1.0.8",
-      "previous_tag": "v1.0.7",
+      "version": "1.0.9-alpha.1",
+      "tag": "v1.0.9-alpha.1",
+      "previous_tag": "v1.0.8",
       "packages": [
         "npm@miyin-launcher-ui",
         "rust@miyin-cli",
         "rust@miyin-core",
         "rust@miyin-launcher"
-      ]
+      ],
+      "prerelease": "alpha"
     }
   ],
   "changes": [
     {
-      "file": ".changes/patch-import-ui.md",
-      "type": "feat",
-      "scope": "ui",
-      "bump": "patch",
-      "packages": [
-        "npm@miyin-launcher-ui"
-      ],
-      "body": "补丁管理页与补丁导入卡片使用半透明插画背景，补丁导入页的内部信息块与返回按钮同步改为半透明；导入与部署进度条重新设计并改为半透明玻璃面板，写入游戏目录阶段按文件数占据主要进度区间。",
-      "commit": "76a4e7a3a2a6ed96cc4b72fd579f33be93bfd2f0",
-      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/76a4e7a3a2a6ed96cc4b72fd579f33be93bfd2f0",
-      "author": "mmsTangTian"
-    },
-    {
-      "file": ".changes/permission-dialog-lock.md",
+      "file": ".changes/bilibili-embed-fixes.md",
       "type": "fix",
-      "scope": "permission",
+      "scope": "browser",
       "bump": "patch",
       "packages": [
-        "rust@miyin-core",
+        "npm@miyin-launcher-ui",
         "rust@miyin-launcher"
       ],
-      "body": "修复部分情况下更新或保存文件时误提示需要管理员权限的问题；文件被占用时明确提示关闭可能占用文件的星际争霸 II 游戏或战役独立外置启动器。",
-      "commit": "895448085373397b461354e9190dcde5d3576e52",
-      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/895448085373397b461354e9190dcde5d3576e52",
+      "body": "修复内嵌哔哩哔哩页在部分显示缩放下区域缩小或偏移的问题，页面滚动或切换页面后同步更新显示区域；修复已登录账号的头像无法显示的问题。",
+      "commit": "e89aa416df371e61b78825cfc3d7b85b8d0713e8",
+      "commit_url": "https://github.com/SuperQuail/SC2Miyin-Launcher/commit/e89aa416df371e61b78825cfc3d7b85b8d0713e8",
       "author": "mmsTangTian"
     }
   ],
