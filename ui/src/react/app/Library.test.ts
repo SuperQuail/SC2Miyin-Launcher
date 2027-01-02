@@ -17,9 +17,9 @@ describe("战役库与投稿提醒", () => {
   });
 
   it("各版本有独立介绍，实况与资源是两条分别核对的链接", () => {
-    expect(catalog).toHaveLength(340);
-    expect(catalog.filter(x => x.videoUrl)).toHaveLength(288);
-    expect(new Set(catalog.map(x => x.videoUrl).filter(Boolean)).size).toBe(269);
+    expect(catalog).toHaveLength(341);
+    expect(catalog.filter(x => x.videoUrl)).toHaveLength(289);
+    expect(new Set(catalog.map(x => x.videoUrl).filter(Boolean)).size).toBe(270);
     expect(new Set(catalog.map(x => x.id)).size).toBe(catalog.length);
     expect(new Set(catalog.map(x => x.description)).size).toBe(catalog.length);
     for (const x of catalog) {
@@ -107,6 +107,25 @@ describe("战役库与投稿提醒", () => {
     const videos = [...swaps, slay].map(entry => entry.videoUrl).filter(Boolean);
     expect(new Set(videos).size).toBe(9);
     for (const link of links) expect(link).toMatch(/^https:\/\/pan\.quark\.cn\/s\/[a-f0-9]{12}$/);
+  });
+
+  it("星际尖塔的正式版、包内名称和聚合补丁都指向王枫的自制战役", () => {
+    const spire = searchLibrary("星际尖塔")[0];
+    expect(spire).toMatchObject({
+      id: 5171, name: "星际尖塔", author: "王枫", category: 5, series: "肉鸽",
+      shareUrl: "https://pan.quark.cn/s/6edf507d1ddf",
+      videoUrl: "https://www.bilibili.com/video/BV19E2Vz8ESA/",
+    });
+    for (const term of [
+      "星际尖塔v2.2正式版.docx", "Star Spire", "杀戮尖塔", "王枫 肉鸽",
+      "星际尖塔.7z.001", "星际尖塔.7z.002", "星际尖塔.7z.003", "星际尖塔.7z.004",
+      "2.2.2聚合补丁_首日补丁.zip", "patch-aggregate-2.2.6.zip", "patch-aggregate-2.2.7.zip",
+    ]) {
+      expect(searchLibrary(term)[0], term).toBe(spire);
+    }
+    expect(spire.note).toContain("杀戮尖塔");
+    expect(spire.note).toMatch(/版本管理.*导入更新包.*2\.2\.7/);
+    expect(spire.shareNote).toContain("补丁链接.txt");
   });
 
   it("按作品名或下载文件名找到对应版本，夸克链接不携带提取码", () => {

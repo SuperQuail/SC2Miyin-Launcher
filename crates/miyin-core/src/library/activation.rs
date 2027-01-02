@@ -50,6 +50,7 @@ pub fn deactivate_with(
         switch_saves(library, installation, slot, None)?;
     }
 
+    hotkeys::all_off(library, installation, &mut warnings);
     Ok(warnings)
 }
 
@@ -93,6 +94,8 @@ fn clear_slot(
     Ok(warnings)
 }
 
+mod hotkeys;
+pub use hotkeys::{prepare_launch_hotkeys, prepare_variant_hotkeys};
 mod saves;
 pub use saves::{prepare_launch_saves, switch_saves};
 
@@ -173,6 +176,7 @@ fn activate_inner(
         {
             // 即使战役没变，玩家也可能在存档页手动切过组。
             switch_saves(library, installation, slot_slug, variant_id)?;
+            prepare_variant_hotkeys(library, installation, slot_slug, variant_id)?;
             return Ok(warnings);
         }
         Some((variant.name.clone(), plan))
@@ -211,8 +215,10 @@ fn activate_inner(
             Ok(found) => warnings.extend(found),
             Err(error) => {
                 let rollback = manifest.remove(library.root(), installation, &plan.owner);
-                if let Some(slot) = index.slots.get_mut(slot_slug) {
-                    slot.active = None;
+                if let Some(slot) = index.slots.get_mut(slot_slug)
+                    && let Some(id) = slot.active.take()
+                {
+                    hotkeys::removed(library, installation, slot_slug, &id, &mut warnings);
                 }
                 // 保存索引失败不得覆盖真正的失败原因，忽略此处的写入错误
                 let _ = library.save_index(&index);
@@ -233,7 +239,12 @@ fn activate_inner(
         slot.active = variant_id.map(str::to_owned);
     }
     library.save_index(&index)?;
-
+    let keys = prepare_variant_hotkeys(library, installation, slot_slug, variant_id);
+    if reuse_custom {
+        keys?;
+    } else {
+        hotkeys::notify(&mut warnings, keys);
+    }
     Ok(warnings)
 }
 
@@ -260,13 +271,14 @@ pub fn remove_owner_with(
     decision: &mut dyn BusyDecision,
 ) -> Result<Vec<String>> {
     let mut manifest = Manifest::load_migrating(library.root(), installation);
-    let warnings = manifest.remove_with(library.root(), installation, owner, decision)?;
+    let mut warnings = manifest.remove_with(library.root(), installation, owner, decision)?;
 
     // 独立模组：存档组与槽位的「启用」都不归它管
     let Owner::Campaign { slot, variant } = owner else {
         return Ok(warnings);
     };
 
+    hotkeys::removed(library, installation, slot, variant, &mut warnings);
     let slot_still_installed = manifest
         .files
         .iter()
@@ -302,6 +314,25 @@ fn index_active(library: &Library, slot_slug: &str) -> Option<String> {
 /// 自制战役可以同时安装多部 —— 清单中有几条记录，就有几部位于游戏目录中。
 pub fn enabled_variants(library: &Library, installation: &Installation) -> Vec<(String, String)> {
     installed_variants(&Manifest::load_migrating(library.root(), installation))
+}
+
+/// 判断指定版本当前是否已启用（按安装清单判定）。
+///
+/// 不以 `slot.active` 作为依据：该字段仅记录最后选中的版本，自制战役可同时启用多个
+/// 版本，其余已启用版本会被误判为未启用。未找到游戏安装目录（无清单可读）时回退为
+/// 索引中的选中项。
+pub fn variant_enabled(
+    library: &Library,
+    installation: Option<&Installation>,
+    slot_slug: &str,
+    variant_id: &str,
+) -> bool {
+    match installation {
+        Some(installation) => enabled_variants(library, installation)
+            .into_iter()
+            .any(|(slot, variant)| slot == slot_slug && variant == variant_id),
+        None => index_active(library, slot_slug).as_deref() == Some(variant_id),
+    }
 }
 
 fn installed_variants(manifest: &Manifest) -> Vec<(String, String)> {
@@ -650,8 +681,9 @@ pub fn conflicts(
             else {
                 continue;
             };
-            // 自己这个槽位上次留下的东西：重铺一遍而已
-            if slot == slot_slug {
+            // 自己这个版本上次留下的东西：重铺一遍而已。非自制战役换版本会清掉整个槽位，
+            // 同槽位的记录也不算冲突；自制战役可多部共存，只有同一版本自己的记录才跳过。
+            if slot == slot_slug && (!kind.is_custom() || owner_variant == variant_id) {
                 continue;
             }
             if !same_path(&installed.target, &item.target) {
@@ -760,6 +792,87 @@ mod tests {
             enabled_variants(&library, &installation),
             vec![("custom".to_string(), "乙".to_string())]
         );
+    }
+
+    /// 自制战役同时启用两个版本：槽位 `active` 仅记录最后选中的「乙」，「甲」同样应视为已启用。
+    #[test]
+    fn variant_enabled_accepts_every_enabled_custom_campaign() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let library = Library::new(tmp.path().join("data"));
+        let installation = fake_game(tmp.path());
+        let source = tmp.path().join("pkg.SC2Map");
+        std::fs::write(&source, b"x").expect("写源文件");
+
+        let mut manifest = Manifest::default();
+        for variant in ["甲", "乙"] {
+            let mut plan = Plan::new(Owner::Campaign {
+                slot: "custom".to_string(),
+                variant: variant.to_string(),
+            });
+            plan.push(
+                source.clone(),
+                format!("Maps/CustomCampaigns/{variant}/{variant}.SC2Map"),
+            );
+            manifest
+                .apply(library.root(), &installation, &plan)
+                .expect("装");
+        }
+        let mut index = LibraryIndex::default();
+        index.slots.insert(
+            "custom".to_string(),
+            crate::library::CampaignSlot {
+                active: Some("乙".to_string()),
+                ..Default::default()
+            },
+        );
+        library.save_index(&index).expect("写索引");
+
+        assert!(variant_enabled(
+            &library,
+            Some(&installation),
+            "custom",
+            "甲"
+        ));
+        assert!(variant_enabled(
+            &library,
+            Some(&installation),
+            "custom",
+            "乙"
+        ));
+        assert!(!variant_enabled(
+            &library,
+            Some(&installation),
+            "custom",
+            "丙"
+        ));
+        assert!(!variant_enabled(&library, Some(&installation), "wol", "甲"));
+        // 未找到安装目录（无清单可读）时回退为索引选中项
+        assert!(variant_enabled(&library, None, "custom", "乙"));
+        assert!(!variant_enabled(&library, None, "custom", "甲"));
+
+        // 停用「乙」后「甲」仍为已启用，无需重新启用
+        manifest
+            .remove(
+                library.root(),
+                &installation,
+                &Owner::Campaign {
+                    slot: "custom".to_string(),
+                    variant: "乙".to_string(),
+                },
+            )
+            .expect("撤");
+        assert!(variant_enabled(
+            &library,
+            Some(&installation),
+            "custom",
+            "甲"
+        ));
+        assert!(!variant_enabled(
+            &library,
+            Some(&installation),
+            "custom",
+            "乙"
+        ));
     }
 
     #[test]

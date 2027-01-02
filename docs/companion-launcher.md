@@ -3,14 +3,12 @@
 > 本文定义 **companion v1** 的包契约与启动器生命周期。包格式总览见 [package-format.md](package-format.md)，打包步骤见 [package-authoring.md](package-authoring.md)。
 > 当前版本：`miyin.companion.version = 1`；弥音扩展格式 `miyin.format = 3`。两者独立，companion 不提升 `miyin.format`。
 >
-> **平台范围（macOS port）**：面板托管（`SetParent` 收进宿主窗口、Win32 遮罩）只在 Windows 上实现。
+> **平台范围（macOS port）**：web 面板的窗口托管（`SetParent` 收进宿主窗口、Win32 遮罩）只在 Windows 上实现。
 > 在 macOS 上：
 > - 带 companion 的包**可安装**，内容照常铺盘到游戏目录；
 > - 便携运行时（portable-python）会被静态预检拒绝（`crates/miyin-core/src/companion/validation.rs`
 >   的 `reject_runtime_on_macos`，文案「面板运行时不支持 macOS」），面板因此**不会启动**；
-> - 原生启动器三个命令 `native_launcher_open` / `native_launcher_spawn` / `native_launcher_stop`
->   在 macOS 直接返回错误「控制面板窗口只支持 Windows」（`src-tauri/src/native_panel_unsupported.rs`），
->   前端按 `get_platform_capabilities().native_launcher == false` 不出现这些入口。
+> - exe 式自定义启动器不托管窗口（见 §2.5），以独立进程启动，所有平台均可用。
 
 ## 1. 职责边界
 
@@ -136,7 +134,7 @@
 
 ### 2.5 exe 式自定义启动器（可选）
 
-有些战役自带的是**原生 exe**（C++ / Direct2D 手绘界面），没有 web 面板。清单可以只声明它：
+有些战役自带的是**原生 exe**（WPF / WebView2 外壳或 C++ / Direct2D 手绘界面），没有 web 面板。清单可以只声明它：
 
 ```json
 {
@@ -151,39 +149,37 @@
 
 | 字段 | 规则 |
 | --- | --- |
-| `launcher.exe` | 可选。相对版本目录；静态预检要求它在包里真实存在。有它，卡片上才出现三个启动器入口 |
-| `launcher.title` | 可选。托管窗口的标题，缺省用版本名 |
+| `launcher.exe` | 可选。相对版本目录；静态预检要求文件在包内实际存在。仅当该字段存在时，卡片才显示启动器入口 |
+| `launcher.title` | 可选。显示名称，缺省使用版本名；仅用于文案，不影响启动 |
 | `launcher.ui` | 只有 web 面板才需要 |
 | `panel` | 可选。整块省略就是「纯 exe 式启动器」，此时 `launcher.exe` 必填 |
 
-**三个入口都要有**（按钮文案即契约）：
+**只有一个入口**：以独立进程启动该 exe（命令 `native_launcher_spawn`）。
 
-| 按钮 | 行为 |
+| 入口 | 行为 |
 | --- | --- |
-| 打开自定义启动器 | 新建一个我们自己的窗口：顶栏是弥音的，顶栏以下 `SetParent` 收进它原本的窗口，并用 `SetWindowRgn` 把 WebView2 裁到只剩顶栏 |
-| 打开独立进程自定义启动器 | 只拉起它自己的进程，不托管、不改父窗口 |
-| 结束启动器子进程 | 结束整棵进程树；托管窗口一起关 |
+| 启动启动器 / 作为独立进程打开 | 按清单声明的启动参数（见下）直接启动该 exe，工作目录为 exe 所在目录 |
 
-几条改不掉的边界：
+约束如下：
 
-- 托管只在 Windows 上有效，其它平台这条入口不可用。
-- **它的最小尺寸是它自己的**：宿主窗口比它小就会被裁（尼亚德拉面板约 1360×970 DIP），启动器不改也不缩放它的界面。
-- 它的 `MessageBox`（选目录、写配置失败）是独立顶层窗口，会出现在我们窗口外面。
-- 只有**已启用**的版本才允许打开，与 web 面板同一条规矩。
-- 启动器可以就摆在包根：`launcher.dir` 写 `"."` 合法（`exe` 再写相对包根的路径）。
+- **弥音不托管进程**：不将其窗口收进本应用的窗口，也不跟踪或结束该进程。启动器进程保持独立的顶层窗口（不改父窗口，不设为子窗口），窗口层级、焦点、全屏与退出均由启动器自行处理；退出弥音或执行「结束」不会结束该进程。
+- 由于不托管窗口，所有平台均可用，不需要平台能力开关。
+- 仅**已启用**的版本允许启动，与 web 面板规则一致。
+- 启动前按该版本切换存档与按键档（与直接进入游戏一致）。
+- 启动器可位于包根：`launcher.dir` 写 `"."` 合法（`exe` 再写相对包根的路径）。
 
-**启动前准备**（可选，作者自己声明；启动器不该为某个包写特例代码）：
+**启动参数**（可选，由包作者声明；启动器不为单个包编写特例代码）：
 
 | 字段 | 作用 |
 | --- | --- |
 | `launcher.env` | 启动前注入给子进程的环境变量表；值里可用 `{sc2}` 表示识别到的游戏安装目录 |
 | `launcher.config` | 启动前要对齐的配置文件列表：`{ "file": "launcher.ini", "set": { "GameRoot": "{sc2}" } }` |
 
-`config` 只改声明的那几个 `key=value` 行，其余行原样保留；文件不存在就新建；
-原文件不是 UTF-8（例如 UTF-16）时先备份成 `<名字>.bak` 再写。
-`{sc2}` 是唯一支持的占位符；没有识别到安装目录时，带 `{sc2}` 的项整条跳过。
+`config` 仅修改声明的 `key=value` 行，其余行原样保留；文件不存在时新建；
+原文件不是 UTF-8（例如 UTF-16）时，先备份为 `<名字>.bak` 再写入。
+`{sc2}` 是唯一支持的占位符；未识别到安装目录时，含 `{sc2}` 的项整体跳过。
 
-例（尼雅德拉之心——它的启动器把游戏目录记在自己旁边的 `launcher.ini` 里）：
+示例（尼雅德拉之心：其启动器将游戏目录记录在同目录的 `launcher.ini` 中）：
 
 ```json
 "launcher": {
@@ -194,16 +190,17 @@
 }
 ```
 
-**主按钮**由元数据的 `miyin.launch` 决定：
+**默认启动入口**可通过元数据的 `miyin.launch` 指定。
 
 ```json
 "miyin": { "launch": "custom-launcher", "companion": { "version": 1, "manifest": "package.json" } }
 ```
 
-写了 `launch: "custom-launcher"`，自制战役页的「启动」按钮就打开这个 exe 式启动器（托管窗口），
-不再直接进主地图；不写就是老行为。只声明了 `launcher.exe` 而没写 `launch` 时，
-主按钮照旧进游戏，托管入口仍在版本卡片的三个按钮上。
-- 托管窗口的 WebView2 必须与主窗口用同一套 `additionalBrowserArgs`，否则窗口建不出来、而且不会报错。
+同时提供 Web 面板和 exe 时，默认打开 Web 面板。设置 `launch: "custom-launcher"` 可优先打开 exe。
+只提供其中一种时，直接使用该入口。
+
+自制战役详情页有上述入口时，隐藏普通「启动」按钮和「尚未设置主地图」提示。
+没有自带入口的战役仍通过「启动」载入主地图。地图列表中的「启动此地图」始终可用。
 
 
 ## 3. 安装与静态预检

@@ -27,7 +27,9 @@
 }
 
 .ct__tools .btn-outline {
-  border-color: #415b50;
+  border-color: #46718d;
+  background: #13293e;
+  color: #c7eaff;
 }
 
 .ct__tools .btn:last-child {
@@ -67,20 +69,9 @@
   margin: 2px 0;
 }
 
-.ct-plan__warning {
-  color: var(--danger);
-  margin: 0 0 10px;
-}
-
-.ct-plan__summary input {
-  accent-color: var(--accent);
-  vertical-align: middle;
-}
-
-.ct-plan__keys {
-  display: grid;
-  grid-template-columns: repeat(5, 23px);
-  gap: 3px;
+.ct-plan__protected {
+  color: var(--on-surface-variant);
+  padding: 6px 8px;
 }
 
 .ct-plan kbd {
@@ -129,7 +120,17 @@
 }
 
 .ct-plan__pair {
-  grid-template-columns: 1fr .5fr 1.3fr 1.3fr;
+  grid-template-columns: minmax(0, 1fr) minmax(54px, .5fr) minmax(0, 2.6fr);
+}
+
+.ct-plan__members {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
+  gap: 6px;
+}
+
+.ct-plan__members > small {
+  grid-column: 1 / -1;
 }
 
 .ct-plan__pair button {

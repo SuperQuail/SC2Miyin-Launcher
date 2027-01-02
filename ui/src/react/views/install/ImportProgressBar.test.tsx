@@ -107,6 +107,14 @@ it("安装阶段不知道总量：不确定态 + 已安装数，不编百分比"
   expect(host.textContent).toContain("已安装 5 个文件");
 });
 
+it("部署模式：install-to-game 按文件数走到 0–99%", () => {
+  const half = progressView({ stage: "install-to-game", percent: null, files: 5, totalFiles: 10, bytes: 0, deploy: true });
+  expect(half.value).toBe(50);
+  expect(half.detail).toContain("5 / 10");
+  const almost = progressView({ stage: "install-to-game", percent: null, files: 10, totalFiles: 10, bytes: 0, deploy: true });
+  expect(almost.value).toBe(99);
+});
+
 it("finish 才是 100%", async () => {
   const host = await render(
     createElement(ImportProgressBar, { ...base, stage: "finish", percent: 100, outcome: null }),

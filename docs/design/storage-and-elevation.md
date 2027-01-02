@@ -41,7 +41,7 @@ UI 始终以普通权限运行，**启动时不弹 UAC**。写操作返回 `[PER
 3. 用户拒绝 UAC：操作失败，UI 提示「需要管理员权限」，可再次提权或保持现状，
    其余功能继续可用。
 
-助手只代理**写游戏目录 / 库根**的操作：activate、deactivate_all、import_package、
+助手只代理**写游戏目录 / 库根**的操作：activate、deactivate_all、disable_deploy_conflicts、clear_maps_and_mods、import_package、
 update_variant、update_variant_from_package、delete_variant、manage_variant_version、
 import_patch、bind_patch、unbind_patch、configure_patch、update_patch、delete_patch、
 apply_incremental_patch、rollback_incremental_patch、delete_incremental_patch_backup、

@@ -61,7 +61,7 @@ beforeEach(() => {
 });
 
 /** 挂出面板；数据读取都是上面的空 mock，挂载就绪后返回容器。 */
-async function mountPanel(): Promise<HTMLElement> {
+async function mountPanel(companion?: Variant["companion"], active = false): Promise<HTMLElement> {
   const element = document.createElement("div");
   document.body.appendChild(element);
   const root = createRoot(element);
@@ -69,8 +69,8 @@ async function mountPanel(): Promise<HTMLElement> {
     root.render(
       createElement(CustomCampaignPanel, {
         slot: "custom",
-        variant,
-        active: false,
+        variant: { ...variant, companion },
+        active,
         refresh,
         notify,
         showMenu: () => undefined,
@@ -110,3 +110,23 @@ it("点击管理此 Mod 进入统一管理页，保留当前游戏内容", async
   expect(refresh).not.toHaveBeenCalled();
   expect(notify).not.toHaveBeenCalled();
 });
+
+it.each([
+  { kind: "Web 面板", companion: { panel: true }, active: true },
+  { kind: "原生启动器", companion: { panel: false, exe: "launcher.exe" }, active: false },
+])("自带启动器时只显示对应入口，不要求设置主地图（$kind）", async ({ companion, active }) => {
+  const panel = await mountPanel({ version: 1, manifest: "package.json", ...companion }, active);
+  expect(buttonByText(panel, "启动")).toBeUndefined();
+  expect(buttonByText(panel, "启动启动器")?.disabled).toBe(!active);
+  expect(panel.textContent).not.toContain("尚未设置主地图");
+});
+
+it.each([null, { version: 1, manifest: "package.json", panel: false }])(
+  "没有自带启动器入口时保留启动按钮和主地图提示（%j）",
+  async (companion) => {
+    const panel = await mountPanel(companion);
+    expect(buttonByText(panel, "启动")).toBeDefined();
+    expect(buttonByText(panel, "启动启动器")).toBeUndefined();
+    expect(panel.textContent).toContain("尚未设置主地图");
+  },
+);

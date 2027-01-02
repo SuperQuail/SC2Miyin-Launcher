@@ -301,16 +301,20 @@ export function InstallView({
             slot: target.slot, variantId: target.variant_id, path: row.path, expected: selected.expected,
             action: { kind: "import" as const, preview },
           };
+          setProgressLabel({ name, count: index + 1, total: queue.length });
+          importProgress.reset();
           try {
             const messages = await permission.run(() => api.manageVariantVersion(request), {
               op: "manage_variant_version", args: request,
             });
+            importProgress.settle("done");
             if (messages?.length) notify("warning", messages.join("\n"));
             installed += 1;
             lastSlot = target.slot;
             lastName = name;
             patch(row.id, { state: "ok", failure: null });
           } catch (error) {
+            importProgress.settle("failed");
             const why = errorText(error);
             failures.push(name + "：" + why);
             patch(row.id, { state: "failed", failure: why, incremental: { ...selected, preview: null, expected: null }, error: why });

@@ -7,7 +7,7 @@ use super::{GameCommand, MAX_COMMANDS, hints};
 const MAX_TOKENS: usize = 1_500_000;
 const MAX_BODY: usize = 48_000;
 
-fn tokens(code: &str) -> Option<Vec<&str>> {
+pub(crate) fn tokens(code: &str) -> Option<Vec<&str>> {
     let bytes = code.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -56,13 +56,13 @@ fn tokens(code: &str) -> Option<Vec<&str>> {
     Some(out)
 }
 
-pub(super) fn literal(token: &str) -> Option<&str> {
+pub(crate) fn literal(token: &str) -> Option<&str> {
     let text = token.strip_prefix('"')?.strip_suffix('"')?;
     (!text.contains('\\') && !text.chars().any(char::is_control)).then_some(text)
 }
 
 // 传入左括号开始的切片，返回配对的右括号下标。
-fn end(tokens: &[&str], close: &str) -> Option<usize> {
+pub(crate) fn end(tokens: &[&str], close: &str) -> Option<usize> {
     let open = *tokens.first()?;
     let mut level = 0;
     for (i, &token) in tokens.iter().enumerate() {

@@ -8,7 +8,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { delay, demo, demoActivationConflicts } from "./demo";
+import {
+  delay,
+  demo,
+  demoActivationConflicts,
+  demoClearMapsAndMods,
+  demoDeploymentConflicts,
+  demoDisableDeployConflicts,
+} from "./demo";
 import type {
   AuthorNote,
   BilibiliBrowserState,
@@ -30,7 +37,9 @@ import type {
   ImportedVariant,
   ImportProgressEvent,
   CampaignHotkeyEntry,
+  CampaignKeyView,
   CampaignUnit,
+  GameGlobalKey,
   HotkeyEntry,
   HotkeyProfileInfo,
   Installation,
@@ -67,9 +76,10 @@ import type {
   UpdateResult,
   Variant,
   ActivationConflict,
+  DeployConflict,
 } from "./types";
 
-export type { ActivationConflict } from "./types";
+export type { ActivationConflict, DeployConflict } from "./types";
 
 /** 是否运行在 Tauri 桌面壳里。 */
 export const isDesktop =
@@ -203,14 +213,9 @@ const desktop: LauncherApi = {
   stopCompanion: (campaignId, variantId) =>
     invoke<void>("companion_stop", { campaignId, variantId }),
   runningCompanions: () => invoke<CompanionRunning[]>("companion_running"),
-  /** exe 式自定义启动器：托管到本程序窗口内。 */
-  openNativeLauncher: (campaignId, variantId) =>
-    invoke<void>("native_launcher_open", { campaignId, variantId }),
-  /** exe 式自定义启动器：只启动其自身进程，不做托管。 */
+  /** exe 式自定义启动器：独立进程启动，只注入启动参数，不托管进程。 */
   spawnNativeLauncher: (campaignId, variantId) =>
     invoke<void>("native_launcher_spawn", { campaignId, variantId }),
-  /** 结束启动器子进程（同时结束托管与独立启动的进程）。 */
-  stopNativeLauncher: () => invoke<void>("native_launcher_stop"),
   quitLauncher: () => invoke<void>("quit_launcher"),
   hideLauncher: () => invoke<void>("hide_launcher"),
   resolveSiteUrl: (https, http) => invoke<string>("resolve_site_url", { https, http }),
@@ -259,15 +264,21 @@ const desktop: LauncherApi = {
     invoke<ArrayBuffer>("read_doc", { slot, variantId }),
 
   listHotkeyProfiles: () => invoke<HotkeyProfileInfo[]>("list_hotkey_profiles"),
-  readHotkeyProfile: (path) => invoke<HotkeyEntry[]>("read_hotkey_profile", { path }),
-  updateHotkeyProfile: (path, changes, expected) =>
-    invoke<HotkeyEntry[]>("update_hotkey_profile", { path, changes, expected }),
-  restoreHotkeyProfile: (path, expected) =>
-    invoke<HotkeyEntry[]>("restore_hotkey_profile", { path, expected }),
+  readHotkeyProfile: (path) => invoke<CampaignKeyView>("read_hotkey_profile", { path }).then((v) => v.entries),
+  readCampaignBindings: (path, slot, variantId) =>
+    invoke<CampaignKeyView>("read_hotkey_profile", { path, target: { slot, variant_id: variantId } }),
+  updateHotkeyProfile: (path, changes, expected, target) =>
+    invoke<HotkeyEntry[]>("update_hotkey_profile", { path, changes, expected, target }),
+  restoreHotkeyProfile: (path, expected, target) =>
+    invoke<HotkeyEntry[]>("restore_hotkey_profile", { path, expected, target }),
   listCampaignHotkeys: (slot, variantId) =>
     invoke<CampaignHotkeyEntry[]>("list_campaign_hotkeys", { slot, variantId }),
   listCampaignUnits: (slot, variantId, mode) =>
     invoke<CampaignUnit[]>("list_campaign_units", { slot, variantId, mode }),
+  hotkeyDefaults: () => invoke<GameGlobalKey[]>("hotkey_defaults"),
+  hotkeyIcons: (items, slot, variantId) =>
+    invoke<(string | null)[]>("hotkey_icons", { items, slot, variantId }),
+  releaseHotkeyAssets: () => invoke<void>("release_hotkey_assets"),
   updateCampaignHotkeys: (slot, variantId, changes) =>
     invoke<CampaignHotkeyEntry[]>("update_campaign_hotkeys", { slot, variantId, changes }),
 
@@ -328,4 +339,35 @@ export async function activationConflicts(
     return invoke<ActivationConflict[]>("activation_conflicts", { slot, variantId });
   }
   return delay(demoActivationConflicts(slot, variantId));
+}
+
+/**
+ * 部署前快速冲突检查：目标被其他已启用 Mod 占用，或已有未托管文件。
+ *
+ * **只读**，只比较目标路径与文件是否存在，不读取包内容。
+ */
+export async function deploymentConflicts(
+  slot: string,
+  variantId: string,
+): Promise<DeployConflict[]> {
+  if (isDesktop) {
+    return invoke<DeployConflict[]>("deployment_conflicts", { slot, variantId });
+  }
+  return delay(demoDeploymentConflicts(slot, variantId));
+}
+
+/** 停用与部署目标冲突的已启用 Mod：只撤下其文件并停用，保留 Mod 内容。 */
+export async function disableDeployConflicts(slot: string, variantId: string): Promise<string[]> {
+  if (isDesktop) {
+    return invoke<string[]>("disable_deploy_conflicts", { slot, variantId });
+  }
+  return delay(demoDisableDeployConflicts(slot, variantId));
+}
+
+/** 清空游戏目录的 Maps 与 Mods 文件夹：`recycle` 移入回收站，`delete` 直接删除。 */
+export async function clearMapsAndMods(mode: "recycle" | "delete"): Promise<string[]> {
+  if (isDesktop) {
+    return invoke<string[]>("clear_maps_and_mods", { mode });
+  }
+  return delay(demoClearMapsAndMods(mode));
 }

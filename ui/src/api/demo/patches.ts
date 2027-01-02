@@ -1,4 +1,5 @@
 // 演示后端：补丁库、按改版的绑定与合成预演。
+import { simulatePatchProgress } from "./progress";
 import type { BoundPatch, LauncherApi, Patch } from "../types";
 
 import { delay, demoslots, nextDemoCounter } from "./fixtures";
@@ -93,8 +94,9 @@ export const patchesDemo = {
         .filter((patch) => !(keyOf(slot, variant) in patch.bindings))
         .map((patch) => bound(patch, slot, variant)),
     ),
-  importPatch: (_path, _password, slot, variant, name) =>
-    delay(
+  importPatch: async (_path, _password, slot, variant, name) => {
+    await simulatePatchProgress();
+    return delay(
       (() => {
         const id = nextDemoCounter();
         const created: DemoPatch = {
@@ -115,7 +117,9 @@ export const patchesDemo = {
         demopatches.push(created);
         return created;
       })(),
-    ),
+      60,
+    );
+  },
   autoBindPatches: () => delay([] as string[]),
   bindPatch: (slot, variant, patchId) =>
     delay(

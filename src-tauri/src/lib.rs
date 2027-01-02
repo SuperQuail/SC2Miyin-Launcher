@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
 
 use commands::{
-    campaign, companion, dev, hotkeys, mods, patch, platform_caps, saves, scnexus, settings, ui,
-    versions, window,
+    campaign, companion, deploy, dev, hotkeys, mods, patch, platform_caps, saves, scnexus,
+    settings, ui, versions, window,
 };
 use platform::{install_crash_hook, panic_text};
 
@@ -25,14 +25,8 @@ mod commands;
 mod platform;
 // 内嵌 7-Zip（导入解压 + 「解压工具」窗口）
 mod sevenzip;
-// 托管战役自带的原生启动器：独立窗口，顶栏是我们的，下面是它原本的界面
-#[cfg(windows)]
-mod native_panel;
-// 托管依赖 Win32 句柄（SetParent），macOS 无对等机制：该平台改用占位模块，
-// 三个面板命令在建窗之前即拒绝（见 native_panel_unsupported.rs）；Windows 实现不参与编译。
-#[cfg(not(windows))]
-#[path = "native_panel_unsupported.rs"]
-mod native_panel;
+// 战役自带的 exe 式自定义启动器：独立进程启动，只注入启动参数，不托管窗口
+mod native_launcher;
 #[cfg(test)]
 mod startup_tests;
 // 提权助手（同一 exe 的 --privileged-worker 模式）
@@ -533,6 +527,7 @@ pub fn run() {
             // 迁移数据可能跨盘，在后台准备并通过 boot_ready 通知界面。
             app.manage(BootStatus::default());
             app.manage(commands::browser::BrowserState::default());
+            app.manage(commands::hotkeys::HotkeyAssets::default());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 // 这个线程上的 panic 不弹原生框：原因会走 boot_ready 显示在界面上
@@ -604,9 +599,15 @@ pub fn run() {
             hotkeys::restore_hotkey_profile,
             hotkeys::list_campaign_hotkeys,
             hotkeys::list_campaign_units,
+            hotkeys::hotkey_defaults,
+            hotkeys::hotkey_icons,
+            hotkeys::release_hotkey_assets,
             hotkeys::update_campaign_hotkeys,
             campaign::preview_activation,
             campaign::activation_conflicts,
+            deploy::deployment_conflicts,
+            deploy::disable_deploy_conflicts,
+            deploy::clear_maps_and_mods,
             campaign::deactivate_all_campaigns,
             dev::dev_pick_directory,
             dev::dev_read_file,
@@ -724,9 +725,7 @@ pub fn run() {
             ui::variant_cover,
             worker::request_privileged_worker,
             worker::privileged_op,
-            native_panel::native_launcher_open,
-            native_panel::native_launcher_spawn,
-            native_panel::native_launcher_stop,
+            native_launcher::native_launcher_spawn,
             sevenzip::diagnose_sevenzip,
             sevenzip::repair_sevenzip,
             scnexus::list_scnexus_campaigns,

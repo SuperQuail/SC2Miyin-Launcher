@@ -3,10 +3,10 @@ import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from
 import { formatBytes } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
-import { canHostNativeLauncher, useCapabilities } from "../../state/useCapabilities";
 import type { DocInfo, MainMapChoice, MapEntry, ModEntry, Variant } from "../../../api/types";
 import { CompanionLauncher } from "../../components/CompanionLauncher";
 import { copyText } from "../../lib/clipboard";
+import { defaultCompanionLauncher } from "../../lib/companion";
 import { usePermissionGate } from "../../state/usePermission";
 import { deactivateMod } from "./deactivateMod";
 import type { CampaignMenuItem } from "./host";
@@ -47,7 +47,6 @@ export function CustomCampaignPanel({
    */
   activate?: (slot: string, variantId: string | null) => Promise<boolean>;
 }) {
-  const capabilities = useCapabilities();
   /** 提权闸门：没接线 host.activate 时的直连路径也要过它。 */
   const permission = usePermissionGate();
   const [maps, setMaps] = useState<MapEntry[]>([]);
@@ -126,6 +125,7 @@ export function CustomCampaignPanel({
   /** 面板只展示**会被同步**的模组；勾选状态在「模组」页。 */
   const mountedMods = mods.filter((entry) => entry.mounted);
   const mainMap = choice?.path ?? null;
+  const launcher = variant.companion && defaultCompanionLauncher(variant.companion);
 
   function toggleGroup(title: string): void {
     const next = new Set(collapsed);
@@ -189,23 +189,6 @@ export function CustomCampaignPanel({
 
   /** 启动：直接用星际争霸载入这张地图，不经过编辑器。 */
   async function launch(map?: string): Promise<void> {
-    // 包把主按钮声明成「打开自定义启动器」时，先走它 —— 它才是这个战役的入口。
-    if (
-      !map &&
-      canHostNativeLauncher(capabilities) &&
-      variant.companion?.launch === "custom-launcher" &&
-      variant.companion.exe
-    ) {
-      setBusy(true);
-      try {
-        await api.openNativeLauncher(slot, variant.id);
-      } catch (error) {
-        notify("error", errorText(error));
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
     const target = map ?? mainMap;
     if (!target) {
       notify("info", "尚未设置主地图。请在地图列表中选择一张，并点击「设为主地图」");
@@ -285,15 +268,7 @@ export function CustomCampaignPanel({
             >
               {active ? "已启用" : "启用"}
             </button>
-            <div className="banner__launch-actions">
-              <button
-                className="btn btn-primary banner__btn"
-                type="button"
-                disabled={busy || loading}
-                onClick={() => void launch()}
-              >
-                启动
-              </button>
+            {launcher ? (
               <CompanionLauncher
                 key={variant.id}
                 slot={slot}
@@ -303,7 +278,16 @@ export function CustomCampaignPanel({
                 notify={notify}
                 onCompanion={onCompanion && (() => onCompanion(slot, variant.id))}
               />
-            </div>
+            ) : (
+              <button
+                className="btn btn-primary banner__btn"
+                type="button"
+                disabled={busy || loading}
+                onClick={() => void launch()}
+              >
+                启动
+              </button>
+            )}
           </div>
         </header>
 
@@ -320,7 +304,7 @@ export function CustomCampaignPanel({
           </>
         ) : choice?.warning ? (
           <p className="custom__warn">{choice.warning}</p>
-        ) : (
+        ) : !launcher && (
           <p className="custom__warn">
             尚未设置主地图。请在地图列表中选择一张，并点击「设为主地图」。
           </p>

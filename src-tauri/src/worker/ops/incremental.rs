@@ -46,6 +46,8 @@ mod tests {
         let expected = [
             "activate",
             "deactivate_all",
+            "clear_maps_and_mods",
+            "disable_deploy_conflicts",
             "import_package",
             "update_variant",
             "update_variant_from_package",

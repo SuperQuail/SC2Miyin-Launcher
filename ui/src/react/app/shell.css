@@ -545,3 +545,26 @@ html[data-theme] :is(.settings, .saves) :is(.btn-text, .btn-tonal, .release__ver
 html[data-theme="dark"] :is(.settings, .saves) :is(.btn-text, .btn-tonal, .release__version, .progress__percent) {
   color: color-mix(in srgb, var(--accent) 30%, var(--on-surface));
 }
+
+
+/* 全局部署进度条（启用 Mod / 停用冲突 Mod / 清空 Maps 与 Mods）：固定在底部居中 */
+.global-progress-rail {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 60;
+  width: min(720px, calc(100vw - 32px));
+  padding: 12px 16px;
+  transform: translateX(-50%);
+  border: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--surface-1) 94%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 26%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .global-progress-rail {
+    backdrop-filter: none;
+  }
+}

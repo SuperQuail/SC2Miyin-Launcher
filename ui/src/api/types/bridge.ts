@@ -85,8 +85,24 @@ export interface ActivationConflict {
   variant_name: string;
 }
 
+/** 部署前检查到的一条冲突：部署目标已被其他 Mod 占用，或已有未托管文件。 */
+export interface DeployConflict {
+  /** 相对游戏根目录，`/` 分隔。 */
+  target: string;
+  /** `other_mod`：已被其他已启用的 Mod 占用；`unmanaged`：未托管的现有文件。 */
+  kind: "other_mod" | "unmanaged";
+  /** 占用该位置的 Mod 或战役名称（仅 `other_mod`）。 */
+  owner: string | null;
+}
+
 /** 一个 `.SC2Hotkeys` 文件。 */
 export interface HotkeyProfileInfo {
+  /** 客户端选用的名称可能在多个账号下重复。 */
+  current?: boolean;
+  /** 这份档案在弥音中已经保存过独立战役键。 */
+  isolated?: boolean;
+  /** 同名档中上一次明确保存的目录。 */
+  preferred?: boolean;
   account: string | null;
   name: string;
   path: string;
@@ -101,6 +117,37 @@ export interface HotkeyEntry {
   value: string;
 }
 
+/** 写入时携带所选战役读取时的版本号，拒绝过期的草稿。 */
+export interface CampaignKeyTarget {
+  slot: string;
+  variant_id: string;
+  revision: string;
+  local_ids?: string[];
+}
+
+export interface CampaignKeyView {
+  entries: HotkeyEntry[];
+  /** 空串是玩家清空，null 表示在客户端移除了覆盖。 */
+  bindings: Record<string, string | null>;
+  revision: string;
+  applied: boolean;
+  can_restore: boolean;
+}
+
+export interface GameGlobalKey {
+  command?: boolean;
+  id: string;
+  name: string;
+  value: string;
+  variants: Record<string, string>;
+}
+
+export interface HotkeyIconRequest {
+  kind: "unit" | "button";
+  id: string;
+  group?: string;
+}
+
 /** 战役命令卡上的一格。 */
 export interface CampaignUnitCommand {
   button: string;
@@ -108,17 +155,42 @@ export interface CampaignUnitCommand {
   key: string;
   slot: number;
   /** 同一命令可能在当前单位的多个卡页上出现。 */
-  positions?: { card: string; slot: number }[];
+  positions?: {
+    card: string;
+    submenu?: boolean;
+    slot: number;
+    /** 实际执行的 AbilCmd。review 非空时仅供核对。 */
+    action?: string;
+    review?: string;
+    requires?: string[];
+    selection?: boolean;
+    stock?: boolean;
+    morph?: string;
+    /** 地图内定义的按钮仅在该地图出现。 */
+    map?: string;
+    inherit?: { index: number; row?: number | null; column?: number | null };
+  }[];
   /** 存在别名或通用键时，使用实际的 Commands 条目。 */
   binding_id?: string;
   hotkey_set?: string;
   missing_default?: boolean;
+  source?: "local" | "inherited" | "unbound" | "unknown";
+  variants?: Record<string, string>;
+  declared_key?: string;
+  uncertain_binding?: boolean;
 }
 
 /** 战役里的一个单位及其命令卡按键。 */
 export interface CampaignUnit {
   id: string;
+  /** 同一单位有多种关卡命令卡时，scope 仅供界面定位，不能写入热键档。 */
+  scope?: string;
+  maps?: string[];
+  occupied?: Record<string, number[]>;
+  globals?: Record<string, string>;
   name: string;
+  /** 混编后的 Tab 子组，缺省为单位自身，空串表示独立或无法确认。 */
+  subgroup?: string;
   /** 来源模组/地图，用于分组筛选。 */
   group: string;
   commands: CampaignUnitCommand[];
@@ -370,16 +442,20 @@ export interface LauncherApi {
   /** 当前程序版本。 */
   /** 扫描账号与离线目录下的全部 `.SC2Hotkeys`。 */
   listHotkeyProfiles(): Promise<HotkeyProfileInfo[]>;
-  /** 读取并解析一个热键档。 */
+  /** 读取共用热键档，不混入已应用的战役覆盖。 */
   readHotkeyProfile(path: string): Promise<HotkeyEntry[]>;
-  /** 只修改指定条目；写入前备份。 */
-  updateHotkeyProfile(path: string, changes: HotkeyEntry[], expected: HotkeyEntry[]): Promise<HotkeyEntry[]>;
-  /** 只恢复同账号同档案最后一次保存前的备份。 */
-  restoreHotkeyProfile(path: string, expected: HotkeyEntry[]): Promise<HotkeyEntry[]>;
+  readCampaignBindings(path: string, slot: string, variantId: string): Promise<CampaignKeyView>;
+  /** 指定战役时只更新本版配置。 */
+  updateHotkeyProfile(path: string, changes: HotkeyEntry[], expected: HotkeyEntry[], target?: CampaignKeyTarget): Promise<HotkeyEntry[]>;
+  /** 指定战役时只撤销本版上次保存，不覆盖全局键。 */
+  restoreHotkeyProfile(path: string, expected: HotkeyEntry[], target?: CampaignKeyTarget): Promise<HotkeyEntry[]>;
   /** 解析某个已安装战役自带的默认热键。 */
   listCampaignHotkeys(slot: string, variantId: string): Promise<CampaignHotkeyEntry[]>;
   /** 按单位归组解析战役命令卡与默认键。 */
   listCampaignUnits(slot: string, variantId: string, mode?: "preload" | "refresh"): Promise<CampaignUnit[]>;
+  hotkeyDefaults(): Promise<GameGlobalKey[]>;
+  hotkeyIcons(items: HotkeyIconRequest[], slot?: string, variantId?: string): Promise<(string | null)[]>;
+  releaseHotkeyAssets(): Promise<void>;
   /** 修改战役默认热键；写前备份。 */
   updateCampaignHotkeys(
     slot: string,
@@ -451,12 +527,8 @@ export interface LauncherApi {
   stopCompanion(campaignId: string, variantId: string): Promise<void>;
   /** 当前运行中的面板后端；界面据此渲染每个版本的状态。 */
   runningCompanions(): Promise<CompanionRunning[]>;
-  /** exe 式自定义启动器：托管到本程序窗口内。 */
-  openNativeLauncher(campaignId: string, variantId: string): Promise<void>;
-  /** exe 式自定义启动器：只启动其自身进程，不做托管。 */
+  /** exe 式自定义启动器：独立进程启动，只注入启动参数，不托管进程。 */
   spawnNativeLauncher(campaignId: string, variantId: string): Promise<void>;
-  /** 结束启动器子进程（同时结束托管与独立启动的进程）。 */
-  stopNativeLauncher(): Promise<void>;
   /** 退出启动器（对应确认框中的「退出并结束面板」）：先结束所有面板。 */
   quitLauncher(): Promise<void>;
   /** 最小化到托盘（对应确认框中的「最小化到托盘」）：面板继续在后台运行。 */

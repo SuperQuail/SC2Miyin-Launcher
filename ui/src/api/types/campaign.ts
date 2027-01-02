@@ -69,7 +69,7 @@ export interface CompanionInfo {
   error?: string | null;
   /** 包清单声明的 exe 式自定义启动器（相对版本目录）；不存在时为 null。 */
   exe?: string | null;
-  /** 托管窗口标题；缺省用版本名。 */
+  /** 启动器显示名称；缺省使用版本名。 */
   title?: string | null;
   /** 主按钮行为；custom-launcher 表示「启动」直接打开这个启动器。 */
   launch?: string | null;

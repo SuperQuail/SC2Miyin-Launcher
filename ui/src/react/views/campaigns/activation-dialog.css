@@ -49,3 +49,27 @@
   line-height: 1.6;
   color: var(--on-surface-variant);
 }
+
+/* 红色警告区：冲突无法直接部署、需要清空 Maps / Mods 时才出现 */
+.conflict__danger {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--danger-soft) 70%, transparent);
+  color: var(--danger);
+}
+
+.conflict__danger strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.conflict__danger p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+}

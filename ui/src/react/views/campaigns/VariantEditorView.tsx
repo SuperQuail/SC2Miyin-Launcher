@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { formatBytes, formatDate, slotArt } from "../../../api/art";
 import { api } from "../../../api/bridge";
 import { errorText } from "../../../api/errors";
 import type { MapEntry, ModEntry, SlotView, Variant } from "../../../api/types";
 import { Button } from "../../ui";
+import { useDismissOutside } from "../../lib/useDismissOutside";
 import { ActivationPreviewDialog } from "./ActivationPreviewDialog";
 import { AuthorNotesPanel } from "./AuthorNotesPanel";
 import { editorTabs } from "./editorTabs";
@@ -36,6 +37,9 @@ export function VariantEditorView({
   const [index, setIndex] = useState(0);
   const tab = editorTabs[index].id;
   const [menuOpen, setMenuOpen] = useState(false);
+  const versionSelect = useRef<HTMLDivElement>(null);
+  // 收起不能靠 onBlur 的 relatedTarget：WebKit 里点自己的按钮焦点不过去，会被当成点到外面（见 useDismissOutside）
+  useDismissOutside(versionSelect, () => setMenuOpen(false));
   const [cover, setCover] = useState<string | null>(null);
 
   useEffect(() => {
@@ -72,9 +76,7 @@ export function VariantEditorView({
             <div className="ve-title">
               <div
                 className="ve-select"
-                onBlur={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
-                }}
+                ref={versionSelect}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") setMenuOpen(false);
                 }}

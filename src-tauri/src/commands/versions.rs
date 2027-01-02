@@ -56,14 +56,23 @@ pub(crate) fn manage_variant_version(
     if !matches!(action, Action::Delete { .. }) {
         state.companion.stop(&app, &slot, &variant_id);
     }
-    versions::manage_with_password(
-        &state.library,
-        &installation,
-        &slot,
-        &variant_id,
-        &expected,
-        action,
-        (path.as_deref().map(Path::new), password.as_deref()),
-    )
-    .map_err(|e| e.to_string())
+    let report = crate::commands::progress::emitter(app.clone());
+    let result = miyin_core::progress::with_reporter(report, || {
+        versions::manage_with_password(
+            &state.library,
+            &installation,
+            &slot,
+            &variant_id,
+            &expected,
+            action,
+            (path.as_deref().map(Path::new), password.as_deref()),
+        )
+    });
+    match result {
+        Ok(warnings) => {
+            crate::commands::progress::finish(&app);
+            Ok(warnings)
+        }
+        Err(error) => Err(error.to_string()),
+    }
 }

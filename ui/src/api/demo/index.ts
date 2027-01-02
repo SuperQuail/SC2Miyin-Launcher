@@ -45,5 +45,10 @@ export const demo: LauncherApi = {
   ...permissionDemo,
 };
 
-export { demoActivationConflicts } from "./campaign";
+export {
+  demoActivationConflicts,
+  demoClearMapsAndMods,
+  demoDeploymentConflicts,
+  demoDisableDeployConflicts,
+} from "./campaign";
 export { delay } from "./fixtures";

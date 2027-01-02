@@ -82,11 +82,6 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.campaigns-custom .banner__launch-actions {
-  display: inline-flex;
-  flex: none;
-  gap: 8px;
-}
 .campaigns-custom .banner__btn.btn-text {
   color: var(--on-surface);
   background: color-mix(in srgb, var(--surface-2) 72%, transparent);
