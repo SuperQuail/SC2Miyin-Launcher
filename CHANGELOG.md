@@ -11,6 +11,20 @@
 
 ---
 
+<!-- qegg:release 1.0.8 -->
+## v1.0.8 - 2027-01-02
+
+### Features
+
+- [`76a4e7a`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/76a4e7a3a2a6ed96cc4b72fd579f33be93bfd2f0): 补丁管理页与补丁导入卡片使用半透明插画背景，补丁导入页的内部信息块与返回按钮同步改为半透明；导入与部署进度条重新设计并改为半透明玻璃面板，写入游戏目录阶段按文件数占据主要进度区间。
+
+### Bug Fixes
+
+- [`8954480`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/895448085373397b461354e9190dcde5d3576e52): 修复部分情况下更新或保存文件时误提示需要管理员权限的问题；文件被占用时明确提示关闭可能占用文件的星际争霸 II 游戏或战役独立外置启动器。
+
+**Full Changelog**: https://github.com/SuperQuail/SC2Miyin-Launcher/compare/v1.0.7...v1.0.8
+<!-- qegg:release:end -->
+
 <!-- qegg:release 1.0.7 -->
 ## v1.0.7 - 2027-01-02
 
