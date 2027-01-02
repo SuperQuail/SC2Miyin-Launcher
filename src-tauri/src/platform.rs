@@ -26,7 +26,8 @@ fn confirm_continue_after_delete(path: &Path, reason: &str) -> bool {
             .set_title("文件被占用")
             .set_description(format!(
                 "无法删除或替换文件「{}」。\n原因：{}\n\n选择「是」：跳过该文件，继续处理其余文件。\
-                 跳过的文件仍保留在安装记录中；关闭占用该文件的程序后，可再次执行本操作。\n\
+                 跳过的文件仍保留在安装记录中；请先关闭可能占用该文件的程序（星际争霸 II 游戏、\
+                 战役自带的独立外置启动器），待其完全退出后可再次执行本操作。\n\
                  选择「否」：取消本次操作。",
                 path.display(),
                 reason

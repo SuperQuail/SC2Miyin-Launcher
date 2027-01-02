@@ -2,7 +2,6 @@
 //! 涉及覆盖、接管、更新或跳过占用文件时继续逐项备份、记账和恢复。
 
 use std::collections::HashSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::{Manifest, Owner, Plan, resolve};
@@ -136,11 +135,11 @@ fn place_new(staged: &Path, target: &Path) -> Result<()> {
         if target.try_exists()? {
             return Err(Error::AlreadyExists(target.into()));
         }
-        fs::rename(staged, target)?;
+        crate::platform::rename_locked_or_retry(staged, target)?;
     } else {
         tempfile::TempPath::try_from_path(staged)?
             .persist_noclobber(target)
-            .map_err(|e| e.error)?;
+            .map_err(|e| crate::platform::rename_error(e.error, staged))?;
     }
     Ok(())
 }
@@ -151,6 +150,7 @@ mod tests {
     use crate::library::Owner;
     use crate::sc2::DiscoverySource;
     use crate::sc2::test_support::{MARKER_ENTRIES, MARKER_FILE, MARKER_FILE_BODY};
+    use std::fs;
 
     fn fixture() -> (tempfile::TempDir, Installation, Plan) {
         let root = tempfile::tempdir().unwrap();

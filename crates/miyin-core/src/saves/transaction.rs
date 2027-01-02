@@ -111,7 +111,7 @@ impl Change {
             if matches!(self.action, Action::InstallGame(_) | Action::NewDirectory) {
                 return Err(Error::AlreadyExists(self.target.clone()));
             }
-            fs::rename(&self.target, &self.old)?;
+            crate::platform::rename_locked_or_retry(&self.target, &self.old)?;
             self.parked = true;
         }
         if let Action::RemoveGame(expected) = self.action {
@@ -124,7 +124,7 @@ impl Change {
             }
         } else {
             // 待写入的文件丢失必须回滚，不能把它当作删除操作。
-            fs::rename(self.old.with_extension("new"), &self.target)?;
+            crate::platform::rename_locked_or_retry(&self.old.with_extension("new"), &self.target)?;
             self.installed = true;
         }
         Ok(())
@@ -139,13 +139,13 @@ impl Change {
                     "恢复后的存档已被改写，已保留现场".into(),
                 ));
             }
-            fs::rename(&self.target, self.old.with_extension("new"))?;
+            crate::platform::rename_locked_or_retry(&self.target, &self.old.with_extension("new"))?;
         }
         if self.parked {
             if self.target.try_exists()? {
                 return Err(Error::AlreadyExists(self.target.clone()));
             }
-            fs::rename(&self.old, &self.target)?;
+            crate::platform::rename_locked_or_retry(&self.old, &self.target)?;
         }
         Ok(())
     }

@@ -41,6 +41,8 @@ winreg = "0.56.0"
 windows = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_Security",
+  # ReplaceFileW：区分「目标被占用」与真正的权限不足，避免把占用误报成需要提权。
+  "Win32_Storage_FileSystem",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_JobObjects",
   # JOBOBJECT_EXTENDED_LIMIT_INFORMATION 与进程句柄类型在这个 feature 后面。

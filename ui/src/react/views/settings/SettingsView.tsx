@@ -330,7 +330,7 @@ export function SettingsView(props: SettingsViewProps) {
         <p className="hint">
           移除启动器写入游戏目录的全部战役文件，索引与存档组恢复为原版；
           被移走的原始文件将按安装清单还原。若文件被游戏或编辑器占用，
-          操作将暂停并指出具体文件；关闭占用该文件的程序后可重试。
+          操作将暂停并指出具体文件；请关闭可能占用文件的星际争霸 II 游戏或战役独立外置启动器，待其完全退出后重试。
         </p>
         <Button variant="outline" disabled={busy} onClick={() => setConfirmDeactivate(true)}>
           全部停用并还原游戏目录

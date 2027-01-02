@@ -34,10 +34,10 @@ impl BusyDecision for SkipOnBusy {
 }
 
 /// 这个错误是不是「文件被其他程序占用」。
-pub(super) fn is_busy(error: &Error) -> bool {
+pub(super) fn is_busy(error: &Error, path: &Path) -> bool {
     match error {
         Error::FileBusy { .. } => true,
-        Error::Io(io) => crate::error::is_busy_io(io),
+        Error::Io(io) => crate::error::is_busy_io(io) || crate::platform::denied_is_lock(io, path),
         _ => false,
     }
 }
@@ -45,10 +45,14 @@ pub(super) fn is_busy(error: &Error) -> bool {
 /// 把「被占用」的 IO 错误翻成 [`Error::FileBusy`]，其余原样返回。
 pub(super) fn as_busy(error: Error, path: &Path) -> Error {
     match error {
-        Error::Io(io) if crate::error::is_busy_io(&io) => Error::FileBusy {
-            path: path.to_path_buf(),
-            reason: format!("文件正被其他程序占用（{io}）"),
-        },
+        Error::Io(io)
+            if crate::error::is_busy_io(&io) || crate::platform::denied_is_lock(&io, path) =>
+        {
+            Error::FileBusy {
+                path: path.to_path_buf(),
+                reason: "文件正被其他程序占用".to_string(),
+            }
+        }
         other => other,
     }
 }
@@ -57,7 +61,7 @@ pub(super) fn as_busy(error: Error, path: &Path) -> Error {
 pub(super) fn busy_reason(error: &Error) -> String {
     match error {
         Error::FileBusy { reason, .. } => reason.clone(),
-        Error::Io(io) => format!("文件正被其他程序占用（{io}）"),
+        Error::Io(_) => "文件正被其他程序占用".to_string(),
         other => other.to_string(),
     }
 }
@@ -65,6 +69,6 @@ pub(super) fn busy_reason(error: &Error) -> String {
 /// 跳过一项时给用户的提示（书面语：原因 + 下一步）。
 pub(super) fn skipped(action: &str, target: &str) -> String {
     format!(
-        "无法{action}「{target}」：文件正被其他程序占用，本次操作已跳过该项。请关闭占用该文件的程序后重试。"
+        "无法{action}「{target}」：文件正被其他程序占用，本次操作已跳过该项。请先关闭可能占用该文件的程序（星际争霸 II 游戏、战役自带的独立外置启动器），待其完全退出后重试。"
     )
 }

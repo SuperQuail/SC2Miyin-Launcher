@@ -393,9 +393,13 @@ export function InstallView({
   const single = rows.length === 1 ? rows[0] : null;
   /** 正在问密码的那一行（找不到就说明它被移除了）。 */
   const locked = asking ? (rows.find((row) => row.id === asking.id) ?? null) : null;
+  /** 只在导入补丁时使用专用背景；普通战役包保持默认外观。 */
+  const patchInstall = rows.length > 0 && rows.every(
+    (row) => row.preview?.inspection.kind === "patch" || row.incremental !== null,
+  );
 
   return (
-    <div className="install">
+    <div className={"install" + (patchInstall ? " install--patch" : "")}>
       <header className="install__head">
         <Button variant="outline" disabled={busy} onClick={onBack}>
           ← 返回

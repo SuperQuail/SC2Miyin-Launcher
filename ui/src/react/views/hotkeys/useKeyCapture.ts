@@ -5,11 +5,10 @@ import { formatCombo, hasMainKey } from "./format";
 /**
  * 录制一个组合键。
  *
- * 录制期间由这里独占键盘事件：所有键（含 Esc）都会记录并在按键全部松开后提交，
- * 不把 Esc 当作取消，因此可以把快捷键设为 Esc。取消只通过界面上的「取消」按钮。
- * 只按修饰键不提交。
+ * 录制期间拦截键盘事件：记录所有按键（含 Esc），按键全部松开后提交；
+ * 仅按修饰键时不提交。取消通过界面的「取消」按钮执行。
  */
-/** 把 KeyboardEvent.code 归一化成与 format.ts / react-hotkeys-hook 一致的键名。 */
+/** 把 KeyboardEvent.code 归一化为 format.ts 使用的键名。 */
 function normalizeCode(code: string): string {
   const mapped: Record<string, string> = {
     esc: "escape",
@@ -38,7 +37,7 @@ export function useKeyCapture(onCommit: (combo: string) => void, onCancel?: () =
   const [isRecording, setIsRecording] = useState(false);
   const keysRef = useRef<string[]>([]);
   keysRef.current = keys;
-  // 取消、重录或卸载后，让已排队的 keyup 提交失效。
+  // 取消、重录或卸载后，使已排队的按键松开提交失效。
   const session = useRef(0);
   useEffect(() => () => { session.current++; }, []);
   const pressed = useRef(new Set<string>());
@@ -59,7 +58,7 @@ export function useKeyCapture(onCommit: (combo: string) => void, onCancel?: () =
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (!event.code) return;
-      // 独占键盘：阻止 Esc 等按键被弹窗关闭或页面快捷键截获，同时照常记录。
+      // 拦截键盘事件，避免弹窗关闭或页面快捷键处理按键，同时正常记录组合键。
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
@@ -78,7 +77,7 @@ export function useKeyCapture(onCommit: (combo: string) => void, onCancel?: () =
       event.stopImmediatePropagation();
       pressed.current.delete(event.code);
       if (pressed.current.size > 0) return;
-      // 延后执行，等本次 state 更新落定后再提交
+      // 推迟到下一轮事件循环提交，确保最后一次按键记录已写入。
       const recording = session.current;
       window.setTimeout(() => {
         if (session.current !== recording || pressed.current.size) return;

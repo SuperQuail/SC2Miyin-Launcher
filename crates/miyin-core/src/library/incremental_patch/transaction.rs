@@ -72,7 +72,10 @@ impl Snapshot {
                         return Err(invalid(format!("备份文件缺失或大小不符：{}", file.path)));
                     }
                     paths::create_parents(staged, &file.path, &mut Vec::new())?;
-                    fs::copy(self.root.join(relative), staged.join(&file.path))?;
+                    crate::platform::copy_file_retry(
+                        &self.root.join(relative),
+                        &staged.join(&file.path),
+                    )?;
                     if exists {
                         PatchAction::Replace
                     } else {
@@ -132,7 +135,11 @@ impl Transaction {
             if let Some(size) = before {
                 let destination = format!("files/{}", entry.path);
                 paths::create_parents(&snapshot, &destination, &mut Vec::new())?;
-                if fs::copy(root.join(&entry.path), snapshot.join(&destination))? != size {
+                if crate::platform::copy_file_retry(
+                    &root.join(&entry.path),
+                    &snapshot.join(&destination),
+                )? != size
+                {
                     return Err(invalid(format!("备份期间文件已更改：{}", entry.path)));
                 }
             }
@@ -171,7 +178,7 @@ impl Transaction {
         }
         paths::create_parents(&root, &relative, &mut Vec::new())?;
         let target = root.join(relative);
-        fs::rename(&*self.snapshot.borrow(), &target)?;
+        crate::platform::rename_retry(&self.snapshot.borrow(), &target)?;
         self.snapshot.replace(target);
         Ok(())
     }
@@ -222,9 +229,9 @@ pub(super) fn install(
         if file.write {
             paths::create_parents(root, &file.path, &mut journal.created)?;
             // Both paths are on the same volume. Rename atomically replaces an existing file.
-            fs::rename(staged.join(&file.path), target)?;
+            crate::platform::replace_file(&staged.join(&file.path), &target)?;
         } else {
-            fs::remove_file(target)?;
+            crate::platform::remove_file_retry(&target)?;
         }
         journal.changed += 1;
     }
@@ -235,8 +242,8 @@ fn undo(root: &Path, snapshot: &Path, files: &[SavedFile], created: &[PathBuf]) 
     for file in files.iter().rev() {
         let target = root.join(&file.path);
         if file.before.is_some() {
-            fs::copy(snapshot.join("files").join(&file.path), target)?;
-        } else if let Err(error) = fs::remove_file(target)
+            crate::platform::copy_file_retry(&snapshot.join("files").join(&file.path), &target)?;
+        } else if let Err(error) = crate::platform::remove_file_retry(&target)
             && error.kind() != io::ErrorKind::NotFound
         {
             return Err(error.into());

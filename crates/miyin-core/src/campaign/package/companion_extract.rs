@@ -31,7 +31,7 @@ pub fn extract_to(
                 name.to_string_lossy()
             )));
         }
-        std::fs::rename(item.path(), &target)?;
+        crate::platform::rename_locked_or_retry(&item.path(), &target)?;
     }
     let _ = std::fs::remove_dir_all(&source);
     Ok(stats)

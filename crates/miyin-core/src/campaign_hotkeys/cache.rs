@@ -300,17 +300,23 @@ fn write(file: &Path, files: &Files, data: &impl Serialize) -> Result<()> {
         .parent()
         .ok_or_else(|| Error::UnresolvablePath(file.to_owned()))?;
     fs::create_dir_all(dir)?;
-    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    let mut writer = BufWriter::new(tmp.as_file_mut());
-    #[derive(Serialize)]
-    struct Borrowed<'a, T> {
-        files: &'a Files,
-        data: &'a T,
+    let tmp = tempfile::NamedTempFile::new_in(dir)?;
+    {
+        let mut writer = BufWriter::new(tmp.as_file());
+        #[derive(Serialize)]
+        struct Borrowed<'a, T> {
+            files: &'a Files,
+            data: &'a T,
+        }
+        serde_json::to_writer(&mut writer, &Borrowed { files, data })?;
+        writer.flush()?;
     }
-    serde_json::to_writer(&mut writer, &Borrowed { files, data })?;
-    writer.flush()?;
-    drop(writer);
-    tmp.persist(file).map_err(|e| Error::Io(e.error))?;
+    let (handle, tmp_path) = tmp.keep().map_err(|e| Error::Io(e.error))?;
+    drop(handle);
+    if let Err(error) = crate::platform::replace_file(&tmp_path, file) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(Error::Io(error));
+    }
     Ok(())
 }
 

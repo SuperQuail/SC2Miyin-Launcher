@@ -59,7 +59,7 @@ export function VariantEditorView({
   const props = { slot, variant, host };
 
   return (
-    <div className="ve-page campaigns-menu">
+    <div className={"ve-page campaigns-menu" + (tab === "patches" ? " ve-page--patches" : "")}>
       <div className="ve-shell">
         <header className="ve-head">
           <button className="ve-back" type="button" aria-label="返回战役列表" title="返回" onClick={onBack}>

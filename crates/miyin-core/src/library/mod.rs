@@ -108,10 +108,7 @@ pub const PANEL_DATA_DIR: &str = ".miyin-data";
 /// 直接 fs::write 在断电 / 被强杀 / 杀软截断时会留下半个 JSON，
 /// 而那个半个文件下次会被当成**空**索引读进来 —— 整个库就在界面上消失了。
 pub fn write_atomic(path: &Path, text: &str) -> Result<()> {
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, text)?;
-    // Windows 上 rename 会覆盖已存在的目标（MoveFileEx 语义）
-    std::fs::rename(&tmp, path)?;
+    crate::platform::write_atomic_file(path, text.as_bytes())?;
     Ok(())
 }
 

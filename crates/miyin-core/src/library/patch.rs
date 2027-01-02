@@ -323,13 +323,13 @@ fn import_into(
     }
     let dir = safety::ensure_within(&patches_dir, &patches_dir.join(&id))?;
     index.patches.insert(id, patch.clone());
-    std::fs::rename(staging.path(), &dir)?;
+    crate::platform::rename_locked_or_retry(staging.path(), &dir)?;
     if let Err(error) = target.map_or_else(
         || library.save_index(&index),
         |t| t.commit(&index, &patch.id),
     ) {
         // 暂存区仅清理本次提取的文件，回退失败时保留已解包的原件。
-        let _ = std::fs::rename(&dir, staging.path());
+        let _ = crate::platform::rename_retry(&dir, staging.path());
         return Err(error);
     }
 
@@ -525,11 +525,11 @@ pub fn remove_patch(library: &Library, patch_id: &str) -> Result<()> {
     let backup = root.join(format!(".removed-{}", unique_suffix()));
     let moved = dir.is_dir();
     if moved {
-        std::fs::rename(&dir, &backup)?;
+        crate::platform::rename_locked_or_retry(&dir, &backup)?;
     }
     if let Err(error) = library.save_index(&index) {
         if moved {
-            std::fs::rename(&backup, &dir)?;
+            crate::platform::rename_locked_or_retry(&backup, &dir)?;
         }
         return Err(error);
     }
@@ -567,9 +567,9 @@ pub(super) fn copy_to_library(
         }
     }
     crate::platform::copy_path(&src, staging.path())?;
-    std::fs::rename(
+    crate::platform::rename_locked_or_retry(
         staging.path(),
-        safety::ensure_within(&root, &root.join(&id))?,
+        &safety::ensure_within(&root, &root.join(&id))?,
     )?;
     index.patches.insert(
         id.clone(),

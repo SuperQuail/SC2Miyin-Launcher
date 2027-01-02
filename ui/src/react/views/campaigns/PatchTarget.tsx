@@ -5,7 +5,8 @@ import type { PermissionApi } from "../../state/usePermission";
 export type PatchSlot = Pick<SlotView, "slug" | "display_name"> &
   Partial<Pick<SlotView, "variants" | "enabled_variants">>;
 
-export const reapplyHint = "当前 Mod 已启用。请先退出游戏，弥音会自动应用补丁变更。";
+export const reapplyHint =
+  "当前 Mod 已启用。请先退出星际争霸 II 游戏及战役的独立外置启动器，弥音会自动应用补丁变更。";
 
 export function patchTarget(slots: PatchSlot[], key: string) {
   for (const slot of slots) {

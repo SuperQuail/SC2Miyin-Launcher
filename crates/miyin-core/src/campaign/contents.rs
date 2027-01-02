@@ -265,7 +265,7 @@ fn promote(temp: &Path, content_root: &str, destination: &Path) -> Result<bool> 
         targets.push(target);
     }
     for (child, target) in children.iter().zip(targets) {
-        std::fs::rename(child, &target)?;
+        crate::platform::rename_locked_or_retry(child, &target)?;
     }
     Ok(true)
 }

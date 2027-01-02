@@ -48,7 +48,7 @@ function press(code: string, key: string, down: boolean) {
 }
 
 describe("录制快捷键", () => {
-  it("Esc 作为快捷键被记录并提交，不触发取消，也不冒泡到弹窗", async () => {
+  it("Esc 可作为快捷键记录并提交，不触发取消且不冒泡到弹窗", async () => {
     const { capture, onCommit, onCancel } = await setup();
     const bubble = vi.fn();
     document.addEventListener("keydown", bubble);
@@ -88,7 +88,7 @@ describe("录制快捷键", () => {
     expect(onCommit).toHaveBeenCalledExactlyOnceWith("Ctrl+K");
   });
 
-  it("只按修饰键不提交；取消按钮仍可退出", async () => {
+  it("只按修饰键不提交；取消按钮可退出", async () => {
     const { capture, onCommit, onCancel } = await setup();
     await act(async () => {
       capture.begin();

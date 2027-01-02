@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use crate::error::{Error, Result};
 
@@ -103,6 +104,245 @@ pub fn hide_console(command: &mut Command) {
     }
 }
 
+/// 短暂文件占用 / 杀毒扫描的重试间隔：最多重试 4 次（总计约 0.6 秒），
+/// 只重试可归因于临时占用的错误码，真正的权限不足不重试。
+const RETRY_DELAYS_MS: [u64; 4] = [25, 75, 175, 350];
+
+fn retryable_io(error: &std::io::Error) -> bool {
+    #[cfg(windows)]
+    {
+        // ERROR_ACCESS_DENIED / SHARING_VIOLATION / LOCK_VIOLATION / USER_MAPPED_FILE。
+        // Windows 上 MoveFileEx 覆盖被占用的目标时可能报 5，不能仅凭错误码认定权限不足。
+        matches!(error.raw_os_error(), Some(5 | 32 | 33 | 1224))
+    }
+    #[cfg(not(windows))]
+    {
+        error.kind() == std::io::ErrorKind::ResourceBusy
+    }
+}
+
+fn retry_io<T>(mut action: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let mut attempt = 0;
+    loop {
+        match action() {
+            Err(error) if retryable_io(&error) && attempt < RETRY_DELAYS_MS.len() => {
+                std::thread::sleep(Duration::from_millis(RETRY_DELAYS_MS[attempt]));
+                attempt += 1;
+            }
+            other => return other,
+        }
+    }
+}
+
+/// 清掉只读属性；成功改动了属性时返回 true。
+#[cfg(windows)]
+#[allow(clippy::permissions_set_readonly_false)] // 仅清 Windows 的只读属性，不涉及 Unix 权限位。
+fn clear_readonly(path: &Path) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.permissions().readonly() {
+        return false;
+    }
+    let mut permissions = meta.permissions();
+    permissions.set_readonly(false);
+    std::fs::set_permissions(path, permissions).is_ok()
+}
+
+#[cfg(not(windows))]
+fn clear_readonly(_path: &Path) -> bool {
+    false
+}
+
+/// 把 `from` 原子替换到已存在的 `to`。
+///
+/// Windows 上 `fs::rename`（MoveFileEx REPLACE_EXISTING）在目标被其他程序占用时
+/// 返回 `ERROR_ACCESS_DENIED`（5），会被误判为需要管理员权限；`ReplaceFileW` 对这种情况
+/// 返回准确的 `ERROR_SHARING_VIOLATION`（32）。这里优先用 `ReplaceFileW`，目标只读时
+/// 清掉只读位重试，短暂占用按退避重试；目标不存在时退回普通 rename。
+pub(crate) fn replace_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        if std::fs::symlink_metadata(to).is_ok() {
+            let mut attempt = 0;
+            let mut cleared = false;
+            loop {
+                match replace_file_windows(from, to) {
+                    Ok(()) => return Ok(()),
+                    Err(error) => {
+                        let raw = error.raw_os_error();
+                        if raw == Some(5) && !cleared && clear_readonly(to) {
+                            cleared = true;
+                            continue;
+                        }
+                        if retryable_io(&error) && attempt < RETRY_DELAYS_MS.len() {
+                            std::thread::sleep(Duration::from_millis(RETRY_DELAYS_MS[attempt]));
+                            attempt += 1;
+                            continue;
+                        }
+                        // 目标在检查后被删除、或文件系统不支持 ReplaceFileW → 退回 rename。
+                        if matches!(raw, Some(1 | 2 | 3 | 50)) {
+                            return rename_retry(from, to);
+                        }
+                        return Err(error);
+                    }
+                }
+            }
+        }
+    }
+    rename_retry(from, to)
+}
+
+#[cfg(windows)]
+fn replace_file_windows(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Storage::FileSystem::{REPLACE_FILE_FLAGS, ReplaceFileW};
+    use windows::core::PCWSTR;
+
+    let wide = |path: &Path| {
+        let mut units: Vec<u16> = path.as_os_str().encode_wide().collect();
+        units.push(0);
+        units
+    };
+    let to_wide = wide(to);
+    let from_wide = wide(from);
+    // SAFETY: 两段路径都以 NUL 结尾，并在 ReplaceFileW 调用期间保持有效；
+    // 调用方已确认目标存在。
+    let result = unsafe {
+        ReplaceFileW(
+            PCWSTR(to_wide.as_ptr()),
+            PCWSTR(from_wide.as_ptr()),
+            PCWSTR::null(),
+            REPLACE_FILE_FLAGS(0),
+            None,
+            None,
+        )
+    };
+    match result {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let hr = error.code().0 as u32;
+            let raw = if hr & 0xFFFF_0000 == 0x8007_0000 {
+                (hr & 0xFFFF) as i32
+            } else {
+                hr as i32
+            };
+            Err(std::io::Error::from_raw_os_error(raw))
+        }
+    }
+}
+
+/// 在临时文件里写完整内容后替换目标，忽略短暂占用（杀毒扫描等）。
+pub(crate) fn write_atomic_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    let result = std::fs::write(&tmp, bytes).and_then(|()| replace_file(&tmp, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+/// 目标不存在的改名：对短暂占用重试。
+pub(crate) fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
+    retry_io(|| std::fs::rename(from, to))
+}
+
+/// 目标存在且其父目录能新建文件：说明目录权限本身没问题，Windows 的 os error 5
+/// 更可能是目标里还有文件被其他程序打开（目录改名/删除常见），不是需要提权。
+#[cfg(windows)]
+pub(crate) fn denied_is_lock(error: &std::io::Error, path: &Path) -> bool {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+
+    if error.raw_os_error() != Some(5) || !path.exists() {
+        return false;
+    }
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    let probe = parent.join(format!(
+        ".miyin-probe-{}-{}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    match std::fs::write(&probe, b"") {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn denied_is_lock(_error: &std::io::Error, _path: &Path) -> bool {
+    false
+}
+
+/// 把改名失败的错误归类：被占用的 os error 5 归为 [`Error::FileBusy`]，
+/// 真正的权限不足保留为 [`Error::Io`]（界面据此提权）。
+pub(crate) fn rename_error(error: std::io::Error, path: &Path) -> Error {
+    if denied_is_lock(&error, path) {
+        Error::FileBusy {
+            path: path.to_path_buf(),
+            reason: "文件正被其他程序占用".to_string(),
+        }
+    } else {
+        Error::Io(error)
+    }
+}
+
+/// 目录 / 文件改名：重试短暂占用；仍因目标内有文件被打开而报 5 时归为占用。
+pub(crate) fn rename_locked_or_retry(from: &Path, to: &Path) -> Result<()> {
+    rename_retry(from, to).map_err(|error| rename_error(error, from))
+}
+
+/// 删除文件：只读属性拦路时清掉只读位重试，短暂占用退避重试。
+pub(crate) fn remove_file_retry(path: &Path) -> std::io::Result<()> {
+    let mut attempt = 0;
+    let mut cleared = false;
+    loop {
+        match std::fs::remove_file(path) {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                if error.raw_os_error() == Some(5) && !cleared && clear_readonly(path) {
+                    cleared = true;
+                    continue;
+                }
+                if retryable_io(&error) && attempt < RETRY_DELAYS_MS.len() {
+                    std::thread::sleep(Duration::from_millis(RETRY_DELAYS_MS[attempt]));
+                    attempt += 1;
+                    continue;
+                }
+                return Err(error);
+            }
+        }
+    }
+}
+
+/// 复制文件：目标只读时清掉只读位重试，短暂占用退避重试。
+pub(crate) fn copy_file_retry(from: &Path, to: &Path) -> std::io::Result<u64> {
+    let mut attempt = 0;
+    let mut cleared = false;
+    loop {
+        match std::fs::copy(from, to) {
+            Ok(bytes) => return Ok(bytes),
+            Err(error) => {
+                if error.raw_os_error() == Some(5) && !cleared && clear_readonly(to) {
+                    cleared = true;
+                    continue;
+                }
+                if retryable_io(&error) && attempt < RETRY_DELAYS_MS.len() {
+                    std::thread::sleep(Duration::from_millis(RETRY_DELAYS_MS[attempt]));
+                    attempt += 1;
+                    continue;
+                }
+                return Err(error);
+            }
+        }
+    }
+}
+
 /// **把文件或整棵目录树从 `from` 移动到 `to`** —— 跨卷同样适用。
 ///
 /// 为什么不能直接用 `fs::rename`：它只在**同一个卷**内有效。跨卷时 Windows 报
@@ -125,7 +365,7 @@ pub fn hide_console(command: &mut Command) {
 /// 目标已存在时**就地覆盖**（复制会覆盖同名文件）；调用方需清空时应先自行删除 ——
 /// 库内各调用点均已在调用前执行 remove。
 pub fn move_path(from: &Path, to: &Path) -> Result<()> {
-    if std::fs::rename(from, to).is_ok() {
+    if rename_retry(from, to).is_ok() {
         return Ok(());
     }
 
@@ -137,7 +377,7 @@ pub fn move_path(from: &Path, to: &Path) -> Result<()> {
     if from.is_dir() {
         std::fs::remove_dir_all(from)?;
     } else {
-        std::fs::remove_file(from)?;
+        remove_file_retry(from)?;
     }
     Ok(())
 }
@@ -151,7 +391,7 @@ pub(crate) fn copy_path(from: &Path, to: &Path) -> Result<()> {
     if let Some(parent) = to.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::copy(from, to)?;
+    copy_file_retry(from, to)?;
     Ok(())
 }
 
@@ -184,7 +424,7 @@ pub(crate) fn copy_tree(from: &Path, to: &Path, mut created: impl FnMut(&Path)) 
 
 pub(crate) fn copy_batch(files: &mut [(PathBuf, PathBuf)]) -> Result<()> {
     process_batch(files, |(from, to)| {
-        std::fs::copy(from, to)?;
+        copy_file_retry(from, to)?;
         Ok(())
     })
 }
@@ -368,6 +608,94 @@ mod tests {
 
         assert!(!from.exists());
         assert_moved(&to);
+    }
+
+    #[test]
+    fn replace_file_clears_readonly_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("new.txt");
+        let to = dir.path().join("old.txt");
+        std::fs::write(&from, b"new").unwrap();
+        std::fs::write(&to, b"old").unwrap();
+        let mut permissions = std::fs::metadata(&to).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&to, permissions).unwrap();
+
+        replace_file(&from, &to).expect("只读目标应可替换");
+
+        assert_eq!(std::fs::read(&to).unwrap(), b"new");
+        assert!(!from.exists());
+    }
+
+    #[test]
+    fn write_atomic_file_replaces_readonly_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("library.json");
+        std::fs::write(&target, b"old").unwrap();
+        let mut permissions = std::fs::metadata(&target).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&target, permissions).unwrap();
+
+        write_atomic_file(&target, b"new").expect("只读目标应可原子写");
+
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
+    }
+
+    #[test]
+    fn replace_file_does_not_misreport_locked_target_as_permission() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        const FILE_SHARE_WRITE: u32 = 2;
+
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("new.txt");
+        let to = dir.path().join("old.txt");
+        std::fs::write(&from, b"new").unwrap();
+        std::fs::write(&to, b"old").unwrap();
+        // 以不共享删除的方式占住目标，模拟游戏 / 编辑器 / 杀毒软件打开文件。
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .open(&to)
+            .unwrap();
+
+        let error = replace_file(&from, &to).expect_err("被占用的目标不能替换");
+        assert_eq!(error.raw_os_error(), Some(32), "{error}");
+        assert_ne!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        assert!(
+            !Error::from(error).is_permission_denied(),
+            "目标被占用不能归为需要管理员权限"
+        );
+        drop(held);
+    }
+
+    #[test]
+    fn renaming_directory_with_open_file_is_file_busy() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        const FILE_SHARE_WRITE: u32 = 2;
+
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("from");
+        let to = dir.path().join("to");
+        std::fs::create_dir_all(&from).unwrap();
+        let child = from.join("inner.txt");
+        std::fs::write(&child, b"data").unwrap();
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .open(&child)
+            .unwrap();
+
+        let error = rename_locked_or_retry(&from, &to).expect_err("目录内有文件打开时不能改名");
+        assert!(
+            matches!(error, Error::FileBusy { .. }),
+            "应归为文件被占用，而不是权限不足：{error}"
+        );
+        assert!(!error.is_permission_denied());
+        drop(held);
     }
 
     #[test]

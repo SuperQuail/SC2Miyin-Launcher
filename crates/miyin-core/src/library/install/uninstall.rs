@@ -39,10 +39,15 @@ pub(super) fn remove_installed(path: &Path) -> Result<()> {
     match removed {
         Ok(()) => Ok(()),
         Err(_) if matches!(path.try_exists(), Ok(false)) => Ok(()),
-        Err(error) if crate::error::is_busy_io(&error) => Err(Error::FileBusy {
-            path: path.to_path_buf(),
-            reason: format!("文件正被其他程序占用（{error}）"),
-        }),
+        Err(error)
+            if crate::error::is_busy_io(&error)
+                || crate::platform::denied_is_lock(&error, path) =>
+        {
+            Err(Error::FileBusy {
+                path: path.to_path_buf(),
+                reason: "文件正被其他程序占用".to_string(),
+            })
+        }
         Err(error) => Err(Error::Io(std::io::Error::other(format!(
             "无法删除文件「{}」：{error}",
             path.display()

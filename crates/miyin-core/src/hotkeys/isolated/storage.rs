@@ -5,7 +5,6 @@ use crate::hotkeys::recovery::{digest, profile_id};
 use crate::safety::is_link;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[derive(Deserialize, Serialize)]
@@ -56,10 +55,7 @@ pub(super) fn atomic(path: &Path, value: &impl Serialize) -> Result<()> {
     check(dir, true)?;
     fs::create_dir_all(dir)?;
     check(path, false)?;
-    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    tmp.write_all(&serde_json::to_vec(value)?)?;
-    tmp.as_file().sync_all()?;
-    tmp.persist(path).map_err(|e| Error::Io(e.error))?;
+    crate::platform::write_atomic_file(path, &serde_json::to_vec(value)?)?;
     Ok(())
 }
 

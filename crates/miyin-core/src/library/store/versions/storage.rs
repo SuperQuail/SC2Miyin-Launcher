@@ -159,9 +159,7 @@ fn record(parent: &Path, id: &str) -> Result<PathBuf> {
 }
 
 fn write_manifest(entry: &Path, manifest: &Delta) -> Result<()> {
-    let tmp = entry.join("files.json.tmp");
-    fs::write(&tmp, serde_json::to_vec(manifest)?)?;
-    fs::rename(&tmp, entry.join(MANIFEST))?;
+    crate::platform::write_atomic_file(&entry.join(MANIFEST), &serde_json::to_vec(manifest)?)?;
     Ok(())
 }
 
@@ -197,10 +195,8 @@ pub(in crate::library::store) fn finish(
             continue;
         };
         let merged = compose(&existing, &shift);
-        if let Err(error) = {
-            let tmp = entry.join("files.json.tmp");
-            fs::write(&tmp, serde_json::to_vec(&merged)?).and_then(|()| fs::rename(&tmp, path))
-        } {
+        if let Err(error) = crate::platform::write_atomic_file(&path, &serde_json::to_vec(&merged)?)
+        {
             warnings.push(format!(
                 "部分历史版本的差异基准更新失败：{}（{error}）",
                 entry.display()

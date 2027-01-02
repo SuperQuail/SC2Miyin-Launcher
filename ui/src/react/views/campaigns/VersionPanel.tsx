@@ -175,7 +175,7 @@ function VersionList({ slot, variant, host, onRemoved, initialPackagePath }: Pro
       <VolumeInfo group={group} busy={busy} retry={() => void inspect(group?.path)} status={preview.error || (pending?.path ? "预检通过" : undefined)} />
       {enabled && !pending && (
         <div className="version-panel__notice">
-          <span>更新或切换版本后会保持启用。操作前请退出游戏。</span>
+          <span>更新或切换版本后会保持启用。操作前请退出星际争霸 II 游戏及战役的独立外置启动器。</span>
           {stopButton}
         </div>
       )}
@@ -210,7 +210,7 @@ function VersionList({ slot, variant, host, onRemoved, initialPackagePath }: Pro
           </>}>
           <p className="sheet__text">{pending.message}</p>
           {enabled && pending.action.kind !== "delete" && pending.action.kind !== "delete_last" && (
-            <p className="sheet__text">请先退出游戏。弥音会同步替换游戏目录里的文件，保持此 Mod 启用。</p>
+            <p className="sheet__text">请先退出星际争霸 II 游戏及战役的独立外置启动器。弥音会同步替换游戏目录里的文件，保持此 Mod 启用。</p>
           )}
           {pending.action.kind === "import" && (pending.action.preview.targets?.length ?? 0) > 1 && (
             <Select ariaLabel="目标版本" disabled={busy} value={pending.action.preview.version}
