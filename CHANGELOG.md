@@ -11,6 +11,26 @@
 
 ---
 
+<!-- qegg:release 1.0.7 -->
+## v1.0.7 - 2027-01-02
+
+### Features
+
+- [`209071a`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/209071aa276c8d0ffcc936ef11015d4ecb608a22): 战役库新增《圣诞快乐》三部曲、火蝠爷爷版、《帝国之翼战斗爽版》和《UED计划》，共收录 341 条作品及版本。可按“圣诞快乐”系列筛选四个圣诞改版。“猫灯”的作品统一归入“银河猫灯”，仍可用简称搜索。
+- [`7be6c84`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/7be6c84814fb46de54c1c3b86110e8bcfb606135): 战役库收录王枫的《星际尖塔》v2.2 正式版，提供分卷本体和聚合补丁的安装说明、下载入口与 SC2绝迹实况。
+- [`49753cb`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/49753cba62fb414cb67afed19317555f2382f590): 快捷施法页可在 TargetChoose 行直接添加单键，重复录入会保留原有按键。每个按键可单独展开查看对应单位和技能，长列表支持搜索和翻页。
+
+### Bug Fixes
+
+- [`35f5b37`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/35f5b37ce5c897d2a7d901fde3aa78c11fa92995): 自带启动器或 Web 控制面板的自制战役在详情页只显示自带启动入口，隐藏重复的「启动」按钮和「尚未设置主地图」提示。
+- [`4f808ac`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/4f808acc5909afc83915b033c0aa723b7ea43f27): 修复 Windows 上首次导入战役前，空存档锁文件导致每次重启都生成 `.incomplete` 目录的问题。迁移时保留已有文件，历史清理只移除空目录，启动清理不再跟随临时目录链接。
+- [`dc827cb`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/dc827cb02c60c05f2b8718d11906fb720f869822): 放宽快捷键表读取上限（单文件 64 MB、总量 512 MB），大型战役（如星际尖塔）可在快捷键编辑器中正常读取；录制快捷键时不再用 Esc 取消，Esc 可作为快捷键录制并提交，取消请点击「取消」按钮。
+- [`7ad6eab`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/7ad6eabe5be4fc640a399a00941149afaead3102): 修复《星际尖塔》等大型战役读取快捷键时报「战役快捷键相关表过大」的问题，并补全长清单中第 96 项之后的单位与技能定义。
+- [`ad83883`](https://github.com/SuperQuail/SC2Miyin-Launcher/commit/ad83883f36bbe5efefa06808214b7925776885a4): Fix the inline delete confirmation and the version dropdown closing before a click registers in WebKit (macOS).
+
+**Full Changelog**: https://github.com/SuperQuail/SC2Miyin-Launcher/compare/v1.0.6...v1.0.7
+<!-- qegg:release:end -->
+
 <!-- qegg:release 1.0.6 -->
 ## v1.0.6 - 2027-01-01
 
