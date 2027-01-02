@@ -60,7 +60,7 @@ beforeEach(() => {
   notify.mockReset();
 });
 
-/** 挂出面板；数据读取都是上面的空 mock，挂载就绪后返回容器。 */
+/** 渲染面板并返回容器节点；数据读取使用上方的空 mock。 */
 async function mountPanel(companion?: Variant["companion"], active = false): Promise<HTMLElement> {
   const element = document.createElement("div");
   document.body.appendChild(element);

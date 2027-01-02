@@ -34,6 +34,26 @@
   pointer-events: none;
 }
 
+/* 补丁页背景：插画以半透明层铺在玻璃底上，内容保持可读。 */
+.ve-page--patches .ve-shell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: url("/patch-bg.png") center 20% / cover no-repeat;
+  opacity: 0.28;
+  pointer-events: none;
+}
+
+.ve-page--patches .pitem {
+  background: color-mix(in srgb, var(--surface-1) 72%, transparent);
+}
+
+.ve-page--patches .pitem:hover {
+  background: color-mix(in srgb, var(--surface-1) 86%, transparent);
+}
+
 .ve-head {
   display: flex;
   align-items: center;

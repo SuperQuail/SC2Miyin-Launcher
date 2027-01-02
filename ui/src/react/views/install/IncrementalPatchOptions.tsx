@@ -53,7 +53,7 @@ export function IncrementalPatchOptions({ selection, disabled, targetEnabled, er
           onChange={onVersion}
         />
       </Field>
-      {targetEnabled && <p className="install__hint" role="status">操作前请退出游戏。更新后保持此 Mod 启用。</p>}
+      {targetEnabled && <p className="install__hint" role="status">操作前请退出星际争霸 II 游戏及战役的独立外置启动器。更新后保持此 Mod 启用。</p>}
       {preview ? (
         <>
           <Field label="文件变更" row>写入 {preview.writes} 项，删除 {preview.deletes} 项</Field>

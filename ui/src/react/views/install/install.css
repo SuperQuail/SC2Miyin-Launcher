@@ -1,6 +1,8 @@
 /* 安装整合包（独立一页）：照 HMCL 的居中属性表 */
 
 .install {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -69,6 +71,47 @@
   border-radius: var(--radius-lg);
   background: var(--surface-1);
   box-shadow: 0 18px 40px rgb(0 0 0 / 28%);
+}
+
+/* 补丁卡片：不设头图，整张卡片为半透明玻璃，透出背景插画；普通战役卡片保持原样。 */
+.install__card--patch {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid color-mix(in srgb, var(--outline) 42%, transparent);
+  background: color-mix(in srgb, var(--surface-1) 68%, transparent);
+  backdrop-filter: blur(24px) saturate(1.25);
+}
+
+.install__card--patch::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("/patch-bg.png") center 24% / cover no-repeat;
+  opacity: 0.24;
+  pointer-events: none;
+}
+
+/* 补丁导入页的返回按钮与内部灰色块统一改为半透明。 */
+.install--patch .install__head .btn-outline {
+  border-color: color-mix(in srgb, var(--outline) 55%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 42%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.install--patch .install__why,
+.install--patch .install__row,
+.install--patch .install__conflict {
+  background: color-mix(in srgb, var(--surface-2) 52%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.install--patch .field input,
+.install--patch .field select,
+.install--patch .field textarea,
+.install--patch .install__row-name-input {
+  background: color-mix(in srgb, var(--surface-2) 52%, transparent);
+  backdrop-filter: blur(8px);
 }
 
 .install__cover {
@@ -265,22 +308,25 @@
 /* sticky：内容短时就是页面末尾那一块，内容长时钉在视口底部，都不占别处的空间 */
 .install__progress-rail {
   position: sticky;
-  bottom: 0;
+  bottom: 12px;
   z-index: 5;
   width: 100%;
   max-width: 760px;
-  padding: 12px 16px;
-  border: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
-  border-radius: var(--radius-xs);
-  background: color-mix(in srgb, var(--surface-1) 94%, transparent);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 -8px 24px rgb(0 0 0 / 18%);
+  padding: 14px 18px;
+  border: 1px solid color-mix(in srgb, var(--outline) 36%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface-1) 46%, transparent);
+  backdrop-filter: blur(22px) saturate(1.35);
+  box-shadow:
+    0 -12px 34px rgb(0 0 0 / 22%),
+    inset 0 1px 0 rgb(255 255 255 / 14%);
 }
 
 /* 失败时收起前的那一小会儿：条走需要的颜色（--danger），不再画成"还在跑" */
 .install__progress--failed .progress__bar {
   background: var(--danger);
 }
+
 
 @media (prefers-reduced-motion: reduce) {
   .install__progress-rail {

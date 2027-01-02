@@ -101,7 +101,8 @@ export function SingleCard({
   const inspection = row.preview?.inspection ?? null;
   const tier = tierOf(row.preview);
   const conflict = row.preview?.conflict ?? null;
-  const cover = inspection
+  const patch = inspection?.kind === "patch" || !!row.incremental;
+  const cover = inspection && inspection.kind !== "patch"
     ? (inspection.cover ?? slotArt(row.preview?.slot ?? row.target ?? "wol"))
     : null;
   const slotName = row.target
@@ -109,7 +110,7 @@ export function SingleCard({
     : null;
 
   return (
-    <section className="install__card">
+    <section className={"install__card" + (patch ? " install__card--patch" : "")}>
       {cover && (
         <div className="install__cover" style={{ backgroundImage: "url(" + cover + ")" }}>
           <span className="install__cover-scrim" />

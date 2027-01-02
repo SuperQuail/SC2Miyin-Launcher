@@ -50,7 +50,7 @@ export function IncrementalPatchRollback({ slot, variantId, disabled, active, re
           ) : backups.length === 0 ? <p className="sheet__text">当前版本没有可用的回退备份。</p> : (
             <>
               <p className="sheet__text">回退会恢复更新前的文件，并移除该次更新新增的文件。</p>
-              {active && <p className="sheet__text">请先退出游戏。恢复后此 Mod 仍会启用，当前版本会保留。</p>}
+              {active && <p className="sheet__text">请先退出星际争霸 II 游戏及战役的独立外置启动器。恢复后此 Mod 仍会启用，当前版本会保留。</p>}
               <ul className="plist">
                 {backups.map((backup) => (
                   <li key={backup.id} className="pitem">

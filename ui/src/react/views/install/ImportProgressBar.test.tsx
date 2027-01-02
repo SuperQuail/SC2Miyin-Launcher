@@ -63,7 +63,7 @@ it("完成：100% + 收尾文案", async () => {
   expect(host.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow")).toBe("100");
 });
 
-it("解压阶段：画「解压中 N%」，整条只走到 60%", async () => {
+it("解压阶段：画「解压中 N%」，整条只走到 12%", async () => {
   const host = await render(
     createElement(ImportProgressBar, {
       ...base,
@@ -73,7 +73,7 @@ it("解压阶段：画「解压中 N%」，整条只走到 60%", async () => {
     }),
   );
   expect(host.textContent).toContain("解压中 42%");
-  expect(host.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow")).toBe("25");
+  expect(host.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow")).toBe("5");
 });
 
 it("安装阶段：画「安装文件 N / M」，不画解压百分比", async () => {
@@ -89,7 +89,7 @@ it("安装阶段：画「安装文件 N / M」，不画解压百分比", async (
   );
   expect(host.textContent).toContain("安装文件 3210 / 11038");
   expect(host.textContent).not.toContain("100%");
-  expect(host.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow")).toBe("71");
+  expect(host.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow")).toBe("20");
 });
 
 it("安装阶段不知道总量：不确定态 + 已安装数，不编百分比", async () => {
@@ -107,12 +107,41 @@ it("安装阶段不知道总量：不确定态 + 已安装数，不编百分比"
   expect(host.textContent).toContain("已安装 5 个文件");
 });
 
+it("写入游戏目录：按文件数走 38–99%，耗时阶段占整条的最大区间", () => {
+  const start = progressView({ stage: "install-to-game", percent: null, files: 0, totalFiles: 10, bytes: 0 });
+  expect(start.value).toBe(38);
+  expect(start.detail).toContain("0 / 10");
+  const half = progressView({ stage: "install-to-game", percent: null, files: 5, totalFiles: 10, bytes: 0 });
+  expect(half.value).toBe(69);
+  expect(half.detail).toContain("5 / 10");
+  const almost = progressView({ stage: "install-to-game", percent: null, files: 10, totalFiles: 10, bytes: 0 });
+  expect(almost.value).toBe(99);
+  const unknown = progressView({ stage: "install-to-game", percent: null, files: 0, totalFiles: 0, bytes: 0 });
+  expect(unknown.value).toBeNull();
+});
+
 it("部署模式：install-to-game 按文件数走到 0–99%", () => {
   const half = progressView({ stage: "install-to-game", percent: null, files: 5, totalFiles: 10, bytes: 0, deploy: true });
   expect(half.value).toBe(50);
   expect(half.detail).toContain("5 / 10");
   const almost = progressView({ stage: "install-to-game", percent: null, files: 10, totalFiles: 10, bytes: 0, deploy: true });
   expect(almost.value).toBe(99);
+});
+
+it("写入游戏目录阶段：阶段标签与文件数可见", async () => {
+  const host = await render(
+    createElement(ImportProgressBar, {
+      ...base,
+      stage: "install-to-game",
+      percent: null,
+      files: 165,
+      totalFiles: 196,
+      outcome: null,
+    }),
+  );
+  expect(host.textContent).toContain("写入游戏目录");
+  expect(host.textContent).toContain("正在写入游戏目录 165 / 196");
+  expect(host.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow")).toBe("89");
 });
 
 it("finish 才是 100%", async () => {
@@ -146,7 +175,7 @@ it("进度单调递增，解压报 100% 之后不会停在 100%", () => {
 
   expect(values.every((value) => value !== null)).toBe(true);
   expect(values.slice(0, -1).every((value, index) => value <= values[index + 1])).toBe(true);
-  expect(Math.max(...values.slice(0, -1)), "解压结束时只到 60%").toBeLessThan(100);
+  expect(Math.max(...values.slice(0, -1)), "安装结束时只到 38%").toBeLessThan(100);
   expect(values.at(-1)).toBe(100);
 });
 
