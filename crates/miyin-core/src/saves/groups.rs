@@ -64,7 +64,7 @@ pub(super) fn write_isolation(root: &Path, state: &Isolation) -> Result<()> {
     let tmp = dir.join("state.json.tmp");
     transaction::check(&tmp)?;
     std::fs::write(&tmp, serde_json::to_string_pretty(&clean)?)?;
-    std::fs::rename(&tmp, file)?;
+    crate::platform::replace_file(&tmp, &file)?;
     Ok(())
 }
 

@@ -754,7 +754,7 @@ impl Manifest {
                 }
                 match changes.transfer(&target, &backup) {
                     Ok(()) => Some(relative),
-                    Err(error) if is_busy(&error) => {
+                    Err(error) if is_busy(&error, &target) => {
                         if decision.on_busy(&target, &busy_reason(&error)) {
                             warnings.push(skipped("写入", &item.target));
                             continue;

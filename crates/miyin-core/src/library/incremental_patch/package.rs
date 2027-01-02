@@ -1,7 +1,7 @@
 //! Parse, validate, and stage single or aggregate incremental ZIPs.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{self, File};
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -99,7 +99,7 @@ impl Package {
             validate_extracted_tree(&staging)?;
             for path in &edge.manifest.deletes {
                 let target = destination.join(path);
-                match fs::remove_file(target) {
+                match crate::platform::remove_file_retry(&target) {
                     Ok(()) => {}
                     Err(error) if error.kind() == io::ErrorKind::NotFound => {}
                     Err(error) => return Err(error.into()),
@@ -117,7 +117,7 @@ impl Package {
                     )));
                 }
                 paths::create_parents(destination, &write.path, &mut Vec::new())?;
-                fs::copy(&path, destination.join(&write.path))?;
+                crate::platform::copy_file_retry(&path, &destination.join(&write.path))?;
                 copied += 1;
                 crate::progress::report(crate::progress::Snapshot {
                     percent: None,
@@ -141,7 +141,7 @@ pub(super) fn open(source: &Path) -> Result<Option<Package>> {
     let volumes = archive::volumes::lock(source)?;
     let zip = if volumes.is_empty() {
         let zip = temp.path().join("source.zip");
-        fs::copy(source, &zip)?;
+        crate::platform::copy_file_retry(source, &zip)?;
         zip
     } else {
         source.to_owned()

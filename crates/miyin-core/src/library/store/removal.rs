@@ -60,13 +60,14 @@ pub(super) fn deactivate_locked(
     #[cfg(windows)]
     if crate::platform::sc2_running()? {
         return Err(Error::PackageRejected(
-            "请先退出星际争霸 II，再停用或删除正在使用的 Mod。".into(),
+            "请先退出星际争霸 II 游戏及战役自带的独立外置启动器，再停用或删除正在使用的 Mod。"
+                .into(),
         ));
     }
     let warnings = activation::remove_owner_with(library, installation, &owner, decision)?;
     if !Manifest::load(library.root()).of(&owner).is_empty() {
         return Err(Error::PackageRejected(
-            "仍有文件被占用，已保留改版及历史版本。请解除占用后重试。".into(),
+            "仍有文件被占用，已保留改版及历史版本。请先关闭可能占用这些文件的程序（星际争霸 II 游戏、战役自带的独立外置启动器），待其完全退出后重试。".into(),
         ));
     }
     Ok(Some(warnings))

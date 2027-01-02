@@ -44,7 +44,7 @@ pub(super) fn publish(
     let mut published = false;
     let result = (|| {
         if target.try_exists()? {
-            fs::rename(target, &old)?;
+            crate::platform::rename_locked_or_retry(target, &old)?;
             parked = true;
             let from = old.join(PANEL_DATA_DIR);
             if from.try_exists()? {
@@ -56,7 +56,7 @@ pub(super) fn publish(
                         "面板数据目录无效，请检查原版本目录".into(),
                     ));
                 }
-                fs::rename(from, &panel)?;
+                crate::platform::rename_locked_or_retry(&from, &panel)?;
                 moved_panel = true;
             }
         }
@@ -64,7 +64,7 @@ pub(super) fn publish(
             fs::create_dir(&panel)?;
             created_panel = true;
         }
-        fs::rename(staged, target)?;
+        crate::platform::rename_locked_or_retry(staged, target)?;
         published = true;
         commit()
     })();
@@ -90,17 +90,17 @@ pub(super) fn publish(
         }
         Err(error) => error,
     };
-    let rollback = (|| -> std::io::Result<()> {
+    let rollback = (|| -> Result<()> {
         if published {
-            fs::rename(target, staged)?;
+            crate::platform::rename_locked_or_retry(target, staged)?;
         }
         if moved_panel {
-            fs::rename(&panel, old.join(PANEL_DATA_DIR))?;
+            crate::platform::rename_locked_or_retry(&panel, &old.join(PANEL_DATA_DIR))?;
         } else if created_panel {
             fs::remove_dir(&panel)?;
         }
         if parked {
-            fs::rename(&old, target)?;
+            crate::platform::rename_locked_or_retry(&old, target)?;
         }
         Ok(())
     })();
@@ -158,7 +158,7 @@ pub(super) fn refresh(
     #[cfg(windows)]
     if crate::platform::sc2_running()? {
         return Err(Error::PackageRejected(
-            "请先退出星际争霸 II，再更新已启用的 Mod。无需手动停用。".into(),
+            "请先退出星际争霸 II 游戏及战役自带的独立外置启动器，再更新已启用的 Mod。无需手动停用。".into(),
         ));
     }
     // 原版本仍然启用，只刷新它自己的文件。保持当前选中的自制战役及存档组不变。

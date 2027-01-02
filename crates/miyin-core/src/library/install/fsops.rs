@@ -267,7 +267,7 @@ pub(super) fn copy_entry(item: &super::Item, target: &Path) -> Result<()> {
         .tempdir_in(parent)?;
     let staged = temp.path().join("content");
     item.copy_tree(&staged, |_| {})?;
-    std::fs::rename(staged, target)?;
+    crate::platform::rename_locked_or_retry(&staged, target)?;
     Ok(())
 }
 

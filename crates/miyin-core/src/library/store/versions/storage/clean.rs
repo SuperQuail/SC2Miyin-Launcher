@@ -119,14 +119,14 @@ fn retire(
     let mut moved = 0;
     let result = (|| -> Result<()> {
         for (from, to) in &moves {
-            fs::rename(from, to)?;
+            crate::platform::rename_locked_or_retry(from, to)?;
             moved += 1;
         }
         save()
     })();
     if let Err(error) = result {
         for (original, parked) in moves[..moved].iter().rev() {
-            if let Err(again) = fs::rename(parked, original) {
+            if let Err(again) = crate::platform::rename_locked_or_retry(parked, original) {
                 return Err(Error::ManifestMismatch(format!(
                     "删除失败（{error}），恢复失败（{again}）。请保留并检查 {}",
                     trash.path().display()
@@ -141,7 +141,7 @@ fn retire(
     match trash.close() {
         Ok(()) => Ok(Vec::new()),
         Err(error) => Ok(vec![format!(
-            "已移出战役库，部分文件仍被占用。请解除占用后清理 {}（{error}）",
+            "已移出战役库，部分文件仍被占用。请先关闭可能占用这些文件的程序（星际争霸 II 游戏、战役自带的独立外置启动器），待其完全退出后清理 {}（{error}）",
             path.display()
         )]),
     }

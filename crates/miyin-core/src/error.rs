@@ -79,7 +79,11 @@ pub enum Error {
     ///
     /// 单独一类而不是并进 IO 错误：界面据此询问用户「继续处理其余文件」还是
     /// 「取消本次操作」，不能靠解析错误文本判断。
-    #[error("无法处理文件「{}」：{reason}", path.display())]
+    #[error(
+        "无法处理文件「{}」：{reason}。{}",
+        path.display(),
+        "请先关闭可能占用该文件的程序（星际争霸 II 游戏、战役自带的独立外置启动器），待其完全退出后重试。"
+    )]
     FileBusy { path: PathBuf, reason: String },
 
     /// 写入被系统拒绝 —— 需要管理员权限。

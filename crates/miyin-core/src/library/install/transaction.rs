@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{BusyDecision, Manifest, Plan, as_busy, remove_installed};
+use super::{BusyDecision, Manifest, Plan, remove_installed};
 use crate::error::{Error, Result};
 use crate::sc2::Installation;
 
@@ -36,7 +36,7 @@ impl Changes<'_> {
             if let Some(parent) = parked.parent() {
                 fs::create_dir_all(parent)?;
             }
-            fs::rename(path, &parked).map_err(|e| as_busy(e.into(), path))?;
+            crate::platform::rename_locked_or_retry(path, &parked)?;
             self.undo.push(Undo::Move {
                 from: parked,
                 to: path.into(),
@@ -85,12 +85,12 @@ fn transfer(from: &Path, to: &Path) -> Result<()> {
     if to.try_exists()? {
         return Err(Error::AlreadyExists(to.into()));
     }
-    match fs::rename(from, to) {
+    match crate::platform::rename_retry(from, to) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
             crate::platform::move_path(from, to)
         }
-        Err(e) => Err(e.into()),
+        Err(e) => Err(crate::platform::rename_error(e, from)),
     }
 }
 

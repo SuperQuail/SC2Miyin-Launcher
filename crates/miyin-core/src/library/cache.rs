@@ -1,10 +1,10 @@
 //! 战役库的可重建缓存。只接受固定子目录和摘要文件名，拒绝链接和特殊文件。
 use super::incremental_patch::paths;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use serde::{Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const MAX_CACHE: u64 = 2 << 20;
@@ -64,12 +64,8 @@ impl<'a> Cache<'a> {
             return Ok(());
         }
         let bytes = serde_json::to_vec(value)?;
-        if bytes.len() as u64 <= MAX_CACHE
-            && let Some(dir) = path.parent()
-        {
-            let mut file = tempfile::NamedTempFile::new_in(dir)?;
-            file.write_all(&bytes)?;
-            file.persist(path).map_err(|e| Error::Io(e.error))?;
+        if bytes.len() as u64 <= MAX_CACHE {
+            crate::platform::write_atomic_file(&path, &bytes)?;
         }
         Ok(())
     }

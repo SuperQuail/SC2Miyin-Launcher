@@ -392,7 +392,7 @@ fn download_one(
             return Err(format!("{url} -> 已被其他地址先完成"));
         }
 
-        std::fs::rename(&part, destination)
+        crate::platform::replace_file(&part, destination)
             .map_err(|error| format!("{url} -> 改名失败: {error}"))?;
 
         Ok(DownloadOutcome {
