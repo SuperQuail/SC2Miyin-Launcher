@@ -29,7 +29,7 @@ pub(super) const MODE_SUFFIXES: [&str; 4] = ["_NRS", "_SC1", "_USD", "_USDL"];
 pub(super) fn other_layout(id: &str) -> bool {
     id.ends_with("_GLS") || id.ends_with("_GRS")
 }
-pub(super) const MAX_TOTAL: usize = 128 << 20;
+pub(super) const MAX_TOTAL: usize = 512 << 20;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {

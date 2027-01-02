@@ -13,7 +13,7 @@ const SINGLE: u32 = 0x0100_0000;
 const COMPRESSED: u32 = 0x200;
 const UNSUPPORTED: u32 = 0x100 | 0x1_0000 | 0x10_0000; // implode、加密成员、增量补丁
 const MAX_ENTRIES: usize = 1 << 20;
-pub(crate) const MAX_MEMBER: usize = 16 << 20;
+pub(crate) const MAX_MEMBER: usize = 64 << 20;
 
 fn invalid(message: &'static str) -> io::Error {
     io::Error::new(ErrorKind::InvalidData, message)
