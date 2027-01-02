@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use miyin_core::library::{DataPaths, Library};
+use miyin_core::library::{DataPaths, DataRootPlan, Library};
 use miyin_core::sc2::{DiscoverySource, Installation};
 use miyin_core::update::apply::Staged;
 use miyin_core::update::net::NetworkSettings;
@@ -359,11 +359,10 @@ fn resolve_installation_and_root(executable: &Path) -> Option<(Installation, Pat
         .map(|dir| load_config(&dir.join("config.json")))
         .unwrap_or_default();
     let installation = resolve_installation(config.game_root.as_deref())?;
-    let plan = miyin_core::library::resolve_data_root(
-        &installation.root,
-        executable,
-        config.data_root.as_deref(),
-    );
+    let plan =
+        DataRootPlan::for_startup(&installation.root, executable, config.data_root.as_deref())
+            .inspect_err(|error| platform::fatal_dialog(error))
+            .ok()?;
     if plan.migrated || plan.legacy.is_some() {
         eprintln!("[miyin] {}", plan.note);
     }

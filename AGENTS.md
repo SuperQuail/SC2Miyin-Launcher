@@ -462,10 +462,14 @@ PR 模板在 `.github/PULL_REQUEST_TEMPLATE.md`，请把**真跑过的**验证�
 
 1. **找不到安装目录**（首次启动、注册表里也没有）→ 原生选择框让用户指定；
    **不**退回 exe 同级的 `data/`（会让多个实例各持一份库）。
-2. **旧数据迁移**：新根不存在、而程序旁边还留着旧的 `data/` 时，启动时**搬过去**
-   （同盘 rename，跨盘 copy + 删，见 `platform::move_path`）。新根**已经有内容就一律不动** ——
-   不覆盖、不合并，只写一行日志。
-   搬迁失败时旧数据原样留在原处（一个字节不丢），下次启动再试。
+2. **旧数据迁移**优先使用已有索引或存档的完整根。确需迁入时，先将目标处的已有内容移到同级
+   `.incomplete*` 留存，禁止直接合并。旧库经 `.partial` 中转，最后一步只做同级改名。
+   中断后若旧源和中转目录都有索引，核对战役与存档等内容再决定恢复哪一份。
+   启动器旁的 `data/` 如为指向独立旧库的目录链接，同卷只移动链接本身，相对链接须保持父目录不变。
+   桌面端使用 `DataRootPlan::for_startup`，迁移冲突时报告错误并在清理前停止。
+
+普通启动时，默认根只有初始化目录和顶层空的普通 `saves.lock` 文件也可复用。
+历史 `.incomplete*` 只清理空的初始化目录，不删除锁文件、工具、日志或其他文件。
 
 **macOS**：数据根**不**挂在 `/Applications` 里（那里只有 `.app` 包，而且半份目录会攒出一堆
 `miyin_launcher_data.incomplete-N`）。规则见 `library::default_data_root` / `mac_root_choice`：
@@ -475,11 +479,8 @@ PR 模板在 `.github/PULL_REQUEST_TEMPLATE.md`，请把**真跑过的**验证�
   上面的布局原样搬进去（`library.json`、`campaigns/`、`tools/`、`logs/`、`temp/` 都在它下面）。
 - 「文稿」不可写（TCC 弹窗点了「不允许」）→ 退到 `~/Library/Application Support/Miyin Launcher/`，
   `DataRootPlan::note` 会说明原因；配置目录仍是 `~/Library/Application Support/net.miyin.launcher/`。
-- 旧版本在 mac 上把库挂在游戏同级（`/Applications/miyin_launcher_data/`）：**装着用户数据就整个迁过去**
-  （经 `.partial`，同 `platform::move_path`）；只剩骨架（`temp/ tools/ logs/`）就是空壳，直接删掉。
-  旧根旁边的 `.incomplete*` 同样处理：只剩骨架的清掉，装着用户数据的留着。
-- **只有骨架的根不算「半份」**（`has_user_content`：顶层除 `temp/ tools/ logs/ updates/ webview2/` 外没有东西），
-  否则 `ensure()` 建的空壳会让每次启动都攒一个 `.incomplete`。
+- macOS 历史默认根（`/Applications/miyin_launcher_data/`）仅在是普通目录时参与迁移。
+  链接留在原处。只有初始化目录时只清理空目录，保留其中的文件。
 
 **落盘约定**：
 
