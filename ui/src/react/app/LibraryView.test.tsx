@@ -166,7 +166,7 @@ describe("战役库界面", () => {
     const group = button(".atlas-list button", "帝国之翼");
     act(() => group.click());
     expect(document.querySelector("article h2")?.textContent).toBe("帝国之翼");
-    expect(document.querySelectorAll(".atlas-list .atlas-versions button")).toHaveLength(4);
+    expect(document.querySelectorAll(".atlas-list .atlas-versions button")).toHaveLength(5);
     expect([...document.querySelectorAll(".atlas-versions small")].map(node => node.textContent))
       .toEqual(["子神", "Misuki", "星辰爱吸猫、坚果", "jddhsn"]);
     expect(document.querySelector("article .atlas-versions")).toBeNull();

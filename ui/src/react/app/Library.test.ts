@@ -17,7 +17,7 @@ describe("战役库与投稿提醒", () => {
   });
 
   it("各版本有独立介绍，实况与资源是两条分别核对的链接", () => {
-    expect(catalog).toHaveLength(335);
+    expect(catalog).toHaveLength(341);
     expect(catalog.filter(x => x.videoUrl)).toHaveLength(289);
     expect(new Set(catalog.map(x => x.videoUrl).filter(Boolean)).size).toBe(270);
     expect(new Set(catalog.map(x => x.id)).size).toBe(catalog.length);
@@ -43,6 +43,22 @@ describe("战役库与投稿提醒", () => {
           .toContain(page.hostname);
       }
     }
+  });
+
+  it("圣诞系列按战役归类，火蝠版与原版分列，强化版和 UED 计划可按包名查找", () => {
+    const christmas = catalog.filter(x => x.series === "圣诞快乐");
+    expect(christmas.map(x => x.category)).toEqual([1, 2, 3, 1]);
+    expect(groupEntries(christmas).map(([name, entries]) => [name, entries.length])).toEqual([
+      ["圣诞快乐之翼", 2], ["圣诞快乐之心", 1], ["圣诞快乐之遗", 1],
+    ]);
+    expect(searchLibrary("猫灯 圣诞快乐")[0]?.name).toBe("火蝠爷爷祝你圣诞快乐之翼");
+    const empire = searchLibrary("战斗爽强化版帝国之翼皇家兵工厂.zip")[0];
+    expect(empire).toMatchObject({ name: "帝国之翼战斗爽版", family: "帝国之翼", category: 1 });
+    expect(empire.shareUrl).toContain("9340d34fb986");
+    const ued = searchLibrary("UED计划（自由之翼）3.0.4.rar")[0];
+    expect(ued).toMatchObject({ category: 1, author: "米哈伊尔同志" });
+    expect(ued.note).toContain("2.59");
+    expect(new Set([...christmas, empire, ued].map(x => x.shareUrl)).size).toBe(6);
   });
 
   it("实况按作品和分支匹配，合集中的同名资源分开选择", () => {
@@ -176,6 +192,18 @@ describe("战役库与投稿提醒", () => {
         expect(groupEntries(accepted).flatMap(([, entries]) => entries).length).toBe(accepted.length);
       }
     }
+  });
+
+  it("猫灯统一归入银河猫灯，简称和全名都能搜到全部作品", () => {
+    const authors = filterSections.find(section => section.name === "作者")!.filters;
+    expect(authors.some(f => f.label === "猫灯")).toBe(false);
+    const works = catalog.filter(authors.find(f => f.label === "银河猫灯")!.accepts);
+    expect(works.map(x => x.id)).toEqual(expect.arrayContaining([66, 142, 203, 207, 212, 5101, 5105, 5168]));
+    for (const name of ["猫灯", "银河猫灯"]) {
+      expect(searchLibrary(name)).toEqual(expect.arrayContaining(works));
+    }
+    expect(searchLibrary("Falcon2142").map(x => x.id)).toEqual(expect.arrayContaining([203, 5168]));
+    expect(catalog.filter(authors.find(f => f.label === "SquinMas")!.accepts).map(x => x.id)).toContain(5168);
   });
 
   it("作者和系列各只有一个入口，联合作品可按署名查询，分类别名可搜", () => {
