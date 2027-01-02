@@ -107,6 +107,24 @@ describe("哔哩哔哩页", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
+  it("头像图片不携带启动器来源 Referer，避免被 B 站图床拒绝", async () => {
+    vi.mocked(api.bilibiliState).mockResolvedValue({
+      ...loggedInState,
+      login: encodeURIComponent(
+        JSON.stringify({
+          isLogin: true,
+          uname: "测试用户",
+          mid: 42,
+          face: "//i1.hdslb.com/bfs/face/a.jpg",
+        }),
+      ),
+    });
+    await mount(false);
+    const avatar = document.querySelector<HTMLImageElement>(".bilibili-avatar");
+    expect(avatar?.getAttribute("src")).toBe("https://i1.hdslb.com/bfs/face/a.jpg");
+    expect(avatar?.getAttribute("referrerpolicy")).toBe("no-referrer");
+  });
+
   it("登录信息事件更新为未登录时可以去登录页", async () => {
     vi.mocked(api.bilibiliState).mockResolvedValue({ ...loggedInState, login: null });
     let loginHandler: ((raw: string) => void) | undefined;
@@ -155,6 +173,134 @@ describe("哔哩哔哩页", () => {
     expect(document.querySelector(".bilibili-placeholder")?.textContent).toContain(
       "search.bilibili.com/all?keyword=SC2",
     );
+  });
+
+  it("入场动画结束或页面滚动导致位置变化后，重新同步内嵌 WebView 矩形", async () => {
+    vi.mocked(api.bilibiliState).mockResolvedValue({
+      url: "https://www.bilibili.com/",
+      title: "哔哩哔哩",
+      loading: false,
+      login: null,
+      risk: false,
+    });
+    const box = { left: 26, top: 106, width: 800, height: 500 };
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(
+        () =>
+          ({
+            x: box.left,
+            y: box.top,
+            left: box.left,
+            top: box.top,
+            width: box.width,
+            height: box.height,
+            right: box.left + box.width,
+            bottom: box.top + box.height,
+            toJSON: () => ({}),
+          }) as DOMRect,
+      );
+    const host = document.createElement("div");
+    host.className = "view";
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(createElement(BilibiliView, { isDesktop: true, notify: vi.fn() }));
+    });
+    mounted.push(async () => {
+      await act(async () => root.unmount());
+      host.remove();
+    });
+    expect(api.bilibiliShow).toHaveBeenLastCalledWith({
+      x: 26,
+      y: 106,
+      width: 800,
+      height: 500,
+      url: undefined,
+    });
+
+    box.top = 96;
+    box.left = 32;
+    await act(async () => {
+      host.dispatchEvent(new Event("animationend"));
+    });
+    expect(api.bilibiliShow).toHaveBeenLastCalledWith({
+      x: 32,
+      y: 96,
+      width: 800,
+      height: 500,
+      url: undefined,
+    });
+
+    box.top = 84;
+    await act(async () => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    expect(api.bilibiliShow).toHaveBeenLastCalledWith({
+      x: 32,
+      y: 84,
+      width: 800,
+      height: 500,
+      url: undefined,
+    });
+    rectSpy.mockRestore();
+  });
+
+  it("同步进行中矩形再次变化时，排队发送最新区域", async () => {
+    vi.mocked(api.bilibiliState).mockResolvedValue({
+      url: "https://www.bilibili.com/",
+      title: "哔哩哔哩",
+      loading: false,
+      login: null,
+      risk: false,
+    });
+    let resolveFirst: (() => void) | undefined;
+    vi.mocked(api.bilibiliShow).mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+    const box = { left: 26, top: 96, width: 800, height: 500 };
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(
+        () =>
+          ({
+            x: box.left,
+            y: box.top,
+            left: box.left,
+            top: box.top,
+            width: box.width,
+            height: box.height,
+            right: box.left + box.width,
+            bottom: box.top + box.height,
+            toJSON: () => ({}),
+          }) as DOMRect,
+      );
+    await mount(true);
+    expect(api.bilibiliShow).toHaveBeenCalledTimes(1);
+
+    box.left = 40;
+    box.width = 760;
+    await act(async () => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(api.bilibiliShow).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveFirst?.();
+      await Promise.resolve();
+    });
+    expect(api.bilibiliShow).toHaveBeenCalledTimes(2);
+    expect(api.bilibiliShow).toHaveBeenLastCalledWith({
+      x: 40,
+      y: 96,
+      width: 760,
+      height: 500,
+      url: undefined,
+    });
+    rectSpy.mockRestore();
   });
 
   it("桌面壳里按舞台矩形挂载内嵌 WebView，离开时隐藏", async () => {

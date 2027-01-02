@@ -93,42 +93,82 @@ export function BilibiliView({ isDesktop, notify }: { isDesktop: boolean; notify
 
   useEffect(() => {
     if (!isDesktop) return;
-    const stage = stageRef.current;
-    if (!stage) return;
+    const current = stageRef.current;
+    if (!current) return;
+    const stage = current;
     let frame = 0;
-    const sync = () => {
+    let disposed = false;
+    let syncing = false;
+    let queued = false;
+    let lastKey = "";
+
+    function sync() {
+      if (disposed) return;
       window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(() => {
-        const rect = stage.getBoundingClientRect();
-        if (rect.width < 2 || rect.height < 2) return;
-        const pendingUrl = initialUrlRef.current;
-        initialUrlRef.current = undefined;
-        void api
-          .bilibiliShow({
-            x: Math.round(rect.left),
-            y: Math.round(rect.top),
-            width: Math.round(rect.width),
-            height: Math.round(rect.height),
-            url: pendingUrl,
-          })
-          .then(() => {
-            if (pendingUrl) setParams({ url: undefined });
-            setError(null);
-          })
-          .catch((reason) => {
-            if (pendingUrl) initialUrlRef.current = pendingUrl;
-            setError(errorText(reason));
-          });
+        frame = 0;
+        send();
       });
-    };
+    }
+
+    function send() {
+      if (disposed) return;
+      if (syncing) {
+        queued = true;
+        return;
+      }
+      const rect = stage.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) return;
+      const bounds = {
+        x: Math.round(rect.left),
+        y: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      };
+      const pendingUrl = initialUrlRef.current;
+      const key = [bounds.x, bounds.y, bounds.width, bounds.height].join(",");
+      if (!pendingUrl && key === lastKey) return;
+      lastKey = key;
+      initialUrlRef.current = undefined;
+      syncing = true;
+      void api
+        .bilibiliShow({ ...bounds, url: pendingUrl })
+        .then(() => {
+          if (disposed) return;
+          if (pendingUrl) setParams({ url: undefined });
+          setError(null);
+        })
+        .catch((reason) => {
+          if (disposed) return;
+          if (pendingUrl) initialUrlRef.current = pendingUrl;
+          lastKey = "";
+          setError(errorText(reason));
+        })
+        .finally(() => {
+          syncing = false;
+          if (disposed) return;
+          if (queued) {
+            queued = false;
+            sync();
+          }
+        });
+    }
+
     sync();
     const observer = new ResizeObserver(sync);
     observer.observe(stage);
     window.addEventListener("resize", sync);
+    // 页面滚动、切页入场动画结束都会改变舞台在窗口里的位置而不改变尺寸。
+    window.addEventListener("scroll", sync, true);
+    const view = stage.closest(".view");
+    view?.addEventListener("animationend", sync);
     return () => {
+      disposed = true;
       window.cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", sync);
+      window.removeEventListener("scroll", sync, true);
+      view?.removeEventListener("animationend", sync);
     };
   }, [isDesktop]);
 
@@ -246,7 +286,12 @@ export function BilibiliView({ isDesktop, notify }: { isDesktop: boolean; notify
             {login?.isLogin ? (
               <>
                 {login.face ? (
-                  <img className="bilibili-avatar" src={login.face} alt="" />
+                  <img
+                    className="bilibili-avatar"
+                    src={login.face}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                  />
                 ) : (
                   <span className="bilibili-avatar bilibili-avatar--text">
                     {login.uname.slice(0, 1) || "B"}

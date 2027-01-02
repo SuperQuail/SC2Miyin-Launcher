@@ -43,6 +43,17 @@ describe("哔哩哔哩地址工具", () => {
     });
     expect(parseBilibiliLogin(null)).toBeNull();
     expect(parseBilibiliLogin("%E0%A4%A")).toBeNull();
+
+    const face = (value: string) =>
+      parseBilibiliLogin(
+        encodeURIComponent(JSON.stringify({ isLogin: true, face: value })),
+      )?.face;
+    expect(face("http://i1.hdslb.com/bfs/face/a.jpg")).toBe(
+      "https://i1.hdslb.com/bfs/face/a.jpg",
+    );
+    expect(face("//i1.hdslb.com/bfs/face/a.jpg")).toBe(
+      "https://i1.hdslb.com/bfs/face/a.jpg",
+    );
   });
 
   it("在启动器内路由到哔哩哔哩页并携带目标地址", () => {

@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewUrl,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Rect, State, WebviewUrl,
     WebviewWindowBuilder,
 };
 
@@ -169,6 +169,38 @@ fn browser_args(app: &AppHandle) -> Option<String> {
         .windows
         .iter()
         .find_map(|window| window.additional_browser_args.clone())
+}
+
+/// 把前端传来的逻辑坐标换算成物理像素。
+///
+/// 子 WebView 直接使用物理坐标设置位置与大小：WebView2 子窗口的 DPI 与主窗口不一致时，
+/// 按逻辑坐标交给底层换算会得到缩小或偏移的可视区。
+fn physical_bounds(
+    scale_factor: f64,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+    let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    };
+    let position = PhysicalPosition::new((x * scale).round() as i32, (y * scale).round() as i32);
+    let size = PhysicalSize::new(
+        (width.max(1.0) * scale).round().max(1.0) as u32,
+        (height.max(1.0) * scale).round().max(1.0) as u32,
+    );
+    (position, size)
+}
+
+fn bounds_rect(scale_factor: f64, x: f64, y: f64, width: f64, height: f64) -> Rect {
+    let (position, size) = physical_bounds(scale_factor, x, y, width, height);
+    Rect {
+        position: position.into(),
+        size: size.into(),
+    }
 }
 
 fn update_snapshot(app: &AppHandle, change: impl FnOnce(&mut BrowserSnapshot)) {
@@ -408,12 +440,10 @@ fn create_browser_webview(
         snapshot.risk = false;
     });
 
+    let (position, size) =
+        physical_bounds(window.scale_factor().unwrap_or(1.0), x, y, width, height);
     window
-        .add_child(
-            builder,
-            LogicalPosition::new(x, y),
-            LogicalSize::new(width.max(1.0), height.max(1.0)),
-        )
+        .add_child(builder, position, size)
         .map_err(|error| format!("创建内嵌浏览器失败：{error}"))?;
     Ok(())
 }
@@ -434,12 +464,10 @@ pub(crate) fn bilibili_show(
     };
 
     if let Some(webview) = app.get_webview(BROWSER_LABEL) {
+        let scale = webview.window().scale_factor().unwrap_or(1.0);
         webview
-            .set_position(LogicalPosition::new(x, y))
-            .map_err(|error| format!("调整内嵌浏览器位置失败：{error}"))?;
-        webview
-            .set_size(LogicalSize::new(width.max(1.0), height.max(1.0)))
-            .map_err(|error| format!("调整内嵌浏览器大小失败：{error}"))?;
+            .set_bounds(bounds_rect(scale, x, y, width, height))
+            .map_err(|error| format!("调整内嵌浏览器区域失败：{error}"))?;
         webview
             .show()
             .map_err(|error| format!("显示内嵌浏览器失败：{error}"))?;
@@ -604,12 +632,10 @@ fn create_player_video_webview(
     if let Some(args) = browser_args(app) {
         builder = builder.additional_browser_args(&args);
     }
+    let (position, size) =
+        physical_bounds(window.scale_factor().unwrap_or(1.0), x, y, width, height);
     window
-        .add_child(
-            builder,
-            LogicalPosition::new(x, y),
-            LogicalSize::new(width.max(1.0), height.max(1.0)),
-        )
+        .add_child(builder, position, size)
         .map_err(|error| format!("创建小窗视频画面失败：{error}"))?;
     Ok(())
 }
@@ -636,12 +662,10 @@ pub(crate) fn player_video_show(
     let target = validate_url(&url)?;
     pause_browser_playback(&app);
     if let Some(webview) = app.get_webview(PLAYER_WEB_LABEL) {
+        let scale = webview.window().scale_factor().unwrap_or(1.0);
         webview
-            .set_position(LogicalPosition::new(x, y))
-            .map_err(|error| format!("调整小窗视频位置失败：{error}"))?;
-        webview
-            .set_size(LogicalSize::new(width.max(1.0), height.max(1.0)))
-            .map_err(|error| format!("调整小窗视频大小失败：{error}"))?;
+            .set_bounds(bounds_rect(scale, x, y, width, height))
+            .map_err(|error| format!("调整小窗视频区域失败：{error}"))?;
         webview
             .show()
             .map_err(|error| format!("显示小窗视频失败：{error}"))?;
@@ -739,6 +763,21 @@ mod tests {
         assert!(validate_url("javascript:alert(1)").is_err());
         assert!(validate_url("file:///C:/Windows/win.ini").is_err());
         assert!(validate_url("   ").is_err());
+    }
+
+    #[test]
+    fn child_webview_bounds_use_physical_pixels() {
+        let (position, size) = physical_bounds(1.5, 172.0, 96.0, 863.0, 440.0);
+        assert_eq!((position.x, position.y), (258, 144));
+        assert_eq!((size.width, size.height), (1295, 660));
+
+        let (position, size) = physical_bounds(1.25, 10.4, 20.6, 0.0, -5.0);
+        assert_eq!((position.x, position.y), (13, 26));
+        assert_eq!((size.width, size.height), (1, 1));
+
+        let (position, size) = physical_bounds(0.0, 10.0, 20.0, 30.0, 40.0);
+        assert_eq!((position.x, position.y), (10, 20));
+        assert_eq!((size.width, size.height), (30, 40));
     }
 
     #[test]
