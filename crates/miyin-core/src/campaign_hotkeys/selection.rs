@@ -19,6 +19,20 @@ pub(super) struct Triggers {
 }
 
 impl Triggers {
+    pub(super) fn text_len(&self) -> usize {
+        [
+            &self.ability,
+            &self.training,
+            &self.upgrade,
+            &self.requirement,
+            &self.unit,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|(id, reason)| id.len() + reason.len())
+        .sum()
+    }
+
     pub fn extend(&mut self, other: Self) {
         self.incomplete |= other.incomplete;
         self.ability.extend(other.ability);

@@ -143,7 +143,10 @@ pub(super) fn read_file(
 ) -> Result<(Vec<Source>, Option<String>)> {
     let mut result = Vec::new();
     let mut failure = None;
+    // 单个归档的成员在解析前暂存，不能用完整战役的扫描额度一次性分配。
+    let file_remaining = AtomicUsize::new(MAX_TOTAL);
     let mut add = |path: PathBuf, kind, bytes: Vec<u8>| -> Result<()> {
+        reserve(&file_remaining, bytes.len())?;
         reserve(remaining, bytes.len())?;
         let text = match String::from_utf8(bytes) {
             Ok(text) => text,
