@@ -13,6 +13,14 @@ export interface BilibiliLoginInfo {
   error?: string | null;
 }
 
+function normalizeFace(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("//")) return "https:" + trimmed;
+  return trimmed.replace(/^http:\/\//i, "https://");
+}
+
 /** 解码内嵌页探回来的登录信息（`encodeURIComponent(JSON)`）。 */
 export function parseBilibiliLogin(raw: string | null): BilibiliLoginInfo | null {
   if (!raw) return null;
@@ -22,7 +30,7 @@ export function parseBilibiliLogin(raw: string | null): BilibiliLoginInfo | null
       isLogin: Boolean(value.isLogin),
       uname: typeof value.uname === "string" ? value.uname : "",
       mid: typeof value.mid === "number" ? value.mid : 0,
-      face: typeof value.face === "string" ? value.face : "",
+      face: normalizeFace(value.face),
       error: typeof value.error === "string" ? value.error : null,
     };
   } catch {

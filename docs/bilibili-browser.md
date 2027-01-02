@@ -15,7 +15,9 @@
 - 顶栏标签页新增「哔哩哔哩」（`?view=bilibili`，可带 `url` 参数作为初始地址）。
 - `BilibiliView` 渲染浏览器工具栏（后退 / 前进 / 刷新 / 地址栏 / 登录状态 / 小窗播放 / 快捷入口），
   下方留出舞台占位；`BilibiliView` 把舞台的 `getBoundingClientRect()` 传给后端，
-  后端在主窗口 `main` 上用 `window.add_child(WebviewBuilder…)` 挂子 WebView 并同步位置与大小。
+  后端在主窗口 `main` 上用 `window.add_child(WebviewBuilder…)` 挂子 WebView，并按主窗口缩放系数
+  换算成物理像素后同步位置与大小。页面滚动、切页入场动画结束以及舞台尺寸变化都会重新同步，
+  同步请求按最新矩形串行发送，避免高 DPI 下子 WebView 缩小、偏移或停在旧位置。
 - 离开页面时调用 `bilibili_hide` 隐藏子 WebView，不销毁页面：返回时保留已打开的页面与登录态。
 - 地址栏输入支持完整网址、`BV…`、`av…`、域名（补 `https://`）与普通关键词（B 站搜索）。
 - 子 WebView 只允许 `http` / `https` 导航；`target=_blank` / `window.open` 的新窗口链接同样在当前内嵌 WebView 内跳转，不打开系统浏览器。
@@ -26,6 +28,8 @@
 
 - 子 WebView 不指定自定义 `data_directory`，由 Tauri 落到应用的持久用户数据目录；
   Cookie 跨启动保留，所以登录一次后重启仍为登录状态。
+- 头像图片以 `referrerpolicy="no-referrer"` 加载：B 站头像图床会拒绝
+  `http://tauri.localhost/` 来源的 Referer（返回 403），不带 Referer 时正常返回图片。
 - 页面加载完成（`PageLoadEvent::Finished`）时后端执行探针脚本：
   在 B 站页面内 `fetch('/x/web-interface/nav', { credentials: 'include' })`，
   把 `{isLogin, uname, mid, face, error}` 编码进 `document.title` 的 `MIYIN_NAV:` 前缀。

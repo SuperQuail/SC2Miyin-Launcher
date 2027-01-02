@@ -14,9 +14,17 @@
   max-width: none;
 }
 
+.app--hub .content:has(.bilibili-page) {
+  overflow: hidden;
+}
+
+.app--hub .view:has(.bilibili-page) {
+  height: 100%;
+}
+
 .app--hub .bilibili-page {
   width: 100%;
-  height: calc(100vh - 92px);
+  height: 100%;
   min-height: 360px;
 }
 
