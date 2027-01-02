@@ -78,6 +78,16 @@ export function HotkeysView() {
 
   const capture = useKeyCapture(
     (combo) => {
+      if (race === "quickcast") {
+        if (combo.includes("+")) {
+          app.notify("info", "快捷施法仅支持单键，请重新录入。");
+        } else if (lib.quickCast.keys.some((key) => normalizeCombo(key) === normalizeCombo(combo))) {
+          app.notify("info", combo + " 已在快捷施法列表中。");
+        } else {
+          void toggleKeyQuickCast(combo);
+        }
+        return;
+      }
       if (editingId) {
         const command = findCommand(editingId);
         const existing = splitCombos(command?.hotkey ?? "");
@@ -569,6 +579,8 @@ export function HotkeysView() {
             overrides={campaignOverrides}
             conflicts={scopeConflicts}
             keys={lib.quickCast.keys}
+            disabled={!ready}
+            capture={capture}
             onRemove={removeQuickCastKey}
             onClear={clearQuickCast}
           />
